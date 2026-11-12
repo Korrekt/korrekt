@@ -1,9 +1,4 @@
-import {
-  createHash,
-  createPublicKey,
-  verify as verifyEd25519,
-  type KeyObject,
-} from "node:crypto";
+import { loadHookKey } from "./keys";
 
 /**
  * RFC 9421 HTTP Message Signature verification for Enroute hooks.
@@ -58,26 +53,6 @@ export interface VerifyInput {
 const fail = (reason: string): VerifyResult => ({ ok: false, reason });
 
 /**
- * The RFC 7638 JWK thumbprint Enroute uses as `keyid`: base64url, unpadded,
- * SHA-256 over the canonical JWK with its members in lexicographic order.
- */
-export function keyThumbprint(publicKey: KeyObject): string {
-  const jwk = publicKey.export({ format: "jwk" }) as {
-    kty?: string;
-    crv?: string;
-    x?: string;
-  };
-
-  if (jwk.kty !== "OKP" || jwk.crv !== "Ed25519" || !jwk.x) {
-    throw new Error(`expected an Ed25519 public key, got ${jwk.kty}/${jwk.crv}`);
-  }
-
-  return createHash("sha256")
-    .update(`{"crv":"Ed25519","kty":"OKP","x":"${jwk.x}"}`)
-    .digest("base64url");
-}
-
-/**
  * Split `Signature-Input` into its label and its parameters.
  *
  * Enroute sends exactly one entry. More than one is refused rather than
@@ -124,7 +99,7 @@ function paramValue(params: string, name: string): string | undefined {
  * Verify a hook call. Refuses at the first failing step, in the order Enroute
  * documents, and never throws.
  */
-export function verifyHookSignature(input: VerifyInput): VerifyResult {
+export async function verifyHookSignature(input: VerifyInput): Promise<VerifyResult> {
   const { headers, body, now, publicKeyPem } = input;
 
   // 1. Signature-Input
@@ -159,18 +134,13 @@ export function verifyHookSignature(input: VerifyInput): VerifyResult {
   const keyid = paramValue(params, "keyid");
   if (!keyid) return fail("missing keyid parameter");
 
-  let publicKey: KeyObject;
-  try {
-    publicKey = createPublicKey(publicKeyPem);
-  } catch {
-    return fail("configured public key is not a valid PEM");
-  }
-
+  let publicKey: CryptoKey;
   let expectedKeyid: string;
+
   try {
-    expectedKeyid = keyThumbprint(publicKey);
+    ({ key: publicKey, thumbprint: expectedKeyid } = await loadHookKey(publicKeyPem));
   } catch {
-    return fail("configured public key is not Ed25519");
+    return fail("configured public key is not a usable Ed25519 SPKI key");
   }
 
   if (keyid !== expectedKeyid) {
@@ -182,7 +152,7 @@ export function verifyHookSignature(input: VerifyInput): VerifyResult {
   const digest = headers.get("content-digest");
   if (!digest) return fail("missing content-digest");
 
-  const expectedDigest = `sha-256=:${createHash("sha256").update(body).digest("base64")}:`;
+  const expectedDigest = `sha-256=:${new Bun.CryptoHasher("sha256").update(body).digest("base64")}:`;
   if (digest !== expectedDigest) {
     return fail("content-digest does not match the body");
   }
@@ -213,11 +183,13 @@ export function verifyHookSignature(input: VerifyInput): VerifyResult {
   if (typeof signatureBytes === "string") return fail(signatureBytes);
 
   try {
-    const ok = verifyEd25519(
-      null,
-      Buffer.from(signatureBase, "utf8"),
+    const ok = await crypto.subtle.verify(
+      "Ed25519",
       publicKey,
-      signatureBytes,
+      // A copy: WebCrypto wants an ArrayBuffer-backed view, and the decoder
+      // hands back views over the request buffer.
+      Uint8Array.from(signatureBytes),
+      new TextEncoder().encode(signatureBase),
     );
     return ok ? { ok: true, keyid } : fail("signature does not verify");
   } catch {
@@ -229,7 +201,7 @@ export function verifyHookSignature(input: VerifyInput): VerifyResult {
  * Pull the raw signature bytes for `label` out of a `Signature` header.
  * The value is a byte sequence delimited by colons: `sig1=:<base64>:`.
  */
-function extractSignatureValue(header: string, label: string): Buffer | string {
+function extractSignatureValue(header: string, label: string): Uint8Array | string {
   const prefix = `${label}=:`;
   const start = header.indexOf(prefix);
   if (start === -1) return `signature has no entry for ${label}`;
@@ -238,5 +210,9 @@ function extractSignatureValue(header: string, label: string): Buffer | string {
   const end = header.indexOf(":", bodyStart);
   if (end === -1) return "malformed signature value";
 
-  return Buffer.from(header.slice(bodyStart, end), "base64");
+  try {
+    return Uint8Array.fromBase64(header.slice(bodyStart, end));
+  } catch {
+    return "signature value is not valid base64";
+  }
 }

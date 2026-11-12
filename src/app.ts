@@ -1,14 +1,16 @@
 import { Hono } from "hono";
 
 import { config } from "./config";
-import { createPublicKeyLoader } from "./enroute/hooks/key";
+import { decodeHookRequest } from "./enroute/hooks/codec";
+import { dispatchHook } from "./enroute/hooks/dispatch";
+import { createPublicKeyLoader } from "./enroute/hooks/keys";
 import { verifyHookSignature } from "./enroute/hooks/signature";
 
 export interface AppOptions {
   /** Exactly the `hooks.endpoint_url` Enroute is configured with. */
   hooksUrl: string;
   /** Returns the deployment public key, or undefined while it is unavailable. */
-  getHookPublicKey: () => string | undefined;
+  getHookPublicKey: () => string | undefined | Promise<string | undefined>;
   /** Current time in Unix seconds. Injected so tests need no clock control. */
   now?: () => number;
 }
@@ -36,14 +38,14 @@ export function createApp(options: AppOptions): Hono {
   app.post("/api/enroute/hooks", async (c) => {
     const body = new Uint8Array(await c.req.arrayBuffer());
 
-    const publicKeyPem = options.getHookPublicKey();
+    const publicKeyPem = await options.getHookPublicKey();
     if (!publicKeyPem) {
       // Distinct from 401 on purpose: "I cannot check" is not "you are lying".
       console.error("[hooks] signing key unavailable; refusing the call");
       return c.text("hook signing key not configured\n", 500);
     }
 
-    const result = verifyHookSignature({
+    const result = await verifyHookSignature({
       endpointUrl: options.hooksUrl,
       headers: c.req.raw.headers,
       body,
@@ -56,10 +58,11 @@ export function createApp(options: AppOptions): Hono {
       return c.text("invalid hook signature\n", 401);
     }
 
-    // An empty HookResponse says "not implemented". Enroute refuses the Git
-    // request rather than proceeding on an answer nobody gave. The dispatch
-    // that fills this in comes with `authorize`.
-    return new Response(new Uint8Array(0), {
+    // The body selects the call, not the URL. A body that decodes to nothing
+    // becomes an empty answer, which Enroute reads as "not implemented".
+    const answer = dispatchHook(decodeHookRequest(body));
+
+    return new Response(answer, {
       status: 200,
       headers: { "content-type": "application/x-protobuf" },
     });

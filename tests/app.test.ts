@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { concat, lengthDelimited, text } from "./proto";
+
 import { createApp } from "../src/app";
 
 /** The published Enroute test vector, as in tests/signature.test.ts. */
@@ -26,6 +28,56 @@ const signedHeaders = () =>
   });
 
 const hello = () => new TextEncoder().encode("hello");
+
+/**
+ * Sign a request with a freshly generated Ed25519 key.
+ *
+ * The published vector cannot serve here: it is a signature over the bytes
+ * "hello", and this test needs a real protobuf body. Signing our own is still
+ * honest — the vector tests in tests/signature.test.ts are what prove the
+ * verifier, and this only proves the route is wired to it.
+ */
+async function selfSigned(body: Uint8Array) {
+  const pair = (await crypto.subtle.generateKey("Ed25519", true, [
+    "sign",
+    "verify",
+  ])) as CryptoKeyPair;
+  const spki = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
+  const publicKeyPem = `-----BEGIN PUBLIC KEY-----\n${spki.toBase64()}\n-----END PUBLIC KEY-----`;
+
+  const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  const keyid = new Bun.CryptoHasher("sha256")
+    .update(`{"crv":"Ed25519","kty":"OKP","x":"${jwk.x}"}`)
+    .digest("base64url");
+
+  const digest = `sha-256=:${new Bun.CryptoHasher("sha256").update(body).digest("base64")}:`;
+  const params =
+    `("@method" "@authority" "@path" "content-digest")` +
+    `;created=${VECTOR.created};keyid="${keyid}"`;
+
+  const url = new URL(VECTOR.endpointUrl);
+  const base = [
+    `"@method": POST`,
+    `"@authority": ${url.host}`,
+    `"@path": ${url.pathname}`,
+    `"content-digest": ${digest}`,
+    `"@signature-params": ${params}`,
+  ].join("\n");
+
+  const signature = new Uint8Array(
+    await crypto.subtle.sign("Ed25519", pair.privateKey, new TextEncoder().encode(base)),
+  );
+
+  return {
+    publicKeyPem,
+    headers: new Headers({
+      "content-type": "application/x-protobuf",
+      "content-digest": digest,
+      "signature-input": `sig1=${params}`,
+      signature: `sig1=:${signature.toBase64()}:`,
+    }),
+  };
+}
 
 function appWithKey() {
   return createApp({
@@ -56,10 +108,20 @@ describe("hook route", () => {
   });
 
   test("accepts a correctly signed request and answers an empty HookResponse", async () => {
-    const res = await appWithKey().request("/api/enroute/hooks", {
+    // A real HookRequest: authorize(repo_path = "acme/widgets.git").
+    const body = concat(lengthDelimited(1, concat(text(1, "acme/widgets.git"))));
+    const signed = await selfSigned(body);
+
+    const app = createApp({
+      hooksUrl: VECTOR.endpointUrl,
+      getHookPublicKey: () => signed.publicKeyPem,
+      now: () => VECTOR.created,
+    });
+
+    const res = await app.request("/api/enroute/hooks", {
       method: "POST",
-      headers: signedHeaders(),
-      body: hello(),
+      headers: signed.headers,
+      body,
     });
 
     expect(res.status).toBe(200);

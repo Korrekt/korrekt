@@ -130,9 +130,11 @@ http://api.github.localhost {
       The two are deliberately different — "I cannot check" is not "you are lying".
 - [x] Verifier reproduces **both** published Enroute test vectors, and the derived RFC 7638
       thumbprint matches Enroute's published `keyid` bit for bit.
-- [ ] Every one of the four hook bodies has a `bun test` unit test built from a captured
-      real payload, including a `pre_receive` where `oldObjectId` is absent (branch create).
-      *Blocked on the protobuf codec.*
+- [x] Every one of the four hook bodies has a `bun test` unit test, built by hand at the
+      wire level, including a `pre_receive` where `oldObjectId` is absent (branch create)
+      and a delete, which arrives with `force: false`.
+      *Still owed: one captured real `HookRequest` from a live Enroute as a fixture, to
+      prove the hand-built encoder and Enroute's agree.*
 - [ ] Responses: a refusal is a field inside a `200`, never a status code.
 
 ### 1.2 Token issuance

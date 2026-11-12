@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { keyThumbprint, verifyHookSignature } from "../src/enroute/hooks/signature";
+import { loadHookKey } from "../src/enroute/hooks/keys";
+import { verifyHookSignature } from "../src/enroute/hooks/signature";
 
 /**
  * The published test vector, from
@@ -59,17 +60,16 @@ const VECTOR_2 = {
   path: "/api/enroute/hooks",
 } as const;
 
-describe("keyThumbprint", () => {
+describe("loadHookKey", () => {
   test("derives the keyid Enroute publishes for the test key", async () => {
-    const { createPublicKey } = await import("node:crypto");
-    expect(keyThumbprint(createPublicKey(VECTOR.publicKeyPem))).toBe(VECTOR.keyid);
+    expect((await loadHookKey(VECTOR.publicKeyPem)).thumbprint).toBe(VECTOR.keyid);
   });
 });
 
 describe("verifyHookSignature", () => {
   for (const [name, vector] of Object.entries({ VECTOR_1, VECTOR_2 })) {
-    test(`${name}: the published vector verifies`, () => {
-      const result = verifyHookSignature({
+    test(`${name}: the published vector verifies`, async () => {
+      const result = await verifyHookSignature({
         endpointUrl: vector.endpointUrl,
         headers: headers({
           authority: vector.authority,
@@ -85,8 +85,8 @@ describe("verifyHookSignature", () => {
     });
   }
 
-  test("a changed body fails at the digest step", () => {
-    const result = verifyHookSignature({
+  test("a changed body fails at the digest step", async () => {
+    const result = await verifyHookSignature({
       endpointUrl: VECTOR_1.endpointUrl,
       headers: headers({
         authority: VECTOR_1.authority,
@@ -102,8 +102,8 @@ describe("verifyHookSignature", () => {
     if (!result.ok) expect(result.reason).toBe("content-digest does not match the body");
   });
 
-  test("a created of 0 fails at the skew step", () => {
-    const result = verifyHookSignature({
+  test("a created of 0 fails at the skew step", async () => {
+    const result = await verifyHookSignature({
       endpointUrl: VECTOR_1.endpointUrl,
       headers: headers({
         authority: VECTOR_1.authority,
@@ -120,8 +120,8 @@ describe("verifyHookSignature", () => {
     if (!result.ok) expect(result.reason).toContain("outside");
   });
 
-  test("a clock more than five minutes ahead is refused too", () => {
-    const result = verifyHookSignature({
+  test("a clock more than five minutes ahead is refused too", async () => {
+    const result = await verifyHookSignature({
       endpointUrl: VECTOR_1.endpointUrl,
       headers: headers({
         authority: VECTOR_1.authority,
@@ -136,10 +136,10 @@ describe("verifyHookSignature", () => {
     expect(result.ok).toBe(false);
   });
 
-  test("refuses a component list without content-digest", () => {
+  test("refuses a component list without content-digest", async () => {
     // The attack this blocks: drop the digest from the covered set, and the
     // signature stops saying anything about the body.
-    const result = verifyHookSignature({
+    const result = await verifyHookSignature({
       endpointUrl: VECTOR_1.endpointUrl,
       headers: headers({
         authority: VECTOR_1.authority,
@@ -156,8 +156,8 @@ describe("verifyHookSignature", () => {
     if (!result.ok) expect(result.reason).toContain("unexpected covered components");
   });
 
-  test("refuses an unknown keyid", () => {
-    const result = verifyHookSignature({
+  test("refuses an unknown keyid", async () => {
+    const result = await verifyHookSignature({
       endpointUrl: VECTOR_1.endpointUrl,
       headers: headers({
         authority: VECTOR_1.authority,
@@ -174,10 +174,10 @@ describe("verifyHookSignature", () => {
     if (!result.ok) expect(result.reason).toContain("unknown keyid");
   });
 
-  test("refuses the right signature against a different configured authority", () => {
+  test("refuses the right signature against a different configured authority", async () => {
     // The failure everyone hits once: hooks.endpoint_url and the URL the
     // verifier was given disagree by one byte.
-    const result = verifyHookSignature({
+    const result = await verifyHookSignature({
       endpointUrl: "http://app:3000/enroute/hooks",
       headers: headers({
         authority: VECTOR_1.authority,
@@ -193,8 +193,8 @@ describe("verifyHookSignature", () => {
     if (!result.ok) expect(result.reason).toBe("signature does not verify");
   });
 
-  test("refuses an unsigned request", () => {
-    const result = verifyHookSignature({
+  test("refuses an unsigned request", async () => {
+    const result = await verifyHookSignature({
       endpointUrl: VECTOR_1.endpointUrl,
       headers: new Headers({ "content-type": "application/x-protobuf" }),
       body: VECTOR.body,

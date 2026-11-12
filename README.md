@@ -93,9 +93,9 @@ A failing hook fails **every** Git request. That is the design, not a bug.
 
 ```sh
 bun install
-bun test          # unit tests, including the published Enroute signing vectors
-bunx tsc --noEmit # typecheck
-bun run dev       # run the app outside compose
+bun test    # unit tests, including the published Enroute signing vectors
+bun check   # typecheck, built into Bun
+bun run dev # run the app outside compose
 ```
 
 ## Layout

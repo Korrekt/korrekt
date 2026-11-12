@@ -43,16 +43,18 @@ and is committed.
 ```sh
 bun install
 bun test              # must pass before every commit
-bunx tsc --noEmit     # must be clean before every commit
+bun check             # must be clean before every commit (`tsc --noEmit`, built in)
 bun run dev           # app outside compose
 ```
 
-Dependencies are deliberately minimal — Hono is currently the only runtime
-dependency. Do not add one without a reason that survives the question "what
-does this do that thirty lines does not?"
+Dependencies are deliberately minimal — Hono is currently the **only** runtime
+dependency, and the goal is to keep it that way. Before adding one, check whether Bun
+already ships the API: `Bun.CryptoHasher` (hashing), `crypto.subtle` (Ed25519),
+`bun:sqlite`, `Bun.file`, `Bun.serve`, `Uint8Array.fromBase64`, `bun check`, `bun fmt`.
 
-Adding a dependency, changing the framework, or introducing a build step
-contradicts D14/D15. Discuss before doing it.
+Protobuf is decoded by hand in `src/enroute/hooks/wire.ts` — no protobuf package, no
+codegen (D14/D15). When the contract changes, update the field numbers in
+`src/enroute/hooks/codec.ts`; `proto/` stays the reference.
 
 ## Reference material
 
@@ -98,7 +100,7 @@ The hook path is security-critical. Tests are not optional there.
 - Name the governing decision (`D7`, `D12`) when code implements one.
 - Failures should be legible: distinct status codes for "I cannot check" (500)
   and "you are not who you say" (401).
-- Run `bun test` and `bunx tsc --noEmit` before committing.
+- Run `bun test` and `bun check` before committing.
 
 ## Commits
 
