@@ -1,0 +1,22 @@
+# Development routing for `gh`'s plain-HTTP paths.
+#
+# `gh` derives these prefixes itself: for hostname `github.localhost` it talks
+# to http://api.github.localhost/ (REST) and http://api.github.localhost/graphql
+# (GraphQL), and to http://github.localhost/ for the web/Git host.
+#
+# Two hostnames, two services, so Host-based routing is required here.
+# Git paths are passed through unstripped: the Enroute repository key must stay
+# equal to the URL path.
+
+http://github.localhost {
+	# Hooks live under /api/ because a repository may be named "enroute".
+	handle /api/* {
+		reverse_proxy app:3000
+	}
+
+	reverse_proxy enroute:8080
+}
+
+http://api.github.localhost {
+	reverse_proxy app:3000
+}

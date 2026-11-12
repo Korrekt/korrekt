@@ -1,0 +1,45 @@
+name: korrekt
+
+services:
+  # Enroute: Git smart HTTP + gRPC. No published ports at all — it does not
+  # terminate TLS and does not authenticate API callers, so 8080 and 50051 must
+  # never be reachable from outside this network (D2).
+  enroute:
+    image: ghcr.io/enroute-sh/enroute:0.4.0
+    # Hooks stay off until Phase 0.5 is green. Enable with ENROUTE_HOOKS_FLAGS,
+    # see .env.example and docs/phase-0-1-checklist.md.
+    command: >
+      dev --dir /data --host 0.0.0.0 ${ENROUTE_HOOKS_FLAGS:-}
+    volumes:
+      - enroute-data:/data
+
+  app:
+    build: .
+    environment:
+      PORT: "3000"
+      ENROUTE_GRPC: enroute:50051
+      ENROUTE_HOOKS_URL: http://app:3000/api/enroute/hooks
+      ENROUTE_HOOK_PUBKEY: /keys/hooks-signing-key.pub.pem
+    volumes:
+      # Read-only: Enroute generates this key into its data volume on first run
+      # with --hooks. Korrekt only ever reads the public half (D13).
+      - enroute-data:/keys:ro
+
+  # The only public entry point. Two hostnames must reach two services, so a
+  # proxy is required even in development.
+  proxy:
+    image: caddy:2-alpine
+    ports:
+      # Port 80 is mandatory: `gh` rejects a --hostname containing a colon.
+      # Both loopback families, because *.localhost resolves to ::1 first and
+      # relying on a client's IPv4 fallback is a latent failure.
+      - "127.0.0.1:80:80"
+      - "[::1]:80:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - app
+      - enroute
+
+volumes:
+  enroute-data:

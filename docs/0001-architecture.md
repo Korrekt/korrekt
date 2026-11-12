@@ -274,11 +274,38 @@ source.
   `bun --bun next build`, `bun --bun next start` to actually get Bun's runtime. This is the
   single most common way a "Bun project" silently becomes a Node project.
 
+### D15 — Hono on Bun for the application service
+
+Four hook routes, a token minter, and the REST/GraphQL surfaces run on Hono, served by
+`Bun.serve` as one process.
+
+*Why:* Phase 0–1 is entirely API. Hono's handlers take and return standard `Request` and
+`Response`, which is the vocabulary every Enroute and GitHub reference already uses, so the
+framework disappears behind the protocol work. There is no build step, no server/client
+component distinction, and no routing convention to learn — which matters because the
+operator has used neither Hono nor Next.js. Next.js would mean learning React and a build
+pipeline in order to write four `POST` handlers, while its deployment model invites the
+multi-worker setup D7 forbids.
+
+*Consequences:*
+- Hono is the only runtime dependency at the start. `bun:sqlite`, `Bun.file` and `Bun.serve`
+  cover persistence and serving without packages.
+- No `--bun` prefix footgun: `bun src/index.ts` is the server, with no framework CLI in
+  between.
+- The UI, when it arrives after tier 1, is a separate service or a separate React app via
+  Vite. It may not reshape the API process.
+- `app.fetch` is the single entry point, so the whole HTTP surface is testable through
+  `app.request(...)` without binding a port.
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
 truth and the API was phase 6. That inverts the goal: the clients Korrekt must satisfy are
 `git` and `gh`, and neither needs a web page.
+
+**Next.js as the app framework.** Rejected for Phase 0–1 in favour of Hono (D15). It is not
+rejected forever: the UI arrives after tier 1 and can use Next.js as a separate service
+without disturbing the single-writer constraint.
 
 **GitLab as substrate.** Emulating GHES is the requirement; GitLab's API is a different
 product with its own object model.
@@ -312,10 +339,8 @@ walgit is the better starting point.
    is simpler; object store is more consistent with the rest of the system.
 5. **Backup.** JSONL snapshots are trivially copyable, but nothing schedules the copy yet.
 6. **Target GHES version** to emulate, since clients gate features on it.
-7. **App framework.** Next.js on Bun (supported, via `bun --bun next …`) versus Hono on Bun.
-   Phase 0–1 is API-only, so Next.js contributes nothing yet while inviting the exact
-   multi-worker deployment D7 forbids. Hono fits the constraint more closely; Next.js is
-   justified only by the UI that arrives after tier 1. Decide before Phase 0.4.
+
+Resolved: ~~app framework~~ — Hono on Bun, see D15.
 
 ## Verification log
 

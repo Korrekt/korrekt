@@ -44,22 +44,34 @@ Prod: one hostname, e.g. `git.korrekt.example`. `gh` will derive `/api/v3/` and
 services:
   enroute:
     image: ghcr.io/enroute-sh/enroute:0.4.0
-    command: ["dev", "--dir", "/data", "--host", "0.0.0.0",
-              "--hooks", "http://app:3000/api/enroute/hooks",
-              "--enable", "authorize"]
+    command: >
+      dev --dir /data --host 0.0.0.0 ${ENROUTE_HOOKS_FLAGS:-}
     volumes: ["enroute-data:/data"]
 ```
+
+Hooks stay disabled until 0.5 is green. Enable them in Phase 1 with:
+
+```sh
+ENROUTE_HOOKS_FLAGS="--hooks http://app:3000/api/enroute/hooks --enable authorize" \
+  docker compose up -d
+```
+
+A failing hook fails *every* Git request, so debugging hooks and Git together wastes a day.
 
 - [ ] Image tag is `0.4.0`, not `latest`, not `curl | sh`.
 - [ ] `--host 0.0.0.0` present.
 - [ ] No `ports:` for 8080 or 50051 on the enroute service. Nothing outside compose reaches
       either port; the proxy is the only public entry.
-- [ ] **Accept:** `docker compose logs enroute` shows the startup banner with
+- [ ] **Accept (after Phase 1):** `docker compose logs enroute` shows the startup banner with
       `hooks authorize -> http://app:3000/api/enroute/hooks`.
 
 ### 0.3 Reverse proxy with Host routing
 
 Two hostnames must reach two different services, so a proxy is required even in dev.
+
+**Port 80 is mandatory in dev.** `gh` rejects a `--hostname` containing a colon, so the
+plain-HTTP dev endpoint must be reachable on port 80. There is no `localhost:8080`
+workaround for `gh`.
 
 ```caddyfile
 http://github.localhost {
@@ -72,6 +84,9 @@ http://api.github.localhost {
 ```
 
 - [ ] Git paths are passed through unstripped, so the Enroute repo key equals the URL path.
+- [ ] Publish port 80 on **both** `127.0.0.1` and `[::1]`. `*.localhost` resolves to `::1`
+      first on this machine, so publishing only IPv4 makes every client silently rely on an
+      IPv4 fallback.
 - [ ] **Accept:** `curl -s -H 'Host: api.github.localhost' localhost/` reaches the app, and
       `curl -s -H 'Host: github.localhost' localhost/x.git/info/refs?service=git-upload-pack`
       reaches Enroute.
@@ -81,9 +96,8 @@ http://api.github.localhost {
 - [ ] `oven/bun:1` base image. Host toolchain is not used.
 - [ ] `bun install --frozen-lockfile` in the build; `bun.lock` committed, `node_modules`
       ignored.
-- [ ] If Next.js is chosen (open question 7): every script uses the `bun --bun` prefix, or
-      the runtime silently reverts to Node.
-- [ ] One long-lived process. No multi-worker, no serverless. See D7.
+- [ ] Hono on `Bun.serve`, one long-lived process. No multi-worker, no serverless. See D7 and
+      D15.
 - [ ] `/api/enroute/hooks` reserved and excluded from any auth middleware.
 - [ ] **Accept:** `docker compose up` and the app answers on both hostnames.
 
