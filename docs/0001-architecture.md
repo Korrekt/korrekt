@@ -79,7 +79,7 @@ storage, no rotation job, and no session store.
   signing secret, which revokes **all** tokens. This is the accepted trade-off; it is the
   same trade-off walgit documents for its own token format.
 - Mitigation: short lifetime (30 days), `sub` embedded so an incident is attributable.
-- Token verification happens in the `authorize` hook, not in Next.js middleware.
+- Token verification happens in the `authorize` hook, never in web-framework middleware.
 
 ### D5 — Authorization is a function of claims, not of tables
 
@@ -149,8 +149,9 @@ not fork. It also needs no server process, no migrations, and no ORM.
 **Escape hatch, with a trigger rather than a vibe:** if a second process is ever needed,
 or any single table exceeds ~100 000 records, replace the JSONL backend with SQLite
 behind the *same* `Store` interface. SQLite is not "a full SQL database" in the dreaded
-sense: no server, no daemon, one file, and `node:sqlite` ships with Node 22+. The interface
-must therefore be clean from the first commit — no leaking of array scans into callers.
+sense: no server, no daemon, one file, and `bun:sqlite` is built into the runtime. The
+interface must therefore be clean from the first commit — no leaking of array scans into
+callers.
 
 ### D8 — API-first, in three tiers
 
@@ -229,8 +230,9 @@ or re-encodes the body first breaks every call. And the reference implementation
 the *configured* URL, because that is what Enroute signed.
 
 *Consequences:*
-- Next.js (or any Node handler): `new Uint8Array(await request.arrayBuffer())`, used for
-  both the digest check and the protobuf decode. Never `request.json()`.
+- Read the body once as bytes: `new Uint8Array(await req.arrayBuffer())` — the same call in
+  `Bun.serve`, Hono and Next.js. Use those bytes for both the digest check and the protobuf
+  decode. Never `req.json()`.
 - With compose, `endpoint_url` is `http://app:3000/api/enroute/hooks`, so the verifier
   expects authority `app:3000`. Configure it through one env var and derive the expected
   authority from it.
@@ -248,6 +250,29 @@ key, injected as a secret.
 
 *Why:* The key must exist for Phase 1 to work at all, which is why the original plan's
 "proper secret management" in Phase 7 was too late.
+
+### D14 — Bun is the JavaScript toolchain
+
+Bun replaces Node, npm, Jest and the assembled toolchain. `oven/bun:1` is the base image.
+One tool installs, runs, tests and bundles.
+
+*Why:* The host already runs Bun 1.4.4, and its `node`/`npm` are Bun shims — so the earlier
+plan to "install inside a Node container to escape the shims" was working around a
+non-problem. Naming Bun explicitly removes an ambiguity rather than adding a dependency:
+TypeScript executes without a build step, `bun test` is Jest-compatible (which is what the
+security-critical hook-handler tests need), and `bun.lock` is text, so it reviews like
+source.
+
+*Consequences:*
+- Prefer `oven/bun:1` (Debian) over `oven/bun:1-alpine`. Both resolve; Alpine needs care
+  with native modules. Switch only if image size becomes a real problem.
+- Build with `bun install --frozen-lockfile`. `bun.lock` is committed; `node_modules` is not.
+- No `package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`. One lockfile, or the toolchain
+  is not standardised.
+- **Next.js requires `bun --bun`.** `bun run dev` executes Next's CLI, whose shebang is
+  `#!/usr/bin/env node`, which lands on Node. Scripts must read `bun --bun next dev`,
+  `bun --bun next build`, `bun --bun next start` to actually get Bun's runtime. This is the
+  single most common way a "Bun project" silently becomes a Node project.
 
 ## Rejected alternatives
 
@@ -287,6 +312,10 @@ walgit is the better starting point.
    is simpler; object store is more consistent with the rest of the system.
 5. **Backup.** JSONL snapshots are trivially copyable, but nothing schedules the copy yet.
 6. **Target GHES version** to emulate, since clients gate features on it.
+7. **App framework.** Next.js on Bun (supported, via `bun --bun next …`) versus Hono on Bun.
+   Phase 0–1 is API-only, so Next.js contributes nothing yet while inviting the exact
+   multi-worker deployment D7 forbids. Hono fits the constraint more closely; Next.js is
+   justified only by the UI that arrives after tier 1. Decide before Phase 0.4.
 
 ## Verification log
 
@@ -308,3 +337,6 @@ Checked against primary sources on 2026-11-12 rather than assumed:
   `GH_ENTERPRISE_TOKEN`, `x-oauth-scopes`, and `vnd.github` strings. It does **not**
   contain `x-ratelimit-limit` or `x-github-api-version`, so those headers are emitted for
   other clients but are not `gh`-blocking.
+- Bun 1.4.4 is installed on the host, and `oven/bun:1` plus `oven/bun:1-alpine` both
+  resolve from the local daemon. Bun documents Next.js support through
+  `bun --bun next dev|build|start`, which is why that prefix is mandatory in D14.

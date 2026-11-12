@@ -12,11 +12,11 @@ is green.
 | podman | absent | use `docker`, not `podman` |
 | git | 2.55.0 | fine; Enroute thin-pack quirk only affects < 2.50 |
 | gh | 2.45.0 | has `github.localhost` support — verified in the binary |
-| node / npm | Bun 1.4.4 shims (reports v26.3.0) | **do not run `npm install` on the host** |
+| bun | 1.4.4 | the toolchain (D14); `oven/bun:1` and `oven/bun:1-alpine` both resolve |
 
-The host `node` and `npm` are Bun compatibility shims. All dependency installation and all
-application execution happens in a container running an official Node image, so lockfiles
-stay npm-native and reproducible.
+Bun is authoritative: package manager, runtime, test runner, bundler. The host's `node` and
+`npm` are Bun shims and are not used directly. Exactly one lockfile exists — `bun.lock` —
+and it is committed.
 
 ---
 
@@ -78,7 +78,11 @@ http://api.github.localhost {
 
 ### 0.4 App skeleton in a container
 
-- [ ] Official `node` image, **not** the host toolchain.
+- [ ] `oven/bun:1` base image. Host toolchain is not used.
+- [ ] `bun install --frozen-lockfile` in the build; `bun.lock` committed, `node_modules`
+      ignored.
+- [ ] If Next.js is chosen (open question 7): every script uses the `bun --bun` prefix, or
+      the runtime silently reverts to Node.
 - [ ] One long-lived process. No multi-worker, no serverless. See D7.
 - [ ] `/api/enroute/hooks` reserved and excluded from any auth middleware.
 - [ ] **Accept:** `docker compose up` and the app answers on both hostnames.
@@ -109,8 +113,9 @@ http://api.github.localhost {
       configurable.
 - [ ] Non-`200`, empty `answer`, or timeout fails closed. Refusals are fields inside a `200`,
       never status codes.
-- [ ] **Accept:** every one of the four hook bodies has a unit test built from a captured
-      real payload, including a `pre_receive` where `oldObjectId` is absent (branch create).
+- [ ] **Accept:** every one of the four hook bodies has a `bun test` unit test built from a
+      captured real payload, including a `pre_receive` where `oldObjectId` is absent (branch
+      create).
 
 ### 1.2 Token issuance
 
