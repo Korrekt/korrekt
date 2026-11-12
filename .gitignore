@@ -5,3 +5,6 @@ data/
 !.env.example
 *.log
 .DS_Store
+
+# Shallow clone of enroute-sh/enroute at the pinned tag, for docs and protos.
+.reference/

@@ -1,39 +1,98 @@
 import { describe, expect, test } from "bun:test";
 
-import { app } from "../src/app";
+import { createApp } from "../src/app";
+
+/** The published Enroute test vector, as in tests/signature.test.ts. */
+const VECTOR = {
+  publicKeyPem: `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAJrQLj5P/89iXES9+vFgrIy29clF9CC/oPPsw3c5D0bs=
+-----END PUBLIC KEY-----`,
+  keyid: "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U",
+  created: 1700000000,
+  digest: "sha-256=:LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=:",
+  signature:
+    "sig1=:rZK1LaKQdmo1Sq9YvFhmnooiI81NeGj9dSHXwST7R7bVCP5QUJar7zjc1gRqFKLWzxeCj1syqPMmJGFyszwcAw==:",
+  endpointUrl: "http://forge.example.com/enroute/hooks",
+} as const;
+
+const signedHeaders = () =>
+  new Headers({
+    "content-type": "application/x-protobuf",
+    "content-digest": VECTOR.digest,
+    "signature-input":
+      `sig1=("@method" "@authority" "@path" "content-digest")` +
+      `;created=${VECTOR.created};keyid="${VECTOR.keyid}"`,
+    signature: VECTOR.signature,
+  });
+
+const hello = () => new TextEncoder().encode("hello");
+
+function appWithKey() {
+  return createApp({
+    hooksUrl: VECTOR.endpointUrl,
+    getHookPublicKey: () => VECTOR.publicKeyPem,
+    now: () => VECTOR.created,
+  });
+}
 
 describe("health", () => {
   test("GET /healthz answers", async () => {
-    const res = await app.request("/healthz");
+    const res = await appWithKey().request("/healthz");
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, service: "korrekt" });
   });
 });
 
-describe("enroute hooks", () => {
-  // The endpoint must exist and must fail closed until it is implemented.
-  // A 404 here would look like "route not mounted"; a 200 would silently
-  // authorise every Git request in the cluster.
-  test("POST /api/enroute/hooks fails closed", async () => {
-    const res = await app.request("/api/enroute/hooks", {
+describe("hook route", () => {
+  test("answers 401 to an unsigned request", async () => {
+    const res = await appWithKey().request("/api/enroute/hooks", {
       method: "POST",
       headers: { "content-type": "application/x-protobuf" },
-      body: new Uint8Array([0x0a, 0x02, 0x08, 0x01]),
+      body: hello(),
     });
 
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(401);
   });
 
-  test("accepts binary bodies without parsing them as JSON", async () => {
-    // Guards the D12 footgun: a handler that decodes JSON would reject this
-    // with 400 before reaching the logic, so the status alone is the signal.
-    const res = await app.request("/api/enroute/hooks", {
+  test("accepts a correctly signed request and answers an empty HookResponse", async () => {
+    const res = await appWithKey().request("/api/enroute/hooks", {
       method: "POST",
-      headers: { "content-type": "application/x-protobuf" },
-      body: new Uint8Array([0xff, 0xfe, 0x00, 0x01]),
+      headers: signedHeaders(),
+      body: hello(),
     });
 
-    expect(res.status).not.toBe(400);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/x-protobuf");
+    // An empty answer is deliberate: "not implemented", which makes Enroute
+    // refuse the Git request rather than guess.
+    expect((await res.arrayBuffer()).byteLength).toBe(0);
+  });
+
+  test("refuses a valid signature whose body was swapped", async () => {
+    const res = await appWithKey().request("/api/enroute/hooks", {
+      method: "POST",
+      headers: signedHeaders(),
+      body: new TextEncoder().encode("hellO"),
+    });
+
+    expect(res.status).toBe(401);
+  });
+
+  test("answers 500 when the signing key is not available yet", async () => {
+    const app = createApp({
+      hooksUrl: VECTOR.endpointUrl,
+      getHookPublicKey: () => undefined,
+      now: () => VECTOR.created,
+    });
+
+    const res = await app.request("/api/enroute/hooks", {
+      method: "POST",
+      headers: signedHeaders(),
+      body: hello(),
+    });
+
+    // Distinct from 401 on purpose: "I cannot check" is not "you are lying".
+    expect(res.status).toBe(500);
   });
 });
