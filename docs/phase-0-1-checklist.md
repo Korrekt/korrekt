@@ -116,20 +116,24 @@ http://api.github.localhost {
 
 ### 1.1 The hook endpoint
 
-- [ ] `POST /api/enroute/hooks`, `Content-Type: application/x-protobuf`.
-- [ ] Body read exactly once as raw bytes:
+- [x] `POST /api/enroute/hooks`, `Content-Type: application/x-protobuf`.
+- [x] Body read exactly once as raw bytes:
       `new Uint8Array(await request.arrayBuffer())`. Same bytes for digest check and decode.
       Never `request.json()`.
-- [ ] Signature verified **before** parsing, against the authority and path of
+- [x] Signature verified **before** parsing, against the authority and path of
       `hooks.endpoint_url` — which is `app:3000` and `/api/enroute/hooks`, not the public
       hostname.
-- [ ] Public key read from the Enroute volume (`/data/hooks-signing-key.pub.pem`); path
-      configurable.
-- [ ] Non-`200`, empty `answer`, or timeout fails closed. Refusals are fields inside a `200`,
-      never status codes.
-- [ ] **Accept:** every one of the four hook bodies has a `bun test` unit test built from a
-      captured real payload, including a `pre_receive` where `oldObjectId` is absent (branch
-      create).
+- [x] Public key read from the Enroute volume (`/data/hooks-signing-key.pub.pem`); path
+      configurable. Loaded lazily, because Enroute writes it on first run and a boot-time
+      read would race.
+- [x] Fails closed: `401` for a bad signature, `500` when the key is not yet available.
+      The two are deliberately different — "I cannot check" is not "you are lying".
+- [x] Verifier reproduces **both** published Enroute test vectors, and the derived RFC 7638
+      thumbprint matches Enroute's published `keyid` bit for bit.
+- [ ] Every one of the four hook bodies has a `bun test` unit test built from a captured
+      real payload, including a `pre_receive` where `oldObjectId` is absent (branch create).
+      *Blocked on the protobuf codec.*
+- [ ] Responses: a refusal is a field inside a `200`, never a status code.
 
 ### 1.2 Token issuance
 

@@ -1,0 +1,108 @@
+# AGENTS.md
+
+Working notes for coding agents in this repository. Read this before changing
+anything, then read `docs/0001-architecture.md` — its decisions are binding, not
+suggestions.
+
+## What this project is
+
+A self-hosted Git forge that presents itself to clients as a GitHub Enterprise
+Server. `git`, `gh` and editor integrations are the customers; the web UI is not.
+
+[Enroute](https://enroute.sh) serves Git smart HTTP, stores objects, and holds
+refs. Korrekt (this repo) owns identity, policy, and review state, and answers
+Enroute's signed hooks. **Do not implement any part of the Git wire protocol.**
+If a task looks like pack negotiation, it is already solved by Enroute.
+
+## Non-negotiable constraints
+
+Each of these has a silent failure mode. They are not stylistic.
+
+| # | Rule | Why |
+|---|---|---|
+| 1 | Never install Enroute on the host. Containers only, tag pinned to `0.4.0`, never `latest`. | `latest` moves and is rebuilt; `0.x` can change the storage format |
+| 2 | Never publish Enroute's ports `8080` or `50051`. | It does not terminate TLS and does not authenticate API callers |
+| 3 | Read the hook body **once** as bytes: `new Uint8Array(await c.req.arrayBuffer())` | The signature covers the exact bytes that arrived; re-encoding breaks every call |
+| 4 | Never `c.req.json()` on the hook route | Same reason, and it fails as a 400 with no clue |
+| 5 | Verify signatures against `ENROUTE_HOOKS_URL`, never the arriving `Host`/path | A proxy rewrites those; Enroute signed the configured string |
+| 6 | Verify the `Content-Digest` against the bytes yourself | The signature covers the *header*, never the body |
+| 7 | Refuse any covered-component list except `("@method" "@authority" "@path" "content-digest")` | Otherwise a caller drops `content-digest` and signs nothing about the body |
+| 8 | Take the algorithm from the key, never from `alg` in the message | A caller who picks `alg` picks something it can forge |
+| 9 | Every hook failure fails closed | A failing hook fails the Git request. That is correct |
+| 10 | Merges are commits Korrekt pushes, never `UpdateRefs` | `UpdateRefs` does not run `pre_receive`, so it bypasses all policy |
+| 11 | A push may not create a repository | Answer `DENIAL_NOT_FOUND` for unknown keys, or anyone can mint repos |
+| 12 | Exactly one writer process | The JSONL projection is not safe with two. No multi-worker, no serverless |
+| 13 | No SQL database unless the documented trigger fires | See D7: a second process, or >100k records in one table |
+| 14 | Do not push to a remote | No remote is configured; commits stay local |
+
+## Toolchain
+
+**Bun only.** No `npm`, `pnpm`, `yarn`, or Node. `bun.lock` is the one lockfile
+and is committed.
+
+```sh
+bun install
+bun test              # must pass before every commit
+bunx tsc --noEmit     # must be clean before every commit
+bun run dev           # app outside compose
+```
+
+Dependencies are deliberately minimal — Hono is currently the only runtime
+dependency. Do not add one without a reason that survives the question "what
+does this do that thirty lines does not?"
+
+Adding a dependency, changing the framework, or introducing a build step
+contradicts D14/D15. Discuss before doing it.
+
+## Reference material
+
+`.reference/enroute/` is a shallow clone of `enroute-sh/enroute` at tag `v0.4.0`,
+which matches the pinned image. **Read it instead of fetching from the web.**
+
+| Path | Contains |
+|---|---|
+| `.reference/enroute/docs/reference/hooks.md` | Every hook field |
+| `.reference/enroute/docs/reference/verify-the-signature.md` | Signing spec and test vector |
+| `.reference/enroute/skills/build-on-enroute/references/signature.md` | The signing base, step by step |
+| `.reference/enroute/docs/build/0*.md` | The seven-chapter TypeScript tutorial |
+| `.reference/enroute/docs/patterns/*.md` | Protected branches, merge requests, CI |
+| `.reference/enroute/proto/` | The contract; `proto/` here is a copy |
+
+It is gitignored. Recreate with:
+
+```sh
+git clone --depth 1 --branch v0.4.0 \
+  https://github.com/enroute-sh/enroute.git .reference/enroute
+```
+
+Protos in `proto/` are vendored from that tag. If you update them, update the
+pinned image tag at the same time or they will disagree.
+
+## Testing
+
+The hook path is security-critical. Tests are not optional there.
+
+- Validate the verifier against the **published Enroute test vector**, not
+  against your own output. `tests/signature.test.ts` does this; keep it working.
+- Also test the failure cases the Enroute docs prescribe: a changed body, a
+  `created` of `0`, and a signature against a different configured authority.
+- Inject the clock (`now`) rather than reading the wall clock, or the skew checks
+  cannot be tested.
+- Route tests go through `createApp({ ... })` with injected options rather than
+  the module-level `app`, so no file system or environment is involved.
+
+## Style
+
+- Comments explain **why**, especially where a decision is counter-intuitive or
+  security-relevant. Do not narrate what the code does.
+- Name the governing decision (`D7`, `D12`) when code implements one.
+- Failures should be legible: distinct status codes for "I cannot check" (500)
+  and "you are not who you say" (401).
+- Run `bun test` and `bunx tsc --noEmit` before committing.
+
+## Commits
+
+- Commit continuously; do not leave work uncommitted across tasks.
+- Conventional-commit prefixes (`feat`, `fix`, `docs`, `chore`, `test`).
+- The body should explain the reasoning and the trade-off, not restate the diff.
+- Never push.
