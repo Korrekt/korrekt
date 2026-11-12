@@ -1,0 +1,310 @@
+# 0001 — Architecture
+
+- **Status:** Accepted
+- **Date:** 2026-11-12
+- **Supersedes:** the "Build a Git Web Interface / Lightweight Forge on Enroute" plan of 2026-11-12
+- **Scope:** substrate, transport, identity, persistence, API surface
+
+## Context
+
+Korrekt is a self-hosted code host. It is not a Git implementation. Enroute terminates
+Git smart HTTP, stores repository objects in an object store, and keeps refs in a
+replicated log. Everything product-shaped — identity, policy, review state — belongs to
+Korrekt.
+
+One goal shapes every decision below:
+
+> **Existing tools should believe they are talking to an on-premises GitHub Enterprise
+> Server.** `git`, `gh`, VS Code, and CI scripts are the primary clients. A bespoke web
+> UI is a convenience, not the product.
+
+Operator constraints, in order of force:
+
+1. Nothing installed on the host. Everything runs in containers.
+2. HTTPS only.
+3. Exactly one upstream identity provider (OIDC).
+4. Avoid operating a SQL database if it can be avoided honestly.
+
+## Decisions
+
+### D1 — HTTPS-only Git transport
+
+No SSH, no `git://`. Single transport, single auth surface: one `Authorization` header.
+
+*Why:* Enroute supports only Git smart HTTP; SSH is roadmap. Choosing HTTPS-only is not
+a concession, it is the substrate's only mode, and it collapses the auth story to one
+code path.
+
+*Consequences:* `git` needs an HTTP credential. Credential helpers, `netrc`, and `gh`
+token storage are the only mechanisms users need.
+
+### D2 — Everything containerized, image versions pinned
+
+Enroute runs from `ghcr.io/enroute-sh/enroute:0.4.0`, never `latest` and never
+`curl | sh`. Compose from the first commit, not at deployment time.
+
+*Why:* The operator will not install Enroute on the host. Separately, Enroute documents
+that `latest` moves and can be rebuilt while a version tag names one image and is not
+rebuilt; and that storage format and configuration keys may change in any `0.x`
+release, with no rolling upgrade and no supported downgrade.
+
+*Consequences:* `--host 0.0.0.0` is mandatory inside the container, or the published
+ports reach a loopback-bound listener. Port 50051 (gRPC) is never published, because
+Enroute does not terminate TLS or authenticate API callers.
+
+### D3 — One upstream IdP; no session or user tables
+
+OIDC authorization-code flow against a single issuer. Sessions are a signed cookie
+(JWE). Identity is the token's claims: `sub`, `email`, `name`, `groups`.
+
+*Why:* A users table, a sessions table, and a collaborators table are three
+synchronisation problems and three sources of truth for one fact — who someone is. The
+IdP already owns that fact.
+
+*Consequences:* Korrekt has no user records. Anything that needs a durable handle on a
+person uses the IdP `sub` string. If an IdP is unavailable, sign-in is unavailable; that
+is accepted.
+
+### D4 — One stateless HMAC access token as the only Git/`gh` credential
+
+The web UI can mint an access token: `HMAC(secret, {sub, email, groups, exp})`. That
+token is simultaneously the Git password (HTTP Basic) and the `gh` token.
+
+*Why:* IdP ID tokens expire in minutes. Git credential helpers and `gh` cache tokens, so
+handing them a short-lived JWT produces unreproducible 401s. A stateless token needs no
+storage, no rotation job, and no session store.
+
+*Consequences and limits:*
+- Revoking a single token requires a revocation list (small JSONL) or rotating the
+  signing secret, which revokes **all** tokens. This is the accepted trade-off; it is the
+  same trade-off walgit documents for its own token format.
+- Mitigation: short lifetime (30 days), `sub` embedded so an incident is attributable.
+- Token verification happens in the `authorize` hook, not in Next.js middleware.
+
+### D5 — Authorization is a function of claims, not of tables
+
+Access = `f(claims, repoKey)`. Example scheme: a group named `korrekt:<owner>:write`
+grants write on `owner/*`; `korrekt:<owner>:read` grants read.
+
+*Why:* Enroute asks Korrekt "may this actor do this?" on every Git request. If the answer
+is a pure function of claims already in the token, there is nothing to look up, nothing
+to keep in sync, and nothing to denormalise.
+
+*Consequences:* Group naming becomes a public contract. Renaming a group is a breaking
+change equivalent to a permission change.
+
+### D6 — Enroute is the source of truth for repositories; Korrekt owns policy and review
+
+| Fact | Owner |
+|---|---|
+| Repository existence, key | Enroute |
+| Refs, default branch, commit graph, trees, blobs, diffs | Enroute |
+| Who exists | IdP |
+| Who may do what | Korrekt (from claims) |
+| Pull requests, issues, comments, reviews | Korrekt |
+
+*Why:* Duplicating the repository list into Korrekt creates a second authority that can
+disagree with the first. `ListRepositories` and `ListRefs` already answer "what repos are
+there and what is the default branch".
+
+*Consequences:* A repository list built from Korrekt's data will be stale. Build it from
+Enroute, then filter by claims.
+
+### D7 — Persistence: append-only JSONL with an in-memory projection
+
+The only state Korrekt truly owns is review state: pull requests, issues, comments,
+reviews. That is an append-heavy, read-by-key dataset.
+
+```
+data/<owner>/<repo>/pulls.jsonl
+data/<owner>/<repo>/issues.jsonl
+data/<owner>/<repo>/comments.jsonl
+data/<owner>/<repo>/snapshot.json      # folded projection, replaced atomically
+data/revocations.jsonl
+```
+
+- Append on mutation, then `fsync`.
+- Keep projections in memory behind a `Store` interface.
+- Fold to `snapshot.json` on a size or time threshold; write to `tmp` then `rename`, which
+  is atomic on the same filesystem.
+- On boot: read snapshot, replay the tail.
+
+*Why:* It mirrors the substrate. Enroute is a replicated log plus a projection; walgit is
+a WAL plus a projection. This is the same shape one level up, so the mental model does
+not fork. It also needs no server process, no migrations, and no ORM.
+
+*Consequences — these are real, not theoretical:*
+1. **Exactly one writer process, forever.** Use a `globalThis` singleton so dev HMR
+   reloads do not double-load. Any multi-worker or serverless deployment silently
+   corrupts data. This is a deployment constraint, not a preference.
+2. **Allocation is read-modify-write.** Issue and PR numbers are per-repository counters.
+   Safe with one writer; never safe with two.
+3. **No indexes.** Filtering by state/label/assignee and sorting by `updated_at` are O(n)
+   scans. Acceptable to ~10⁴ records per repository; not to 10⁷.
+4. **Lost updates.** HTTP handlers interleave at `await` points even in one process. Every
+   record carries a version counter and writes are compare-and-set.
+5. **ETags are our job.** Clients send `If-None-Match`; we need a stable content hash per
+   resource.
+
+**Escape hatch, with a trigger rather than a vibe:** if a second process is ever needed,
+or any single table exceeds ~100 000 records, replace the JSONL backend with SQLite
+behind the *same* `Store` interface. SQLite is not "a full SQL database" in the dreaded
+sense: no server, no daemon, one file, and `node:sqlite` ships with Node 22+. The interface
+must therefore be clean from the first commit — no leaking of array scans into callers.
+
+### D8 — API-first, in three tiers
+
+The web UI is a client of Korrekt's own API. It is built after the API, not before.
+
+| Tier | Surface | Unlocks | Cost |
+|---|---|---|---|
+| 0 | Git smart HTTP + `authorize` | `git`, VS Code built-in SCM, `gh repo clone` | Enroute does it |
+| 1 | REST subset under `/api/v3` | `gh auth`, `gh repo view/list/clone`, `gh api`, GitLens, scripts | Moderate |
+| 2 | GraphQL subset under `/api/graphql` | `gh pr *`, `gh issue *`, VS Code GitHub Pull Requests extension | **Largest single item in the project** |
+
+*Why tier 2 cannot be deferred into "nice to have":* `gh` implements pull requests and
+issues over GraphQL, verified in `cli/cli`: `CreatePullRequest`,
+`closePullRequest`, `reopenPullRequest`, `markPullRequestReadyForReview`,
+`convertPullRequestToDraft`, `suggestedActors`, and PR listing are all GraphQL. Only
+incidental operations such as `DELETE /repos/{o}/{r}/git/refs/heads/{b}` use REST.
+
+*Consequences:*
+- `gh` builds GraphQL queries dynamically from Go structs with aliases, fragments and
+  variables, so query shape varies per command. Stubbed responses are impossible; a real
+  schema and executor are required.
+- Tier 2 is therefore a **schema-authoring** project. Use `graphql-js` and hand-write the
+  types against GitHub's published public schema as the reference. Do not hand-roll a
+  parser.
+- Check in for a go/no-go after tier 1. Tier 1 already makes the repository half of the
+  product usable with `gh`.
+
+### D9 — Present as GitHub Enterprise Server
+
+`https://HOST/api/v3/` for REST, `https://HOST/api/graphql` for GraphQL, `HOST` for Git.
+
+*Why:* For any host that is not `github.com`, not `*.ghe.com`, and not `github.localhost`,
+`gh` derives exactly those prefixes and hardcodes `https://`. Presenting as GHES also puts
+`gh` on its older, simpler code paths — its source carries comments such as *"Use ID-based
+mutation (requestReviews) for GHES compatibility"*.
+
+*Consequences:*
+- Emulating an older GHES is easier than emulating github.com. Choose a target GHES version
+  and state it in the docs; clients gate features on it.
+- `gh` reads `GH_ENTERPRISE_TOKEN` / `GITHUB_ENTERPRISE_TOKEN` for such a host — **not**
+  `GH_TOKEN`. Scripts and CI must be told.
+- Local development uses `github.localhost`, the only host `gh` will talk to over plain
+  HTTP (see the checklist).
+
+### D10 — A push may not create a repository
+
+`authorize` returns `DENIAL_NOT_FOUND` for any repo key Korrekt does not know.
+
+*Why:* With no `authorize` hook, Enroute treats the URL path minus `.git` as the repo key
+and a push creates it. That default is incompatible with a permissioned product: anyone
+who can reach the Git listener could mint repositories.
+
+*Consequences:* Repository creation is an explicit Korrekt operation that calls
+`CreateRepository`. The alternative — auto-create gated on a claim — remains available but
+is deliberately not the default.
+
+### D11 — Merges are commits Korrekt pushes; never `UpdateRefs`
+
+Merge commits are constructed by Korrekt and delivered as a push, so `pre_receive` runs.
+
+*Why:* `UpdateRefs` on the Enroute API does **not** run `pre_receive`; the docs are explicit
+that there the caller is your own application. Merging by moving a ref over the API
+therefore bypasses branch protection, review gates, and anything else implemented in the
+hook. Enroute also creates no merge commits, so Korrekt must build them.
+
+*Consequences:* Merge is the slow path — construct commit, push, wait for hooks — and that
+is correct. Any "fast merge" shortcut is a policy hole by construction.
+
+### D12 — Hooks are binary protobuf, verified against the configured URL
+
+Route: `/api/enroute/hooks`. Body: raw bytes, once. Signature verified against the
+authority and path of `hooks.endpoint_url`, not the arriving `Host`.
+
+*Why:* The signature covers exactly the bytes that arrived, so any framework that parses
+or re-encodes the body first breaks every call. And the reference implementation verifies
+the *configured* URL, because that is what Enroute signed.
+
+*Consequences:*
+- Next.js (or any Node handler): `new Uint8Array(await request.arrayBuffer())`, used for
+  both the digest check and the protobuf decode. Never `request.json()`.
+- With compose, `endpoint_url` is `http://app:3000/api/enroute/hooks`, so the verifier
+  expects authority `app:3000`. Configure it through one env var and derive the expected
+  authority from it.
+- The route lives under `/api/` because a repository may be named `enroute`.
+- The route must be excluded from any auth middleware; it is machine traffic carrying a
+  signature, not a session.
+- `post_receive` is best-effort and at-most-once. Anything whose correctness depends on
+  being told (CI status, mirrors) needs its own record and reconciliation, not the hook.
+
+### D13 — Hook signing key from the Enroute-managed volume in dev, operator-supplied in prod
+
+Dev: Enroute generates `hooks-signing-key.pem` / `.pub.pem` into its data volume on first
+run with `--hooks`; Korrekt reads the public key from there. Prod: an operator-supplied
+key, injected as a secret.
+
+*Why:* The key must exist for Phase 1 to work at all, which is why the original plan's
+"proper secret management" in Phase 7 was too late.
+
+## Rejected alternatives
+
+**Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
+truth and the API was phase 6. That inverts the goal: the clients Korrekt must satisfy are
+`git` and `gh`, and neither needs a web page.
+
+**GitLab as substrate.** Emulating GHES is the requirement; GitLab's API is a different
+product with its own object model.
+
+**walgit as substrate.** Genuinely attractive and closer to the no-database instinct than
+Enroute: no database at all (WAL in an object store, manifest CAS as the only commit
+point), OIDC with stateless HMAC access tokens, per-repo `policy.json`, LFS, a web UI, and
+exactly-once webhooks — all MIT, from one binary.
+
+Not adopted, for three reasons specific to this product:
+- Its API is its own (`/{owner}/{repo}/api/*`), so it buys nothing toward the hardest
+  requirement, GitHub API compatibility.
+- It has no pull-request or issue model at all — policy and push rules, not review.
+- **No releases are published**, and its own README lists protected-URI clients and
+  large-repository performance as open release gates.
+
+Its ideas are adopted wholesale: D4 (stateless HMAC tokens), D5-ish per-repository policy,
+and D7's conviction that durable state can be a log.
+
+**Reconsider walgit** if tier 2 is dropped: in a world with no GitHub API requirement,
+walgit is the better starting point.
+
+## Open questions
+
+1. **Tier 2 go/no-go.** Decided after tier 1 ships. Decides whether `gh pr` ever works.
+2. **Token revocation.** Revocation list vs. secret rotation. Needs a decision before the
+   first external user.
+3. **Anonymous read.** Whether public repositories exist, and if so how `authorize` and
+   `visible_refs` treat an unauthenticated caller.
+4. **Where JSONL lives.** Container volume vs. the same object store Enroute uses. Volume
+   is simpler; object store is more consistent with the rest of the system.
+5. **Backup.** JSONL snapshots are trivially copyable, but nothing schedules the copy yet.
+6. **Target GHES version** to emulate, since clients gate features on it.
+
+## Verification log
+
+Checked against primary sources on 2026-11-12 rather than assumed:
+
+- Enroute ships `ghcr.io/enroute-sh/enroute:0.4.0`; `--host 0.0.0.0` is required in a
+  container; hooks reach a host app through `host.docker.internal` with `--add-host`.
+- Enroute supports Git smart HTTP only; SSH and `git://` are roadmap. It does not
+  terminate TLS or authenticate API callers. `UpdateRefs` does not run `pre_receive`.
+  `post_receive` is best-effort. Read limits: 100 repos/commits per page, 50 000
+  tree/diff entries.
+- `cli/cli` source: PR and issue operations are GraphQL (`api/queries_pr.go`).
+- `cli/cli` `internal/ghinstance/host.go`: GHES REST prefix `/api/v3/`, GraphQL
+  `/api/graphql`, both hardcoded `https://`.
+- `cli/go-gh` `pkg/auth/auth.go`: `IsEnterprise()` excludes `github.localhost`, which is
+  what makes plain-HTTP local development possible; `GH_ENTERPRISE_TOKEN` is used for
+  enterprise hosts.
+- Installed `gh 2.45.0` contains `github.localhost`, `api/v3`, `api/graphql`,
+  `GH_ENTERPRISE_TOKEN`, `x-oauth-scopes`, and `vnd.github` strings. It does **not**
+  contain `x-ratelimit-limit` or `x-github-api-version`, so those headers are emitted for
+  other clients but are not `gh`-blocking.

@@ -1,0 +1,162 @@
+# Phase 0–1 checklist
+
+Executable version of [0001-architecture.md](./0001-architecture.md). Each item has an
+acceptance criterion, not just an action. Tick in order; do not start Phase 1 until Phase 0
+is green.
+
+## Environment as found (2026-11-12)
+
+| Tool | Version | Note |
+|---|---|---|
+| docker | 29.9.3 | compose subcommand available |
+| podman | absent | use `docker`, not `podman` |
+| git | 2.55.0 | fine; Enroute thin-pack quirk only affects < 2.50 |
+| gh | 2.45.0 | has `github.localhost` support — verified in the binary |
+| node / npm | Bun 1.4.4 shims (reports v26.3.0) | **do not run `npm install` on the host** |
+
+The host `node` and `npm` are Bun compatibility shims. All dependency installation and all
+application execution happens in a container running an official Node image, so lockfiles
+stay npm-native and reproducible.
+
+---
+
+## Phase 0 — Containerized substrate
+
+### 0.1 Decide the hostnames
+
+Dev, forced by `gh`:
+
+| Host | Serves |
+|---|---|
+| `github.localhost` | Git smart HTTP (Enroute) + `/api/*` hooks |
+| `api.github.localhost` | REST at `/…`, GraphQL at `/graphql` |
+
+Prod: one hostname, e.g. `git.korrekt.example`. `gh` will derive `/api/v3/` and
+`/api/graphql` from it and require `https://`.
+
+- [ ] **Accept:** `getent hosts api.github.localhost` returns a loopback address.
+  If it does not, add `/etc/hosts` entries (operator action, one line each). systemd-resolved
+  usually answers `*.localhost`; glibc alone does not.
+
+### 0.2 Compose: Enroute, pinned and unpublished
+
+```yaml
+services:
+  enroute:
+    image: ghcr.io/enroute-sh/enroute:0.4.0
+    command: ["dev", "--dir", "/data", "--host", "0.0.0.0",
+              "--hooks", "http://app:3000/api/enroute/hooks",
+              "--enable", "authorize"]
+    volumes: ["enroute-data:/data"]
+```
+
+- [ ] Image tag is `0.4.0`, not `latest`, not `curl | sh`.
+- [ ] `--host 0.0.0.0` present.
+- [ ] No `ports:` for 8080 or 50051 on the enroute service. Nothing outside compose reaches
+      either port; the proxy is the only public entry.
+- [ ] **Accept:** `docker compose logs enroute` shows the startup banner with
+      `hooks authorize -> http://app:3000/api/enroute/hooks`.
+
+### 0.3 Reverse proxy with Host routing
+
+Two hostnames must reach two different services, so a proxy is required even in dev.
+
+```caddyfile
+http://github.localhost {
+	handle /api/* { reverse_proxy app:3000 }
+	reverse_proxy enroute:8080
+}
+http://api.github.localhost {
+	reverse_proxy app:3000
+}
+```
+
+- [ ] Git paths are passed through unstripped, so the Enroute repo key equals the URL path.
+- [ ] **Accept:** `curl -s -H 'Host: api.github.localhost' localhost/` reaches the app, and
+      `curl -s -H 'Host: github.localhost' localhost/x.git/info/refs?service=git-upload-pack`
+      reaches Enroute.
+
+### 0.4 App skeleton in a container
+
+- [ ] Official `node` image, **not** the host toolchain.
+- [ ] One long-lived process. No multi-worker, no serverless. See D7.
+- [ ] `/api/enroute/hooks` reserved and excluded from any auth middleware.
+- [ ] **Accept:** `docker compose up` and the app answers on both hostnames.
+
+### 0.5 Prove Git works before writing any product code
+
+- [ ] **Accept, with hooks still off:**
+      `git clone http://github.localhost/acme/widgets.git` after a first push succeeds.
+- [ ] **Accept:** `gh repo clone acme/widgets` clones via `http://github.localhost/…`.
+
+> Do not enable hooks until 0.5 is green. A failing hook fails every Git request, and
+> debugging two unknowns at once wastes a day.
+
+---
+
+## Phase 1 — Hooks, tokens, and REST tier 1
+
+### 1.1 The hook endpoint
+
+- [ ] `POST /api/enroute/hooks`, `Content-Type: application/x-protobuf`.
+- [ ] Body read exactly once as raw bytes:
+      `new Uint8Array(await request.arrayBuffer())`. Same bytes for digest check and decode.
+      Never `request.json()`.
+- [ ] Signature verified **before** parsing, against the authority and path of
+      `hooks.endpoint_url` — which is `app:3000` and `/api/enroute/hooks`, not the public
+      hostname.
+- [ ] Public key read from the Enroute volume (`/data/hooks-signing-key.pub.pem`); path
+      configurable.
+- [ ] Non-`200`, empty `answer`, or timeout fails closed. Refusals are fields inside a `200`,
+      never status codes.
+- [ ] **Accept:** every one of the four hook bodies has a unit test built from a captured
+      real payload, including a `pre_receive` where `oldObjectId` is absent (branch create).
+
+### 1.2 Token issuance
+
+- [ ] `HMAC(secret, {sub, email, groups, exp})` minted from the web session.
+- [ ] The token is accepted as a Git HTTP Basic password **and** as `gh`'s token.
+- [ ] **Accept:** a token minted in the browser authenticates `gh auth login --with-token`;
+      a token with `exp` in the past is refused.
+
+### 1.3 `authorize`
+
+- [ ] Verify token → claims. Unknown repo key → `DENIAL_NOT_FOUND` (D10).
+- [ ] No credential → `DENIAL_UNAUTHORIZED` with a `wwwAuthenticate` challenge. Without that
+      header, Git has no way to prompt and the user is stuck.
+- [ ] Read/write decided from group claims, not from a table (D5).
+- [ ] `actor` set to the IdP `sub`. Never an email, never the credential.
+- [ ] **Accept:** clone without a token is challenged; clone with a read-only token
+      succeeds; push with a read-only token is `DENIAL_FORBIDDEN`; push to an unknown repo
+      is `DENIAL_NOT_FOUND`.
+
+### 1.4 REST tier 1
+
+Minimum set: `/user`, `/meta`, `/rate_limit`, `/repos/{o}/{r}`, `/repos/{o}/{r}/contents/{path}`,
+`/repos/{o}/{r}/git/{refs,commits,trees,blobs}`.
+
+- [ ] `Accept: application/vnd.github+json` honoured.
+- [ ] `Link` header pagination; `ETag` + `304` on immutable resources.
+- [ ] `X-OAuth-Scopes` emitted — `gh auth status` reads it.
+- [ ] `X-RateLimit-*` and `X-GitHub-Api-Version` emitted for other clients. Verified not to be
+      `gh`-blocking in 2.45.0, so do not spend a day on them.
+- [ ] **Accept:** `gh repo list`, `gh repo view acme/widgets`, `gh api /user` all succeed
+      against `github.localhost`.
+
+### 1.5 Phase 1 exit
+
+Code is not "done" until all four hold:
+
+- [ ] `git push` and `git clone` work over HTTPS with a token.
+- [ ] `gh auth login --hostname github.localhost --with-token` then `gh repo list` works.
+- [ ] A push to a branch that policy forbids is refused with a human-readable `reason`.
+- [ ] `post_receive` is treated as advisory only: a CI-visible state exists that reconciles
+      from `ListRefs`, not solely from the hook.
+
+---
+
+## Stop line
+
+After 1.5, stop and decide open question 1 from the architecture doc: **is tier 2 in scope?**
+That single answer determines whether the project is "a Git host that repository tooling
+accepts" or "a forge that `gh pr` accepts", and the two are very different sizes.
