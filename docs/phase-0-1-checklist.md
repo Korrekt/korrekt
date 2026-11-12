@@ -139,21 +139,29 @@ http://api.github.localhost {
 
 ### 1.2 Token issuance
 
-- [ ] `HMAC(secret, {sub, email, groups, exp})` minted from the web session.
-- [ ] The token is accepted as a Git HTTP Basic password **and** as `gh`'s token.
-- [ ] **Accept:** a token minted in the browser authenticates `gh auth login --with-token`;
-      a token with `exp` in the past is refused.
+- [x] `HMAC(secret, {sub, login, groups, exp})`, signed with `Bun.CryptoHasher`. Stateless:
+      nothing is stored, and revocation is by rotating the secret (D4).
+- [x] Accepted as a Git HTTP Basic password **and** as a Bearer token.
+- [x] Minted with `bun run token …` for now; the browser "create token" button arrives with
+      the OIDC flow.
+- [x] Expired, tampered and wrongly-signed tokens are refused (`tests/token.test.ts`).
+- [ ] **Accept:** the token authenticates `gh auth login --with-token`. *Needs REST tier 1.*
 
 ### 1.3 `authorize`
 
-- [ ] Verify token → claims. Unknown repo key → `DENIAL_NOT_FOUND` (D10).
-- [ ] No credential → `DENIAL_UNAUTHORIZED` with a `wwwAuthenticate` challenge. Without that
-      header, Git has no way to prompt and the user is stuck.
-- [ ] Read/write decided from group claims, not from a table (D5).
-- [ ] `actor` set to the IdP `sub`. Never an email, never the credential.
-- [ ] **Accept:** clone without a token is challenged; clone with a read-only token
-      succeeds; push with a read-only token is `DENIAL_FORBIDDEN`; push to an unknown repo
-      is `DENIAL_NOT_FOUND`.
+- [x] Token verified → claims. `actor` is the token's `sub`, never an email and never the
+      token itself.
+- [x] No credential → `DENIAL_UNAUTHORIZED` with `Www-Authenticate: Basic realm="korrekt"`
+      plus help text. Both verified reaching the client through Enroute and Caddy:
+      `HTTP/1.1 401`, `Www-Authenticate: Basic realm="korrekt"`, help as the body.
+- [x] Read/write from group claims (`korrekt:<owner>:read|write`, where write implies read),
+      not from a table (D5).
+- [x] `ACCESS_UNSPECIFIED` refused rather than guessed at.
+- [ ] `DENIAL_NOT_FOUND` for a repository the registry does not know (D10). **Not wired:**
+      it needs the repository registry, which arrives with the Enroute gRPC client. Until
+      then an authorised writer can mint a repository by pushing.
+- [x] **Accept:** anonymous is challenged; a read token clones; a read token cannot push
+      (403); a write token pushes; both URL spellings of a repo resolve to one key.
 
 ### 1.4 REST tier 1
 
@@ -172,7 +180,7 @@ Minimum set: `/user`, `/meta`, `/rate_limit`, `/repos/{o}/{r}`, `/repos/{o}/{r}/
 
 Code is not "done" until all four hold:
 
-- [ ] `git push` and `git clone` work over HTTPS with a token.
+- [x] `git push` and `git clone` work over HTTPS with a token.
 - [ ] `gh auth login --hostname github.localhost --with-token` then `gh repo list` works.
 - [ ] A push to a branch that policy forbids is refused with a human-readable `reason`.
 - [ ] `post_receive` is treated as advisory only: a CI-visible state exists that reconciles

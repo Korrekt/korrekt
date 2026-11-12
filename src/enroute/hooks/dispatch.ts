@@ -1,4 +1,11 @@
+import { decideAuthorize, type AuthorizeDeps } from "./authorize";
 import { EMPTY_HOOK_RESPONSE, type HookCall } from "./codec";
+
+export interface DispatchDeps {
+  authorize: AuthorizeDeps;
+  /** Current time in Unix seconds, injected so tests need no clock control. */
+  now: number;
+}
 
 /**
  * Answer a hook call.
@@ -11,14 +18,11 @@ import { EMPTY_HOOK_RESPONSE, type HookCall } from "./codec";
  * Logging lives here rather than in the route so that the decoded call, which
  * is what policy will see, is what gets logged.
  */
-export function dispatchHook(call: HookCall): Uint8Array {
+export function dispatchHook(call: HookCall, deps: DispatchDeps): Uint8Array {
   switch (call.kind) {
     case "authorize":
-      console.info(
-        `[hooks] authorize repo=${call.repoPath} access=${call.access} ` +
-          `headers=${call.headers.map((h) => h.name).join(",") || "(none)"}`,
-      );
-      return EMPTY_HOOK_RESPONSE;
+      console.info(`[hooks] authorize repo=${call.repoPath} access=${call.access}`);
+      return decideAuthorize(call, deps.authorize, deps.now);
 
     case "visible_refs":
       console.info(

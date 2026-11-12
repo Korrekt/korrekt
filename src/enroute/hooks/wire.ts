@@ -113,3 +113,71 @@ export function expectWire(wire: number, expected: number, field: string): void 
     throw new Error(`field ${field}: expected wire type ${expected}, got ${wire}`);
   }
 }
+
+/**
+ * A minimal proto3 writer.
+ *
+ * proto3 omits fields at their default value, so `varint(field, 0)` and
+ * `string(field, "")` emit nothing. That is correct for plain fields and wrong
+ * for oneof members, where presence is the whole signal — so `message()` always
+ * emits, even when the body is empty.
+ */
+export class Writer {
+  readonly #out: number[] = [];
+
+  get length(): number {
+    return this.#out.length;
+  }
+
+  #varint(value: number): void {
+    let remaining = value;
+
+    while (remaining > 0x7f) {
+      this.#out.push((remaining & 0x7f) | 0x80);
+      remaining = Math.floor(remaining / 128);
+    }
+
+    this.#out.push(remaining);
+  }
+
+  tag(field: number, wire: number): this {
+    this.#varint((field << 3) | wire);
+    return this;
+  }
+
+  /** An enum or integer field. Zero is omitted, per proto3. */
+  varint(field: number, value: number): this {
+    if (value === 0) return this;
+    return this.tag(field, 0), this.#varint(value), this;
+  }
+
+  bool(field: number, value: boolean): this {
+    return value ? this.varint(field, 1) : this;
+  }
+
+  bytes(field: number, value: Uint8Array): this {
+    if (value.length === 0) return this;
+
+    this.tag(field, 2);
+    this.#varint(value.length);
+    for (const byte of value) this.#out.push(byte);
+    return this;
+  }
+
+  string(field: number, value: string): this {
+    if (value === "") return this;
+    return this.bytes(field, new TextEncoder().encode(value));
+  }
+
+  /** Always emits the field, because a message field's presence carries meaning. */
+  message(field: number, body: Writer): this {
+    this.tag(field, 2);
+    this.#varint(body.length);
+    for (const byte of body.finish()) this.#out.push(byte);
+    return this;
+  }
+
+  finish(): Uint8Array {
+    return Uint8Array.from(this.#out);
+  }
+}

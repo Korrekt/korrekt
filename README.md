@@ -89,6 +89,17 @@ docker compose up -d
 
 A failing hook fails **every** Git request. That is the design, not a bug.
 
+With hooks on, every Git request needs an access token, minted with the same
+secret the app was given:
+
+```sh
+KORREKT_TOKEN_SECRET=... bun run token --sub user-1 --groups korrekt:acme:write
+git clone http://token@github.localhost/acme/widgets.git
+```
+
+Groups decide access: `korrekt:<owner>:write` implies read. There is no user
+table — the token *is* the identity.
+
 ## Working on it
 
 ```sh

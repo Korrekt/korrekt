@@ -20,6 +20,8 @@ services:
       ENROUTE_GRPC: enroute:50051
       ENROUTE_HOOKS_URL: http://app:3000/api/enroute/hooks
       ENROUTE_HOOK_PUBKEY: /keys/hooks-signing-key.pub.pem
+      # Unset refuses every Git request, which is the correct failure (D4).
+      KORREKT_TOKEN_SECRET: ${KORREKT_TOKEN_SECRET:-}
     volumes:
       # Read-only: Enroute generates this key into its data volume on first run
       # with --hooks. Korrekt only ever reads the public half (D13).

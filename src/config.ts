@@ -14,4 +14,10 @@ export const config = {
   /** SPKI PEM of the deployment's hook signing key. */
   hookPublicKeyPath:
     process.env.ENROUTE_HOOK_PUBKEY ?? "/keys/hooks-signing-key.pub.pem",
+
+  /**
+   * HMAC secret for access tokens (D4). Unset means nobody can authenticate,
+   * and every Git request is refused — which is the correct failure.
+   */
+  tokenSecret: process.env.KORREKT_TOKEN_SECRET,
 } as const;

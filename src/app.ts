@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 
 import { config } from "./config";
+import type { AuthorizeDeps } from "./enroute/hooks/authorize";
 import { decodeHookRequest } from "./enroute/hooks/codec";
 import { dispatchHook } from "./enroute/hooks/dispatch";
 import { createPublicKeyLoader } from "./enroute/hooks/keys";
@@ -13,6 +14,8 @@ export interface AppOptions {
   getHookPublicKey: () => string | undefined | Promise<string | undefined>;
   /** Current time in Unix seconds. Injected so tests need no clock control. */
   now?: () => number;
+  /** Authorisation policy inputs: the token secret, and repository existence. */
+  authorize: AuthorizeDeps;
 }
 
 export function createApp(options: AppOptions): Hono {
@@ -60,7 +63,10 @@ export function createApp(options: AppOptions): Hono {
 
     // The body selects the call, not the URL. A body that decodes to nothing
     // becomes an empty answer, which Enroute reads as "not implemented".
-    const answer = dispatchHook(decodeHookRequest(body));
+    const answer = dispatchHook(decodeHookRequest(body), {
+      authorize: options.authorize,
+      now: now(),
+    });
 
     return new Response(answer, {
       status: 200,
@@ -74,6 +80,7 @@ export function createApp(options: AppOptions): Hono {
 export const app = createApp({
   hooksUrl: config.hooksUrl,
   getHookPublicKey: createPublicKeyLoader(config.hookPublicKeyPath),
+  authorize: { tokenSecret: config.tokenSecret },
 });
 
 export default app;

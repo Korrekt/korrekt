@@ -1,4 +1,4 @@
-import { expectWire, Reader } from "./wire";
+import { expectWire, Reader, Writer } from "./wire";
 
 /**
  * Decoding for Enroute's hook contract.
@@ -337,8 +337,68 @@ export function decodeHookRequest(bytes: Uint8Array): HookCall {
 /**
  * An empty `HookResponse` body, which means "not implemented".
  *
- * A response with no `answer` member set is zero bytes on the wire, so there is
- * nothing to encode until a real answer exists. Encoders arrive with the first
- * one, rather than being written speculatively.
+ * A response with no `answer` member set is zero bytes on the wire.
  */
 export const EMPTY_HOOK_RESPONSE = new Uint8Array(0);
+
+export type Denial =
+  | "DENIAL_UNAUTHORIZED"
+  | "DENIAL_FORBIDDEN"
+  | "DENIAL_NOT_FOUND";
+
+const DENIAL_CODES: Record<Denial, number> = {
+  DENIAL_UNAUTHORIZED: 1,
+  DENIAL_FORBIDDEN: 2,
+  DENIAL_NOT_FOUND: 3,
+};
+
+/**
+ * `HookResponse.authorize` = 1
+ * `AuthorizeResponse.granted` = 1, `.denied` = 2
+ * `Granted.repo` = 1, `.actor` = 2, `.context` = 3
+ */
+export function encodeAuthorizeGranted(grant: {
+  /** The repository key Enroute knows, not the path the client typed. */
+  repoKey: string;
+  /** The actor, in our namespace. An id, never an email or a credential. */
+  actor: string;
+  context?: Uint8Array;
+}): Uint8Array {
+  const repo = new Writer().string(1, grant.repoKey);
+  const granted = new Writer().message(1, repo).string(2, grant.actor);
+
+  if (grant.context && grant.context.length > 0) {
+    granted.bytes(3, grant.context);
+  }
+
+  return new Writer().message(1, new Writer().message(1, granted)).finish();
+}
+
+/**
+ * `Denied.denial` = 1, `.challenge` = 2
+ * `Challenge.www_authenticate` = 1, `.help` = 2
+ *
+ * A refusal is a field inside a 200 response, never an HTTP status code.
+ */
+export function encodeAuthorizeDenied(denial: {
+  denial: Denial;
+  /**
+   * Required for DENIAL_UNAUTHORIZED. Git's own credential handling — netrc,
+   * credential helpers, a prompted retry — engages only off this header, so a
+   * 401 without one is a dead end for the person behind the client.
+   */
+  wwwAuthenticate?: string;
+  /** Printed as `remote:` lines. Include the trailing newline. */
+  help?: string;
+}): Uint8Array {
+  const denied = new Writer().varint(1, DENIAL_CODES[denial.denial]);
+
+  if (denial.wwwAuthenticate !== undefined || denial.help !== undefined) {
+    const challenge = new Writer()
+      .string(1, denial.wwwAuthenticate ?? "")
+      .string(2, denial.help ?? "");
+    denied.message(2, challenge);
+  }
+
+  return new Writer().message(1, new Writer().message(2, denied)).finish();
+}

@@ -84,6 +84,7 @@ function appWithKey() {
     hooksUrl: VECTOR.endpointUrl,
     getHookPublicKey: () => VECTOR.publicKeyPem,
     now: () => VECTOR.created,
+    authorize: { tokenSecret: "test-secret" },
   });
 }
 
@@ -107,8 +108,9 @@ describe("hook route", () => {
     expect(res.status).toBe(401);
   });
 
-  test("accepts a correctly signed request and answers an empty HookResponse", async () => {
-    // A real HookRequest: authorize(repo_path = "acme/widgets.git").
+  test("accepts a correctly signed request and answers a protobuf refusal", async () => {
+    // A real HookRequest: authorize(repo_path = "acme/widgets.git") with no
+    // credential, so the answer is a challenge rather than a grant.
     const body = concat(lengthDelimited(1, concat(text(1, "acme/widgets.git"))));
     const signed = await selfSigned(body);
 
@@ -116,6 +118,7 @@ describe("hook route", () => {
       hooksUrl: VECTOR.endpointUrl,
       getHookPublicKey: () => signed.publicKeyPem,
       now: () => VECTOR.created,
+      authorize: { tokenSecret: "test-secret" },
     });
 
     const res = await app.request("/api/enroute/hooks", {
@@ -126,9 +129,8 @@ describe("hook route", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/x-protobuf");
-    // An empty answer is deliberate: "not implemented", which makes Enroute
-    // refuse the Git request rather than guess.
-    expect((await res.arrayBuffer()).byteLength).toBe(0);
+    // A refusal is a field inside a 200, never a status code.
+    expect((await res.arrayBuffer()).byteLength).toBeGreaterThan(0);
   });
 
   test("refuses a valid signature whose body was swapped", async () => {
@@ -146,6 +148,7 @@ describe("hook route", () => {
       hooksUrl: VECTOR.endpointUrl,
       getHookPublicKey: () => undefined,
       now: () => VECTOR.created,
+      authorize: { tokenSecret: "test-secret" },
     });
 
     const res = await app.request("/api/enroute/hooks", {
