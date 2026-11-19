@@ -8,7 +8,9 @@
         "start": "bun src/index.ts",
         "test": "bun test",
         "check": "bun check",
-        "token": "bun scripts/mint-token.ts"
+        "token": "bun scripts/mint-token.ts",
+        "backup": "bun scripts/backup.ts",
+        "restore": "bun scripts/restore.ts"
     },
     "dependencies": {
         "graphql": "^17.1.0",

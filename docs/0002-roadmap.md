@@ -58,7 +58,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Tree and file browsing | ✅ |
 | Commit history and diffs | 🔨 history and changed-file lists; patch text is not generated |
 | Branches and tags | ✅ |
-| Releases | ⬜ |
+| Releases | ✅ notes and binary assets |
 | Git LFS | ⚠️ excluded by decision (D20) |
 | Mirroring (pull/push) | ⬜ Enroute can do it; unexposed |
 | Webhooks | ⬜ via `post_receive` |
@@ -72,19 +72,19 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Pull requests | ✅ |
 | Reviews and approvals | ✅ |
 | Merge strategies (merge / squash / rebase) | ⚠️ squash only (D21) |
-| Merge queue | ⬜ Enroute documents the pattern |
-| Notifications | 🔨 recorded on issue and pull-request events; no list page yet |
-| Stars, watches | ⬜ |
-| Search | ⬜ (open question 9) |
+| Merge queue | ⬜ |
+| Notifications | ✅ in-app list and mark-read; no email |
+| Stars, watches | 🔨 API only; no star button yet |
+| Search | 🔨 repositories, issues, pull requests and users; code search is empty |
 
 ### Policy
 
 | Feature | Status |
 |---|---|
-| Branch protection | 🔨 `pre_receive` enforcement and seeded defaults; no settings UI yet |
+| Branch protection | ✅ settings UI, REST shape and `pre_receive` enforcement |
 | Refuse force-push and delete | ✅ `pre_receive` |
 | Required reviews before merge | ✅ enforced at merge; configuration is not yet in the UI |
-| Push rules per repository | 🔨 protection patterns by refname or prefix |
+| Push rules per repository | 🔨 protection patterns by refname or prefix; no separate rule engine |
 
 ### API and integrations
 
@@ -105,16 +105,16 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Commit list and diff views | 🔨 commit list and changed files; no inline patch |
 | Issue list and issue page | ✅ |
 | Pull request conversation, files, reviews and merge box | ✅ |
-| Settings pages | 🔨 access tokens and repository metadata; protection settings next |
+| Settings pages | ✅ repository metadata, branch protection and access tokens |
 
 ### Operations
 
 | Feature | Status |
 |---|---|
-| Backup and restore | ⬜ |
-| Admin surface | ⬜ ❔ depends on open question 10 |
-| Observability (logs, metrics) | ⬜ |
-| Upgrade path | ⚠️ Enroute has no rolling upgrade; pin and migrate |
+| Backup and restore | ✅ checksummed CLI with a rehearsed restore |
+| Admin surface | ✅ status, repositories and token revocations |
+| Observability (logs, metrics) | 🔨 metrics, readiness and console logs; no structured JSON |
+| Upgrade path | ⚠️ Enroute has no rolling upgrade; pin and migrate; procedure documented |
 
 ## Phases
 
@@ -166,7 +166,7 @@ create` (REST path).
 
 *Exit:* a change lands through a pull request, and direct pushes to `main` are refused.
 
-### Phase 6 — Policy *(partly landed)*
+### Phase 6 — Policy *(landed except the merge queue)*
 
 - Branch protection rules: required reviews, no force-push, no delete.
 - Merge queue, following Enroute's documented pattern.
@@ -182,12 +182,12 @@ create` (REST path).
 
 *Exit:* the browser and `gh pr` do the same things through different protocols.
 
-### Phase 8 — Organisation surface
+### Phase 8 — Product surface *(mostly landed)*
 
 - Orgs and teams, or an explicit decision to stay claims-only (open question 10).
 - Notifications, search, releases, webhooks.
 
-### Phase 9 — Operations
+### Phase 9 — Operations *(mostly landed)*
 
 - Admin surface, backup and restore with a tested rehearsal, metrics, upgrade procedure.
 

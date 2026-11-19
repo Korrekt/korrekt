@@ -1254,3 +1254,100 @@ export function NewReleasePage(props: {
     </>
   );
 }
+
+export function AdminPage(props: {
+  status: {
+    repositories: number;
+    revocations: number;
+    notifications: number;
+    corruption: string | null;
+    registry: { ready: boolean; repositories: number; error: string | null };
+    version: string;
+  };
+  repositories: Array<{
+    key: string;
+    description: string;
+    private: boolean;
+    created_by: string;
+    default_branch: string;
+  }>;
+  revocations: Array<{
+    jti: string;
+    sub: string;
+    exp: number;
+    revoked_at: number;
+    reason: string | null;
+  }>;
+}) {
+  return (
+    <div class="settings">
+      <h1>Admin</h1>
+      <div class="stat-grid">
+        <div class="stat"><strong>{props.status.repositories}</strong><span>repositories</span></div>
+        <div class="stat"><strong>{props.status.registry.repositories}</strong><span>in the registry</span></div>
+        <div class="stat"><strong>{props.status.revocations}</strong><span>revoked tokens</span></div>
+        <div class="stat"><strong>{props.status.notifications}</strong><span>notifications</span></div>
+        <div class="stat"><strong>{props.status.registry.ready ? "yes" : "no"}</strong><span>registry ready</span></div>
+        <div class="stat"><strong>{props.status.corruption ? "yes" : "no"}</strong><span>store corruption</span></div>
+      </div>
+      {props.status.corruption ? (
+        <div class="flash error">{props.status.corruption}</div>
+      ) : null}
+      {props.status.registry.error ? (
+        <div class="flash error">{props.status.registry.error}</div>
+      ) : null}
+
+      <section class="settings-section">
+        <h2>Repositories</h2>
+        <ul class="simple-list">
+          {props.repositories.map((repository) => (
+            <li>
+              <div>
+                <a href={`/${repository.key}`}>{repository.key}</a>
+                <div class="muted">
+                  {repository.private ? "private" : "public"} · default{" "}
+                  {repository.default_branch} · {repository.created_by}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section class="settings-section">
+        <h2>Revoked tokens</h2>
+        {props.revocations.length === 0 ? (
+          <p class="muted">None.</p>
+        ) : (
+          <ul class="simple-list">
+            {props.revocations.map((revocation) => (
+              <li>
+                <code>{revocation.jti}</code>
+                <span class="muted">{revocation.sub || "unknown"}</span>
+                <form method="post" action="/admin/revocations/delete">
+                  <input type="hidden" name="jti" value={revocation.jti} />
+                  <button class="button" type="submit">Un-revoke</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form method="post" action="/admin/revocations" class="stack">
+          <label>
+            jti
+            <input name="jti" required placeholder="token identifier" />
+          </label>
+          <label>
+            Subject
+            <input name="sub" placeholder="user-1" />
+          </label>
+          <label>
+            Reason
+            <input name="reason" placeholder="incident" />
+          </label>
+          <button class="button primary" type="submit">Revoke</button>
+        </form>
+      </section>
+    </div>
+  );
+}

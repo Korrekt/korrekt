@@ -1,6 +1,7 @@
 import http2 from "node:http2";
 
 import { decodeGrpcMessage, EnrouteError } from "./status";
+import { metrics } from "../../lib/metrics";
 
 /**
  * A unary/streaming gRPC client, hand-rolled on `node:http2` (D16).
@@ -111,6 +112,7 @@ export function createGrpcChannel(address: string): GrpcChannel {
   ): Promise<void> {
     const connection = connect();
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const started = performance.now();
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
@@ -122,6 +124,13 @@ export function createGrpcChannel(address: string): GrpcChannel {
         settled = true;
         if (timer) clearTimeout(timer);
         options.signal?.removeEventListener("abort", onAbort);
+        metrics.increment("korrekt_grpc_calls_total", {
+          method: path,
+          status: error instanceof EnrouteError ? String(error.code) : "0",
+        });
+        metrics.observe("korrekt_grpc_call_duration_ms", performance.now() - started, {
+          method: path,
+        });
         if (error) reject(error);
         else resolve();
       };

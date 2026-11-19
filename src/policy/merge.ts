@@ -47,6 +47,9 @@ export async function squashMerge(
       "The diff is too large to merge safely; merge it from a checkout instead.",
     );
   }
+  if (diff.changes.length === 0) {
+    throw new MergeRefused(422, "There are no changes to merge.");
+  }
   if (diff.changes.length > MAX_CHANGES) {
     throw new MergeRefused(
       422,

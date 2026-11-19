@@ -196,11 +196,20 @@ These exist because getting them wrong is silent, not because they are style.
   the first push may create the branch.
 - `gh issue create/list/view/comment/close` and
   `gh pr create/list/view/ready/merge/close`.
+- Branch protection rules editable from repository settings, with required
+  approvals, stale-review dismissal, no force-push and no delete enforced in
+  `pre_receive`.
+- Notifications for issue and pull-request events, with a list and mark-read.
+- Search over repositories, issues and pull requests with GitHub-style
+  qualifiers.
+- Releases with notes and binary assets, stored on the data volume.
+- Stars and watches, metrics, readiness, an admin status page, and a
+  checksummed backup/restore pair (`bun run backup`, `bun run restore`).
 
-Not built yet: the merge queue, a settings UI for protection rules,
-notification and search pages, releases, webhooks, the organisation surface,
-and the operations work in Phase 9. GraphQL covers the repository, issue and
-pull-request operations `gh` sends; status checks and teams are empty. [`docs/0002-roadmap.md`](docs/0002-roadmap.md) keeps
+Not built yet: the merge queue, webhooks, mirroring, email notifications, code
+search, the organisation surface, and the VS Code pull-request extension's
+full GraphQL surface. GraphQL covers the repository, issue and pull-request
+operations `gh` sends; status checks and teams are empty. [`docs/0002-roadmap.md`](docs/0002-roadmap.md) keeps
 that list honest.
 
 ## License

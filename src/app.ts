@@ -5,6 +5,7 @@ import type { ApiDeps } from "./api/v3/helpers";
 import { createGraphQLRouter } from "./api/graphql";
 import type { SessionService } from "./auth/session";
 import { createWeb } from "./web";
+import { metrics } from "./lib/metrics";
 import type { AuthorizeDeps } from "./enroute/hooks/authorize";
 import { decodeHookRequest } from "./enroute/hooks/codec";
 import { dispatchHook, type PolicyDeps } from "./enroute/hooks/dispatch";
@@ -21,6 +22,8 @@ export interface AppOptions {
   authorize: AuthorizeDeps;
   /** Branch protection and post-receive messages. */
   policy?: PolicyDeps;
+  /** Readiness details for `/readyz`; absent means liveness only. */
+  readiness?: () => { ready: boolean; details?: Record<string, unknown> };
   /** REST tier 1. Absent in hook-only tests. */
   api?: {
     deps: ApiDeps;
@@ -44,6 +47,31 @@ export function createApp(options: AppOptions): Hono {
 
   /** Liveness probe. Deliberately not under /api. */
   app.get("/healthz", (c) => c.json({ ok: true, service: "korrekt" }));
+
+  app.get("/readyz", (c) => {
+    const status = options.readiness?.() ?? { ready: true };
+    return c.json(status, status.ready ? 200 : 503);
+  });
+
+  app.get("/metrics", (c) =>
+    c.text(metrics.render(), 200, {
+      "content-type": "text/plain; version=0.0.4; charset=utf-8",
+    }),
+  );
+
+  app.use("*", async (c, next) => {
+    const started = performance.now();
+    await next();
+    const route = c.req.routePath ?? c.req.path;
+    metrics.increment("korrekt_http_requests_total", {
+      method: c.req.method,
+      status: String(c.res.status),
+      route,
+    });
+    metrics.observe("korrekt_http_request_duration_ms", performance.now() - started, {
+      route,
+    });
+  });
 
   /**
    * Enroute hook endpoint (D12).

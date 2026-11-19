@@ -78,6 +78,12 @@ which matches the pinned image. **Read it instead of fetching from the web.**
 | `src/api/graphql/` | The GraphQL subset `gh` asks for |
 | `src/auth/` | Tokens, JWE sessions and credentials |
 | `src/web/` | Server-rendered Hono JSX pages (D22) |
+| `src/api/v3/protection.ts` | Branch protection REST and the settings source |
+| `src/api/v3/notifications.ts` | In-app notification threads |
+| `src/api/v3/search.ts` | Projection search with GitHub qualifiers |
+| `src/api/v3/releases.ts` | Releases and assets on the data volume |
+| `src/api/v3/admin.ts` | Admin status and token revocations |
+| `scripts/backup.ts`, `scripts/restore.ts` | Checksummed backup and restore |
 | `.reference/enroute/docs/reference/hooks.md` | Every hook field |
 | `.reference/enroute/docs/reference/verify-the-signature.md` | Signing spec and test vector |
 | `.reference/enroute/skills/build-on-enroute/references/signature.md` | The signing base, step by step |

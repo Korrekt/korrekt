@@ -64,6 +64,14 @@ export const app = createApp({
     apiHost: config.apiHost,
     publicUrl: config.publicUrl,
   },
+  readiness: () => ({
+    ready: registry.ready() && !store.corruption(),
+    details: {
+      registry: registry.ready(),
+      repositories: registry.keys().length,
+      corruption: store.corruption() ?? null,
+    },
+  }),
   web: {
     deps: apiDeps,
     session,

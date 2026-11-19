@@ -182,3 +182,8 @@ select { padding: 7px 10px; border: 1px solid var(--border); border-radius: var(
 .release { border: 1px solid var(--border); border-radius: var(--radius); margin: 18px 0; padding: 18px; }
 .release header { display: flex; align-items: center; gap: 10px; }
 .release h2 { margin: 0; }
+
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
+.stat { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+.stat strong { font-size: 22px; }
+.stat span { color: var(--muted); font-size: 12px; }

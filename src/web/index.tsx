@@ -6,6 +6,7 @@ import type { SessionService } from "../auth/session";
 import { mintToken, verifyToken } from "../enroute/hooks/token";
 import { Layout } from "./layout";
 import {
+  AdminPage,
   BlobPage,
   CommitPage,
   CommitsPage,
@@ -362,6 +363,69 @@ export function createWeb(deps: WebDeps): Hono {
       method: "PATCH",
     });
     return c.redirect("/notifications", 303);
+  });
+
+
+  web.get("/admin", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const status = await apiJson<{
+      repositories: number;
+      revocations: number;
+      notifications: number;
+      corruption: string | null;
+      registry: { ready: boolean; repositories: number; error: string | null };
+      version: string;
+    }>(c, "/admin/status");
+    if (!status) {
+      return c.render(<ErrorPage status={403} message="Admin access is required." />, {
+        title: "Admin",
+        viewer: { login },
+      });
+    }
+    const repositories =
+      (await apiJson<Array<{
+        key: string;
+        description: string;
+        private: boolean;
+        created_by: string;
+        default_branch: string;
+      }>>(c, "/admin/repositories")) ?? [];
+    const revocations =
+      (await apiJson<Array<{
+        jti: string;
+        sub: string;
+        exp: number;
+        revoked_at: number;
+        reason: string | null;
+      }>>(c, "/admin/revocations")) ?? [];
+
+    return c.render(
+      <AdminPage status={status} repositories={repositories} revocations={revocations} />,
+      { title: "Admin", viewer: { login } },
+    );
+  });
+
+  web.post("/admin/revocations", async (c) => {
+    const form = await c.req.parseBody();
+    await apiCall(c, "/admin/revocations", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jti: String(form.jti ?? ""),
+        sub: String(form.sub ?? ""),
+        reason: String(form.reason ?? ""),
+      }),
+    });
+    return c.redirect("/admin", 303);
+  });
+
+  web.post("/admin/revocations/delete", async (c) => {
+    const form = await c.req.parseBody();
+    await apiCall(c, `/admin/revocations/${encodeURIComponent(String(form.jti ?? ""))}`, {
+      method: "DELETE",
+    });
+    return c.redirect("/admin", 303);
   });
 
   web.get("/:login", async (c) => {
