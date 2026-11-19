@@ -112,6 +112,7 @@ export interface MilestoneRecord extends Versioned {
   dueOn?: number;
   createdAt: number;
   updatedAt: number;
+  creator?: Actor;
 }
 
 export interface ProtectionRecord extends Versioned {
@@ -230,7 +231,7 @@ export interface RepoStore {
   readonly webhooks: Collection<WebhookRecord>;
   readonly counters: Collection<CounterRecord>;
   /** Allocate the next issue or pull number. Safe with one writer (D7). */
-  allocate(kind: "issue" | "pull"): number;
+  allocate(kind: "issue" | "pull" | "milestone"): number;
   /** Directory for release assets, created on demand. */
   assetsDir(releaseId: string): string;
   flush(): void;

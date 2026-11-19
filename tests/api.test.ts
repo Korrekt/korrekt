@@ -401,6 +401,17 @@ describe("web UI", () => {
     const repo = await app.request("/acme/widgets", { headers: { cookie } });
     expect(await repo.text()).toContain("README.md");
 
+    const created = await app.request("/acme/widgets/issues", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ title: "A bug", body: "It broke." }).toString(),
+      redirect: "manual",
+    });
+    expect(created.status).toBe(303);
+
+    const issuePage = await app.request("/acme/widgets/issues/1", { headers: { cookie } });
+    expect(await issuePage.text()).toContain("A bug");
+
     const cookieFromSession = session.cookie(
       (await session.issue({ sub: "user-1", login: "octocat", groups: [] }, NOW)) ?? "",
     );
@@ -412,5 +423,223 @@ describe("web UI", () => {
     const cookie = "korrekt_session=v1.eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0.x.y.z";
     const home = await app.request("/", { headers: { cookie } });
     expect(await home.text()).toContain("Sign in");
+  });
+});
+
+describe("issues", () => {
+  test("creates, lists, comments on, labels and closes an issue", async () => {
+    const { request, store } = fixture();
+    const base = "/api/v3/repos/acme/widgets";
+
+    const label = await request(`${base}/labels`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "bug", color: "d73a4a" }),
+    });
+    expect(label.status).toBe(201);
+
+    const created = await request(`${base}/issues`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "Something is wrong",
+        body: "It breaks.",
+        labels: ["bug"],
+        assignees: ["reviewer"],
+      }),
+    });
+    expect(created.status).toBe(201);
+    const issue = await json<{
+      number: number;
+      title: string;
+      state: string;
+      labels: Array<{ name: string }>;
+      assignees: Array<{ login: string }>;
+      comments: number;
+    }>(created);
+    expect(issue.number).toBe(1);
+    expect(issue.title).toBe("Something is wrong");
+    expect(issue.labels[0]?.name).toBe("bug");
+    expect(issue.assignees[0]?.login).toBe("reviewer");
+
+    const list = await request(`${base}/issues?state=all`);
+    expect((await json<unknown[]>(list)).length).toBe(1);
+
+    const comment = await request(`${base}/issues/1/comments`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ body: "I can reproduce." }),
+    });
+    expect(comment.status).toBe(201);
+
+    const withComments = await request(`${base}/issues/1`);
+    expect((await json<{ comments: number }>(withComments)).comments).toBe(1);
+
+    const closed = await request(`${base}/issues/1`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state: "closed" }),
+    });
+    const closedIssue = await json<{ state: string; closed_at: string | null }>(closed);
+    expect(closedIssue.state).toBe("closed");
+    expect(closedIssue.closed_at).not.toBeNull();
+
+    expect(
+      store.notifications.list().some((notification) => notification.login === "reviewer"),
+    ).toBe(true);
+  });
+
+  test("creates a milestone and assigns it to an issue", async () => {
+    const { request } = fixture();
+    const base = "/api/v3/repos/acme/widgets";
+
+    const milestone = await request(`${base}/milestones`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "v1" }),
+    });
+    expect(milestone.status).toBe(201);
+    const createdMilestone = await json<{ number: number }>(milestone);
+
+    const issue = await request(`${base}/issues`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Planned", milestone: createdMilestone.number }),
+    });
+    const createdIssue = await json<{ milestone: { title: string } | null }>(issue);
+    expect(createdIssue.milestone?.title).toBe("v1");
+  });
+
+  test("a read-only token cannot create an issue", async () => {
+    const { app } = fixture();
+    const readToken = mintToken(
+      {
+        sub: "user-2",
+        login: "reader",
+        groups: ["korrekt:acme:read"],
+        exp: NOW + 3600,
+      },
+      "test-secret",
+    );
+
+    const response = await app.request("/api/v3/repos/acme/widgets/issues", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${readToken}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ title: "Nope" }),
+    });
+
+    expect(response.status).toBe(403);
+  });
+});
+
+
+describe("GraphQL issues", () => {
+  const repoNodeId = new TextEncoder().encode("Repositoryacme/widgets").toBase64();
+
+  test("creates, lists, comments on and closes an issue", async () => {
+    const { request } = fixture();
+
+    const created = await request("/graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        query:
+          "mutation Create($input: CreateIssueInput!) { createIssue(input: $input) { issue { id number title state } } }",
+        variables: {
+          input: { repositoryId: repoNodeId, title: "GraphQL issue", body: "Body" },
+        },
+      }),
+    });
+    const createdBody = await json<{
+      data: { createIssue: { issue: { id: string; number: number; state: string } } };
+    }>(created);
+    expect(createdBody.data.createIssue.issue.number).toBe(1);
+    expect(createdBody.data.createIssue.issue.state).toBe("OPEN");
+    const issueId = createdBody.data.createIssue.issue.id;
+
+    const list = await request("/graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        query:
+          "query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){hasIssuesEnabled issues(first:10,states:[OPEN]){totalCount nodes{number title state labels(first:10){totalCount} assignees(first:10){totalCount}} pageInfo{hasNextPage endCursor}}}}",
+        variables: { owner: "acme", repo: "widgets" },
+      }),
+    });
+    const listBody = await json<{
+      data: {
+        repository: {
+          hasIssuesEnabled: boolean;
+          issues: { totalCount: number; nodes: Array<{ number: number; title: string }> };
+        };
+      };
+    }>(list);
+    expect(listBody.data.repository.hasIssuesEnabled).toBe(true);
+    expect(listBody.data.repository.issues.totalCount).toBe(1);
+    expect(listBody.data.repository.issues.nodes[0]?.title).toBe("GraphQL issue");
+
+    const comment = await request("/graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        query:
+          "mutation($input: AddCommentInput!){addComment(input:$input){commentEdge{node{id body author{login}}}}}",
+        variables: { input: { subjectId: issueId, body: "A comment" } },
+      }),
+    });
+    const commentBody = await json<{
+      data: { addComment: { commentEdge: { node: { body: string; author: { login: string } } } } };
+    }>(comment);
+    expect(commentBody.data.addComment.commentEdge.node.body).toBe("A comment");
+    expect(commentBody.data.addComment.commentEdge.node.author.login).toBe("octocat");
+
+    const closed = await request("/graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        query:
+          "mutation($input: CloseIssueInput!){closeIssue(input:$input){issue{id state}}}",
+        variables: { input: { issueId } },
+      }),
+    });
+    const closedBody = await json<{ data: { closeIssue: { issue: { state: string } } } }>(
+      closed,
+    );
+    expect(closedBody.data.closeIssue.issue.state).toBe("CLOSED");
+  });
+
+  test("answers an issueOrPullRequest lookup with the comment fields gh view asks for", async () => {
+    const { request } = fixture();
+
+    const created = await request("/graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        query:
+          "mutation($input: CreateIssueInput!){createIssue(input:$input){issue{id number}}}",
+        variables: { input: { repositoryId: repoNodeId, title: "Lookup" } },
+      }),
+    });
+    const issueId = (await json<{ data: { createIssue: { issue: { id: string } } } }>(created))
+      .data.createIssue.issue.id;
+
+    const view = await request("/graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        query:
+          "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){issue:issueOrPullRequest(number:$number){__typename ...on Issue{number title state id author{login} labels(first:100){nodes{name color} totalCount} assignees(first:100){nodes{login} totalCount} comments(last:1){nodes{body author{login}} totalCount}} ...on PullRequest{id number}}}}",
+        variables: { owner: "acme", repo: "widgets", number: 1 },
+      }),
+    });
+    const body = await json<{
+      data: { repository: { issue: { __typename: string; number: number; title: string } } };
+    }>(view);
+    expect(body.data.repository.issue.__typename).toBe("Issue");
+    expect(body.data.repository.issue.number).toBe(1);
+    expect(issueId).toBeTruthy();
   });
 });

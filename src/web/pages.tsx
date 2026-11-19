@@ -475,3 +475,489 @@ export function ErrorPage(props: { status: number; message: string }) {
     </div>
   );
 }
+
+export interface IssueSummary {
+  number: number;
+  title: string;
+  state: string;
+  user?: { login: string } | null;
+  labels: Array<{ name: string; color: string }>;
+  comments: number;
+  updated_at: string;
+  pull_request?: unknown;
+}
+
+export function IssueListPage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  issues: IssueSummary[];
+  state: string;
+}) {
+  const base = `/${props.repo.full_name}`;
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="issues" />
+      <div class="list-heading">
+        <div class="state-tabs">
+          <a class={props.state === "open" ? "state-tab active" : "state-tab"} href={`${base}/issues`}>
+            Open
+          </a>
+          <a class={props.state === "closed" ? "state-tab active" : "state-tab"} href={`${base}/issues?state=closed`}>
+            Closed
+          </a>
+        </div>
+        <a class="button primary" href={`${base}/issues/new`}>
+          New issue
+        </a>
+      </div>
+      {props.issues.length === 0 ? (
+        <Empty>No issues match this view.</Empty>
+      ) : (
+        <ul class="issue-list">
+          {props.issues.map((issue) => (
+            <li>
+              <span class={`issue-state ${issue.state}`}>{issue.state === "open" ? "◉" : "✓"}</span>
+              <div class="issue-body">
+                <a class="issue-title" href={`${base}/issues/${issue.number}`}>
+                  {issue.title}
+                </a>
+                <div class="issue-labels">
+                  {issue.labels.map((label) => (
+                    <span class="label-chip" style={`--label:#${label.color}`}>
+                      {label.name}
+                    </span>
+                  ))}
+                </div>
+                <div class="muted">
+                  #{issue.number} opened by {issue.user?.login ?? "unknown"} · updated{" "}
+                  <RelativeTime value={issue.updated_at} />
+                </div>
+              </div>
+              <span class="issue-comments" title="comments">
+                {issue.comments}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+export function IssuePage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  issue: IssueSummary & {
+    body: string;
+    created_at: string;
+    assignees: Array<{ login: string }>;
+    milestone?: { title: string } | null;
+  };
+  comments: Array<{
+    id: number;
+    body: string;
+    created_at: string;
+    user?: { login: string } | null;
+  }>;
+  viewer: string | null;
+}) {
+  const base = `/${props.repo.full_name}`;
+  const open = props.issue.state === "open";
+
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="issues" />
+      <div class="issue-heading">
+        <h1>
+          {props.issue.title} <span class="muted">#{props.issue.number}</span>
+        </h1>
+        <span class={open ? "state-pill open" : "state-pill closed"}>
+          {open ? "Open" : "Closed"}
+        </span>
+      </div>
+
+      <div class="issue-layout">
+        <div class="issue-main">
+          <article class="comment">
+            <header>
+              <Avatar login={props.issue.user?.login ?? "unknown"} />
+              <strong>{props.issue.user?.login ?? "unknown"}</strong>
+              <span class="muted">opened <RelativeTime value={props.issue.created_at} /></span>
+            </header>
+            <Markdown source={props.issue.body || "_No description provided._"} />
+          </article>
+
+          {props.comments.map((comment) => (
+            <article class="comment">
+              <header>
+                <Avatar login={comment.user?.login ?? "unknown"} />
+                <strong>{comment.user?.login ?? "unknown"}</strong>
+                <span class="muted">commented <RelativeTime value={comment.created_at} /></span>
+              </header>
+              <Markdown source={comment.body} />
+            </article>
+          ))}
+
+          {props.viewer ? (
+            <form class="comment-form" method="post" action={`${base}/issues/${props.issue.number}/comments`}>
+              <h2>Add a comment</h2>
+              <textarea name="body" rows={6} required placeholder="Leave a comment" />
+              <button class="button primary" type="submit">
+                Comment
+              </button>
+            </form>
+          ) : (
+            <p class="muted">
+              <a href="/login">Sign in</a> to comment.
+            </p>
+          )}
+        </div>
+
+        <aside class="issue-sidebar">
+          <h2>Labels</h2>
+          <div class="issue-labels">
+            {props.issue.labels.map((label) => (
+              <span class="label-chip" style={`--label:#${label.color}`}>
+                {label.name}
+              </span>
+            ))}
+          </div>
+          {props.viewer ? (
+            <form method="post" action={`${base}/issues/${props.issue.number}/labels`} class="stack compact">
+              <input name="labels" placeholder="bug, ui" />
+              <button class="button" type="submit">
+                Add labels
+              </button>
+            </form>
+          ) : null}
+
+          <h2>Assignees</h2>
+          {props.issue.assignees.length === 0 ? (
+            <p class="muted">No one assigned.</p>
+          ) : (
+            <ul class="plain">
+              {props.issue.assignees.map((assignee) => (
+                <li>
+                  <Avatar login={assignee.login} /> {assignee.login}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {props.issue.milestone ? (
+            <>
+              <h2>Milestone</h2>
+              <p>{props.issue.milestone.title}</p>
+            </>
+          ) : null}
+
+          {props.viewer ? (
+            <form method="post" action={`${base}/issues/${props.issue.number}/state`}>
+              <input type="hidden" name="state" value={open ? "closed" : "open"} />
+              <button class="button" type="submit">
+                {open ? "Close issue" : "Reopen issue"}
+              </button>
+            </form>
+          ) : null}
+        </aside>
+      </div>
+    </>
+  );
+}
+
+export function NewIssuePage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+}) {
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="issues" />
+      <div class="auth-card wide">
+        <h1>New issue</h1>
+        <form method="post" action={`/${props.repo.full_name}/issues`} class="stack">
+          <label>
+            Title
+            <input name="title" required placeholder="Something is wrong" />
+          </label>
+          <label>
+            Description
+            <textarea name="body" rows={10} placeholder="What happened?" />
+          </label>
+          <label>
+            Labels
+            <input name="labels" placeholder="bug, ui" />
+          </label>
+          <label>
+            Assignees
+            <input name="assignees" placeholder="octocat" />
+          </label>
+          <button class="button primary" type="submit">
+            Create issue
+          </button>
+        </form>
+      </div>
+    </>
+  );
+}
+
+export interface PullSummary {
+  number: number;
+  title: string;
+  state: string;
+  draft: boolean;
+  user?: { login: string } | null;
+  head: { ref: string; sha: string };
+  base: { ref: string; sha: string };
+  mergeable?: boolean | null;
+  mergeable_state?: string;
+  merged_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export function PullListPage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  pulls: PullSummary[];
+  state: string;
+}) {
+  const base = `/${props.repo.full_name}`;
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="pulls" />
+      <div class="list-heading">
+        <div class="state-tabs">
+          <a class={props.state === "open" ? "state-tab active" : "state-tab"} href={`${base}/pulls`}>
+            Open
+          </a>
+          <a class={props.state === "closed" ? "state-tab active" : "state-tab"} href={`${base}/pulls?state=closed`}>
+            Closed
+          </a>
+        </div>
+        <a class="button primary" href={`${base}/pulls/new`}>
+          New pull request
+        </a>
+      </div>
+      {props.pulls.length === 0 ? (
+        <Empty>No pull requests match this view.</Empty>
+      ) : (
+        <ul class="issue-list">
+          {props.pulls.map((pull) => (
+            <li>
+              <span class={`issue-state ${pull.state === "open" ? "open" : "closed"}`}>
+                {pull.state === "merged" ? "⇥" : pull.state === "open" ? "◉" : "✓"}
+              </span>
+              <div class="issue-body">
+                <a class="issue-title" href={`${base}/pull/${pull.number}`}>
+                  {pull.title}
+                </a>
+                <div class="muted">
+                  #{pull.number} {pull.state} by {pull.user?.login ?? "unknown"} ·{" "}
+                  {pull.head.ref} → {pull.base.ref} · updated{" "}
+                  <RelativeTime value={pull.updated_at} />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+export function NewPullPage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  branches: Array<{ name: string }>;
+}) {
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="pulls" />
+      <div class="auth-card wide">
+        <h1>New pull request</h1>
+        <form method="post" action={`/${props.repo.full_name}/pulls`} class="stack">
+          <label>
+            Base branch
+            <select name="base">
+              {props.branches.map((branch) => (
+                <option value={branch.name} selected={branch.name === props.repo.default_branch}>
+                  {branch.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Compare branch
+            <select name="head">
+              {props.branches.map((branch) => (
+                <option value={branch.name} selected={branch.name !== props.repo.default_branch}>
+                  {branch.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Title
+            <input name="title" required placeholder="Add a feature" />
+          </label>
+          <label>
+            Description
+            <textarea name="body" rows={8} placeholder="What does this change?" />
+          </label>
+          <button class="button primary" type="submit">
+            Create pull request
+          </button>
+        </form>
+      </div>
+    </>
+  );
+}
+
+export function PullPage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  pull: PullSummary & { body: string; merged_by?: { login: string } | null; merge_commit_sha?: string | null };
+  files: Array<{ filename: string; status: string; additions: number; deletions: number }>;
+  reviews: Array<{
+    id: number;
+    body: string;
+    state: string;
+    submitted_at: string;
+    user?: { login: string } | null;
+  }>;
+  comments: Array<{
+    id: number;
+    body: string;
+    path: string;
+    line?: number;
+    created_at: string;
+    user?: { login: string } | null;
+  }>;
+  viewer: string | null;
+  mergeable: boolean;
+  mergeMessage: string;
+}) {
+  const base = `/${props.repo.full_name}`;
+  const open = props.pull.state === "open";
+  const merged = props.pull.state === "merged";
+
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="pulls" />
+      <div class="issue-heading">
+        <h1>
+          {props.pull.title} <span class="muted">#{props.pull.number}</span>
+        </h1>
+        <span class={merged ? "state-pill merged" : open ? "state-pill open" : "state-pill closed"}>
+          {merged ? "Merged" : open ? "Open" : "Closed"}
+        </span>
+      </div>
+      <p class="muted">
+        {props.pull.user?.login ?? "unknown"} wants to merge{" "}
+        <code>{props.pull.head.ref}</code> into <code>{props.pull.base.ref}</code>
+      </p>
+
+      <div class="issue-layout">
+        <div class="issue-main">
+          <article class="comment">
+            <header>
+              <Avatar login={props.pull.user?.login ?? "unknown"} />
+              <strong>{props.pull.user?.login ?? "unknown"}</strong>
+              <span class="muted">opened <RelativeTime value={props.pull.created_at} /></span>
+            </header>
+            <Markdown source={props.pull.body || "_No description provided._"} />
+          </article>
+
+          <h2>Changed files</h2>
+          <ul class="changed-files">
+            {props.files.map((file) => (
+              <li>
+                <span class={`status ${file.status}`}>{file.status}</span>
+                <code>{file.filename}</code>
+                <span class="muted">+{file.additions} −{file.deletions}</span>
+              </li>
+            ))}
+          </ul>
+
+          <h2>Reviews</h2>
+          {props.reviews.length === 0 ? (
+            <p class="muted">No reviews yet.</p>
+          ) : (
+            props.reviews.map((review) => (
+              <article class="comment">
+                <header>
+                  <Avatar login={review.user?.login ?? "unknown"} />
+                  <strong>{review.user?.login ?? "unknown"}</strong>
+                  <span class={`review-state ${review.state.toLowerCase()}`}>{review.state}</span>
+                  <span class="muted"><RelativeTime value={review.submitted_at} /></span>
+                </header>
+                {review.body ? <Markdown source={review.body} /> : null}
+              </article>
+            ))
+          )}
+
+          {props.comments.length > 0 ? (
+            <>
+              <h2>Review comments</h2>
+              {props.comments.map((comment) => (
+                <article class="comment">
+                  <header>
+                    <Avatar login={comment.user?.login ?? "unknown"} />
+                    <strong>{comment.user?.login ?? "unknown"}</strong>
+                    <code>{comment.path}{comment.line ? `:${comment.line}` : ""}</code>
+                  </header>
+                  <Markdown source={comment.body} />
+                </article>
+              ))}
+            </>
+          ) : null}
+
+          {props.viewer && open ? (
+            <form class="comment-form" method="post" action={`${base}/pull/${props.pull.number}/reviews`}>
+              <h2>Leave a review</h2>
+              <textarea name="body" rows={5} placeholder="Explain your review" />
+              <div class="button-row">
+                <button class="button" name="event" value="COMMENT" type="submit">
+                  Comment
+                </button>
+                <button class="button primary" name="event" value="APPROVE" type="submit">
+                  Approve
+                </button>
+                <button class="button danger" name="event" value="REQUEST_CHANGES" type="submit">
+                  Request changes
+                </button>
+              </div>
+            </form>
+          ) : null}
+        </div>
+
+        <aside class="issue-sidebar">
+          <h2>Merge</h2>
+          {merged ? (
+            <p class="merged-box">
+              Merged as <code>{props.pull.merge_commit_sha?.slice(0, 7)}</code>
+              {props.pull.merged_by ? ` by ${props.pull.merged_by.login}` : ""}.
+            </p>
+          ) : !open ? (
+            <p class="muted">This pull request is closed.</p>
+          ) : props.viewer ? (
+            <>
+              <p class={props.mergeable ? "merge-ready" : "merge-blocked"}>
+                {props.mergeMessage}
+              </p>
+              <form method="post" action={`${base}/pull/${props.pull.number}/merge`}>
+                <input type="hidden" name="merge_method" value="squash" />
+                <button class="button primary" type="submit" disabled={!props.mergeable}>
+                  Squash and merge
+                </button>
+              </form>
+              <form method="post" action={`${base}/pull/${props.pull.number}/state`}>
+                <input type="hidden" name="state" value="closed" />
+                <button class="button" type="submit">Close pull request</button>
+              </form>
+            </>
+          ) : (
+            <p class="muted"><a href="/login">Sign in</a> to merge.</p>
+          )}
+
+          <h2>Commits</h2>
+          <p class="muted">{props.pull.head.sha.slice(0, 7)} → {props.pull.base.sha.slice(0, 7)}</p>
+        </aside>
+      </div>
+    </>
+  );
+}

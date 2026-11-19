@@ -7,7 +7,7 @@ import type { SessionService } from "./auth/session";
 import { createWeb } from "./web";
 import type { AuthorizeDeps } from "./enroute/hooks/authorize";
 import { decodeHookRequest } from "./enroute/hooks/codec";
-import { dispatchHook } from "./enroute/hooks/dispatch";
+import { dispatchHook, type PolicyDeps } from "./enroute/hooks/dispatch";
 import { verifyHookSignature } from "./enroute/hooks/signature";
 
 export interface AppOptions {
@@ -19,6 +19,8 @@ export interface AppOptions {
   now?: () => number;
   /** Authorisation policy inputs: the token secret, and repository existence. */
   authorize: AuthorizeDeps;
+  /** Branch protection and post-receive messages. */
+  policy?: PolicyDeps;
   /** REST tier 1. Absent in hook-only tests. */
   api?: {
     deps: ApiDeps;
@@ -97,6 +99,7 @@ export function createApp(options: AppOptions): Hono {
     const answer = dispatchHook(call, {
       authorize: options.authorize,
       now: now(),
+      ...(options.policy ? { policy: options.policy } : {}),
     });
 
     return new Response(answer, {

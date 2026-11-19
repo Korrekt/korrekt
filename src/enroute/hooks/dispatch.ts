@@ -1,22 +1,78 @@
+import type { ProtectionRecord } from "../../store/types";
 import { decideAuthorize, type AuthorizeDeps } from "./authorize";
-import { EMPTY_HOOK_RESPONSE, type HookCall } from "./codec";
+import {
+  encodePostReceiveResponse,
+  encodePreReceiveResponse,
+  encodeVisibleRefsResponse,
+  type HookCall,
+  type RefCommand,
+} from "./codec";
+
+export interface PolicyDeps {
+  protections: (repoKey: string) => ProtectionRecord[];
+  /** The branch a first push may create without a pull request. */
+  defaultBranch?: (repoKey: string) => string | undefined;
+  publicUrl: string;
+}
 
 export interface DispatchDeps {
   authorize: AuthorizeDeps;
   /** Current time in Unix seconds, injected so tests need no clock control. */
   now: number;
+  policy?: PolicyDeps;
+}
+
+function matches(pattern: string, refname: string): boolean {
+  return pattern.endsWith("*")
+    ? refname.startsWith(pattern.slice(0, -1))
+    : pattern === refname;
+}
+
+function judge(
+  rules: ProtectionRecord[],
+  command: RefCommand,
+): { judgement: "JUDGEMENT_ALLOW" | "JUDGEMENT_REFUSE"; reason?: string } {
+  const rule = rules.find((candidate) => matches(candidate.pattern, command.refname));
+  if (!rule) return { judgement: "JUDGEMENT_ALLOW" };
+
+  // Deletion first: a delete carries no newObjectId, so `force` is false for
+  // it. A rule that only tested force would leave every protected ref
+  // deletable.
+  if (command.newObjectId === undefined) {
+    return rule.blockDelete
+      ? {
+          judgement: "JUDGEMENT_REFUSE",
+          reason: `${command.refname} is protected and cannot be deleted`,
+        }
+      : { judgement: "JUDGEMENT_ALLOW" };
+  }
+
+  // A create has no old side, and somebody has to be able to make the branch
+  // that does not exist yet. There is no history to overwrite.
+  if (command.oldObjectId === undefined) return { judgement: "JUDGEMENT_ALLOW" };
+
+  if (command.force && rule.blockForce) {
+    return {
+      judgement: "JUDGEMENT_REFUSE",
+      reason: `${command.refname} is protected: force-pushes are refused`,
+    };
+  }
+
+  if (!rule.allowDirectPush) {
+    return {
+      judgement: "JUDGEMENT_REFUSE",
+      reason: `${command.refname} is protected: open a pull request`,
+    };
+  }
+
+  return { judgement: "JUDGEMENT_ALLOW" };
 }
 
 /**
  * Answer a hook call.
  *
- * Every branch currently answers nothing, which means "not implemented" and
- * makes Enroute refuse the Git request. That is the correct state until the
- * policy behind each call exists — a default allow here would be a working
- * clone and an unauthenticated forge.
- *
  * Logging lives here rather than in the route so that the decoded call, which
- * is what policy will see, is what gets logged.
+ * is what policy sees, is what gets logged.
  */
 export function dispatchHook(call: HookCall, deps: DispatchDeps): Uint8Array {
   switch (call.kind) {
@@ -24,29 +80,68 @@ export function dispatchHook(call: HookCall, deps: DispatchDeps): Uint8Array {
       console.info(`[hooks] authorize repo=${call.repoPath} access=${call.access}`);
       return decideAuthorize(call, deps.authorize, deps.now);
 
-    case "visible_refs":
+    case "visible_refs": {
       console.info(
         `[hooks] visible_refs repo=${call.repoKey} actor=${call.actor} ` +
           `access=${call.access} refs=${call.refnames.length}`,
       );
-      return EMPTY_HOOK_RESPONSE;
+      // Internal refs are hidden, not secret: an object id already known can
+      // still be fetched, which is what git's own hideRefs does too.
+      return encodeVisibleRefsResponse(
+        call.refnames.filter((refname) => !refname.startsWith("refs/korrekt/")),
+      );
+    }
 
-    case "pre_receive":
+    case "pre_receive": {
       console.info(
         `[hooks] pre_receive repo=${call.repoKey} actor=${call.actor} ` +
           `commands=${call.commands.map((c) => c.refname).join(",")}`,
       );
-      return EMPTY_HOOK_RESPONSE;
 
-    case "post_receive":
+      if (!deps.policy) {
+        // No policy configured is not a licence to allow. An empty answer is
+        // "not implemented", which fails the push closed.
+        console.warn("[hooks] pre_receive has no policy; refusing the push");
+        return new Uint8Array(0);
+      }
+
+      const rules = deps.policy.protections(call.repoKey);
+      return encodePreReceiveResponse(
+        call.commands.map((command) => ({
+          refname: command.refname,
+          ...judge(rules, command),
+        })),
+      );
+    }
+
+    case "post_receive": {
       console.info(
         `[hooks] post_receive repo=${call.repoKey} actor=${call.actor} ` +
           `commands=${call.commands.map((c) => c.refname).join(",")}`,
       );
-      return EMPTY_HOOK_RESPONSE;
+
+      if (!deps.policy) return encodePostReceiveResponse([]);
+
+      const branches = deps.policy.defaultBranch
+        ? deps.policy.defaultBranch(call.repoKey)
+        : undefined;
+      const messages = call.commands
+        .filter(
+          (command) =>
+            command.newObjectId !== undefined &&
+            command.refname.startsWith("refs/heads/") &&
+            command.refname !== `refs/heads/${branches}`,
+        )
+        .map((command) => {
+          const branch = command.refname.slice("refs/heads/".length);
+          return `Open a pull request: ${deps.policy?.publicUrl}/${call.repoKey}/compare/${branch}`;
+        });
+
+      return encodePostReceiveResponse(messages);
+    }
 
     case "unknown":
       console.warn("[hooks] unreadable HookRequest: no call member was set");
-      return EMPTY_HOOK_RESPONSE;
+      return new Uint8Array(0);
   }
 }

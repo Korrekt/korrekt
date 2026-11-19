@@ -6,16 +6,23 @@ import {
   type GraphQLInterfaceType,
   type GraphQLObjectType,
   type GraphQLSchema,
+  type GraphQLUnionType,
 } from "graphql";
 
 import type { TokenClaims } from "../../enroute/hooks/token";
-import type { RepositoryMeta } from "../../store/types";
+import type { IssueRecord, LabelRecord, MilestoneRecord, PullRecord, RepoStore, RepositoryMeta, ReviewRecord } from "../../store/types";
+import { ConflictError } from "../../store/jsonl";
+import { notify } from "../../policy/notifications";
+import { MergeRefused, squashMerge } from "../../policy/merge";
 import {
+  actorFromClaims,
   canRead,
   canWrite,
+  htmlUrl,
   iso,
   metaFor,
   nodeId,
+  numericId,
   ownerOf,
   type ApiDeps,
 } from "../v3/helpers";
@@ -191,6 +198,27 @@ const SDL = /* GraphQL */ `
     primaryLanguage: Language
     licenseInfo: License
     parent: Repository
+    mergeCommitAllowed: Boolean!
+    rebaseMergeAllowed: Boolean!
+    squashMergeAllowed: Boolean!
+    issues(
+      first: Int
+      after: String
+      orderBy: IssueOrder
+      states: [IssueState!]
+      filterBy: IssueFilters
+    ): IssueConnection!
+    issue(number: Int!): Issue
+    issueOrPullRequest(number: Int!): IssueOrPullRequest
+    pullRequests(
+      first: Int
+      after: String
+      states: [PullRequestState!]
+      baseRefName: String
+      headRefName: String
+      orderBy: IssueOrder
+    ): PullRequestConnection!
+    pullRequest(number: Int!): PullRequest
     object(expression: String!): GitObject
     ref(qualifiedName: String!): Ref
     repositoryTopics(first: Int): RepositoryTopicConnection!
@@ -228,6 +256,7 @@ const SDL = /* GraphQL */ `
     committer: GitActor
     tree: Tree
     parents(first: Int): CommitConnection!
+    statusCheckRollup: StatusCheckRollup
   }
 
   type Tree implements GitObject {
@@ -288,6 +317,688 @@ const SDL = /* GraphQL */ `
     name: String!
   }
 
+
+  enum IssueState {
+    OPEN
+    CLOSED
+    MERGED
+  }
+
+  enum PullRequestState {
+    OPEN
+    CLOSED
+    MERGED
+  }
+
+  enum IssueStateReason {
+    COMPLETED
+    NOT_PLANNED
+    REOPENED
+  }
+
+  enum IssueOrderField {
+    CREATED_AT
+    UPDATED_AT
+    COMMENTS
+  }
+
+  input IssueOrder {
+    field: IssueOrderField!
+    direction: OrderDirection!
+  }
+
+  input IssueFilters {
+    assignee: String
+    createdBy: String
+    mentioned: String
+    milestone: String
+    since: DateTime
+  }
+
+  enum MilestoneState {
+    OPEN
+    CLOSED
+  }
+
+  enum CommentAuthorAssociation {
+    MEMBER
+    OWNER
+    COLLABORATOR
+    CONTRIBUTOR
+    NONE
+  }
+
+  enum ReactionContent {
+    THUMBS_UP
+    THUMBS_DOWN
+    LAUGH
+    HOORAY
+    CONFUSED
+    HEART
+    ROCKET
+    EYES
+  }
+
+  type UserConnection {
+    nodes: [User]
+    totalCount: Int!
+    pageInfo: PageInfo!
+  }
+
+  type Label {
+    id: ID!
+    name: String!
+    description: String
+    color: String!
+    url: URI!
+  }
+
+  type LabelConnection {
+    nodes: [Label]
+    totalCount: Int!
+    pageInfo: PageInfo!
+  }
+
+  type Milestone {
+    id: ID!
+    number: Int!
+    title: String!
+    description: String
+    dueOn: DateTime
+    state: MilestoneState!
+  }
+
+  type ReactionGroupUsers {
+    totalCount: Int!
+  }
+
+  type ReactionGroup {
+    content: ReactionContent!
+    users: ReactionGroupUsers!
+  }
+
+  type Project {
+    name: String!
+  }
+
+  type ProjectColumn {
+    name: String!
+  }
+
+  type ProjectCard {
+    project: Project
+    column: ProjectColumn
+  }
+
+  type ProjectCardConnection {
+    nodes: [ProjectCard]
+    totalCount: Int!
+  }
+
+  type IssueComment implements Node {
+    id: ID!
+    url: URI!
+    viewerDidAuthor: Boolean!
+    body: String!
+    author: User
+    authorAssociation: CommentAuthorAssociation!
+    createdAt: DateTime!
+    updatedAt: DateTime!
+    includesCreatedEdit: Boolean!
+    isMinimized: Boolean!
+    minimizedReason: String
+    reactionGroups: [ReactionGroup!]!
+  }
+
+  type IssueCommentEdge {
+    node: IssueComment
+  }
+
+  type IssueCommentConnection {
+    nodes: [IssueComment]
+    totalCount: Int!
+    pageInfo: PageInfo!
+  }
+
+  type Issue implements Node {
+    id: ID!
+    number: Int!
+    title: String!
+    body: String!
+    url: URI!
+    state: IssueState!
+    stateReason: IssueStateReason
+    createdAt: DateTime!
+    updatedAt: DateTime!
+    closedAt: DateTime
+    author: User
+    editor: User
+    milestone: Milestone
+    assignees(first: Int, after: String): UserConnection!
+    labels(first: Int, after: String): LabelConnection!
+    comments(first: Int, last: Int, after: String, before: String): IssueCommentConnection!
+    reactionGroups: [ReactionGroup!]!
+    projectCards(first: Int): ProjectCardConnection!
+    locked: Boolean!
+    isPinned: Boolean!
+    includesCreatedEdit: Boolean!
+    viewerDidAuthor: Boolean!
+    repository: Repository!
+    resourcePath: String!
+  }
+
+  enum PullRequestMergeMethod {
+    MERGE
+    SQUASH
+    REBASE
+  }
+
+  enum PullRequestReviewState {
+    APPROVED
+    CHANGES_REQUESTED
+    COMMENTED
+    DISMISSED
+    PENDING
+  }
+
+  enum PullRequestReviewEvent {
+    APPROVE
+    REQUEST_CHANGES
+    COMMENT
+  }
+
+  enum DiffSide {
+    LEFT
+    RIGHT
+  }
+
+  enum MergeStateStatus {
+    BEHIND
+    BLOCKED
+    CLEAN
+    DIRTY
+    DRAFT
+    HAS_HOOKS
+    UNKNOWN
+    UNSTABLE
+  }
+
+  type PullRequest implements Node {
+    id: ID!
+    number: Int!
+    title: String!
+    body: String!
+    url: URI!
+    state: IssueState!
+    createdAt: DateTime!
+    updatedAt: DateTime!
+    closedAt: DateTime
+    mergedAt: DateTime
+    isDraft: Boolean!
+    merged: Boolean!
+    mergeable: MergeableState!
+    mergeStateStatus: MergeStateStatus!
+    reviewDecision: PullRequestReviewDecision
+    maintainerCanModify: Boolean!
+    isCrossRepository: Boolean!
+    additions: Int!
+    deletions: Int!
+    author: User
+    editor: User
+    baseRefName: String!
+    headRefName: String!
+    headRefOid: GitObjectID!
+    baseRefOid: GitObjectID!
+    headRepositoryOwner: RepositoryOwner
+    headRepository: Repository
+    autoMergeRequest: AutoMergeRequest
+    milestone: Milestone
+    assignees(first: Int, after: String): UserConnection!
+    labels(first: Int, after: String): LabelConnection!
+    comments(first: Int, last: Int, after: String, before: String): IssueCommentConnection!
+    reactionGroups: [ReactionGroup!]!
+    projectCards(first: Int): ProjectCardConnection!
+    reviewRequests(first: Int): ReviewRequestConnection!
+    reviews(first: Int, last: Int, after: String): PullRequestReviewConnection!
+    commits(first: Int, last: Int): PullRequestCommitConnection!
+    statusCheckRollup: StatusCheckRollup
+    locked: Boolean!
+    repository: Repository!
+    resourcePath: String!
+  }
+
+  type AutoMergeRequest {
+    authorEmail: String
+    commitBody: String
+    commitHeadline: String
+    mergeMethod: PullRequestMergeMethod!
+    enabledAt: DateTime
+    enabledBy: User
+  }
+
+  union RequestedReviewer = User | Team
+
+  type ReviewRequest {
+    requestedReviewer: RequestedReviewer
+  }
+
+  type ReviewRequestConnection {
+    nodes: [ReviewRequest]
+    totalCount: Int!
+  }
+
+  type Team {
+    organization: Organization!
+    name: String!
+    slug: String!
+  }
+
+  type PullRequestReview {
+    id: ID!
+    author: User
+    authorAssociation: CommentAuthorAssociation!
+    submittedAt: DateTime
+    body: String
+    state: PullRequestReviewState!
+    commit: Commit
+    reactionGroups: [ReactionGroup!]!
+  }
+
+  type PullRequestReviewConnection {
+    nodes: [PullRequestReview]
+    totalCount: Int!
+    pageInfo: PageInfo!
+  }
+
+  type PullRequestCommit {
+    commit: Commit!
+  }
+
+  type PullRequestCommitConnection {
+    nodes: [PullRequestCommit]
+    totalCount: Int!
+  }
+
+  type PullRequestReviewComment {
+    id: ID!
+    url: URI!
+    body: String!
+    path: String!
+    line: Int
+    side: DiffSide
+    author: User
+    createdAt: DateTime!
+  }
+
+  type StatusCheckRollup {
+    contexts(first: Int): StatusContextConnection!
+  }
+
+  union StatusCheckRollupContext = StatusContext | CheckRun
+
+  type StatusContextConnection {
+    nodes: [StatusCheckRollupContext]
+    pageInfo: PageInfo!
+  }
+
+  type StatusContext {
+    context: String!
+    state: StatusState!
+    targetUrl: URI
+    createdAt: DateTime
+    description: String
+  }
+
+  type CheckRun {
+    name: String!
+    checkSuite: CheckSuite
+    status: CheckStatusState!
+    conclusion: CheckConclusionState
+    startedAt: DateTime
+    completedAt: DateTime
+    detailsUrl: URI
+  }
+
+  enum StatusState {
+    EXPECTED
+    ERROR
+    FAILURE
+    PENDING
+    SUCCESS
+  }
+
+  enum CheckStatusState {
+    QUEUED
+    IN_PROGRESS
+    COMPLETED
+    WAITING
+    REQUESTED
+    PENDING
+  }
+
+  type CheckSuite {
+    workflowRun: WorkflowRun
+  }
+
+  type WorkflowRun {
+    workflow: Workflow
+  }
+
+  type Workflow {
+    name: String!
+  }
+
+  enum CheckConclusionState {
+    ACTION_REQUIRED
+    TIMED_OUT
+    CANCELLED
+    FAILURE
+    SUCCESS
+    NEUTRAL
+    SKIPPED
+    STALE
+  }
+
+  type PullRequestEdge {
+    cursor: String!
+    node: PullRequest
+  }
+
+  enum MergeableState {
+    MERGEABLE
+    CONFLICTING
+    UNKNOWN
+  }
+
+  enum PullRequestReviewDecision {
+    APPROVED
+    CHANGES_REQUESTED
+    REVIEW_REQUIRED
+  }
+
+  type PullRequestConnection {
+    nodes: [PullRequest]
+    edges: [PullRequestEdge]
+    totalCount: Int!
+    pageInfo: PageInfo!
+  }
+
+  input CreatePullRequestInput {
+    repositoryId: ID!
+    baseRefName: String!
+    headRefName: String!
+    title: String!
+    body: String
+    draft: Boolean
+    maintainerCanModify: Boolean
+    clientMutationId: String
+  }
+
+  type CreatePullRequestPayload {
+    pullRequest: PullRequest
+    clientMutationId: String
+  }
+
+  input ClosePullRequestInput {
+    pullRequestId: ID!
+    clientMutationId: String
+  }
+
+  type ClosePullRequestPayload {
+    pullRequest: PullRequest
+    clientMutationId: String
+  }
+
+  input ReopenPullRequestInput {
+    pullRequestId: ID!
+    clientMutationId: String
+  }
+
+  type ReopenPullRequestPayload {
+    pullRequest: PullRequest
+    clientMutationId: String
+  }
+
+  input MergePullRequestInput {
+    pullRequestId: ID!
+    mergeMethod: PullRequestMergeMethod!
+    commitHeadline: String
+    commitBody: String
+    expectedHeadOid: GitObjectID
+    clientMutationId: String
+  }
+
+  type MergePullRequestPayload {
+    pullRequest: PullRequest
+    clientMutationId: String
+  }
+
+  input MarkPullRequestReadyForReviewInput {
+    pullRequestId: ID!
+    clientMutationId: String
+  }
+
+  type MarkPullRequestReadyForReviewPayload {
+    pullRequest: PullRequest
+    clientMutationId: String
+  }
+
+  input ConvertPullRequestToDraftInput {
+    pullRequestId: ID!
+    clientMutationId: String
+  }
+
+  type ConvertPullRequestToDraftPayload {
+    pullRequest: PullRequest
+    clientMutationId: String
+  }
+
+  input AddPullRequestReviewInput {
+    pullRequestId: ID!
+    body: String
+    event: PullRequestReviewEvent
+    comments: [DraftPullRequestReviewComment]
+    clientMutationId: String
+  }
+
+  input DraftPullRequestReviewComment {
+    path: String!
+    body: String!
+    line: Int
+    side: DiffSide
+  }
+
+  type AddPullRequestReviewPayload {
+    pullRequestReview: PullRequestReview
+    clientMutationId: String
+  }
+
+  input AddPullRequestReviewCommentInput {
+    pullRequestId: ID!
+    body: String!
+    path: String!
+    line: Int
+    side: DiffSide
+    inReplyTo: ID
+    clientMutationId: String
+  }
+
+  type AddPullRequestReviewCommentPayload {
+    comment: PullRequestReviewComment
+    clientMutationId: String
+  }
+
+  input RequestReviewsInput {
+    pullRequestId: ID!
+    userIds: [ID!]
+    teamIds: [ID!]
+    union: Boolean
+    clientMutationId: String
+  }
+
+  type RequestReviewsPayload {
+    pullRequest: PullRequest
+    clientMutationId: String
+  }
+
+  input UpdatePullRequestInput {
+    pullRequestId: ID!
+    title: String
+    body: String
+    baseRefName: String
+    clientMutationId: String
+  }
+
+  type UpdatePullRequestPayload {
+    pullRequest: PullRequest
+    clientMutationId: String
+  }
+
+  union IssueOrPullRequest = Issue | PullRequest
+
+  type IssueEdge {
+    cursor: String!
+    node: Issue
+  }
+
+  type IssueConnection {
+    nodes: [Issue]
+    edges: [IssueEdge]
+    totalCount: Int!
+    pageInfo: PageInfo!
+  }
+
+  input CreateIssueInput {
+    repositoryId: ID!
+    title: String!
+    body: String
+    assigneeIds: [ID!]
+    labelIds: [ID!]
+    milestoneId: ID
+    projectIds: [ID!]
+    clientMutationId: String
+  }
+
+  type CreateIssuePayload {
+    issue: Issue
+    clientMutationId: String
+  }
+
+  input AddCommentInput {
+    subjectId: ID!
+    body: String!
+    clientMutationId: String
+  }
+
+  type AddCommentPayload {
+    commentEdge: IssueCommentEdge
+    clientMutationId: String
+  }
+
+  input CloseIssueInput {
+    issueId: ID!
+    stateReason: IssueStateReason
+    clientMutationId: String
+  }
+
+  type CloseIssuePayload {
+    issue: Issue
+    clientMutationId: String
+  }
+
+  input ReopenIssueInput {
+    issueId: ID!
+    clientMutationId: String
+  }
+
+  type ReopenIssuePayload {
+    issue: Issue
+    clientMutationId: String
+  }
+
+  input UpdateIssueInput {
+    id: ID!
+    title: String
+    body: String
+    state: IssueState
+    stateReason: IssueStateReason
+    assigneeIds: [ID!]
+    labelIds: [ID!]
+    milestoneId: ID
+    clientMutationId: String
+  }
+
+  type UpdateIssuePayload {
+    issue: Issue
+    clientMutationId: String
+  }
+
+  input AddLabelsToLabelableInput {
+    labelableId: ID!
+    labelIds: [ID!]!
+    clientMutationId: String
+  }
+
+  type AddLabelsToLabelablePayload {
+    labelable: Issue
+    clientMutationId: String
+  }
+
+  input RemoveLabelsFromLabelableInput {
+    labelableId: ID!
+    labelIds: [ID!]!
+    clientMutationId: String
+  }
+
+  type RemoveLabelsFromLabelablePayload {
+    labelable: Issue
+    clientMutationId: String
+  }
+
+  input AddAssigneesToAssignableInput {
+    assignableId: ID!
+    assigneeIds: [ID!]!
+    clientMutationId: String
+  }
+
+  type AddAssigneesToAssignablePayload {
+    assignable: Issue
+    clientMutationId: String
+  }
+
+  input RemoveAssigneesFromAssignableInput {
+    assignableId: ID!
+    assigneeIds: [ID!]!
+    clientMutationId: String
+  }
+
+  type RemoveAssigneesFromAssignablePayload {
+    assignable: Issue
+    clientMutationId: String
+  }
+
+  type Mutation {
+    createPullRequest(input: CreatePullRequestInput!): CreatePullRequestPayload
+    closePullRequest(input: ClosePullRequestInput!): ClosePullRequestPayload
+    reopenPullRequest(input: ReopenPullRequestInput!): ReopenPullRequestPayload
+    mergePullRequest(input: MergePullRequestInput!): MergePullRequestPayload
+    markPullRequestReadyForReview(input: MarkPullRequestReadyForReviewInput!): MarkPullRequestReadyForReviewPayload
+    convertPullRequestToDraft(input: ConvertPullRequestToDraftInput!): ConvertPullRequestToDraftPayload
+    addPullRequestReview(input: AddPullRequestReviewInput!): AddPullRequestReviewPayload
+    addPullRequestReviewComment(input: AddPullRequestReviewCommentInput!): AddPullRequestReviewCommentPayload
+    requestReviews(input: RequestReviewsInput!): RequestReviewsPayload
+    updatePullRequest(input: UpdatePullRequestInput!): UpdatePullRequestPayload
+    createIssue(input: CreateIssueInput!): CreateIssuePayload
+    addComment(input: AddCommentInput!): AddCommentPayload
+    closeIssue(input: CloseIssueInput!): CloseIssuePayload
+    reopenIssue(input: ReopenIssueInput!): ReopenIssuePayload
+    updateIssue(input: UpdateIssueInput!): UpdateIssuePayload
+    addLabelsToLabelable(input: AddLabelsToLabelableInput!): AddLabelsToLabelablePayload
+    removeLabelsFromLabelable(input: RemoveLabelsFromLabelableInput!): RemoveLabelsFromLabelablePayload
+    addAssigneesToAssignable(input: AddAssigneesToAssignableInput!): AddAssigneesToAssignablePayload
+    removeAssigneesFromAssignable(input: RemoveAssigneesFromAssignableInput!): RemoveAssigneesFromAssignablePayload
+  }
+
   type Query {
     viewer: User!
     repositoryOwner(login: String!): RepositoryOwner
@@ -328,6 +1039,9 @@ interface RepoObject {
   pullRequestCount: number;
   openPullRequestCount: number;
   diskUsage: number;
+  mergeCommitAllowed: boolean;
+  rebaseMergeAllowed: boolean;
+  squashMergeAllowed: boolean;
   __typename: "Repository";
 }
 
@@ -396,6 +1110,9 @@ function repoObject(
     pullRequestCount: 0,
     openPullRequestCount: 0,
     diskUsage: 0,
+    mergeCommitAllowed: false,
+    rebaseMergeAllowed: false,
+    squashMergeAllowed: true,
     __typename: "Repository",
   };
 }
@@ -506,6 +1223,526 @@ async function connection(
   };
 }
 
+
+interface IssueObject {
+  __typename: "Issue";
+  id: string;
+  key: string;
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  state: "OPEN" | "CLOSED";
+  stateReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  authorLogin: string;
+  labels: LabelRecord[];
+  assignees: string[];
+  milestoneNumber?: number;
+  repository: RepoObject;
+  resourcePath: string;
+}
+
+interface CommentObject {
+  __typename: "IssueComment";
+  id: string;
+  url: string;
+  body: string;
+  authorLogin: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function decodeNode(id: string): { kind: string; rest: string } | undefined {
+  let raw: string;
+  try {
+    raw = new TextDecoder().decode(Uint8Array.fromBase64(id));
+  } catch {
+    return undefined;
+  }
+
+  for (const kind of [
+    "Repository",
+    "IssueComment",
+    "PullRequest",
+    "Milestone",
+    "Issue",
+    "Label",
+    "User",
+    "Ref",
+    "RepositoryTopic",
+  ]) {
+    if (raw.startsWith(kind)) return { kind, rest: raw.slice(kind.length) };
+  }
+  return undefined;
+}
+
+function userConnection(logins: string[]): Record<string, unknown> {
+  return {
+    nodes: logins.map((login) => ({ __typename: "User", id: nodeId("User", login), login, name: login })),
+    totalCount: logins.length,
+    pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
+  };
+}
+
+function labelObject(ctx: GraphQLContext, key: string, label: LabelRecord): Record<string, unknown> {
+  return {
+    __typename: "Label",
+    id: nodeId("Label", `${key}#${label.name}`),
+    name: label.name,
+    description: label.description || null,
+    color: label.color,
+    url: `${ctx.deps.publicUrl}/${key}/labels/${encodeURIComponent(label.name)}`,
+  };
+}
+
+function labelConnection(
+  ctx: GraphQLContext,
+  key: string,
+  labels: LabelRecord[],
+  first?: number | null,
+): Record<string, unknown> {
+  const nodes = labels.slice(0, first ?? 100).map((label) => labelObject(ctx, key, label));
+  return {
+    nodes,
+    totalCount: labels.length,
+    pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
+  };
+}
+
+function milestoneObject(ctx: GraphQLContext, key: string, milestone: MilestoneRecord) {
+  return {
+    __typename: "Milestone",
+    id: nodeId("Milestone", `${key}#${milestone.number}`),
+    number: milestone.number,
+    title: milestone.title,
+    description: milestone.description || null,
+    dueOn: milestone.dueOn ? iso(milestone.dueOn) : null,
+    state: milestone.state === "closed" ? "CLOSED" : "OPEN",
+  };
+}
+
+function commentObject(ctx: GraphQLContext, key: string, comment: { id: string; body: string; author: { login: string }; createdAt: number; updatedAt: number; subjectNumber?: number }): CommentObject {
+  return {
+    __typename: "IssueComment",
+    id: nodeId("IssueComment", `${key}#${comment.id}`),
+    url: `${ctx.deps.publicUrl}/${key}/issues/${comment.subjectNumber ?? ""}#issuecomment-${comment.id}`,
+    body: comment.body,
+    authorLogin: comment.author.login,
+    createdAt: iso(comment.createdAt),
+    updatedAt: iso(comment.updatedAt),
+  };
+}
+
+function commentConnection(
+  ctx: GraphQLContext,
+  key: string,
+  comments: Array<{ id: string; body: string; author: { login: string }; createdAt: number; updatedAt: number }>,
+  args: { first?: number | null; last?: number | null },
+): Record<string, unknown> {
+  const total = comments.length;
+  let page = comments;
+  if (args.last != null) page = comments.slice(Math.max(0, total - args.last));
+  else if (args.first != null) page = comments.slice(0, args.first);
+
+  return {
+    nodes: page.map((comment) => commentObject(ctx, key, comment)),
+    totalCount: total,
+    pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
+  };
+}
+
+function issueObject(
+  ctx: GraphQLContext,
+  repo: RepoObject,
+  issue: IssueRecord,
+  storeRepo: RepoStore,
+): IssueObject {
+  const labels = issue.labels.map((name) => {
+    const stored = storeRepo.labels.get(name);
+    return stored ?? { id: name, name, color: "ededed", description: "", version: 1 };
+  });
+
+  return {
+    __typename: "Issue",
+    id: nodeId("Issue", `${repo.key}#${issue.number}`),
+    key: repo.key,
+    number: issue.number,
+    title: issue.title,
+    body: issue.body,
+    url: `${ctx.deps.publicUrl}/${repo.key}/issues/${issue.number}`,
+    state: issue.state === "closed" ? "CLOSED" : "OPEN",
+    stateReason: null,
+    createdAt: iso(issue.createdAt),
+    updatedAt: iso(issue.updatedAt),
+    closedAt: issue.closedAt ? iso(issue.closedAt) : null,
+    authorLogin: issue.author.login,
+    labels,
+    assignees: issue.assignees,
+    ...(issue.milestone !== undefined ? { milestoneNumber: issue.milestone } : {}),
+    repository: repo,
+    resourcePath: `/${repo.key}/issues/${issue.number}`,
+  };
+}
+
+function issueConnection(
+  ctx: GraphQLContext,
+  repo: RepoObject,
+  args: {
+    first?: number | null;
+    after?: string | null;
+    orderBy?: { field: string; direction: string } | null;
+    states?: Array<"OPEN" | "CLOSED"> | null;
+    filterBy?: {
+      assignee?: string | null;
+      createdBy?: string | null;
+      mentioned?: string | null;
+      milestone?: string | null;
+      since?: string | null;
+    } | null;
+  },
+): Record<string, unknown> {
+  const storeRepo = ctx.deps.store.repo(repo.key);
+  const first = Math.min(100, Math.max(1, args.first ?? 30));
+  const offset = offsetOf(args.after);
+  let items = storeRepo.issues.list();
+
+  if (args.states && args.states.length > 0) {
+    const states = new Set(args.states.map((state) => (state === "CLOSED" ? "closed" : "open")));
+    items = items.filter((issue) => states.has(issue.state));
+  }
+  if (args.filterBy?.assignee) {
+    items = items.filter((issue) => issue.assignees.includes(args.filterBy?.assignee ?? ""));
+  }
+  if (args.filterBy?.createdBy) {
+    items = items.filter((issue) => issue.author.login === args.filterBy?.createdBy);
+  }
+  if (args.filterBy?.milestone) {
+    const number = Number(args.filterBy.milestone);
+    items = items.filter((issue) =>
+      args.filterBy?.milestone === "none"
+        ? issue.milestone === undefined
+        : issue.milestone === number,
+    );
+  }
+  if (args.filterBy?.since) {
+    const since = Math.floor(new Date(args.filterBy.since).getTime() / 1000);
+    items = items.filter((issue) => issue.updatedAt >= since);
+  }
+
+  const fieldName = args.orderBy?.field ?? "CREATED_AT";
+  const direction = args.orderBy?.direction === "ASC" ? 1 : -1;
+  items.sort((left, right) => {
+    const key =
+      fieldName === "UPDATED_AT"
+        ? left.updatedAt - right.updatedAt
+        : fieldName === "COMMENTS"
+          ? left.commentCount - right.commentCount
+          : left.createdAt - right.createdAt;
+    return key === 0 ? 0 : key > 0 ? direction : -direction;
+  });
+
+  const page = items.slice(offset, offset + first);
+  const hasNextPage = offset + first < items.length;
+
+  return {
+    nodes: page.map((issue) => issueObject(ctx, repo, issue, storeRepo)),
+    edges: page.map((issue, index) => ({
+      cursor: cursorOf(offset + index),
+      node: issueObject(ctx, repo, issue, storeRepo),
+    })),
+    totalCount: items.length,
+    pageInfo: {
+      hasNextPage,
+      hasPreviousPage: offset > 0,
+      endCursor: page.length > 0 ? cursorOf(offset + page.length) : null,
+      startCursor: page.length > 0 ? cursorOf(offset) : null,
+    },
+  };
+}
+
+async function findIssueAsync(
+  ctx: GraphQLContext,
+  id: string,
+): Promise<{ key: string; repo: RepoObject; issue: IssueRecord } | undefined> {
+  const decoded = decodeNode(id);
+  if (decoded?.kind !== "Issue") return undefined;
+
+  const separator = decoded.rest.lastIndexOf("#");
+  if (separator === -1) return undefined;
+  const key = decoded.rest.slice(0, separator);
+  const number = Number(decoded.rest.slice(separator + 1));
+  const [owner, name] = key.split("/");
+  if (!owner || !name || !Number.isInteger(number)) return undefined;
+
+  const repo = await repositoryObject(ctx, owner, name);
+  if (!repo) return undefined;
+  const issue = ctx.deps.store.repo(key).issues.get(String(number));
+  if (!issue) return undefined;
+  return { key, repo, issue };
+}
+
+async function repositoryFromNode(
+  ctx: GraphQLContext,
+  id: string,
+): Promise<RepoObject | undefined> {
+  const decoded = decodeNode(id);
+  if (decoded?.kind !== "Repository") return undefined;
+  const [owner, name] = decoded.rest.split("/");
+  if (!owner || !name) return undefined;
+  return repositoryObject(ctx, owner, name);
+}
+
+function mutateIssueRecord(
+  repo: RepoStore,
+  number: number,
+  change: (issue: IssueRecord) => IssueRecord,
+): IssueRecord | undefined {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = repo.issues.get(String(number));
+    if (!current) return undefined;
+    const next = { ...change(current), version: current.version + 1 };
+    try {
+      return repo.issues.put(next, current.version);
+    } catch (error) {
+      if (error instanceof ConflictError) continue;
+      throw error;
+    }
+  }
+  throw new ConflictError(`issue ${number} kept changing`);
+}
+
+function labelNamesFromIds(ctx: GraphQLContext, key: string, ids: string[]): string[] {
+  const repo = ctx.deps.store.repo(key);
+  const names: string[] = [];
+  for (const id of ids) {
+    const decoded = decodeNode(id);
+    if (decoded?.kind !== "Label") continue;
+    const name = decoded.rest.split("#").slice(1).join("#");
+    if (!name) continue;
+    const existing = repo.labels.list().find((label) => label.name === name);
+    if (existing) names.push(existing.name);
+    else {
+      const label: LabelRecord = { id: name, name, color: "ededed", description: "", version: 1 };
+      repo.labels.put(label, 0);
+      names.push(name);
+    }
+  }
+  return [...new Set(names)];
+}
+
+function loginsFromIds(ids: string[]): string[] {
+  const logins: string[] = [];
+  for (const id of ids) {
+    const decoded = decodeNode(id);
+    if (decoded?.kind === "User") logins.push(decoded.rest);
+  }
+  return [...new Set(logins)];
+}
+
+function milestoneFromId(id: string | null | undefined): number | undefined {
+  if (!id) return undefined;
+  const decoded = decodeNode(id);
+  if (decoded?.kind !== "Milestone") return undefined;
+  const number = Number(decoded.rest.split("#").pop());
+  return Number.isInteger(number) ? number : undefined;
+}
+
+
+interface PullObject {
+  __typename: "PullRequest";
+  id: string;
+  key: string;
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  state: "OPEN" | "CLOSED" | "MERGED";
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  mergedAt: string | null;
+  isDraft: boolean;
+  merged: boolean;
+  isCrossRepository: boolean;
+  maintainerCanModify: boolean;
+  additions: number;
+  deletions: number;
+  mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
+  mergeStateStatus: string;
+  reviewDecision: string | null;
+  authorLogin: string;
+  baseRefName: string;
+  headRefName: string;
+  headSha: string;
+  baseSha: string;
+  headRefOid: string;
+  baseRefOid: string;
+  repository: RepoObject;
+  resourcePath: string;
+}
+
+function pullObject(ctx: GraphQLContext, repo: RepoObject, pull: PullRecord): PullObject {
+  return {
+    __typename: "PullRequest",
+    id: nodeId("PullRequest", `${repo.key}#${pull.number}`),
+    key: repo.key,
+    number: pull.number,
+    title: pull.title,
+    body: pull.body,
+    url: `${ctx.deps.publicUrl}/${repo.key}/pull/${pull.number}`,
+    state:
+      pull.state === "merged" ? "MERGED" : pull.state === "closed" ? "CLOSED" : "OPEN",
+    createdAt: iso(pull.createdAt),
+    updatedAt: iso(pull.updatedAt),
+    closedAt: pull.closedAt ? iso(pull.closedAt) : null,
+    mergedAt: pull.mergedAt ? iso(pull.mergedAt) : null,
+    isDraft: pull.draft,
+    merged: pull.state === "merged",
+    isCrossRepository: false,
+    maintainerCanModify: false,
+    additions: 0,
+    deletions: 0,
+    mergeable: "UNKNOWN",
+    mergeStateStatus: pull.state === "open" ? "UNKNOWN" : "UNKNOWN",
+    reviewDecision: null,
+    authorLogin: pull.author.login,
+    baseRefName: pull.baseRef,
+    headRefName: pull.headRef,
+    headSha: pull.headSha,
+    baseSha: pull.baseSha,
+    headRefOid: pull.headSha,
+    baseRefOid: pull.baseSha,
+    repository: repo,
+    resourcePath: `/${repo.key}/pull/${pull.number}`,
+  };
+}
+
+async function branchShaFor(
+  ctx: GraphQLContext,
+  key: string,
+  branch: string,
+): Promise<string | undefined> {
+  const { refs } = await ctx.deps.enroute.listRefs(key, [`refs/heads/${branch}`]);
+  return refs.find((ref) => ref.name === `refs/heads/${branch}`)?.objectId;
+}
+
+function protectionRule(repo: RepoStore, refname: string) {
+  return repo.protections
+    .list()
+    .find((rule) =>
+      rule.pattern.endsWith("*")
+        ? refname.startsWith(rule.pattern.slice(0, -1))
+        : rule.pattern === refname,
+    );
+}
+
+function approvedCount(repo: RepoStore, pull: PullRecord, dismissStale: boolean): number {
+  const authors = new Set<string>();
+  for (const review of repo.reviews.list()) {
+    if (review.pullNumber !== pull.number || review.state !== "approved") continue;
+    if (review.author.login === pull.author.login) continue;
+    if (dismissStale && review.commitId !== pull.headSha) continue;
+    authors.add(review.author.login);
+  }
+  return authors.size;
+}
+
+async function pullConnection(
+  ctx: GraphQLContext,
+  repo: RepoObject,
+  args: {
+    first?: number | null;
+    after?: string | null;
+    states?: Array<"OPEN" | "CLOSED" | "MERGED"> | null;
+    baseRefName?: string | null;
+    headRefName?: string | null;
+    orderBy?: { field: string; direction: string } | null;
+  },
+): Promise<Record<string, unknown>> {
+  const storeRepo = ctx.deps.store.repo(repo.key);
+  const first = Math.min(100, Math.max(1, args.first ?? 30));
+  const offset = offsetOf(args.after);
+  let items = storeRepo.pulls.list();
+
+  if (args.states && args.states.length > 0) {
+    const states = new Set(args.states);
+    items = items.filter((pull) =>
+      states.has(
+        pull.state === "merged" ? "MERGED" : pull.state === "closed" ? "CLOSED" : "OPEN",
+      ),
+    );
+  }
+  if (args.baseRefName) items = items.filter((pull) => pull.baseRef === args.baseRefName);
+  if (args.headRefName) items = items.filter((pull) => pull.headRef === args.headRefName);
+
+  const direction = args.orderBy?.direction === "ASC" ? 1 : -1;
+  items.sort((left, right) =>
+    left.createdAt === right.createdAt
+      ? 0
+      : left.createdAt > right.createdAt
+        ? direction
+        : -direction,
+  );
+
+  const page = items.slice(offset, offset + first);
+  return {
+    nodes: page.map((pull) => pullObject(ctx, repo, pull)),
+    edges: page.map((pull, index) => ({
+      cursor: cursorOf(offset + index),
+      node: pullObject(ctx, repo, pull),
+    })),
+    totalCount: items.length,
+    pageInfo: {
+      hasNextPage: offset + first < items.length,
+      hasPreviousPage: offset > 0,
+      endCursor: page.length > 0 ? cursorOf(offset + page.length) : null,
+      startCursor: page.length > 0 ? cursorOf(offset) : null,
+    },
+  };
+}
+
+async function findPullAsync(
+  ctx: GraphQLContext,
+  id: string,
+): Promise<{ key: string; repo: RepoObject; pull: PullRecord } | undefined> {
+  const decoded = decodeNode(id);
+  if (decoded?.kind !== "PullRequest") return undefined;
+  const separator = decoded.rest.lastIndexOf("#");
+  if (separator === -1) return undefined;
+  const key = decoded.rest.slice(0, separator);
+  const number = Number(decoded.rest.slice(separator + 1));
+  const [owner, name] = key.split("/");
+  if (!owner || !name || !Number.isInteger(number)) return undefined;
+
+  const repo = await repositoryObject(ctx, owner, name);
+  if (!repo) return undefined;
+  const pull = ctx.deps.store.repo(key).pulls.get(String(number));
+  if (!pull) return undefined;
+  return { key, repo, pull };
+}
+
+function mutatePullRecord(
+  repo: RepoStore,
+  number: number,
+  change: (pull: PullRecord) => PullRecord,
+): PullRecord | undefined {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = repo.pulls.get(String(number));
+    if (!current) return undefined;
+    const next = { ...change(current), version: current.version + 1 };
+    try {
+      return repo.pulls.put(next, current.version);
+    } catch (error) {
+      if (error instanceof ConflictError) continue;
+      throw error;
+    }
+  }
+  throw new ConflictError(`pull ${number} kept changing`);
+}
+
 function field(
   schema: GraphQLSchema,
   type: string,
@@ -533,6 +1770,18 @@ export function createGraphQLSchema(): GraphQLSchema {
 
   const nodeInterface = schema.getType("Node") as GraphQLInterfaceType;
   nodeInterface.resolveType = (value) =>
+    (value as { __typename?: string }).__typename ?? undefined;
+
+  const issueOrPull = schema.getType("IssueOrPullRequest") as GraphQLUnionType;
+  issueOrPull.resolveType = (value) =>
+    (value as { __typename?: string }).__typename ?? undefined;
+
+  const requestedReviewer = schema.getType("RequestedReviewer") as GraphQLUnionType;
+  requestedReviewer.resolveType = (value) =>
+    (value as { __typename?: string }).__typename ?? undefined;
+
+  const checkContext = schema.getType("StatusCheckRollupContext") as GraphQLUnionType;
+  checkContext.resolveType = (value) =>
     (value as { __typename?: string }).__typename ?? undefined;
 
   field(schema, "Query", "viewer").resolve = (_source, _args, context) => {
@@ -594,6 +1843,862 @@ export function createGraphQLSchema(): GraphQLSchema {
       return connection(context as GraphQLContext, owner.login, args);
     };
   }
+
+
+  field(schema, "Query", "node").resolve = async (_source, args: { id: string }, context) => {
+    const ctx = context as GraphQLContext;
+    const decoded = decodeNode(args.id);
+    if (!decoded) return null;
+
+    if (decoded.kind === "Repository") {
+      return repositoryFromNode(ctx, args.id);
+    }
+    if (decoded.kind === "Issue") {
+      const found = await findIssueAsync(ctx, args.id);
+      if (!found) return null;
+      return issueObject(ctx, found.repo, found.issue, ctx.deps.store.repo(found.key));
+    }
+    if (decoded.kind === "PullRequest") {
+      const found = await findPullAsync(ctx, args.id);
+      if (!found) return null;
+      return pullObject(ctx, found.repo, found.pull);
+    }
+    if (decoded.kind === "User") return ownerObject(ctx, decoded.rest);
+    return null;
+  };
+
+  field(schema, "Repository", "issues").resolve = (source, args, context) =>
+    issueConnection(context as GraphQLContext, source as RepoObject, args);
+
+  field(schema, "Repository", "issue").resolve = (
+    source,
+    args: { number: number },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const repo = source as RepoObject;
+    const storeRepo = ctx.deps.store.repo(repo.key);
+    const issue = storeRepo.issues.get(String(args.number));
+    return issue ? issueObject(ctx, repo, issue, storeRepo) : null;
+  };
+
+  field(schema, "Repository", "issueOrPullRequest").resolve = (
+    source,
+    args: { number: number },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const repo = source as RepoObject;
+    const storeRepo = ctx.deps.store.repo(repo.key);
+    const issue = storeRepo.issues.get(String(args.number));
+    return issue ? issueObject(ctx, repo, issue, storeRepo) : null;
+  };
+
+  field(schema, "Issue", "author").resolve = (source, _args, context) =>
+    ownerObject(context as GraphQLContext, (source as IssueObject).authorLogin);
+
+  field(schema, "Issue", "assignees").resolve = (source) =>
+    userConnection((source as IssueObject).assignees);
+
+  field(schema, "Issue", "labels").resolve = (source, args: { first?: number }, context) => {
+    const issue = source as IssueObject;
+    return labelConnection(context as GraphQLContext, issue.key, issue.labels, args.first);
+  };
+
+  field(schema, "Issue", "milestone").resolve = (source, _args, context) => {
+    const issue = source as IssueObject;
+    const ctx = context as GraphQLContext;
+    if (issue.milestoneNumber === undefined) return null;
+    const milestone = ctx.deps.store
+      .repo(issue.key)
+      .milestones.get(String(issue.milestoneNumber));
+    if (!milestone) return null;
+    return milestoneObject(ctx, issue.key, milestone);
+  };
+
+  field(schema, "Issue", "comments").resolve = (
+    source,
+    args: { first?: number; last?: number },
+    context,
+  ) => {
+    const issue = source as IssueObject;
+    const ctx = context as GraphQLContext;
+    const comments = ctx.deps.store
+      .repo(issue.key)
+      .comments.list()
+      .filter(
+        (comment) =>
+          comment.subjectType === "issue" && comment.subjectNumber === issue.number,
+      )
+      .sort((left, right) => left.createdAt - right.createdAt);
+    return commentConnection(ctx, issue.key, comments, args);
+  };
+
+  field(schema, "Issue", "projectCards").resolve = () => ({ nodes: [], totalCount: 0 });
+  field(schema, "Issue", "reactionGroups").resolve = () => [];
+  field(schema, "Issue", "editor").resolve = () => null;
+  field(schema, "Issue", "isPinned").resolve = () => false;
+  field(schema, "Issue", "includesCreatedEdit").resolve = () => false;
+  field(schema, "Issue", "viewerDidAuthor").resolve = (source, _args, context) =>
+    (source as IssueObject).authorLogin === (context as GraphQLContext).claims.login;
+
+  field(schema, "IssueComment", "author").resolve = (source, _args, context) =>
+    ownerObject(context as GraphQLContext, (source as CommentObject).authorLogin);
+  field(schema, "IssueComment", "authorAssociation").resolve = () => "MEMBER";
+  field(schema, "IssueComment", "viewerDidAuthor").resolve = (source, _args, context) =>
+    (source as CommentObject).authorLogin === (context as GraphQLContext).claims.login;
+  field(schema, "IssueComment", "includesCreatedEdit").resolve = () => false;
+  field(schema, "IssueComment", "isMinimized").resolve = () => false;
+  field(schema, "IssueComment", "minimizedReason").resolve = () => null;
+  field(schema, "IssueComment", "reactionGroups").resolve = () => [];
+
+  field(schema, "Mutation", "createIssue").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const input = args.input;
+    const repo = await repositoryFromNode(ctx, String(input.repositoryId ?? ""));
+    if (!repo || !canWrite(ctx.claims, repo.key)) throw new Error("Not Found");
+
+    const storeRepo = ctx.deps.store.repo(repo.key);
+    const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
+    const number = storeRepo.allocate("issue");
+    const now = ctx.deps.now();
+    const issue: IssueRecord = {
+      id: String(number),
+      version: 1,
+      number,
+      title: String(input.title ?? ""),
+      body: String(input.body ?? ""),
+      state: "open",
+      locked: false,
+      author: actor,
+      assignees: loginsFromIds(Array.isArray(input.assigneeIds) ? input.assigneeIds : []),
+      labels: labelNamesFromIds(
+        ctx,
+        repo.key,
+        Array.isArray(input.labelIds) ? input.labelIds : [],
+      ),
+      ...(milestoneFromId(input.milestoneId) !== undefined
+        ? { milestone: milestoneFromId(input.milestoneId) }
+        : {}),
+      commentCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    storeRepo.issues.put(issue, 0);
+
+    notify(ctx.deps, {
+      logins: issue.assignees,
+      actor: actor.login,
+      repo: repo.key,
+      subjectType: "issue",
+      subjectNumber: number,
+      reason: "assign",
+      title: issue.title,
+      url: htmlUrl(ctx.deps, `/${repo.key}/issues/${number}`),
+    });
+
+    return {
+      issue: issueObject(ctx, repo, issue, storeRepo),
+      clientMutationId: input.clientMutationId ?? null,
+    };
+  };
+
+  field(schema, "Mutation", "addComment").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const input = args.input;
+    const found = await findIssueAsync(ctx, String(input.subjectId ?? ""));
+    if (!found) throw new Error("Not Found");
+
+    const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
+    const now = ctx.deps.now();
+    const comment = {
+      id: crypto.randomUUID(),
+      version: 1,
+      subjectType: "issue" as const,
+      subjectNumber: found.issue.number,
+      author: actor,
+      body: String(input.body ?? ""),
+      createdAt: now,
+      updatedAt: now,
+    };
+    ctx.deps.store.repo(found.key).comments.put(comment, 0);
+
+    notify(ctx.deps, {
+      logins: [found.issue.author.login, ...found.issue.assignees],
+      actor: actor.login,
+      repo: found.key,
+      subjectType: "issue",
+      subjectNumber: found.issue.number,
+      reason: "comment",
+      title: found.issue.title,
+      url: htmlUrl(ctx.deps, `/${found.key}/issues/${found.issue.number}`),
+    });
+
+    return {
+      commentEdge: {
+        node: commentObject(ctx, found.key, comment),
+      },
+      clientMutationId: input.clientMutationId ?? null,
+    };
+  };
+
+  const setIssueState = async (
+    ctx: GraphQLContext,
+    issueId: string,
+    state: "open" | "closed",
+  ) => {
+    const found = await findIssueAsync(ctx, issueId);
+    if (!found) throw new Error("Not Found");
+    const repo = ctx.deps.store.repo(found.key);
+    const now = ctx.deps.now();
+    const updated = mutateIssueRecord(repo, found.issue.number, (issue) => ({
+      ...issue,
+      state,
+      ...(state === "closed" ? { closedAt: now } : { closedAt: undefined }),
+      updatedAt: now,
+    }));
+    if (!updated) throw new Error("Not Found");
+    return issueObject(ctx, found.repo, updated, repo);
+  };
+
+  field(schema, "Mutation", "closeIssue").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const issue = await setIssueState(ctx, String(args.input.issueId ?? ""), "closed");
+    return { issue, clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+  field(schema, "Mutation", "reopenIssue").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const issue = await setIssueState(ctx, String(args.input.issueId ?? ""), "open");
+    return { issue, clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+  field(schema, "Mutation", "updateIssue").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const input = args.input;
+    const found = await findIssueAsync(ctx, String(input.id ?? ""));
+    if (!found) throw new Error("Not Found");
+
+    const repo = ctx.deps.store.repo(found.key);
+    const now = ctx.deps.now();
+    const updated = mutateIssueRecord(repo, found.issue.number, (issue) => {
+      const next = { ...issue };
+      if (typeof input.title === "string") next.title = input.title;
+      if (typeof input.body === "string") next.body = input.body;
+      if (input.state === "OPEN" || input.state === "CLOSED") {
+        next.state = input.state === "CLOSED" ? "closed" : "open";
+        if (next.state === "closed") next.closedAt = now;
+        else delete next.closedAt;
+      }
+      if (Array.isArray(input.labelIds)) {
+        next.labels = labelNamesFromIds(ctx, found.key, input.labelIds);
+      }
+      if (Array.isArray(input.assigneeIds)) {
+        next.assignees = loginsFromIds(input.assigneeIds);
+      }
+      if (input.milestoneId !== undefined) {
+        const number = milestoneFromId(input.milestoneId);
+        if (number === undefined) delete next.milestone;
+        else next.milestone = number;
+      }
+      next.updatedAt = now;
+      return next;
+    });
+    if (!updated) throw new Error("Not Found");
+    return {
+      issue: issueObject(ctx, found.repo, updated, repo),
+      clientMutationId: input.clientMutationId ?? null,
+    };
+  };
+
+  const mutateLabels = async (
+    ctx: GraphQLContext,
+    labelableId: string,
+    labelIds: string[],
+    mode: "add" | "remove",
+  ) => {
+    const found = await findIssueAsync(ctx, labelableId);
+    if (!found) throw new Error("Not Found");
+    const repo = ctx.deps.store.repo(found.key);
+    const names = labelNamesFromIds(ctx, found.key, labelIds);
+    const updated = mutateIssueRecord(repo, found.issue.number, (issue) => ({
+      ...issue,
+      labels:
+        mode === "add"
+          ? [...new Set([...issue.labels, ...names])]
+          : issue.labels.filter((name) => !names.includes(name)),
+      updatedAt: ctx.deps.now(),
+    }));
+    if (!updated) throw new Error("Not Found");
+    return issueObject(ctx, found.repo, updated, repo);
+  };
+
+  field(schema, "Mutation", "addLabelsToLabelable").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const labelable = await mutateLabels(
+      ctx,
+      String(args.input.labelableId ?? ""),
+      Array.isArray(args.input.labelIds) ? args.input.labelIds : [],
+      "add",
+    );
+    return { labelable, clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+  field(schema, "Mutation", "removeLabelsFromLabelable").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const labelable = await mutateLabels(
+      ctx,
+      String(args.input.labelableId ?? ""),
+      Array.isArray(args.input.labelIds) ? args.input.labelIds : [],
+      "remove",
+    );
+    return { labelable, clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+  const mutateAssignees = async (
+    ctx: GraphQLContext,
+    assignableId: string,
+    assigneeIds: string[],
+    mode: "add" | "remove",
+  ) => {
+    const found = await findIssueAsync(ctx, assignableId);
+    if (!found) throw new Error("Not Found");
+    const repo = ctx.deps.store.repo(found.key);
+    const logins = loginsFromIds(assigneeIds);
+    const updated = mutateIssueRecord(repo, found.issue.number, (issue) => ({
+      ...issue,
+      assignees:
+        mode === "add"
+          ? [...new Set([...issue.assignees, ...logins])]
+          : issue.assignees.filter((login) => !logins.includes(login)),
+      updatedAt: ctx.deps.now(),
+    }));
+    if (!updated) throw new Error("Not Found");
+    return issueObject(ctx, found.repo, updated, repo);
+  };
+
+  field(schema, "Mutation", "addAssigneesToAssignable").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const assignable = await mutateAssignees(
+      ctx,
+      String(args.input.assignableId ?? ""),
+      Array.isArray(args.input.assigneeIds) ? args.input.assigneeIds : [],
+      "add",
+    );
+    return { assignable, clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+  field(schema, "Mutation", "removeAssigneesFromAssignable").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const assignable = await mutateAssignees(
+      ctx,
+      String(args.input.assignableId ?? ""),
+      Array.isArray(args.input.assigneeIds) ? args.input.assigneeIds : [],
+      "remove",
+    );
+    return { assignable, clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+
+  field(schema, "Repository", "pullRequests").resolve = (source, args, context) =>
+    pullConnection(context as GraphQLContext, source as RepoObject, args);
+
+  field(schema, "Repository", "pullRequest").resolve = async (
+    source,
+    args: { number: number },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const repo = source as RepoObject;
+    const storeRepo = ctx.deps.store.repo(repo.key);
+    const pull = storeRepo.pulls.get(String(args.number));
+    if (!pull) return null;
+    const object = pullObject(ctx, repo, pull);
+    if (pull.state === "open") {
+      const target = await branchShaFor(ctx, repo.key, pull.baseRef);
+      if (target) {
+        const upToDate = await ctx.deps.enroute.isAncestor(
+          repo.key,
+          target,
+          pull.headSha,
+        );
+        object.mergeable = upToDate ? "MERGEABLE" : "CONFLICTING";
+        object.mergeStateStatus = upToDate ? "CLEAN" : "BEHIND";
+        const rule = protectionRule(storeRepo, `refs/heads/${pull.baseRef}`);
+        const required = rule?.requiredApprovals ?? 0;
+        if (
+          required > 0 &&
+          approvedCount(storeRepo, pull, rule?.dismissStale ?? true) < required
+        ) {
+          object.mergeable = "CONFLICTING";
+          object.mergeStateStatus = "BLOCKED";
+        }
+      }
+    }
+    return object;
+  };
+
+  field(schema, "Commit", "statusCheckRollup").resolve = () => null;
+
+  field(schema, "PullRequest", "author").resolve = (source, _args, context) =>
+    ownerObject(context as GraphQLContext, (source as PullObject).authorLogin);
+
+  field(schema, "PullRequest", "headRepositoryOwner").resolve = (source, _args, context) =>
+    ownerObject(context as GraphQLContext, ownerOf((source as PullObject).key));
+
+  field(schema, "PullRequest", "headRepository").resolve = (source) =>
+    (source as PullObject).repository;
+
+  field(schema, "PullRequest", "commits").resolve = (source) => {
+    const pull = source as PullObject;
+    return {
+      nodes: [
+        {
+          commit: {
+            __typename: "Commit",
+            oid: pull.headSha,
+            abbreviatedOid: pull.headSha.slice(0, 7),
+            commitUrl: `${pull.repository.url}/commit/${pull.headSha}`,
+            repository: pull.repository,
+          },
+        },
+      ],
+      totalCount: 1,
+    };
+  };
+
+  field(schema, "PullRequest", "reviews").resolve = (
+    source,
+    args: { first?: number; last?: number },
+    context,
+  ) => {
+    const pull = source as PullObject;
+    const ctx = context as GraphQLContext;
+    const reviews = ctx.deps.store
+      .repo(pull.key)
+      .reviews.list()
+      .filter((review) => review.pullNumber === pull.number)
+      .sort((left, right) => left.submittedAt - right.submittedAt);
+
+    const totalCount = reviews.length;
+    let page = reviews;
+    if (args.last != null) page = reviews.slice(Math.max(0, totalCount - args.last));
+    else if (args.first != null) page = reviews.slice(0, args.first);
+
+    return {
+      nodes: page.map((review) => ({
+        id: nodeId("PullRequestReview", review.id),
+        author: ownerObject(ctx, review.author.login),
+        authorAssociation: "MEMBER",
+        submittedAt: iso(review.submittedAt),
+        body: review.body,
+        state:
+          review.state === "approved"
+            ? "APPROVED"
+            : review.state === "changes_requested"
+              ? "CHANGES_REQUESTED"
+              : "COMMENTED",
+        commit: {
+          __typename: "Commit",
+          oid: review.commitId,
+          abbreviatedOid: review.commitId.slice(0, 7),
+          commitUrl: `${pull.repository.url}/commit/${review.commitId}`,
+          repository: pull.repository,
+        },
+        reactionGroups: [],
+      })),
+      totalCount,
+      pageInfo: {
+        hasNextPage: false,
+        hasPreviousPage: false,
+        endCursor: null,
+        startCursor: null,
+      },
+    };
+  };
+
+  field(schema, "PullRequest", "reviewRequests").resolve = () => ({ nodes: [], totalCount: 0 });
+  field(schema, "PullRequest", "statusCheckRollup").resolve = () => ({
+    contexts: {
+      nodes: [],
+      pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
+    },
+  });
+  field(schema, "PullRequest", "assignees").resolve = () => userConnection([]);
+  field(schema, "PullRequest", "labels").resolve = () => labelConnection(null as never, "", []);
+  field(schema, "PullRequest", "comments").resolve = () => ({
+    nodes: [],
+    totalCount: 0,
+    pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
+  });
+  field(schema, "PullRequest", "reactionGroups").resolve = () => [];
+  field(schema, "PullRequest", "projectCards").resolve = () => ({ nodes: [], totalCount: 0 });
+  field(schema, "PullRequest", "milestone").resolve = () => null;
+  field(schema, "PullRequest", "autoMergeRequest").resolve = () => null;
+  field(schema, "PullRequest", "editor").resolve = () => null;
+
+  field(schema, "Mutation", "createPullRequest").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const input = args.input;
+    const repo = await repositoryFromNode(ctx, String(input.repositoryId ?? ""));
+    if (!repo || !canWrite(ctx.claims, repo.key)) throw new Error("Not Found");
+
+    const baseRef = String(input.baseRefName ?? "");
+    const headRef = String(input.headRefName ?? "");
+    if (!baseRef || !headRef || baseRef === headRef) {
+      throw new Error("baseRefName and headRefName must name two branches");
+    }
+
+    const headSha = await branchShaFor(ctx, repo.key, headRef);
+    const baseSha = await branchShaFor(ctx, repo.key, baseRef);
+    if (!headSha || !baseSha) throw new Error("Branch not found");
+
+    const repoStore = ctx.deps.store.repo(repo.key);
+    const number = repoStore.allocate("pull");
+    const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
+    const now = ctx.deps.now();
+    const pull: PullRecord = {
+      id: String(number),
+      version: 1,
+      number,
+      title: String(input.title ?? ""),
+      body: String(input.body ?? ""),
+      state: "open",
+      draft: input.draft === true,
+      author: actor,
+      headRef,
+      headSha,
+      baseRef,
+      baseSha,
+      createdAt: now,
+      updatedAt: now,
+    };
+    repoStore.pulls.put(pull, 0);
+    return {
+      pullRequest: pullObject(ctx, repo, pull),
+      clientMutationId: input.clientMutationId ?? null,
+    };
+  };
+
+  field(schema, "Mutation", "closePullRequest").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
+    if (!found) throw new Error("Not Found");
+    const repo = ctx.deps.store.repo(found.key);
+    const updated = mutatePullRecord(repo, found.pull.number, (pull) => ({
+      ...pull,
+      state: "closed",
+      closedAt: ctx.deps.now(),
+      updatedAt: ctx.deps.now(),
+    }));
+    if (!updated) throw new Error("Not Found");
+    return { pullRequest: pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+  field(schema, "Mutation", "reopenPullRequest").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
+    if (!found) throw new Error("Not Found");
+    if (found.pull.state === "merged") throw new Error("A merged pull request cannot be reopened");
+    const repo = ctx.deps.store.repo(found.key);
+    const updated = mutatePullRecord(repo, found.pull.number, (pull) => ({
+      ...pull,
+      state: "open",
+      closedAt: undefined,
+      updatedAt: ctx.deps.now(),
+    }));
+    if (!updated) throw new Error("Not Found");
+    return { pullRequest: pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+  field(schema, "Mutation", "markPullRequestReadyForReview").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
+    if (!found) throw new Error("Not Found");
+    const repo = ctx.deps.store.repo(found.key);
+    const updated = mutatePullRecord(repo, found.pull.number, (pull) => ({
+      ...pull,
+      draft: false,
+      updatedAt: ctx.deps.now(),
+    }));
+    if (!updated) throw new Error("Not Found");
+    return { pullRequest: pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+  field(schema, "Mutation", "convertPullRequestToDraft").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
+    if (!found) throw new Error("Not Found");
+    const repo = ctx.deps.store.repo(found.key);
+    const updated = mutatePullRecord(repo, found.pull.number, (pull) => ({
+      ...pull,
+      draft: true,
+      updatedAt: ctx.deps.now(),
+    }));
+    if (!updated) throw new Error("Not Found");
+    return { pullRequest: pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+  field(schema, "Mutation", "mergePullRequest").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const input = args.input;
+    const found = await findPullAsync(ctx, String(input.pullRequestId ?? ""));
+    if (!found) throw new Error("Not Found");
+    const method = String(input.mergeMethod ?? "SQUASH");
+    if (method !== "SQUASH") {
+      throw new Error("Korrekt supports squash merges only");
+    }
+    if (input.expectedHeadOid && input.expectedHeadOid !== found.pull.headSha) {
+      throw new Error("Head branch was modified. Review and try again.");
+    }
+    if (found.pull.state !== "open") throw new Error("Pull request is not open");
+
+    const repo = ctx.deps.store.repo(found.key);
+    const targetTip = await branchShaFor(ctx, found.key, found.pull.baseRef);
+    if (!targetTip) throw new Error("The base branch no longer exists");
+    const upToDate = await ctx.deps.enroute.isAncestor(found.key, targetTip, found.pull.headSha);
+    if (!upToDate) throw new Error("The head branch is behind the base branch");
+    const rule = protectionRule(repo, `refs/heads/${found.pull.baseRef}`);
+    const required = rule?.requiredApprovals ?? 0;
+    if (required > 0 && approvedCount(repo, found.pull, rule?.dismissStale ?? true) < required) {
+      throw new Error(`This pull request needs ${required} approving review(s)`);
+    }
+
+    const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
+    try {
+      const merged = await squashMerge(ctx.deps.enroute, {
+        key: found.key,
+        number: found.pull.number,
+        title: String(input.commitHeadline ?? found.pull.title),
+        body: String(input.commitBody ?? found.pull.body),
+        headSha: found.pull.headSha,
+        targetRef: `refs/heads/${found.pull.baseRef}`,
+        targetTip,
+        author: {
+          name: found.pull.author.name ?? found.pull.author.login,
+          email: found.pull.author.email ?? `${found.pull.author.login}@localhost`,
+        },
+        merger: { name: actor.name ?? actor.login, email: actor.email ?? `${actor.login}@localhost` },
+      });
+      const now = ctx.deps.now();
+      const updated = mutatePullRecord(repo, found.pull.number, (pull) => ({
+        ...pull,
+        state: "merged",
+        mergedBy: actor,
+        mergedAt: now,
+        mergeCommit: merged.commitId,
+        closedAt: now,
+        updatedAt: now,
+      }));
+      if (!updated) throw new Error("Not Found");
+      return { pullRequest: pullObject(ctx, found.repo, updated), clientMutationId: input.clientMutationId ?? null };
+    } catch (error) {
+      if (error instanceof MergeRefused) throw new Error(error.message);
+      throw error;
+    }
+  };
+
+  field(schema, "Mutation", "requestReviews").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
+    if (!found) throw new Error("Not Found");
+    return { pullRequest: pullObject(ctx, found.repo, found.pull), clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+  field(schema, "Mutation", "updatePullRequest").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const input = args.input;
+    const found = await findPullAsync(ctx, String(input.pullRequestId ?? ""));
+    if (!found) throw new Error("Not Found");
+    const repo = ctx.deps.store.repo(found.key);
+    const newBase = typeof input.baseRefName === "string" ? input.baseRefName : found.pull.baseRef;
+    const baseSha =
+      newBase !== found.pull.baseRef
+        ? await branchShaFor(ctx, found.key, newBase)
+        : found.pull.baseSha;
+    if (!baseSha) throw new Error("The base branch does not exist");
+    const updated = mutatePullRecord(repo, found.pull.number, (pull) => ({
+      ...pull,
+      title: typeof input.title === "string" ? input.title : pull.title,
+      body: typeof input.body === "string" ? input.body : pull.body,
+      baseRef: newBase,
+      baseSha,
+      updatedAt: ctx.deps.now(),
+    }));
+    if (!updated) throw new Error("Not Found");
+    return { pullRequest: pullObject(ctx, found.repo, updated), clientMutationId: input.clientMutationId ?? null };
+  };
+
+  field(schema, "Mutation", "addPullRequestReview").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const input = args.input;
+    const found = await findPullAsync(ctx, String(input.pullRequestId ?? ""));
+    if (!found) throw new Error("Not Found");
+    const repo = ctx.deps.store.repo(found.key);
+    const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
+    const state =
+      input.event === "APPROVE"
+        ? "approved"
+        : input.event === "REQUEST_CHANGES"
+          ? "changes_requested"
+          : "commented";
+    const now = ctx.deps.now();
+    const review: ReviewRecord = {
+      id: crypto.randomUUID(),
+      version: 1,
+      pullNumber: found.pull.number,
+      author: actor,
+      state,
+      body: String(input.body ?? ""),
+      commitId: found.pull.headSha,
+      submittedAt: now,
+    };
+    repo.reviews.put(review, 0);
+
+    if (Array.isArray(input.comments)) {
+      for (const comment of input.comments) {
+        if (!comment || typeof comment.path !== "string" || typeof comment.body !== "string") continue;
+        repo.reviewComments.put(
+          {
+            id: crypto.randomUUID(),
+            version: 1,
+            pullNumber: found.pull.number,
+            reviewId: review.id,
+            author: actor,
+            path: comment.path,
+            ...(typeof comment.line === "number" ? { line: comment.line } : {}),
+            ...(comment.side === "LEFT" || comment.side === "RIGHT" ? { side: comment.side } : {}),
+            body: comment.body,
+            createdAt: now,
+          },
+          0,
+        );
+      }
+    }
+
+    return {
+      pullRequestReview: {
+        id: nodeId("PullRequestReview", review.id),
+        author: ownerObject(ctx, actor.login),
+        authorAssociation: "MEMBER",
+        submittedAt: iso(now),
+        body: review.body,
+        state: state === "approved" ? "APPROVED" : state === "changes_requested" ? "CHANGES_REQUESTED" : "COMMENTED",
+        commit: { __typename: "Commit", oid: found.pull.headSha, abbreviatedOid: found.pull.headSha.slice(0, 7), commitUrl: `${found.repo.url}/commit/${found.pull.headSha}`, repository: found.repo },
+        reactionGroups: [],
+      },
+      clientMutationId: input.clientMutationId ?? null,
+    };
+  };
+
+  field(schema, "Mutation", "addPullRequestReviewComment").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const input = args.input;
+    const found = await findPullAsync(ctx, String(input.pullRequestId ?? ""));
+    if (!found) throw new Error("Not Found");
+    const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
+    const comment = {
+      id: crypto.randomUUID(),
+      version: 1,
+      pullNumber: found.pull.number,
+      author: actor,
+      path: String(input.path ?? ""),
+      ...(typeof input.line === "number" ? { line: input.line } : {}),
+      ...(input.side === "LEFT" || input.side === "RIGHT" ? { side: input.side } : {}),
+      body: String(input.body ?? ""),
+      createdAt: ctx.deps.now(),
+    };
+    ctx.deps.store.repo(found.key).reviewComments.put(comment, 0);
+    return {
+      comment: {
+        id: nodeId("PullRequestReviewComment", comment.id),
+        url: `${ctx.deps.publicUrl}/${found.key}/pull/${found.pull.number}`,
+        body: comment.body,
+        path: comment.path,
+        ...(comment.line !== undefined ? { line: comment.line } : {}),
+        ...(comment.side ? { side: comment.side } : {}),
+        author: ownerObject(ctx, actor.login),
+        createdAt: iso(comment.createdAt),
+      },
+      clientMutationId: input.clientMutationId ?? null,
+    };
+  };
 
   return schema;
 }

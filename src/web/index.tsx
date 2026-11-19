@@ -11,9 +11,15 @@ import {
   CommitsPage,
   ErrorPage,
   HomePage,
+  IssueListPage,
+  IssuePage,
   ListPage,
   LoginPage,
+  NewIssuePage,
+  NewPullPage,
   NewRepoPage,
+  PullListPage,
+  PullPage,
   RepoPage,
   TokensPage,
   TreePage,
@@ -312,6 +318,347 @@ export function createWeb(deps: WebDeps): Hono {
       title: target,
       viewer: login ? { login } : null,
     });
+  });
+
+
+  const issueRepo = async (c: WebContext, key: string) =>
+    apiJson<RepoJson>(c, `/repos/${key}`);
+
+  web.get("/:owner/:repo/issues", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await issueRepo(c, key);
+    if (!repo) return c.notFound();
+
+    const state = c.req.query("state") === "closed" ? "closed" : "open";
+    const issues =
+      (await apiJson<
+        Array<{
+          number: number;
+          title: string;
+          state: string;
+          user?: { login: string } | null;
+          labels: Array<{ name: string; color: string }>;
+          comments: number;
+          updated_at: string;
+        }>
+      >(c, `/repos/${key}/issues?state=${state}&per_page=100`)) ?? [];
+
+    return c.render(<IssueListPage repo={repo} issues={issues} state={state} />, {
+      title: "Issues",
+      viewer: login ? { login } : null,
+    });
+  });
+
+  web.get("/:owner/:repo/issues/new", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await issueRepo(c, key);
+    if (!repo) return c.notFound();
+    return c.render(<NewIssuePage repo={repo} />, {
+      title: "New issue",
+      viewer: { login },
+    });
+  });
+
+  web.post("/:owner/:repo/issues", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const labels = String(form.labels ?? "")
+      .split(",")
+      .map((label) => label.trim())
+      .filter(Boolean);
+    const assignees = String(form.assignees ?? "")
+      .split(",")
+      .map((assignee) => assignee.trim())
+      .filter(Boolean);
+
+    const response = await apiCall(c, `/repos/${key}/issues`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: String(form.title ?? ""),
+        body: String(form.body ?? ""),
+        labels,
+        assignees,
+      }),
+    });
+
+    if (!response.ok) return c.newResponse("Could not create the issue\n", response.status as never);
+    const issue = (await response.json()) as { number: number };
+    return c.redirect(`/${key}/issues/${issue.number}`, 303);
+  });
+
+  web.get("/:owner/:repo/issues/:number", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = Number(c.req.param("number"));
+    const repo = await issueRepo(c, key);
+    const issue = await apiJson<
+      {
+        number: number;
+        title: string;
+        state: string;
+        body: string;
+        created_at: string;
+        user?: { login: string } | null;
+        labels: Array<{ name: string; color: string }>;
+        assignees: Array<{ login: string }>;
+        comments: number;
+        updated_at: string;
+        milestone?: { title: string } | null;
+      }
+    >(c, `/repos/${key}/issues/${number}`);
+
+    if (!repo || !issue) {
+      return c.render(<ErrorPage status={404} message="Issue not found." />, {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
+    const comments =
+      (await apiJson<
+        Array<{
+          id: number;
+          body: string;
+          created_at: string;
+          user?: { login: string } | null;
+        }>
+      >(c, `/repos/${key}/issues/${number}/comments?per_page=100`)) ?? [];
+
+    return c.render(<IssuePage repo={repo} issue={issue} comments={comments} viewer={login} />, {
+      title: `#${number} ${issue.title}`,
+      viewer: login ? { login } : null,
+    });
+  });
+
+  web.post("/:owner/:repo/issues/:number/comments", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    await apiCall(c, `/repos/${key}/issues/${number}/comments`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ body: String(form.body ?? "") }),
+    });
+    return c.redirect(`/${key}/issues/${number}`, 303);
+  });
+
+  web.post("/:owner/:repo/issues/:number/state", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    await apiCall(c, `/repos/${key}/issues/${number}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state: String(form.state ?? "open") }),
+    });
+    return c.redirect(`/${key}/issues/${number}`, 303);
+  });
+
+  web.post("/:owner/:repo/issues/:number/labels", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    const labels = String(form.labels ?? "")
+      .split(",")
+      .map((label) => label.trim())
+      .filter(Boolean);
+    await apiCall(c, `/repos/${key}/issues/${number}/labels`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ labels }),
+    });
+    return c.redirect(`/${key}/issues/${number}`, 303);
+  });
+
+
+  web.get("/:owner/:repo/pulls", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+
+    const state = c.req.query("state") === "closed" ? "closed" : "open";
+    const pulls =
+      (await apiJson<
+        Array<{
+          number: number;
+          title: string;
+          state: string;
+          draft: boolean;
+          user?: { login: string } | null;
+          head: { ref: string; sha: string };
+          base: { ref: string; sha: string };
+          created_at: string;
+          updated_at: string;
+        }>
+      >(c, `/repos/${key}/pulls?state=${state}&per_page=100`)) ?? [];
+
+    return c.render(<PullListPage repo={repo} pulls={pulls} state={state} />, {
+      title: "Pull requests",
+      viewer: login ? { login } : null,
+    });
+  });
+
+  web.get("/:owner/:repo/pulls/new", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    const branches =
+      (await apiJson<Array<{ name: string }>>(c, `/repos/${key}/branches`)) ?? [];
+    if (!repo) return c.notFound();
+    return c.render(<NewPullPage repo={repo} branches={branches} />, {
+      title: "New pull request",
+      viewer: { login },
+    });
+  });
+
+  web.post("/:owner/:repo/pulls", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/repos/${key}/pulls`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: String(form.title ?? ""),
+        body: String(form.body ?? ""),
+        head: String(form.head ?? ""),
+        base: String(form.base ?? ""),
+      }),
+    });
+
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return c.render(<ErrorPage status={response.status} message={error.message ?? "Could not create the pull request."} />, {
+        title: "New pull request",
+        viewer: null,
+      });
+    }
+
+    const pull = (await response.json()) as { number: number };
+    return c.redirect(`/${key}/pull/${pull.number}`, 303);
+  });
+
+  web.get("/:owner/:repo/pull/:number", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = Number(c.req.param("number"));
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    const pull = await apiJson<{
+      number: number;
+      title: string;
+      body: string;
+      state: string;
+      draft: boolean;
+      user?: { login: string } | null;
+      head: { ref: string; sha: string };
+      base: { ref: string; sha: string };
+      created_at: string;
+      updated_at: string;
+      merge_commit_sha?: string | null;
+      merged_by?: { login: string } | null;
+    }>(c, `/repos/${key}/pulls/${number}`);
+
+    if (!repo || !pull) {
+      return c.render(<ErrorPage status={404} message="Pull request not found." />, {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
+    const files =
+      (await apiJson<
+        Array<{ filename: string; status: string; additions: number; deletions: number }>
+      >(c, `/repos/${key}/pulls/${number}/files`)) ?? [];
+    const reviews =
+      (await apiJson<
+        Array<{
+          id: number;
+          body: string;
+          state: string;
+          submitted_at: string;
+          user?: { login: string } | null;
+        }>
+      >(c, `/repos/${key}/pulls/${number}/reviews`)) ?? [];
+    const comments =
+      (await apiJson<
+        Array<{
+          id: number;
+          body: string;
+          path: string;
+          line?: number;
+          created_at: string;
+          user?: { login: string } | null;
+        }>
+      >(c, `/repos/${key}/pulls/${number}/comments`)) ?? [];
+    const status =
+      (await apiJson<{ mergeable: boolean; mergeable_state: string; message: string }>(
+        c,
+        `/repos/${key}/pulls/${number}/merge`,
+      )) ?? { mergeable: false, mergeable_state: "unknown", message: "Unknown" };
+
+    return c.render(
+      <PullPage
+        repo={repo}
+        pull={pull}
+        files={files}
+        reviews={reviews}
+        comments={comments}
+        viewer={login}
+        mergeable={status.mergeable}
+        mergeMessage={status.message}
+      />,
+      { title: `#${number} ${pull.title}`, viewer: login ? { login } : null },
+    );
+  });
+
+  web.post("/:owner/:repo/pull/:number/merge", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const response = await apiCall(c, `/repos/${key}/pulls/${number}/merge`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ merge_method: "squash" }),
+    });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return c.render(<ErrorPage status={response.status} message={error.message ?? "Could not merge."} />, {
+        title: "Merge",
+        viewer: null,
+      });
+    }
+    return c.redirect(`/${key}/pull/${number}`, 303);
+  });
+
+  web.post("/:owner/:repo/pull/:number/reviews", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    await apiCall(c, `/repos/${key}/pulls/${number}/reviews`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        event: String(form.event ?? "COMMENT"),
+        body: String(form.body ?? ""),
+      }),
+    });
+    return c.redirect(`/${key}/pull/${number}`, 303);
+  });
+
+  web.post("/:owner/:repo/pull/:number/state", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    await apiCall(c, `/repos/${key}/pulls/${number}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state: String(form.state ?? "closed") }),
+    });
+    return c.redirect(`/${key}/pull/${number}`, 303);
   });
 
   web.get("/:owner/:repo", async (c) => {

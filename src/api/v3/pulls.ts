@@ -1,0 +1,805 @@
+import type { Hono } from "hono";
+
+import { EnrouteError } from "../../enroute/grpc/status";
+import { notify } from "../../policy/notifications";
+import { MergeRefused, squashMerge } from "../../policy/merge";
+import { ConflictError } from "../../store/jsonl";
+import type {
+  Actor,
+  ProtectionRecord,
+  PullRecord,
+  RepoStore,
+  ReviewCommentRecord,
+  ReviewRecord,
+} from "../../store/types";
+import { commitJson } from "./git-data";
+import {
+  actorFromClaims,
+  apiUrl,
+  canWrite,
+  htmlUrl,
+  iso,
+  loadRepo,
+  nodeId,
+  numericId,
+  paginate,
+  pagination,
+  repositoryJson,
+  sendJson,
+  setLink,
+  unprocessable,
+  userJson,
+  type ApiDeps,
+  type ApiEnv,
+  type ApiContext,
+} from "./helpers";
+
+async function readJson(c: ApiContext): Promise<Record<string, unknown> | undefined> {
+  try {
+    const value = (await c.req.json()) as unknown;
+    return typeof value === "object" && value !== null
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function pullNumber(c: ApiContext): number | undefined {
+  const value = Number(c.req.param("number"));
+  return Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+function branchNameOf(ref: string): string {
+  return ref.replace(/^refs\/heads\//, "");
+}
+
+function pullJson(
+  deps: ApiDeps,
+  key: string,
+  pull: PullRecord,
+): Record<string, unknown> {
+  const owner = key.split("/")[0] ?? "";
+  const name = key.split("/")[1] ?? key;
+  const headLabel = `${owner}:${pull.headRef}`;
+  const url = apiUrl(deps, `/repos/${key}/pulls/${pull.number}`);
+
+  return {
+    url,
+    id: numericId(`pull:${key}:${pull.number}`),
+    node_id: nodeId("PullRequest", `${key}#${pull.number}`),
+    html_url: htmlUrl(deps, `/${key}/pull/${pull.number}`),
+    diff_url: `${url}.diff`,
+    patch_url: `${url}.patch`,
+    issue_url: apiUrl(deps, `/repos/${key}/issues/${pull.number}`),
+    number: pull.number,
+    state: pull.state === "open" ? "open" : "closed",
+    locked: false,
+    title: pull.title,
+    user: userJson(deps, pull.author.login),
+    body: pull.body,
+    created_at: iso(pull.createdAt),
+    updated_at: iso(pull.updatedAt),
+    closed_at: pull.closedAt ? iso(pull.closedAt) : null,
+    merged_at: pull.mergedAt ? iso(pull.mergedAt) : null,
+    merge_commit_sha: pull.mergeCommit ?? null,
+    assignee: null,
+    assignees: [],
+    requested_reviewers: [],
+    requested_teams: [],
+    labels: [],
+    milestone: null,
+    draft: pull.draft,
+    commits_url: `${url}/commits`,
+    review_comments_url: `${url}/comments`,
+    review_comment_url: apiUrl(deps, `/repos/${key}/pulls/comments{/number}`),
+    comments_url: `${url}/comments`,
+    statuses_url: apiUrl(deps, `/repos/${key}/statuses/${pull.headSha}`),
+    head: {
+      label: headLabel,
+      ref: pull.headRef,
+      sha: pull.headSha,
+      user: userJson(deps, owner),
+      repo: {
+        id: numericId(`repo:${key}`),
+        name,
+        full_name: key,
+        owner: userJson(deps, owner),
+      },
+    },
+    base: {
+      label: `${owner}:${pull.baseRef}`,
+      ref: pull.baseRef,
+      sha: pull.baseSha,
+      user: userJson(deps, owner),
+      repo: {
+        id: numericId(`repo:${key}`),
+        name,
+        full_name: key,
+        owner: userJson(deps, owner),
+      },
+    },
+    _links: {
+      self: { href: url },
+      html: { href: htmlUrl(deps, `/${key}/pull/${pull.number}`) },
+      issue: { href: apiUrl(deps, `/repos/${key}/issues/${pull.number}`) },
+      comments: { href: `${url}/comments` },
+      review_comments: { href: `${url}/comments` },
+      review_comment: { href: apiUrl(deps, `/repos/${key}/pulls/comments{/number}`) },
+      commits: { href: `${url}/commits` },
+      statuses: { href: apiUrl(deps, `/repos/${key}/statuses/${pull.headSha}`) },
+    },
+    merged: pull.state === "merged",
+    mergeable: pull.state === "open",
+    mergeable_state: pull.state === "open" ? "clean" : "unknown",
+    merged_by: pull.mergedBy ? userJson(deps, pull.mergedBy.login) : null,
+    comments: 0,
+    review_comments: 0,
+    maintainer_can_modify: false,
+    commits: 0,
+    additions: 0,
+    deletions: 0,
+    changed_files: 0,
+  };
+}
+
+function findPull(repo: RepoStore, number: number): PullRecord | undefined {
+  return repo.pulls.get(String(number));
+}
+
+function mutatePull(
+  repo: RepoStore,
+  number: number,
+  change: (pull: PullRecord) => PullRecord,
+): PullRecord | undefined {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = findPull(repo, number);
+    if (!current) return undefined;
+    const next = { ...change(current), version: current.version + 1 };
+    try {
+      return repo.pulls.put(next, current.version);
+    } catch (error) {
+      if (error instanceof ConflictError) continue;
+      throw error;
+    }
+  }
+  throw new ConflictError(`pull ${number} kept changing`);
+}
+
+async function branchSha(
+  deps: ApiDeps,
+  key: string,
+  branch: string,
+): Promise<string | undefined> {
+  const { refs } = await deps.enroute.listRefs(key, [`refs/heads/${branch}`]);
+  return refs.find((ref) => ref.name === `refs/heads/${branch}`)?.objectId;
+}
+
+function protectionFor(
+  repo: RepoStore,
+  refname: string,
+): ProtectionRecord | undefined {
+  return repo.protections
+    .list()
+    .find((rule) =>
+      rule.pattern.endsWith("*")
+        ? refname.startsWith(rule.pattern.slice(0, -1))
+        : rule.pattern === refname,
+    );
+}
+
+function approvalCount(repo: RepoStore, pull: PullRecord, dismissStale: boolean): number {
+  const approvals = new Set<string>();
+  for (const review of repo.reviews.list()) {
+    if (review.pullNumber !== pull.number) continue;
+    if (review.state !== "approved") continue;
+    if (review.author.login === pull.author.login) continue;
+    if (dismissStale && review.commitId !== pull.headSha) continue;
+    approvals.add(review.author.login);
+  }
+  return approvals.size;
+}
+
+async function mergeability(
+  deps: ApiDeps,
+  key: string,
+  repo: RepoStore,
+  pull: PullRecord,
+): Promise<{ mergeable: boolean; state: string; message: string }> {
+  if (pull.state !== "open") {
+    return {
+      mergeable: false,
+      state: pull.state === "merged" ? "unknown" : "dirty",
+      message: pull.state === "merged" ? "Already merged" : "Pull request is closed",
+    };
+  }
+
+  const targetTip = await branchSha(deps, key, pull.baseRef);
+  if (!targetTip) {
+    return { mergeable: false, state: "dirty", message: "The base branch no longer exists" };
+  }
+
+  const upToDate = await deps.enroute.isAncestor(key, targetTip, pull.headSha);
+  if (!upToDate) {
+    return {
+      mergeable: false,
+      state: "blocked",
+      message: "The head branch is behind the base branch; update it and push again",
+    };
+  }
+
+  const rule = protectionFor(repo, `refs/heads/${pull.baseRef}`);
+  const required = rule?.requiredApprovals ?? 0;
+  if (required > 0) {
+    const approved = approvalCount(repo, pull, rule?.dismissStale ?? true);
+    if (approved < required) {
+      return {
+        mergeable: false,
+        state: "blocked",
+        message: `This pull request needs ${required} approving review${required === 1 ? "" : "s"}`,
+      };
+    }
+  }
+
+  return { mergeable: true, state: "clean", message: "Ready to merge" };
+}
+
+export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
+  api.get("/repos/:owner/:repo/pulls", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const repo = deps.store.repo(loaded.key);
+    let items = repo.pulls.list();
+    const state = c.req.query("state") ?? "open";
+    if (state !== "all") {
+      items = items.filter((pull) =>
+        state === "closed" ? pull.state !== "open" : pull.state === "open",
+      );
+    }
+
+    const head = c.req.query("head");
+    if (head) {
+      const branch = head.includes(":") ? head.slice(head.indexOf(":") + 1) : head;
+      items = items.filter((pull) => pull.headRef === branch);
+    }
+    const base = c.req.query("base");
+    if (base) items = items.filter((pull) => pull.baseRef === base);
+
+    const sort = c.req.query("sort") ?? "created";
+    const direction = c.req.query("direction") === "asc" ? 1 : -1;
+    items.sort((left, right) => {
+      const value =
+        sort === "updated"
+          ? left.updatedAt - right.updatedAt
+          : left.createdAt - right.createdAt;
+      return value === 0 ? 0 : value > 0 ? direction : -direction;
+    });
+
+    const page = pagination(c);
+    setLink(c, items.length, page);
+    return sendJson(
+      c,
+      paginate(items, page).map((pull) => pullJson(deps, loaded.key, pull)),
+    );
+  });
+
+  api.post("/repos/:owner/:repo/pulls", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const headRaw = typeof body.head === "string" ? body.head : "";
+    const baseRef = typeof body.base === "string" ? body.base : "";
+    const headRef = headRaw.includes(":") ? headRaw.slice(headRaw.indexOf(":") + 1) : headRaw;
+
+    if (!title || !headRef || !baseRef) {
+      return unprocessable(c, "title, head and base are required.");
+    }
+    if (headRef === baseRef) {
+      return unprocessable(c, "A pull request needs two different branches.");
+    }
+
+    const headSha = await branchSha(deps, loaded.key, headRef);
+    const baseSha = await branchSha(deps, loaded.key, baseRef);
+    if (!headSha || !baseSha) {
+      return unprocessable(c, "The head or base branch does not exist.");
+    }
+    if (headSha === baseSha) {
+      return unprocessable(c, "The head branch has no commits the base branch lacks.");
+    }
+
+    const bases = await deps.enroute.findMergeBases(loaded.key, headSha, baseSha);
+    if (bases.exhausted) {
+      return unprocessable(c, "The two branches share no history this repository can vouch for.");
+    }
+
+    const repo = deps.store.repo(loaded.key);
+    const number = repo.allocate("pull");
+    const actor = actorFromClaims(loaded.claims, deps.publicUrl);
+    const now = deps.now();
+    const pull: PullRecord = {
+      id: String(number),
+      version: 1,
+      number,
+      title,
+      body: typeof body.body === "string" ? body.body : "",
+      state: "open",
+      draft: body.draft === true,
+      author: actor,
+      headRef,
+      headSha,
+      baseRef,
+      baseSha,
+      createdAt: now,
+      updatedAt: now,
+    };
+    repo.pulls.put(pull, 0);
+
+    notify(deps, {
+      logins: [loaded.meta.createdBy.login],
+      actor: actor.login,
+      repo: loaded.key,
+      subjectType: "pull",
+      subjectNumber: number,
+      reason: "review_requested",
+      title,
+      url: htmlUrl(deps, `/${loaded.key}/pull/${number}`),
+    });
+
+    return sendJson(c, pullJson(deps, loaded.key, pull), 201);
+  });
+
+  api.get("/repos/:owner/:repo/pulls/:number", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const number = pullNumber(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+
+    const repo = deps.store.repo(loaded.key);
+    const pull = findPull(repo, number);
+    if (!pull) return c.json({ message: "Not Found" }, 404);
+
+    const json = pullJson(deps, loaded.key, pull);
+    const status = await mergeability(deps, loaded.key, repo, pull);
+    json.mergeable = status.mergeable;
+    json.mergeable_state = status.state;
+    return sendJson(c, json);
+  });
+
+  api.patch("/repos/:owner/:repo/pulls/:number", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = pullNumber(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const repo = deps.store.repo(loaded.key);
+    const current = findPull(repo, number);
+    if (!current) return c.json({ message: "Not Found" }, 404);
+    if (current.state === "merged" && body.state === "open") {
+      return unprocessable(c, "A merged pull request cannot be reopened.");
+    }
+
+    const newBase = typeof body.base === "string" ? body.base : current.baseRef;
+    const baseSha = newBase !== current.baseRef ? await branchSha(deps, loaded.key, newBase) : current.baseSha;
+    if (!baseSha) return unprocessable(c, "The base branch does not exist.");
+
+    const now = deps.now();
+    const updated = mutatePull(repo, number, (pull) => {
+      const next = { ...pull };
+      if (typeof body.title === "string") next.title = body.title;
+      if (typeof body.body === "string") next.body = body.body;
+      if (typeof body.draft === "boolean") next.draft = body.draft;
+      if (typeof body.base === "string") {
+        next.baseRef = newBase;
+        next.baseSha = baseSha;
+      }
+      if (body.state === "open" || body.state === "closed") {
+        next.state = body.state;
+        if (body.state === "closed") next.closedAt = now;
+        else delete next.closedAt;
+      }
+      next.updatedAt = now;
+      return next;
+    });
+    if (!updated) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, pullJson(deps, loaded.key, updated));
+  });
+
+  api.get("/repos/:owner/:repo/pulls/:number/files", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const number = pullNumber(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+
+    const repo = deps.store.repo(loaded.key);
+    const pull = findPull(repo, number);
+    if (!pull) return c.json({ message: "Not Found" }, 404);
+
+    const bases = await deps.enroute.findMergeBases(loaded.key, pull.headSha, pull.baseSha);
+    const base = bases.baseCommitIds[0] ?? pull.baseSha;
+    const diff = await deps.enroute.diffCommit(loaded.key, pull.headSha, base);
+
+    return sendJson(
+      c,
+      diff.changes.map((change) => ({
+        sha: change.newObjectId ?? change.oldObjectId ?? "",
+        filename: change.path,
+        status: change.oldObjectId
+          ? change.newObjectId
+            ? "modified"
+            : "removed"
+          : "added",
+        additions: 0,
+        deletions: 0,
+        changes: 0,
+        blob_url: apiUrl(
+          deps,
+          `/repos/${loaded.key}/git/blobs/${change.newObjectId ?? change.oldObjectId ?? ""}`,
+        ),
+        raw_url: htmlUrl(deps, `/${loaded.key}/raw/${pull.headRef}/${change.path}`),
+        contents_url: apiUrl(deps, `/repos/${loaded.key}/contents/${change.path}`),
+      })),
+    );
+  });
+
+  api.get("/repos/:owner/:repo/pulls/:number/commits", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const number = pullNumber(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+
+    const repo = deps.store.repo(loaded.key);
+    const pull = findPull(repo, number);
+    if (!pull) return c.json({ message: "Not Found" }, 404);
+
+    const bases = await deps.enroute.findMergeBases(loaded.key, pull.headSha, pull.baseSha);
+    const base = bases.baseCommitIds[0] ?? pull.baseSha;
+    const commits = [];
+    let token = "";
+
+    for (let page = 0; page < 3; page++) {
+      const result = await deps.enroute.listCommits(loaded.key, pull.headSha, {
+        limit: 100,
+        pageToken: token,
+      });
+      for (const commit of result.commits) {
+        if (commit.id === base) break;
+        commits.push(commitJson(deps, loaded.key, commit));
+      }
+      if (result.commits.some((commit) => commit.id === base)) break;
+      token = result.nextPageToken;
+      if (!token) break;
+    }
+
+    return sendJson(c, commits);
+  });
+
+  api.get("/repos/:owner/:repo/pulls/:number/merge", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const number = pullNumber(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+
+    const repo = deps.store.repo(loaded.key);
+    const pull = findPull(repo, number);
+    if (!pull) return c.json({ message: "Not Found" }, 404);
+    const status = await mergeability(deps, loaded.key, repo, pull);
+
+    return sendJson(c, {
+      mergeable: status.mergeable,
+      mergeable_state: status.state,
+      merged: pull.state === "merged",
+      message: status.message,
+    });
+  });
+
+  api.put("/repos/:owner/:repo/pulls/:number/merge", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = pullNumber(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const body = (await readJson(c)) ?? {};
+
+    const repo = deps.store.repo(loaded.key);
+    const pull = findPull(repo, number);
+    if (!pull) return c.json({ message: "Not Found" }, 404);
+    if (pull.state !== "open") {
+      return c.json({ message: "Pull request is not open" }, 405);
+    }
+
+    const method = typeof body.merge_method === "string" ? body.merge_method : "squash";
+    if (method !== "squash") {
+      return unprocessable(
+        c,
+        "Korrekt supports squash merges only; true merge commits and rebase are not available.",
+      );
+    }
+    if (typeof body.sha === "string" && body.sha !== pull.headSha) {
+      return c.json({ message: "Head branch was modified. Review and try again." }, 409);
+    }
+
+    const targetTip = await branchSha(deps, loaded.key, pull.baseRef);
+    if (!targetTip) return unprocessable(c, "The base branch no longer exists.");
+
+    const status = await mergeability(deps, loaded.key, repo, pull);
+    if (!status.mergeable) {
+      return c.json({ message: status.message }, status.state === "blocked" ? 405 : 422);
+    }
+
+    const actor = actorFromClaims(loaded.claims, deps.publicUrl);
+    const committer = {
+      name: actor.name ?? actor.login,
+      email: actor.email ?? `${actor.login}@localhost`,
+    };
+    const author = {
+      name: pull.author.name ?? pull.author.login,
+      email: pull.author.email ?? `${pull.author.login}@localhost`,
+    };
+
+    try {
+      const merged = await squashMerge(deps.enroute, {
+        key: loaded.key,
+        number: pull.number,
+        title: typeof body.commit_title === "string" && body.commit_title.trim()
+          ? body.commit_title.trim()
+          : pull.title,
+        body:
+          typeof body.commit_message === "string" && body.commit_message.trim()
+            ? body.commit_message
+            : pull.body,
+        headSha: pull.headSha,
+        targetRef: `refs/heads/${pull.baseRef}`,
+        targetTip,
+        author,
+        merger: committer,
+      });
+
+      const now = deps.now();
+      const updated = mutatePull(repo, number, (current) => ({
+        ...current,
+        state: "merged",
+        mergedBy: actor,
+        mergedAt: now,
+        mergeCommit: merged.commitId,
+        closedAt: now,
+        updatedAt: now,
+      }));
+
+      if (!updated) return c.json({ message: "Not Found" }, 404);
+
+      // The source branch is not the merge itself; deleting it is an ordinary
+      // ref update, and only when the rule for it allows deletion.
+      const headRule = protectionFor(repo, `refs/heads/${pull.headRef}`);
+      if (pull.headRef !== pull.baseRef && !headRule?.blockDelete) {
+        try {
+          await deps.enroute.updateRefs(loaded.key, [
+            { refname: `refs/heads/${pull.headRef}`, oldObjectId: pull.headSha },
+          ]);
+        } catch (error) {
+          console.warn(`[pulls] could not delete ${pull.headRef}: ${(error as Error).message}`);
+        }
+      }
+
+      notify(deps, {
+        logins: [pull.author.login],
+        actor: actor.login,
+        repo: loaded.key,
+        subjectType: "pull",
+        subjectNumber: pull.number,
+        reason: "merge",
+        title: pull.title,
+        url: htmlUrl(deps, `/${loaded.key}/pull/${pull.number}`),
+      });
+
+      return sendJson(c, {
+        sha: merged.commitId,
+        merged: true,
+        message: "Pull Request successfully merged",
+      });
+    } catch (error) {
+      if (error instanceof MergeRefused) {
+        return c.json({ message: error.message }, error.status as never);
+      }
+      if (error instanceof EnrouteError && (error.code === 9 || error.code === 10)) {
+        return c.json(
+          { message: "The base branch moved while merging; try again." },
+          409,
+        );
+      }
+      throw error;
+    }
+  });
+
+  // ── reviews ─────────────────────────────────────────────────────────────
+  const reviewJson = (
+    deps: ApiDeps,
+    key: string,
+    pullNumberValue: number,
+    review: ReviewRecord,
+  ) => ({
+    id: numericId(review.id),
+    node_id: nodeId("PullRequestReview", review.id),
+    user: userJson(deps, review.author.login),
+    body: review.body,
+    state:
+      review.state === "approved"
+        ? "APPROVED"
+        : review.state === "changes_requested"
+          ? "CHANGES_REQUESTED"
+          : "COMMENTED",
+    html_url: htmlUrl(deps, `/${key}/pull/${pullNumberValue}#pullrequestreview-${numericId(review.id)}`),
+    pull_request_url: apiUrl(deps, `/repos/${key}/pulls/${pullNumberValue}`),
+    submitted_at: iso(review.submittedAt),
+    commit_id: review.commitId,
+    author_association: "MEMBER",
+  });
+
+  api.get("/repos/:owner/:repo/pulls/:number/reviews", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const number = pullNumber(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const repo = deps.store.repo(loaded.key);
+    const items = repo.reviews
+      .list()
+      .filter((review) => review.pullNumber === number)
+      .sort((left, right) => left.submittedAt - right.submittedAt);
+    return sendJson(c, items.map((review) => reviewJson(deps, loaded.key, number, review)));
+  });
+
+  api.post("/repos/:owner/:repo/pulls/:number/reviews", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = pullNumber(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const body = await readJson(c);
+    if (!body || typeof body.event !== "string") {
+      return unprocessable(c, "event is required.");
+    }
+
+    const repo = deps.store.repo(loaded.key);
+    const pull = findPull(repo, number);
+    if (!pull) return c.json({ message: "Not Found" }, 404);
+
+    const state =
+      body.event === "APPROVE"
+        ? "approved"
+        : body.event === "REQUEST_CHANGES"
+          ? "changes_requested"
+          : "commented";
+    const actor = actorFromClaims(loaded.claims, deps.publicUrl);
+    const now = deps.now();
+    const review: ReviewRecord = {
+      id: crypto.randomUUID(),
+      version: 1,
+      pullNumber: number,
+      author: actor,
+      state,
+      body: typeof body.body === "string" ? body.body : "",
+      commitId: pull.headSha,
+      submittedAt: now,
+    };
+    repo.reviews.put(review, 0);
+
+    if (Array.isArray(body.comments)) {
+      for (const comment of body.comments) {
+        if (typeof comment !== "object" || comment === null) continue;
+        const record = comment as Record<string, unknown>;
+        if (typeof record.body !== "string" || typeof record.path !== "string") continue;
+        const reviewComment: ReviewCommentRecord = {
+          id: crypto.randomUUID(),
+          version: 1,
+          pullNumber: number,
+          reviewId: review.id,
+          author: actor,
+          path: record.path,
+          ...(typeof record.line === "number" ? { line: record.line } : {}),
+          ...(record.side === "LEFT" || record.side === "RIGHT"
+            ? { side: record.side }
+            : {}),
+          body: record.body,
+          createdAt: now,
+        };
+        repo.reviewComments.put(reviewComment, 0);
+      }
+    }
+
+    notify(deps, {
+      logins: [pull.author.login],
+      actor: actor.login,
+      repo: loaded.key,
+      subjectType: "pull",
+      subjectNumber: number,
+      reason: "review_requested",
+      title: pull.title,
+      url: htmlUrl(deps, `/${loaded.key}/pull/${number}`),
+    });
+
+    return sendJson(c, reviewJson(deps, loaded.key, number, review), 201);
+  });
+
+  const reviewCommentJson = (
+    deps: ApiDeps,
+    key: string,
+    comment: ReviewCommentRecord,
+  ) => ({
+    id: numericId(comment.id),
+    node_id: nodeId("PullRequestReviewComment", comment.id),
+    url: apiUrl(deps, `/repos/${key}/pulls/comments/${numericId(comment.id)}`),
+    html_url: htmlUrl(deps, `/${key}/pull/${comment.pullNumber}#discussion_r${numericId(comment.id)}`),
+    pull_request_url: apiUrl(deps, `/repos/${key}/pulls/${comment.pullNumber}`),
+    user: userJson(deps, comment.author.login),
+    body: comment.body,
+    path: comment.path,
+    ...(comment.line !== undefined ? { line: comment.line } : {}),
+    ...(comment.side ? { side: comment.side } : {}),
+    created_at: iso(comment.createdAt),
+    updated_at: iso(comment.createdAt),
+    author_association: "MEMBER",
+  });
+
+  api.get("/repos/:owner/:repo/pulls/:number/comments", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const number = pullNumber(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const items = deps.store
+      .repo(loaded.key)
+      .reviewComments.list()
+      .filter((comment) => comment.pullNumber === number)
+      .sort((left, right) => left.createdAt - right.createdAt);
+    return sendJson(
+      c,
+      items.map((comment) => reviewCommentJson(deps, loaded.key, comment)),
+    );
+  });
+
+  api.post("/repos/:owner/:repo/pulls/:number/comments", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = pullNumber(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const body = await readJson(c);
+    if (!body || typeof body.body !== "string" || typeof body.path !== "string") {
+      return unprocessable(c, "body and path are required.");
+    }
+
+    const repo = deps.store.repo(loaded.key);
+    const pull = findPull(repo, number);
+    if (!pull) return c.json({ message: "Not Found" }, 404);
+
+    const actor = actorFromClaims(loaded.claims, deps.publicUrl);
+    const comment: ReviewCommentRecord = {
+      id: crypto.randomUUID(),
+      version: 1,
+      pullNumber: number,
+      author: actor,
+      path: body.path,
+      ...(typeof body.line === "number" ? { line: body.line } : {}),
+      ...(body.side === "LEFT" || body.side === "RIGHT" ? { side: body.side } : {}),
+      body: body.body,
+      createdAt: deps.now(),
+    };
+    repo.reviewComments.put(comment, 0);
+    return sendJson(c, reviewCommentJson(deps, loaded.key, comment), 201);
+  });
+
+  api.delete("/repos/:owner/:repo/pulls/comments/:comment", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const id = Number(c.req.param("comment"));
+    const repo = deps.store.repo(loaded.key);
+    const comment = repo.reviewComments
+      .list()
+      .find((candidate) => numericId(candidate.id) === id);
+    if (!comment) return c.json({ message: "Not Found" }, 404);
+    repo.reviewComments.delete(comment.id, comment.version);
+    return c.body(null, 204);
+  });
+}

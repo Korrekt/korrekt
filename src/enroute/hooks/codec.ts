@@ -402,3 +402,48 @@ export function encodeAuthorizeDenied(denial: {
 
   return new Writer().message(1, new Writer().message(2, denied)).finish();
 }
+
+export type Judgement = "JUDGEMENT_ALLOW" | "JUDGEMENT_REFUSE";
+
+const JUDGEMENT_CODES: Record<Judgement, number> = {
+  JUDGEMENT_ALLOW: 1,
+  JUDGEMENT_REFUSE: 2,
+};
+
+/**
+ * `HookResponse.pre_receive` = 2
+ * `PreReceiveResponse.judgements` = 1
+ * `RefJudgement.refname` = 1, `.judgement` = 2, `.reason` = 3
+ *
+ * Every command needs a judgement. A command nobody names fails the push,
+ * which is the direction to fail in.
+ */
+export function encodePreReceiveResponse(
+  judgements: Array<{ refname: string; judgement: Judgement; reason?: string }>,
+): Uint8Array {
+  const response = new Writer();
+
+  for (const judgement of judgements) {
+    const body = new Writer()
+      .string(1, judgement.refname)
+      .varint(2, JUDGEMENT_CODES[judgement.judgement]);
+    if (judgement.reason) body.string(3, judgement.reason);
+    response.message(1, body);
+  }
+
+  return new Writer().message(2, response).finish();
+}
+
+/** `HookResponse.visible_refs` = 4; `VisibleRefsResponse.refnames` = 1. */
+export function encodeVisibleRefsResponse(refnames: string[]): Uint8Array {
+  const response = new Writer();
+  for (const refname of refnames) response.string(1, refname);
+  return new Writer().message(4, response).finish();
+}
+
+/** `HookResponse.post_receive` = 3; `PostReceiveResponse.messages` = 1. */
+export function encodePostReceiveResponse(messages: string[]): Uint8Array {
+  const response = new Writer();
+  for (const message of messages) response.string(1, message);
+  return new Writer().message(3, response).finish();
+}

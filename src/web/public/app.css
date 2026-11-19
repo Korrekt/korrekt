@@ -135,3 +135,43 @@ pre code { background: none; padding: 0; }
   .header-nav { gap: 8px; }
   .logo-text { display: none; }
 }
+
+.list-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.state-tabs { display: flex; gap: 4px; }
+.state-tab { padding: 6px 12px; border-radius: var(--radius); color: var(--text); }
+.state-tab.active { background: var(--bg-subtle); font-weight: 600; }
+.issue-list { list-style: none; padding: 0; margin: 0; border: 1px solid var(--border); border-radius: var(--radius); }
+.issue-list li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.issue-list li:last-child { border-bottom: 0; }
+.issue-state { font-size: 18px; line-height: 1.2; }
+.issue-state.open { color: var(--success); }
+.issue-state.closed { color: var(--muted); }
+.issue-body { flex: 1; }
+.issue-title { font-weight: 600; font-size: 15px; }
+.issue-labels { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
+.label-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; color: #1f2328; background: #ededed; border: 1px solid color-mix(in srgb, var(--label) 60%, var(--border)); }
+.issue-comments { color: var(--muted); min-width: 24px; text-align: right; }
+.issue-heading { display: flex; align-items: center; gap: 12px; }
+.state-pill { padding: 4px 10px; border-radius: 999px; color: white; font-weight: 600; font-size: 12px; }
+.state-pill.open { background: var(--success); }
+.state-pill.closed { background: var(--muted); }
+.issue-layout { display: grid; grid-template-columns: 1fr 240px; gap: 24px; margin-top: 16px; }
+.comment { border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 16px; }
+.comment header { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: var(--bg-subtle); border-bottom: 1px solid var(--border); }
+.comment-form textarea, .stack textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; }
+.issue-sidebar h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 6px; }
+.stack.compact { gap: 6px; }
+ul.plain { list-style: none; padding: 0; margin: 0; }
+ul.plain li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+@media (max-width: 760px) { .issue-layout { grid-template-columns: 1fr; } }
+
+.state-pill.merged { background: #8250df; }
+.review-state { padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); }
+.review-state.approved { color: var(--success); border-color: var(--success); }
+.review-state.changes_requested { color: var(--danger); border-color: var(--danger); }
+.button-row { display: flex; gap: 8px; margin-top: 8px; }
+.button.danger { border-color: var(--danger); color: var(--danger); }
+.merge-ready { color: var(--success); }
+.merge-blocked { color: var(--danger); }
+.merged-box { padding: 8px 10px; border: 1px solid #8250df; border-radius: var(--radius); }
+select { padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); }

@@ -1,0 +1,909 @@
+import type { Hono } from "hono";
+
+import { notify } from "../../policy/notifications";
+import { ConflictError } from "../../store/jsonl";
+import type {
+  CommentRecord,
+  IssueRecord,
+  LabelRecord,
+  MilestoneRecord,
+  RepoStore,
+} from "../../store/types";
+import {
+  actorFromClaims,
+  apiUrl,
+  canWrite,
+  htmlUrl,
+  iso,
+  loadRepo,
+  nodeId,
+  numericId,
+  paginate,
+  pagination,
+  sendJson,
+  setLink,
+  unprocessable,
+  userJson,
+  type ApiDeps,
+  type ApiEnv,
+  type ApiContext,
+} from "./helpers";
+
+async function readJson(c: ApiContext): Promise<Record<string, unknown> | undefined> {
+  try {
+    const value = (await c.req.json()) as unknown;
+    return typeof value === "object" && value !== null
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function numberParam(c: ApiContext, name = "number"): number | undefined {
+  const value = Number(c.req.param(name));
+  return Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+function labelColour(value: unknown): string {
+  const raw = typeof value === "string" ? value.replace(/^#/, "") : "";
+  return /^[0-9a-fA-F]{6}$/.test(raw) ? raw.toLowerCase() : "ededed";
+}
+
+function labelJson(deps: ApiDeps, key: string, label: LabelRecord): Record<string, unknown> {
+  return {
+    id: numericId(`label:${key}:${label.name}`),
+    node_id: nodeId("Label", `${key}#${label.name}`),
+    url: apiUrl(deps, `/repos/${key}/labels/${encodeURIComponent(label.name)}`),
+    name: label.name,
+    color: label.color,
+    default: false,
+    description: label.description || null,
+  };
+}
+
+function milestoneJson(
+  deps: ApiDeps,
+  key: string,
+  milestone: MilestoneRecord,
+): Record<string, unknown> {
+  return {
+    url: apiUrl(deps, `/repos/${key}/milestones/${milestone.number}`),
+    html_url: htmlUrl(deps, `/${key}/milestone/${milestone.number}`),
+    labels_url: apiUrl(deps, `/repos/${key}/milestones/${milestone.number}/labels`),
+    id: numericId(`milestone:${key}:${milestone.number}`),
+    node_id: nodeId("Milestone", `${key}#${milestone.number}`),
+    number: milestone.number,
+    title: milestone.title,
+    description: milestone.description || null,
+    creator: milestone.creator ? userJson(deps, milestone.creator.login) : null,
+    open_issues: 0,
+    closed_issues: 0,
+    state: milestone.state,
+    created_at: iso(milestone.createdAt),
+    updated_at: iso(milestone.updatedAt),
+    due_on: milestone.dueOn ? iso(milestone.dueOn) : null,
+    closed_at:
+      milestone.state === "closed" ? iso(milestone.updatedAt) : null,
+  };
+}
+
+function issueJson(
+  deps: ApiDeps,
+  key: string,
+  issue: IssueRecord,
+  repo: RepoStore,
+): Record<string, unknown> {
+  const labels = issue.labels.map((name) => {
+    const stored = repo.labels.get(name);
+    return stored
+      ? labelJson(deps, key, stored)
+      : labelJson(deps, key, {
+          id: name,
+          name,
+          color: "ededed",
+          description: "",
+          version: 1,
+        });
+  });
+
+  const milestone = issue.milestone
+    ? repo.milestones.get(String(issue.milestone))
+    : undefined;
+
+  const comments = repo.comments
+    .list()
+    .filter(
+      (comment) =>
+        comment.subjectType === "issue" && comment.subjectNumber === issue.number,
+    ).length;
+
+  const url = apiUrl(deps, `/repos/${key}/issues/${issue.number}`);
+
+  return {
+    url,
+    repository_url: apiUrl(deps, `/repos/${key}`),
+    labels_url: `${url}/labels{/name}`,
+    comments_url: `${url}/comments`,
+    events_url: `${url}/events`,
+    html_url: htmlUrl(deps, `/${key}/issues/${issue.number}`),
+    id: numericId(`issue:${key}:${issue.number}`),
+    node_id: nodeId("Issue", `${key}#${issue.number}`),
+    number: issue.number,
+    title: issue.title,
+    user: userJson(deps, issue.author.login, {
+      sub: issue.author.sub,
+      login: issue.author.login,
+      ...(issue.author.name ? { name: issue.author.name } : {}),
+      ...(issue.author.email ? { email: issue.author.email } : {}),
+      groups: [],
+      exp: 0,
+    }),
+    labels,
+    state: issue.state,
+    state_reason: null,
+    locked: issue.locked,
+    assignee: issue.assignees[0]
+      ? userJson(deps, issue.assignees[0])
+      : null,
+    assignees: issue.assignees.map((login) => userJson(deps, login)),
+    milestone: milestone ? milestoneJson(deps, key, milestone) : null,
+    comments,
+    created_at: iso(issue.createdAt),
+    updated_at: iso(issue.updatedAt),
+    closed_at: issue.closedAt ? iso(issue.closedAt) : null,
+    author_association: "MEMBER",
+    active_lock_reason: null,
+    body: issue.body,
+    performed_via_github_app: null,
+    timeline_url: `${url}/timeline`,
+  };
+}
+
+function commentJson(
+  deps: ApiDeps,
+  key: string,
+  comment: CommentRecord,
+): Record<string, unknown> {
+  const url = apiUrl(
+    deps,
+    `/repos/${key}/issues/comments/${numericId(comment.id)}`,
+  );
+
+  return {
+    url,
+    html_url: htmlUrl(deps, `/${key}/issues/${comment.subjectNumber}#issuecomment-${numericId(comment.id)}`),
+    issue_url: apiUrl(deps, `/repos/${key}/issues/${comment.subjectNumber}`),
+    id: numericId(comment.id),
+    node_id: nodeId("IssueComment", comment.id),
+    user: userJson(deps, comment.author.login),
+    created_at: iso(comment.createdAt),
+    updated_at: iso(comment.updatedAt),
+    author_association: "MEMBER",
+    body: comment.body,
+    performed_via_github_app: null,
+  };
+}
+
+function findComment(repo: RepoStore, id: number): CommentRecord | undefined {
+  return repo.comments
+    .list()
+    .find(
+      (comment) =>
+        comment.subjectType === "issue" && numericId(comment.id) === id,
+    );
+}
+
+function findIssueByKey(repo: RepoStore, key: string): IssueRecord | undefined {
+  return repo.issues.get(key);
+}
+
+function mutateIssue(
+  repo: RepoStore,
+  number: number,
+  change: (issue: IssueRecord) => IssueRecord,
+): IssueRecord | undefined {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = repo.issues.get(String(number));
+    if (!current) return undefined;
+
+    const next = { ...change(current), version: current.version + 1 };
+    try {
+      return repo.issues.put(next, current.version);
+    } catch (error) {
+      if (error instanceof ConflictError) continue;
+      throw error;
+    }
+  }
+
+  throw new ConflictError(`issue ${number} kept changing`);
+}
+
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => {
+      if (typeof item === "string") return item;
+      if (typeof item === "object" && item !== null && "name" in item) {
+        const name = (item as { name?: unknown }).name;
+        return typeof name === "string" ? name : "";
+      }
+      return "";
+    })
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function normaliseLabels(
+  deps: ApiDeps,
+  repo: RepoStore,
+  key: string,
+  names: string[],
+): string[] {
+  const result: string[] = [];
+
+  for (const requested of names) {
+    const existing = repo.labels
+      .list()
+      .find((label) => label.name.toLowerCase() === requested.toLowerCase());
+
+    if (existing) {
+      result.push(existing.name);
+      continue;
+    }
+
+    // GitHub refuses an unknown label. Creating one with a neutral colour is
+    // friendlier for a single-operator forge and keeps `gh issue create
+    // --label` working without a separate setup step.
+    const label: LabelRecord = {
+      id: requested,
+      name: requested,
+      color: "ededed",
+      description: "",
+      version: 1,
+    };
+    repo.labels.put(label, 0);
+    result.push(label.name);
+  }
+
+  return [...new Set(result)];
+}
+
+export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
+  api.get("/repos/:owner/:repo/issues", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const repo = deps.store.repo(loaded.key);
+    let items = repo.issues.list();
+
+    const state = c.req.query("state") ?? "open";
+    if (state !== "all") items = items.filter((issue) => issue.state === state);
+
+    const labels = (c.req.query("labels") ?? "")
+      .split(",")
+      .map((label) => label.trim())
+      .filter(Boolean);
+    if (labels.length > 0) {
+      items = items.filter((issue) =>
+        labels.every((label) =>
+          issue.labels.some((name) => name.toLowerCase() === label.toLowerCase()),
+        ),
+      );
+    }
+
+    const assignee = c.req.query("assignee");
+    if (assignee) {
+      items = items.filter((issue) => issue.assignees.includes(assignee));
+    }
+
+    const milestone = c.req.query("milestone");
+    if (milestone) {
+      items = items.filter((issue) =>
+        milestone === "none"
+          ? issue.milestone === undefined
+          : issue.milestone === Number(milestone),
+      );
+    }
+
+    const sort = c.req.query("sort") ?? "created";
+    const direction = c.req.query("direction") === "asc" ? 1 : -1;
+    items.sort((left, right) => {
+      const key =
+        sort === "updated"
+          ? "updatedAt"
+          : sort === "comments"
+            ? "commentCount"
+            : "createdAt";
+      return left[key] < right[key] ? -direction : left[key] > right[key] ? direction : 0;
+    });
+
+    const page = pagination(c);
+    setLink(c, items.length, page);
+    return sendJson(
+      c,
+      paginate(items, page).map((issue) => issueJson(deps, loaded.key, issue, repo)),
+    );
+  });
+
+  api.post("/repos/:owner/:repo/issues", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    if (!title) return unprocessable(c, "title is required.");
+
+    const repo = deps.store.repo(loaded.key);
+    const number = repo.allocate("issue");
+    const labels = normaliseLabels(
+      deps,
+      repo,
+      loaded.key,
+      stringList(body.labels),
+    );
+    const assignees = stringList(body.assignees);
+    const milestone =
+      typeof body.milestone === "number" ? body.milestone : undefined;
+    const now = deps.now();
+    const actor = actorFromClaims(loaded.claims, deps.publicUrl);
+
+    const issue: IssueRecord = {
+      id: String(number),
+      version: 1,
+      number,
+      title,
+      body: typeof body.body === "string" ? body.body : "",
+      state: "open",
+      locked: false,
+      author: actor,
+      assignees,
+      labels,
+      ...(milestone !== undefined ? { milestone } : {}),
+      commentCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    repo.issues.put(issue, 0);
+    notify(deps, {
+      logins: assignees,
+      actor: actor.login,
+      repo: loaded.key,
+      subjectType: "issue",
+      subjectNumber: number,
+      reason: "assign",
+      title,
+      url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
+    });
+
+    return sendJson(c, issueJson(deps, loaded.key, issue, repo), 201);
+  });
+
+  api.get("/repos/:owner/:repo/issues/:number", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const repo = deps.store.repo(loaded.key);
+    const issue = findIssueByKey(repo, String(number));
+    if (!issue) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, issueJson(deps, loaded.key, issue, repo));
+  });
+
+  api.patch("/repos/:owner/:repo/issues/:number", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const repo = deps.store.repo(loaded.key);
+    const actor = actorFromClaims(loaded.claims, deps.publicUrl);
+    const now = deps.now();
+    let assignedNow: string[] = [];
+    let closedNow = false;
+
+    const updated = mutateIssue(repo, number, (issue) => {
+      const next = { ...issue };
+
+      if (typeof body.title === "string") next.title = body.title;
+      if (typeof body.body === "string") next.body = body.body;
+      if (body.state === "open" || body.state === "closed") {
+        next.state = body.state;
+        if (body.state === "closed" && issue.state !== "closed") {
+          next.closedAt = now;
+          closedNow = true;
+        }
+        if (body.state === "open") delete next.closedAt;
+      }
+      if (body.labels !== undefined) {
+        next.labels = normaliseLabels(
+          deps,
+          repo,
+          loaded.key,
+          stringList(body.labels),
+        );
+      }
+      if (body.assignees !== undefined) {
+        const assignees = stringList(body.assignees);
+        assignedNow = assignees.filter(
+          (login) => !issue.assignees.includes(login),
+        );
+        next.assignees = assignees;
+      }
+      if (typeof body.milestone === "number" || body.milestone === null) {
+        if (body.milestone === null) delete next.milestone;
+        else next.milestone = body.milestone;
+      }
+
+      next.updatedAt = now;
+      return next;
+    });
+
+    if (!updated) return c.json({ message: "Not Found" }, 404);
+
+    notify(deps, {
+      logins: assignedNow,
+      actor: actor.login,
+      repo: loaded.key,
+      subjectType: "issue",
+      subjectNumber: number,
+      reason: "assign",
+      title: updated.title,
+      url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
+    });
+    if (closedNow) {
+      notify(deps, {
+        logins: [updated.author.login],
+        actor: actor.login,
+        repo: loaded.key,
+        subjectType: "issue",
+        subjectNumber: number,
+        reason: "state_change",
+        title: updated.title,
+        url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
+      });
+    }
+
+    return sendJson(c, issueJson(deps, loaded.key, updated, repo));
+  });
+
+  // Comments are registered before `/:number` so the comments path wins.
+  api.get("/repos/:owner/:repo/issues/comments/:comment", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const id = Number(c.req.param("comment"));
+    if (!Number.isInteger(id)) return c.json({ message: "Not Found" }, 404);
+    const comment = findComment(deps.store.repo(loaded.key), id);
+    if (!comment) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, commentJson(deps, loaded.key, comment));
+  });
+
+  api.patch("/repos/:owner/:repo/issues/comments/:comment", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const id = Number(c.req.param("comment"));
+    const body = await readJson(c);
+    if (!Number.isInteger(id) || !body || typeof body.body !== "string") {
+      return unprocessable(c, "body is required.");
+    }
+
+    const repo = deps.store.repo(loaded.key);
+    const comment = findComment(repo, id);
+    if (!comment) return c.json({ message: "Not Found" }, 404);
+
+    const updated: CommentRecord = {
+      ...comment,
+      body: body.body,
+      updatedAt: deps.now(),
+      version: comment.version + 1,
+    };
+    repo.comments.put(updated, comment.version);
+    return sendJson(c, commentJson(deps, loaded.key, updated));
+  });
+
+  api.delete("/repos/:owner/:repo/issues/comments/:comment", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const id = Number(c.req.param("comment"));
+    const repo = deps.store.repo(loaded.key);
+    const comment = findComment(repo, id);
+    if (!comment) return c.json({ message: "Not Found" }, 404);
+    repo.comments.delete(comment.id, comment.version);
+    return c.body(null, 204);
+  });
+
+  api.get("/repos/:owner/:repo/issues/:number/comments", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+
+    const repo = deps.store.repo(loaded.key);
+    const items = repo.comments
+      .list()
+      .filter(
+        (comment) =>
+          comment.subjectType === "issue" && comment.subjectNumber === number,
+      )
+      .sort((left, right) => left.createdAt - right.createdAt);
+
+    const page = pagination(c);
+    setLink(c, items.length, page);
+    return sendJson(
+      c,
+      paginate(items, page).map((comment) => commentJson(deps, loaded.key, comment)),
+    );
+  });
+
+  api.post("/repos/:owner/:repo/issues/:number/comments", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+
+    const body = await readJson(c);
+    if (!body || typeof body.body !== "string" || body.body.trim() === "") {
+      return unprocessable(c, "body is required.");
+    }
+
+    const repo = deps.store.repo(loaded.key);
+    const issue = repo.issues.get(String(number));
+    if (!issue) return c.json({ message: "Not Found" }, 404);
+
+    const actor = actorFromClaims(loaded.claims, deps.publicUrl);
+    const now = deps.now();
+    const comment: CommentRecord = {
+      id: crypto.randomUUID(),
+      version: 1,
+      subjectType: "issue",
+      subjectNumber: number,
+      author: actor,
+      body: body.body,
+      createdAt: now,
+      updatedAt: now,
+    };
+    repo.comments.put(comment, 0);
+
+    notify(deps, {
+      logins: [issue.author.login, ...issue.assignees],
+      actor: actor.login,
+      repo: loaded.key,
+      subjectType: "issue",
+      subjectNumber: number,
+      reason: "comment",
+      title: issue.title,
+      url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
+    });
+
+    return sendJson(c, commentJson(deps, loaded.key, comment), 201);
+  });
+
+  // ── labels ──────────────────────────────────────────────────────────────
+  api.get("/repos/:owner/:repo/labels", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const labels = deps.store.repo(loaded.key).labels.list();
+    const page = pagination(c);
+    setLink(c, labels.length, page);
+    return sendJson(
+      c,
+      paginate(labels, page).map((label) => labelJson(deps, loaded.key, label)),
+    );
+  });
+
+  api.post("/repos/:owner/:repo/labels", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const body = await readJson(c);
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    if (!body || !name) return unprocessable(c, "name is required.");
+
+    const repo = deps.store.repo(loaded.key);
+    if (repo.labels.list().some((label) => label.name.toLowerCase() === name.toLowerCase())) {
+      return unprocessable(c, "That label already exists.");
+    }
+
+    const label: LabelRecord = {
+      id: name,
+      version: 1,
+      name,
+      color: labelColour(body.color),
+      description: typeof body.description === "string" ? body.description : "",
+    };
+    repo.labels.put(label, 0);
+    return sendJson(c, labelJson(deps, loaded.key, label), 201);
+  });
+
+  const labelName = (c: ApiContext): string => {
+    const marker = `/repos/${c.req.param("owner")}/${c.req.param("repo")}/labels/`;
+    const index = c.req.path.indexOf(marker);
+    return index === -1
+      ? ""
+      : decodeURIComponent(c.req.path.slice(index + marker.length));
+  };
+
+  api.get("/repos/:owner/:repo/labels/*", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const name = labelName(c);
+    const label = deps.store
+      .repo(loaded.key)
+      .labels.list()
+      .find((candidate) => candidate.name === name);
+    if (!label) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, labelJson(deps, loaded.key, label));
+  });
+
+  api.patch("/repos/:owner/:repo/labels/*", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const name = labelName(c);
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const repo = deps.store.repo(loaded.key);
+    const label = repo.labels
+      .list()
+      .find((candidate) => candidate.name === name);
+    if (!label) return c.json({ message: "Not Found" }, 404);
+
+    const updated: LabelRecord = {
+      ...label,
+      name: typeof body.new_name === "string" && body.new_name.trim()
+        ? body.new_name.trim()
+        : label.name,
+      color: body.color !== undefined ? labelColour(body.color) : label.color,
+      description:
+        typeof body.description === "string"
+          ? body.description
+          : label.description,
+      version: label.version + 1,
+    };
+    if (updated.id !== updated.name) {
+      repo.labels.delete(label.id, label.version);
+      repo.labels.put({ ...updated, id: updated.name }, 0);
+    } else {
+      repo.labels.put(updated, label.version);
+    }
+    return sendJson(c, labelJson(deps, loaded.key, updated));
+  });
+
+  api.delete("/repos/:owner/:repo/labels/*", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const name = labelName(c);
+    const repo = deps.store.repo(loaded.key);
+    const label = repo.labels
+      .list()
+      .find((candidate) => candidate.name === name);
+    if (!label) return c.json({ message: "Not Found" }, 404);
+    repo.labels.delete(label.id, label.version);
+    return c.body(null, 204);
+  });
+
+  api.post("/repos/:owner/:repo/issues/:number/labels", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const repo = deps.store.repo(loaded.key);
+    const names = normaliseLabels(deps, repo, loaded.key, stringList(body.labels));
+    const updated = mutateIssue(repo, number, (issue) => ({
+      ...issue,
+      labels: [...new Set([...issue.labels, ...names])],
+      updatedAt: deps.now(),
+    }));
+    if (!updated) return c.json({ message: "Not Found" }, 404);
+    return sendJson(
+      c,
+      updated.labels.map((name) => {
+        const label = repo.labels.get(name) ?? {
+          id: name,
+          name,
+          color: "ededed",
+          description: "",
+          version: 1,
+        };
+        return labelJson(deps, loaded.key, label);
+      }),
+    );
+  });
+
+  api.put("/repos/:owner/:repo/issues/:number/labels", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const repo = deps.store.repo(loaded.key);
+    const labels = normaliseLabels(deps, repo, loaded.key, stringList(body.labels));
+    const updated = mutateIssue(repo, number, (issue) => ({
+      ...issue,
+      labels,
+      updatedAt: deps.now(),
+    }));
+    if (!updated) return c.json({ message: "Not Found" }, 404);
+    return sendJson(
+      c,
+      labels.map((name) => {
+        const label = repo.labels.get(name) ?? {
+          id: name,
+          name,
+          color: "ededed",
+          description: "",
+          version: 1,
+        };
+        return labelJson(deps, loaded.key, label);
+      }),
+    );
+  });
+
+  api.delete("/repos/:owner/:repo/issues/:number/labels/*", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const marker = `/repos/${c.req.param("owner")}/${c.req.param("repo")}/issues/${number}/labels/`;
+    const index = c.req.path.indexOf(marker);
+    const name = index === -1 ? "" : decodeURIComponent(c.req.path.slice(index + marker.length));
+
+    const repo = deps.store.repo(loaded.key);
+    const updated = mutateIssue(repo, number, (issue) => ({
+      ...issue,
+      labels: issue.labels.filter((label) => label !== name),
+      updatedAt: deps.now(),
+    }));
+    if (!updated) return c.json({ message: "Not Found" }, 404);
+    return c.body(null, 204);
+  });
+
+  // ── assignees ───────────────────────────────────────────────────────────
+  api.get("/repos/:owner/:repo/assignees", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const repo = deps.store.repo(loaded.key);
+    const logins = new Set<string>();
+    for (const issue of repo.issues.list()) {
+      logins.add(issue.author.login);
+      for (const login of issue.assignees) logins.add(login);
+    }
+    const page = pagination(c);
+    const items = [...logins].sort();
+    setLink(c, items.length, page);
+    return sendJson(c, paginate(items, page).map((login) => userJson(deps, login)));
+  });
+
+  api.post("/repos/:owner/:repo/issues/:number/assignees", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const body = await readJson(c);
+    const assignees = body ? stringList(body.assignees) : [];
+    const repo = deps.store.repo(loaded.key);
+    const updated = mutateIssue(repo, number, (issue) => ({
+      ...issue,
+      assignees: [...new Set([...issue.assignees, ...assignees])],
+      updatedAt: deps.now(),
+    }));
+    if (!updated) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, issueJson(deps, loaded.key, updated, repo));
+  });
+
+  api.delete("/repos/:owner/:repo/issues/:number/assignees", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const body = await readJson(c);
+    const remove = body ? stringList(body.assignees) : [];
+    const repo = deps.store.repo(loaded.key);
+    const updated = mutateIssue(repo, number, (issue) => ({
+      ...issue,
+      assignees: issue.assignees.filter((login) => !remove.includes(login)),
+      updatedAt: deps.now(),
+    }));
+    if (!updated) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, issueJson(deps, loaded.key, updated, repo));
+  });
+
+  // ── milestones ──────────────────────────────────────────────────────────
+  api.get("/repos/:owner/:repo/milestones", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const state = c.req.query("state") ?? "open";
+    const items = deps.store
+      .repo(loaded.key)
+      .milestones.list()
+      .filter((milestone) => state === "all" || milestone.state === state);
+    const page = pagination(c);
+    setLink(c, items.length, page);
+    return sendJson(
+      c,
+      paginate(items, page).map((milestone) => milestoneJson(deps, loaded.key, milestone)),
+    );
+  });
+
+  api.post("/repos/:owner/:repo/milestones", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const body = await readJson(c);
+    const title = typeof body?.title === "string" ? body.title.trim() : "";
+    if (!body || !title) return unprocessable(c, "title is required.");
+
+    const repo = deps.store.repo(loaded.key);
+    const number = repo.allocate("milestone");
+    const now = deps.now();
+    const milestone: MilestoneRecord = {
+      id: String(number),
+      version: 1,
+      number,
+      title,
+      description: typeof body.description === "string" ? body.description : "",
+      state: "open",
+      creator: actorFromClaims(loaded.claims, deps.publicUrl),
+      ...(typeof body.due_on === "string" && body.due_on
+        ? { dueOn: Math.floor(new Date(body.due_on).getTime() / 1000) }
+        : {}),
+      createdAt: now,
+      updatedAt: now,
+    };
+    repo.milestones.put(milestone, 0);
+    return sendJson(c, milestoneJson(deps, loaded.key, milestone), 201);
+  });
+
+  api.get("/repos/:owner/:repo/milestones/:milestone", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const number = Number(c.req.param("milestone"));
+    const milestone = deps.store.repo(loaded.key).milestones.get(String(number));
+    if (!milestone) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, milestoneJson(deps, loaded.key, milestone));
+  });
+
+  api.patch("/repos/:owner/:repo/milestones/:milestone", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = Number(c.req.param("milestone"));
+    const body = await readJson(c);
+    const repo = deps.store.repo(loaded.key);
+    const milestone = repo.milestones.get(String(number));
+    if (!milestone || !body) return c.json({ message: "Not Found" }, 404);
+
+    const updated: MilestoneRecord = {
+      ...milestone,
+      title: typeof body.title === "string" ? body.title : milestone.title,
+      description:
+        typeof body.description === "string"
+          ? body.description
+          : milestone.description,
+      state: body.state === "closed" ? "closed" : body.state === "open" ? "open" : milestone.state,
+      updatedAt: deps.now(),
+      version: milestone.version + 1,
+    };
+    repo.milestones.put(updated, milestone.version);
+    return sendJson(c, milestoneJson(deps, loaded.key, updated));
+  });
+
+  api.delete("/repos/:owner/:repo/milestones/:milestone", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = Number(c.req.param("milestone"));
+    const repo = deps.store.repo(loaded.key);
+    const milestone = repo.milestones.get(String(number));
+    if (!milestone) return c.json({ message: "Not Found" }, 404);
+    repo.milestones.delete(milestone.id, milestone.version);
+    return c.body(null, 204);
+  });
+}

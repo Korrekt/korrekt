@@ -54,6 +54,11 @@ export const app = createApp({
     registryReady: () => registry.ready(),
     isRevoked,
   },
+  policy: {
+    protections: (repoKey) => store.repo(repoKey).protections.list(),
+    defaultBranch: (repoKey) => store.repositories.get(repoKey)?.defaultBranch,
+    publicUrl: config.publicUrl,
+  },
   api: {
     deps: apiDeps,
     apiHost: config.apiHost,
