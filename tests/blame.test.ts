@@ -146,9 +146,9 @@ function token(): string {
   );
 }
 
-function request(path: string): Request {
+function request(path: string, headers: Record<string, string> = {}): Request {
   return new Request(`http://github.localhost${path}`, {
-    headers: { authorization: `Bearer ${token()}` },
+    headers: { authorization: `Bearer ${token()}`, ...headers },
   });
 }
 
@@ -183,6 +183,18 @@ describe("commit diffs", () => {
     expect(body).toContain("diff --git a/a.ts b/a.ts");
     expect(body).toContain("-b");
     expect(body).toContain("+B");
+  });
+
+  test("honours the v3 diff media type on the plain commit URL", async () => {
+    const api = fixture();
+    const response = await api.request(
+      request(`/repos/acme/widgets/commits/${C2}`, {
+        accept: "application/vnd.github.v3.diff",
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/plain");
+    expect(await response.text()).toContain("diff --git a/a.ts b/a.ts");
   });
 
   test("serves a mailbox patch with a subject", async () => {

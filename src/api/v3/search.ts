@@ -198,16 +198,18 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       if (!canRead(claims, key, meta)) continue;
 
       let branch = meta.defaultBranch;
+      let branchSha: string | undefined;
       try {
         const refs = await deps.enroute.listRefs(key);
         branch = refs.defaultBranch.replace(/^refs\/heads\//, "") || branch;
+        branchSha = refs.refs.find((ref) => ref.name === refs.defaultBranch)?.objectId;
       } catch {
         continue;
       }
 
       let tree;
       try {
-        tree = await deps.enroute.listTree(key, branch);
+        tree = await deps.enroute.listTree(key, branchSha ?? branch);
       } catch {
         continue;
       }

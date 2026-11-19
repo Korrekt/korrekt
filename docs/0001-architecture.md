@@ -65,8 +65,8 @@ Enroute does not terminate TLS or authenticate API callers.
 
 ### D3 — One upstream IdP; no session or user tables
 
-OIDC authorization-code flow against a single issuer. Sessions are a signed cookie
-(JWE). Identity is the token's claims: `sub`, `email`, `name`, `groups`.
+OIDC authorization-code flow against a single issuer. Sessions are an encrypted JWE
+cookie. Identity is the token's claims: `sub`, `email`, `name`, `groups`.
 
 *Why:* A users table, a sessions table, and a collaborators table are three
 synchronisation problems and three sources of truth for one fact — who someone is. The
@@ -74,7 +74,9 @@ IdP already owns that fact.
 
 *Consequences:* Korrekt has no user records. Anything that needs a durable handle on a
 person uses the IdP `sub` string. If an IdP is unavailable, sign-in is unavailable; that
-is accepted.
+is accepted. The redirect URI is `${KORREKT_PUBLIC_URL}/login/callback`, and the flow
+uses PKCE, a sealed state/nonce cookie and the issuer's discovered JWKS. The
+development form is refused while an issuer is configured.
 
 ### D4 — One stateless HMAC access token as the only Git/`gh` credential
 
@@ -515,7 +517,33 @@ nobody has restored.
 *Consequences:* A deployment that loses the volume loses review state but not repositories
 or refs. Backup and restore are part of Phase 9's exit, not an afterthought.
 
-### D29 — Public means any authenticated user
+### D29 — Webhook delivery is best effort and signed
+
+Webhooks are repository records with a URL, an event filter and an optional signing
+secret. Delivery happens after the mutation, is bounded by a timeout, and is recorded
+for inspection and redelivery. The secret is encrypted with a key derived from the
+session secret, because the HMAC needs the plaintext on every delivery.
+
+*Why:* A slow subscriber must not make a push or an issue edit slow, and a delivery
+that failed must be inspectable. The signature is what lets a receiver trust the body.
+
+*Consequences:* Delivery is at-most-once per attempt; there is no retry scheduler. The
+last 50 attempts per webhook are kept. Targets that resolve to loopback or private
+ranges are refused unless the operator opts in, and redirects are not followed.
+
+### D30 — The merge queue is in-process and revalidates
+
+Enqueueing records the pull request, the head it saw and the base ref. A single worker
+loop merges entries in order, rereading the pull request and protection rules
+immediately before each squash merge. A changed head fails the entry.
+
+*Why:* A queue that trusts the state it saw at enqueue time would merge a commit nobody
+reviewed. A second process would duplicate the worker and violate D12.
+
+*Consequences:* Queued entries resume after a restart. There is no cross-process lock,
+no distributed queue and no scheduled retry; a failed entry must be enqueued again.
+
+### D31 — Public means any authenticated user
 
 A public repository may be read by any caller with a valid token, whether or not any
 `korrekt:<owner>:read` group names them. Anonymous callers are still challenged.

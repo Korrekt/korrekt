@@ -273,12 +273,20 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const raw = c.req.param("sha");
-    const format = raw.endsWith(".patch")
+    const accept = c.req.header("accept") ?? "";
+    const suffix = raw.endsWith(".patch")
       ? "patch"
       : raw.endsWith(".diff")
         ? "diff"
         : undefined;
-    const ref = format ? raw.slice(0, -format.length - 1) : raw;
+    const format =
+      suffix ??
+      (accept.includes("vnd.github") && accept.includes("patch")
+        ? "patch"
+        : accept.includes("vnd.github") && accept.includes("diff")
+          ? "diff"
+          : undefined);
+    const ref = suffix ? raw.slice(0, -suffix.length - 1) : raw;
 
     const resolved = await resolveRef(deps, loaded.key, ref);
     if (!resolved) return c.json({ message: "Not Found" }, 404);
@@ -476,12 +484,20 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const rawSpec = restAfterRepoPath(c, "/compare");
-    const format = rawSpec.endsWith(".patch")
+    const accept = c.req.header("accept") ?? "";
+    const suffix = rawSpec.endsWith(".patch")
       ? "patch"
       : rawSpec.endsWith(".diff")
         ? "diff"
         : undefined;
-    const spec = format ? rawSpec.slice(0, -format.length - 1) : rawSpec;
+    const format =
+      suffix ??
+      (accept.includes("vnd.github") && accept.includes("patch")
+        ? "patch"
+        : accept.includes("vnd.github") && accept.includes("diff")
+          ? "diff"
+          : undefined);
+    const spec = suffix ? rawSpec.slice(0, -suffix.length - 1) : rawSpec;
     const [baseRef, headRef] = spec.split("...");
     if (!baseRef || !headRef) {
       return c.json({ message: "compare needs base...head" }, 422);

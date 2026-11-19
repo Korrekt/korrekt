@@ -1863,7 +1863,9 @@ export function createGraphQLSchema(): GraphQLSchema {
       const value = rest.join(":");
       if (qualifier === "repo") filters.repo = value;
       else if (qualifier === "state") filters.state = value;
-      else if (qualifier === "author") filters.author = value;
+      else if (qualifier === "author") {
+        filters.author = value === "@me" ? ctx.claims.login : value;
+      }
       else if (qualifier === "is" && value === "pr") filters.pr = true;
       else if (qualifier === "review-requested") filters.reviewRequested = true;
     }

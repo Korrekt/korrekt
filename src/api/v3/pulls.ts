@@ -59,6 +59,9 @@ function pullSuffix(c: ApiContext): "diff" | "patch" | undefined {
   const raw = c.req.param("number") ?? "";
   if (raw.endsWith(".diff")) return "diff";
   if (raw.endsWith(".patch")) return "patch";
+  const accept = c.req.header("accept") ?? "";
+  if (accept.includes("vnd.github") && accept.includes("diff")) return "diff";
+  if (accept.includes("vnd.github") && accept.includes("patch")) return "patch";
   return undefined;
 }
 

@@ -185,6 +185,33 @@ describe("gh graphql coverage", () => {
     expect(data.search.edges[0].node.number).toBe(7);
   });
 
+  test("resolves author:@me from the token", async () => {
+    const context = fixture();
+    const data = await run(
+      `query {
+        search(query: "repo:acme/widgets state:open is:pr author:@me", type: ISSUE, first: 10) {
+          issueCount
+          edges { node { ... on PullRequest { title } } }
+        }
+      }`,
+      context,
+    );
+    expect(data.search.issueCount).toBe(0);
+
+    context.claims.login = "hubot";
+    const own = await run(
+      `query {
+        search(query: "repo:acme/widgets state:open is:pr author:@me", type: ISSUE, first: 10) {
+          issueCount
+          edges { node { ... on PullRequest { title } } }
+        }
+      }`,
+      context,
+    );
+    expect(own.search.issueCount).toBe(1);
+    expect(own.search.edges[0].node.title).toBe("Change");
+  });
+
   test("a review-requested search is empty but shaped", async () => {
     const context = fixture();
     const data = await run(

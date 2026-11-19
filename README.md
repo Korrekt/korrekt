@@ -7,10 +7,11 @@ difference.
 *Korrekt* is Swedish for *correct*. That is the whole ambition: nothing clever in
 the interface, everything correct underneath.
 
-- **Status:** usable for a small team. Git over HTTPS, REST tier 1, the
-  GraphQL subset `gh` uses, browser sessions, repository browsing, issues and
-  squash-merged pull requests are in place. Policy is enforced on push.
-  Notifications, search, releases, webhooks and operations are still ahead.
+- **Status:** usable for a small team. Git over HTTPS, the REST and GraphQL
+  subsets `gh` uses, OIDC browser sessions, repository browsing, issues,
+  squash-merged pull requests, webhooks, a merge queue, code search, diffs and
+  blame are in place. Policy is enforced on push, and the operations runbook
+  covers backup, restore and upgrades.
 - **Scope:** a personal hobby project. Built in spare time, on personal
   hardware, at personal expense.
 - **Goal:** a self-hosted replacement for Forgejo, with a web UI that looks and
@@ -89,8 +90,12 @@ docker compose up -d
 
 `KORREKT_DEV_LOGIN=1` makes a session from whatever identity you type. Never
 enable it on a host other people can reach. With an OIDC issuer configured,
-browser sign-in uses that instead; the OIDC flow is the remaining piece of the
-identity work.
+browser sign-in redirects to that issuer. Register
+`${KORREKT_PUBLIC_URL}/login/callback` as the redirect URI, enable PKCE, and
+set `KORREKT_OIDC_ISSUER`, `KORREKT_OIDC_CLIENT_ID` and, for a confidential
+client, `KORREKT_OIDC_CLIENT_SECRET`. Groups come from
+`KORREKT_OIDC_GROUPS_CLAIM` and map to `korrekt:<owner>:read|write`.
+Development sign-in is refused while an issuer is configured.
 
 Then, in another directory:
 
@@ -149,11 +154,14 @@ bun run dev # run the app outside compose
 | `src/store/` | Append-only JSONL review state and its projection |
 | `src/api/v3/` | REST tier 1 |
 | `src/api/graphql/` | The GraphQL subset `gh` asks for |
-| `src/auth/` | Access tokens, sessions and credentials |
+| `src/auth/` | OIDC, sessions, access tokens and credentials |
 | `src/web/` | Server-rendered Hono JSX pages |
+| `src/webhooks/` | Signed outbound deliveries and SSRF guard |
+| `src/policy/` | Squash merge, merge queue and notifications |
 | `proto/` | Enroute's `.proto` files, vendored from the pinned tag |
 | `tests/` | `bun test` unit and route tests |
 | `docs/0001-architecture.md` | Every decision, and why |
+| `docs/0003-operations.md` | Backup, restore, upgrades, logs and webhooks |
 | `docs/phase-0-1-checklist.md` | The executable plan, with acceptance criteria |
 | `.reference/enroute/` | Shallow clone of Enroute at the pinned tag (gitignored) |
 
@@ -194,22 +202,29 @@ These exist because getting them wrong is silent, not because they are style.
 - Branch protection enforced in `pre_receive`: a direct push to the default
   branch is refused with a reason, force-pushes and deletes are refused, and
   the first push may create the branch.
-- `gh issue create/list/view/comment/close` and
-  `gh pr create/list/view/ready/merge/close`.
+- `gh issue create/list/view/edit/reopen/comment/close` and
+  `gh pr create/list/view/review/diff/checks/status/ready/merge/close`.
 - Branch protection rules editable from repository settings, with required
   approvals, stale-review dismissal, no force-push and no delete enforced in
   `pre_receive`.
 - Notifications for issue and pull-request events, with a list and mark-read.
-- Search over repositories, issues and pull requests with GitHub-style
-  qualifiers.
+- OIDC sign-in with PKCE, state and nonce validation, and JWKS rotation.
+- Search over repositories, issues, pull requests and file contents with
+  GitHub-style qualifiers; code search is bounded and permission-checked.
 - Releases with notes and binary assets, stored on the data volume.
-- Stars and watches, metrics, readiness, an admin status page, and a
-  checksummed backup/restore pair (`bun run backup`, `bun run restore`).
+- Repository webhooks with signed deliveries, a delivery log and redelivery.
+- A serialized merge queue that rechecks the head and protection rules
+  immediately before merging.
+- Unified diffs on commits, compares and pull requests, with `.diff`/`.patch`
+  suffixes, plus bounded blame.
+- Stars and watches, metrics, readiness, an admin status page, structured JSON
+  logs, and a checksummed backup/restore pair (`bun run backup`,
+  `bun run restore`) with a rehearsed round-trip test.
 
-Not built yet: the merge queue, webhooks, mirroring, email notifications, code
-search, the organisation surface, and the VS Code pull-request extension's
-full GraphQL surface. GraphQL covers the repository, issue and pull-request
-operations `gh` sends; status checks and teams are empty. [`docs/0002-roadmap.md`](docs/0002-roadmap.md) keeps
+Not built yet: mirroring, email notifications, the organisation membership
+surface, and the VS Code pull-request extension's full GraphQL surface.
+GraphQL covers the repository, issue and pull-request operations `gh` sends;
+status checks and teams are empty but shaped. [`docs/0002-roadmap.md`](docs/0002-roadmap.md) keeps
 that list honest. Operations, backup/restore and the upgrade procedure are in
 [`docs/0003-operations.md`](docs/0003-operations.md).
 

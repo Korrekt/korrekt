@@ -851,6 +851,13 @@ export function createWeb(deps: WebDeps): Hono {
         c,
         `/repos/${key}/pulls/${number}/merge`,
       )) ?? { mergeable: false, mergeable_state: "unknown", message: "Unknown" };
+    const queueEntry = (
+      (await apiJson<
+        Array<{ pull_number: number; state: string; error?: string | null }>
+      >(c, `/repos/${key}/merge-queue`)) ?? []
+    ).find((entry) => entry.pull_number === number);
+    const diffResponse = await apiCall(c, `/repos/${key}/pulls/${number}.diff`);
+    const diff = diffResponse.ok ? await diffResponse.text() : "";
 
     return c.render(
       <PullPage
@@ -862,6 +869,12 @@ export function createWeb(deps: WebDeps): Hono {
         viewer={login}
         mergeable={status.mergeable}
         mergeMessage={status.message}
+        diff={diff}
+        queue={
+          queueEntry
+            ? { state: queueEntry.state, error: queueEntry.error }
+            : undefined
+        }
       />,
       { title: `#${number} ${pull.title}`, viewer: login ? { login } : null },
     );

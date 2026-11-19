@@ -56,12 +56,12 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Create / rename / delete | 🔨 create and delete work; rename is unsupported by Enroute |
 | Visibility (public / private) | ✅ |
 | Tree and file browsing | ✅ |
-| Commit history and diffs | 🔨 history and changed-file lists; patch text is not generated |
+| Commit history and diffs | ✅ history, changed files, unified diff, `.diff`/`.patch` |
 | Branches and tags | ✅ |
 | Releases | ✅ notes and binary assets |
 | Git LFS | ⚠️ excluded by decision (D20) |
 | Mirroring (pull/push) | ⬜ Enroute can do it; unexposed |
-| Webhooks | ⬜ via `post_receive` |
+| Webhooks | ✅ signed deliveries, delivery log and redelivery |
 
 ### Collaboration
 
@@ -72,10 +72,10 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Pull requests | ✅ |
 | Reviews and approvals | ✅ |
 | Merge strategies (merge / squash / rebase) | ⚠️ squash only (D21) |
-| Merge queue | ⬜ |
+| Merge queue | ✅ serialized, revalidates before each merge |
 | Notifications | ✅ in-app list and mark-read; no email |
 | Stars, watches | 🔨 API only; no star button yet |
-| Search | 🔨 repositories, issues, pull requests and users; code search is empty |
+| Search | ✅ repositories, issues, pull requests, users and bounded code search |
 
 ### Policy
 
@@ -91,9 +91,9 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Feature | Status |
 |---|---|
 | REST `/api/v3` (tier 1) | ✅ |
-| GraphQL `/api/graphql` (tier 2) | 🔨 repositories, issues and pull requests; status checks and teams are empty |
+| GraphQL `/api/graphql` (tier 2) | 🔨 repositories, issues, pull requests and `gh pr status`/`checks`; status checks and teams are empty but shaped |
 | `gh` authentication and repo commands | ✅ auth status, repo list and repo view |
-| `gh pr` / `gh issue`, VS Code PR extension | 🔨 core `gh issue` and `gh pr` commands work; VS Code extension not yet verified |
+| `gh pr` / `gh issue`, VS Code PR extension | 🔨 `gh pr create/list/view/review/diff/checks/status/merge` and `gh issue create/list/view/edit/reopen/comment/close`; VS Code extension not yet verified |
 
 ### Web UI
 
@@ -101,11 +101,11 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 |---|---|
 | GitHub-like shell: header, tabs, navigation | ✅ |
 | Repository list and landing pages | ✅ |
-| File browser, blame | 🔨 file browser; no blame |
-| Commit list and diff views | 🔨 commit list and changed files; no inline patch |
+| File browser, blame | ✅ file browser and bounded blame |
+| Commit list and diff views | ✅ commit list, changed files and inline unified diff |
 | Issue list and issue page | ✅ |
 | Pull request conversation, files, reviews and merge box | ✅ |
-| Settings pages | ✅ repository metadata, branch protection and access tokens |
+| Settings pages | ✅ repository metadata, branch protection, webhooks and access tokens |
 
 ### Operations
 
@@ -113,8 +113,8 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 |---|---|
 | Backup and restore | ✅ checksummed CLI with a rehearsed restore |
 | Admin surface | ✅ status, repositories and token revocations |
-| Observability (logs, metrics) | 🔨 metrics, readiness and console logs; no structured JSON |
-| Upgrade path | ⚠️ Enroute has no rolling upgrade; pin and migrate; procedure documented |
+| Observability (logs, metrics) | ✅ metrics, readiness and structured JSON logs |
+| Upgrade path | ⚠️ Enroute has no rolling upgrade; pin and migrate; procedure in `docs/0003-operations.md` |
 
 ## Phases
 
@@ -185,11 +185,12 @@ create` (REST path).
 ### Phase 8 — Product surface *(mostly landed)*
 
 - Orgs and teams, or an explicit decision to stay claims-only (open question 10).
-- Notifications, search, releases, webhooks.
+- Notifications, search (including code), releases and webhooks.
 
 ### Phase 9 — Operations *(mostly landed)*
 
-- Admin surface, backup and restore with a tested rehearsal, metrics, upgrade procedure.
+- Admin surface, backup and restore with a tested rehearsal, metrics, structured logs and
+  the upgrade procedure.
 
 ## Known divergences from Forgejo
 
