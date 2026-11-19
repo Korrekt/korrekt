@@ -1,0 +1,250 @@
+/**
+ * Review state and the small amount of metadata Korrekt owns (D7).
+ *
+ * Enroute owns repositories, refs and objects (D6). These records are the
+ * things it deliberately does not: issues, pull requests, comments, reviews,
+ * labels, protection rules and the operational records around them.
+ */
+
+export interface Actor {
+  /** Stable IdP subject. Never an email, never a token. */
+  sub: string;
+  login: string;
+  name?: string;
+  email?: string;
+}
+
+export interface Versioned {
+  id: string;
+  version: number;
+}
+
+export interface RepositoryMeta extends Versioned {
+  key: string;
+  description: string;
+  private: boolean;
+  archived: boolean;
+  defaultBranch: string;
+  createdAt: number;
+  updatedAt: number;
+  createdBy: Actor;
+}
+
+export interface IssueRecord extends Versioned {
+  number: number;
+  title: string;
+  body: string;
+  state: "open" | "closed";
+  locked: boolean;
+  author: Actor;
+  assignees: string[];
+  labels: string[];
+  milestone?: number;
+  commentCount: number;
+  createdAt: number;
+  updatedAt: number;
+  closedAt?: number;
+}
+
+export interface CommentRecord extends Versioned {
+  subjectType: "issue" | "pull";
+  subjectNumber: number;
+  author: Actor;
+  body: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PullRecord extends Versioned {
+  number: number;
+  title: string;
+  body: string;
+  state: "open" | "closed" | "merged";
+  draft: boolean;
+  author: Actor;
+  headRef: string;
+  headSha: string;
+  baseRef: string;
+  baseSha: string;
+  mergedBy?: Actor;
+  mergedAt?: number;
+  mergeCommit?: string;
+  closedAt?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type ReviewState = "approved" | "changes_requested" | "commented";
+
+export interface ReviewRecord extends Versioned {
+  pullNumber: number;
+  author: Actor;
+  state: ReviewState;
+  body: string;
+  /** The head the review saw. A later push makes it stale. */
+  commitId: string;
+  submittedAt: number;
+}
+
+export interface ReviewCommentRecord extends Versioned {
+  pullNumber: number;
+  reviewId?: string;
+  author: Actor;
+  path: string;
+  line?: number;
+  side?: "LEFT" | "RIGHT";
+  body: string;
+  inReplyTo?: string;
+  createdAt: number;
+}
+
+export interface LabelRecord extends Versioned {
+  name: string;
+  color: string;
+  description: string;
+}
+
+export interface MilestoneRecord extends Versioned {
+  number: number;
+  title: string;
+  description: string;
+  state: "open" | "closed";
+  dueOn?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ProtectionRecord extends Versioned {
+  /** An exact refname, or a prefix ending in `*`. */
+  pattern: string;
+  allowDirectPush: boolean;
+  blockForce: boolean;
+  blockDelete: boolean;
+  requiredApprovals: number;
+  dismissStale: boolean;
+  requireUpToDate: boolean;
+}
+
+export interface StarRecord extends Versioned {
+  login: string;
+  createdAt: number;
+}
+
+export interface WatchRecord extends Versioned {
+  login: string;
+  createdAt: number;
+}
+
+export type NotificationReason =
+  | "assign"
+  | "author"
+  | "comment"
+  | "review_requested"
+  | "mention"
+  | "state_change"
+  | "merge";
+
+export interface NotificationRecord extends Versioned {
+  login: string;
+  repo: string;
+  subjectType: "issue" | "pull" | "release" | "repository";
+  subjectNumber?: number;
+  reason: NotificationReason;
+  title: string;
+  url: string;
+  unread: boolean;
+  updatedAt: number;
+}
+
+export interface ReleaseAsset {
+  id: string;
+  name: string;
+  size: number;
+  contentType: string;
+  /** Relative to the repository's assets directory. */
+  path: string;
+  downloadCount: number;
+  createdAt: number;
+}
+
+export interface ReleaseRecord extends Versioned {
+  tagName: string;
+  name: string;
+  body: string;
+  draft: boolean;
+  prerelease: boolean;
+  target: string;
+  author: Actor;
+  createdAt: number;
+  publishedAt?: number;
+  assets: ReleaseAsset[];
+}
+
+export interface WebhookRecord extends Versioned {
+  url: string;
+  events: string[];
+  active: boolean;
+  /** AES-GCM ciphertext; the plaintext secret is never stored. */
+  secretCiphertext: string;
+  createdAt: number;
+  updatedAt: number;
+  lastStatus?: number;
+  lastDeliveredAt?: number;
+}
+
+export interface RevocationRecord extends Versioned {
+  sub: string;
+  exp: number;
+  revokedAt: number;
+  reason?: string;
+}
+
+export interface CounterRecord extends Versioned {
+  /** `issue` or `pull`. */
+  next: number;
+}
+
+export interface Collection<T extends Versioned> {
+  get(id: string): T | undefined;
+  list(): T[];
+  /** `expectedVersion` 0 means "must not exist"; undefined means "no check". */
+  put(record: T, expectedVersion?: number): T;
+  delete(id: string, expectedVersion?: number): void;
+  nextVersion(id: string): number;
+  has(id: string): boolean;
+}
+
+export interface RepoStore {
+  readonly key: string;
+  readonly issues: Collection<IssueRecord>;
+  readonly comments: Collection<CommentRecord>;
+  readonly pulls: Collection<PullRecord>;
+  readonly reviews: Collection<ReviewRecord>;
+  readonly reviewComments: Collection<ReviewCommentRecord>;
+  readonly labels: Collection<LabelRecord>;
+  readonly milestones: Collection<MilestoneRecord>;
+  readonly protections: Collection<ProtectionRecord>;
+  readonly stars: Collection<StarRecord>;
+  readonly watches: Collection<WatchRecord>;
+  readonly releases: Collection<ReleaseRecord>;
+  readonly webhooks: Collection<WebhookRecord>;
+  readonly counters: Collection<CounterRecord>;
+  /** Allocate the next issue or pull number. Safe with one writer (D7). */
+  allocate(kind: "issue" | "pull"): number;
+  /** Directory for release assets, created on demand. */
+  assetsDir(releaseId: string): string;
+  flush(): void;
+  corruption(): string | undefined;
+}
+
+export interface Store {
+  readonly repositories: Collection<RepositoryMeta>;
+  readonly revocations: Collection<RevocationRecord>;
+  readonly notifications: Collection<NotificationRecord>;
+  repo(key: string): RepoStore;
+  /** Snapshot every bucket. Called on a threshold and on shutdown. */
+  flush(): void;
+  close(): void;
+  /** A corrupt tail on any log, if one was found. */
+  corruption(): string | undefined;
+}
