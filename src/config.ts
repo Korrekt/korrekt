@@ -20,4 +20,52 @@ export const config = {
    * and every Git request is refused — which is the correct failure.
    */
   tokenSecret: process.env.KORREKT_TOKEN_SECRET,
+
+  /** Enroute's gRPC listener. Never published, never authenticated (D2, D16). */
+  grpcAddress: process.env.ENROUTE_GRPC ?? "enroute:50051",
+
+  /** Where review state and assets live (D7, D28). */
+  dataDir: process.env.KORREKT_DATA_DIR ?? "data",
+
+  /**
+   * The browser-visible base URL. Used for cookies, clone URLs and links in
+   * rendered pages; never for verifying a hook (D12).
+   */
+  publicUrl: process.env.KORREKT_PUBLIC_URL ?? "http://github.localhost",
+
+  /**
+   * The host `gh` uses for REST and GraphQL. On `github.localhost` it is
+   * `api.github.localhost`; production usually has one hostname for both.
+   */
+  apiHost: process.env.KORREKT_API_HOST ?? "api.github.localhost",
+
+  /** AES key material for the session cookie (D3). Derived at use, not stored. */
+  sessionSecret: process.env.KORREKT_SESSION_SECRET,
+
+  oidc: {
+    issuer: process.env.KORREKT_OIDC_ISSUER,
+    clientId: process.env.KORREKT_OIDC_CLIENT_ID,
+    clientSecret: process.env.KORREKT_OIDC_CLIENT_SECRET,
+    groupsClaim: process.env.KORREKT_OIDC_GROUPS_CLAIM ?? "groups",
+  },
+
+  /** Env-gated development sign-in. Never an implicit fallback (D22). */
+  devLogin: process.env.KORREKT_DEV_LOGIN === "1",
+
+  /** The GHES version the API claims to be (D23). */
+  ghesVersion: "3.13.0",
+
+  /** Opt-in tests that need a real Enroute container. */
+  integration: process.env.KORREKT_INTEGRATION === "1",
+
+  /**
+   * Webhooks may reach private addresses only when the operator says so. The
+   * default refuses loopback and link-local targets, which is the SSRF case
+   * worth closing by default.
+   */
+  webhookAllowPrivate: process.env.KORREKT_WEBHOOK_ALLOW_PRIVATE === "1",
+
+  /** Set only to recover a deliberately inspected corrupt tail. */
+  allowCorruptTail: process.env.KORREKT_ALLOW_CORRUPT_TAIL === "1",
 } as const;
+

@@ -15,6 +15,8 @@ services:
 
   app:
     build: .
+    depends_on:
+      - enroute
     environment:
       PORT: "3000"
       ENROUTE_GRPC: enroute:50051
@@ -22,10 +24,24 @@ services:
       ENROUTE_HOOK_PUBKEY: /keys/hooks-signing-key.pub.pem
       # Unset refuses every Git request, which is the correct failure (D4).
       KORREKT_TOKEN_SECRET: ${KORREKT_TOKEN_SECRET:-}
+      # Review state and assets (D7, D28). Exactly one writer process.
+      KORREKT_DATA_DIR: /data
+      KORREKT_PUBLIC_URL: ${KORREKT_PUBLIC_URL:-http://github.localhost}
+      KORREKT_API_HOST: ${KORREKT_API_HOST:-api.github.localhost}
+      # Sessions need a secret; without one browser sign-in is unavailable.
+      KORREKT_SESSION_SECRET: ${KORREKT_SESSION_SECRET:-}
+      KORREKT_OIDC_ISSUER: ${KORREKT_OIDC_ISSUER:-}
+      KORREKT_OIDC_CLIENT_ID: ${KORREKT_OIDC_CLIENT_ID:-}
+      KORREKT_OIDC_CLIENT_SECRET: ${KORREKT_OIDC_CLIENT_SECRET:-}
+      KORREKT_OIDC_GROUPS_CLAIM: ${KORREKT_OIDC_GROUPS_CLAIM:-groups}
+      # Development sign-in, off unless explicitly enabled (D22).
+      KORREKT_DEV_LOGIN: ${KORREKT_DEV_LOGIN:-0}
     volumes:
       # Read-only: Enroute generates this key into its data volume on first run
       # with --hooks. Korrekt only ever reads the public half (D13).
       - enroute-data:/keys:ro
+      # The only state Korrekt owns. One writer, one volume (D7).
+      - korrekt-data:/data
 
   # The only public entry point. Two hostnames must reach two services, so a
   # proxy is required even in development.
@@ -45,3 +61,4 @@ services:
 
 volumes:
   enroute-data:
+  korrekt-data:

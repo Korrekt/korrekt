@@ -400,6 +400,133 @@ backlog.
   a routing decision for whoever operates it, not something to work around.
 - Reopening either needs a new decision in this document, not a ticket.
 
+### D21 — Merge is a squash commit built by `CommitService`
+
+Every merge is a new single-parent commit created with `CommitService.CreateCommit`, whose
+tree is exactly the reviewed head's tree. A pull request may land only when the target tip
+is an ancestor of the head; otherwise the contributor updates the branch and pushes again.
+There are no true merge commits and no rebase merge strategy.
+
+*Why:* Enroute makes no merge commit and cannot create a Git object outside a packfile.
+D11 says a merge must not be an `UpdateRefs`, and AGENTS.md forbids implementing the Git
+wire protocol. Squash through `CreateCommit` is the only shape that satisfies all three.
+It also keeps the trunk linear, so what was reviewed is what landed.
+
+*Consequences:*
+- The target must be an ancestor of the head. A stale branch is refused with "update the
+  branch and push again", not silently rebased.
+- The squash must preserve file modes, which the diff API does not carry. Korrekt reads the
+  raw tree objects and parses Git's tree entry format for modes. That is object-format
+  parsing, not wire protocol.
+- `CreateCommit` runs no `pre_receive`, because the caller is the application. The merge
+  endpoint therefore runs the same policy checks itself before calling; a merge never
+  bypasses a rule a push would meet.
+- `UpdateRefs` remains for branch deletion, tag creation and temporary refs only. It is
+  never the operation that lands a change.
+- The roadmap's "merge / squash / rebase" row becomes "squash only"; a true merge commit
+  would need a separate worker with a checkout and is a new decision.
+
+### D22 — The UI is server-rendered Hono JSX
+
+Pages are Hono JSX rendered in the app process. There is no build step, no client
+framework, and no separate web service. Pages obtain data by calling the public REST
+handlers in-process with the user's session cookie; no page reads the store directly.
+
+*Why:* It fits D14 and D15, keeps `bun src/index.ts` the only runtime, and makes D19
+enforceable: a page can only show what the API can answer.
+
+*Consequences:*
+- `tsconfig` uses `jsx: "react-jsx"` with `jsxImportSource: "hono/jsx"`.
+- A client-side app remains possible later; it would consume the same API.
+- `Bun.markdown` passes raw HTML through, so rendered user content is escaped first and the
+  output is allowlisted. No user-supplied HTML reaches a page.
+- Interactivity is forms and redirects first. JavaScript enhancement is optional and may
+  never become required for reading or writing.
+
+### D23 — Emulate GitHub Enterprise Server 3.13
+
+`/meta` reports `3.13.0`, and features gate on that version. `gh` reads it to choose its
+GHES paths.
+
+*Why:* Emulating a pinned GHES is easier than emulating `github.com`, whose surface moves.
+Clients gate features on the reported version, so an unpinned value would make behaviour
+unreproducible.
+
+*Consequences:* A `gh` release that needs a newer GHES feature will not get it until the
+target moves. Moving the target is a decision with a compatibility test, not a constant
+edit.
+
+### D24 — Tokens carry a `jti`; revocation is the only stored token state
+
+Minted tokens carry a random `jti` and `iat`. The token itself is never stored. Revoking a
+token appends its `jti` to `data/revocations.jsonl`; verification checks that list.
+
+*Why:* D4 accepts that a stateless token cannot be individually revoked without a list.
+Adding the list now, before a second person uses the deployment, closes open question 1
+without turning tokens into rows to synchronise.
+
+*Consequences:* Tokens minted before this decision have no `jti` and cannot be revoked
+individually; they expire. Rotating the secret still revokes everything. Expired revocations
+are pruned at boot.
+
+### D25 — Organisations are claims-only
+
+An owner namespace exists while a `korrekt:<owner>:read|write` group exists. Korrekt stores
+no organisation or team records, and cannot list members of one.
+
+*Why:* D5 makes access a function of claims. Storing orgs would create a second authority
+for who belongs, which D3 already rejected for users.
+
+*Consequences:* `/orgs/{org}` is synthesized from the caller's claims. Org membership
+listings are absent rather than guessed, and `gh` commands that require them fail legibly.
+Adding stored teams later is a new decision.
+
+### D26 — Notifications are in-app only
+
+Notifications are records in the store, shown in the UI and served by REST. No email is
+sent.
+
+*Why:* Email needs an SMTP story and a delivery guarantee nobody has scoped. An in-app
+record is useful and testable immediately.
+
+*Consequences:* Open question 8 stays open for email. Anything whose correctness depends on
+a person being told needs its own record, exactly as `post_receive` does.
+
+### D27 — Search scans the projection
+
+Repository, issue and pull-request search is an in-process scan with GitHub-style
+qualifiers. It is O(n) per query and honest about it.
+
+*Why:* It needs no index and no second process, and the datasets are small until D7's
+trigger fires. FTS5 is the likely companion to the SQLite backend.
+
+*Consequences:* Code search is path-and-content scanning with caps, not an index. When the
+D7 trigger fires, search moves to SQLite FTS5 behind the same API.
+
+### D28 — Review data lives on the app's data volume
+
+`data/` is a compose volume containing every JSONL log, snapshot, asset and the writer lock.
+Backup archives it; restore writes it into an empty directory.
+
+*Why:* The object store Enroute uses is not a general-purpose file store, and the volume is
+the simplest thing that survives a container. Backup is a rehearsed operation, not a copy
+nobody has restored.
+
+*Consequences:* A deployment that loses the volume loses review state but not repositories
+or refs. Backup and restore are part of Phase 9's exit, not an afterthought.
+
+### D29 — Public means any authenticated user
+
+A public repository may be read by any caller with a valid token, whether or not any
+`korrekt:<owner>:read` group names them. Anonymous callers are still challenged.
+
+*Why:* It gives visibility a meaning while keeping one auth path. Anonymous read needs a
+decision about what `authorize` does with no credential, and that is still open question 2.
+
+*Consequences:* A private repository remains claims-only. `/user/repos` lists public
+repositories the caller can read plus the ones their groups grant. Nothing is readable
+without a token.
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
@@ -459,7 +586,12 @@ Each of these is a decision not yet made. None blocks the next phase.
 Resolved: ~~app framework~~ — Hono on Bun (D15). ~~gRPC client~~ — hand-rolled on
 `node:http2` (D16). ~~GraphQL in scope~~ — yes (D17). ~~Product target~~ — a Forgejo
 replacement (D18). ~~UI as a client of the API~~ — yes (D19). ~~SSH transport~~ — excluded,
-permanent (D20). ~~Git LFS~~ — excluded, permanent (D20).
+permanent (D20). ~~Git LFS~~ — excluded, permanent (D20). ~~Merge strategy~~ — squash only
+(D21). ~~UI rendering~~ — server-rendered Hono JSX (D22). ~~Target GHES version~~ — 3.13
+(D23). ~~Token revocation~~ — `jti` list (D24). ~~Organisations and teams~~ — claims-only
+(D25). ~~Notifications~~ — in-app only (D26). ~~Search~~ — projection scan, FTS5 with the
+D7 trigger (D27). ~~Where JSONL lives~~ — the app data volume (D28). ~~Backup~~ — a CLI and
+a rehearsed restore (D28, Phase 9).
 
 ## Verification log
 

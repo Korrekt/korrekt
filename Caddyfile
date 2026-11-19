@@ -14,7 +14,18 @@ http://github.localhost {
 		reverse_proxy app:3000
 	}
 
-	reverse_proxy enroute:8080
+	# Git smart HTTP is exactly three paths. Everything else on this host is
+	# the web UI, so splitting by host would put the UI somewhere no person
+	# expects. Keep the repository key equal to the URL path: no rewriting.
+	@git path_regexp git ^/.+/(info/refs|git-upload-pack|git-receive-pack)$
+	handle @git {
+		reverse_proxy enroute:8080
+	}
+
+	# The UI and every non-Git page.
+	handle {
+		reverse_proxy app:3000
+	}
 }
 
 http://api.github.localhost {
