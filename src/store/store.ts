@@ -21,6 +21,7 @@ import type {
   StarRecord,
   Store,
   WatchRecord,
+  MergeQueueRecord,
   WebhookDeliveryRecord,
   WebhookRecord,
 } from "./types";
@@ -170,6 +171,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       "webhookDeliveries",
       "webhook-deliveries.jsonl",
     );
+    const mergeQueue = bucket.add<MergeQueueRecord>("mergeQueue", "merge-queue.jsonl");
     const counters = bucket.add<CounterRecord>("counters", "counters.jsonl");
 
     bucket.load();
@@ -189,6 +191,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       releases,
       webhooks,
       webhookDeliveries,
+      mergeQueue,
       counters,
 
       allocate(kind) {

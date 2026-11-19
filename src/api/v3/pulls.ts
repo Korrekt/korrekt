@@ -245,6 +245,139 @@ async function mergeability(
   return { mergeable: true, state: "clean", message: "Ready to merge" };
 }
 
+export interface MergeRequestOptions {
+  /** The head the caller saw; a mismatch refuses rather than merge a new push. */
+  expectedHeadSha?: string;
+  commitTitle?: string;
+  commitMessage?: string;
+}
+
+export type MergeOutcome =
+  | { ok: true; commitId: string; pull: PullRecord }
+  | { ok: false; status: number; message: string };
+
+/**
+ * The one squash-merge implementation, shared by the REST endpoint and the
+ * merge queue. Re-reading the pull here matters: a queue entry may have waited
+ * while the author pushed again.
+ */
+export async function mergePullRequest(
+  deps: ApiDeps,
+  key: string,
+  requested: PullRecord,
+  actor: Actor,
+  options: MergeRequestOptions = {},
+): Promise<MergeOutcome> {
+  const repo = deps.store.repo(key);
+  const pull = findPull(repo, requested.number);
+  if (!pull) return { ok: false, status: 404, message: "Not Found" };
+  if (pull.state !== "open") {
+    return { ok: false, status: 405, message: "Pull request is not open" };
+  }
+  if (options.expectedHeadSha && options.expectedHeadSha !== pull.headSha) {
+    return {
+      ok: false,
+      status: 409,
+      message: "Head branch was modified. Review and try again.",
+    };
+  }
+
+  const targetTip = await branchSha(deps, key, pull.baseRef);
+  if (!targetTip) {
+    return { ok: false, status: 422, message: "The base branch no longer exists." };
+  }
+
+  const status = await mergeability(deps, key, repo, pull);
+  if (!status.mergeable) {
+    return {
+      ok: false,
+      status: status.state === "blocked" ? 405 : 422,
+      message: status.message,
+    };
+  }
+
+  const committer = {
+    name: actor.name ?? actor.login,
+    email: actor.email ?? `${actor.login}@localhost`,
+  };
+  const author = {
+    name: pull.author.name ?? pull.author.login,
+    email: pull.author.email ?? `${pull.author.login}@localhost`,
+  };
+
+  try {
+    const merged = await squashMerge(deps.enroute, {
+      key,
+      number: pull.number,
+      title: options.commitTitle?.trim() || pull.title,
+      body: options.commitMessage?.trim() || pull.body,
+      headSha: pull.headSha,
+      targetRef: `refs/heads/${pull.baseRef}`,
+      targetTip,
+      author,
+      merger: committer,
+    });
+
+    const now = deps.now();
+    const updated = mutatePull(repo, pull.number, (current) => ({
+      ...current,
+      state: "merged",
+      mergedBy: actor,
+      mergedAt: now,
+      mergeCommit: merged.commitId,
+      closedAt: now,
+      updatedAt: now,
+    }));
+    if (!updated) return { ok: false, status: 404, message: "Not Found" };
+
+    deps.webhooks?.emit({
+      repo: key,
+      event: "pull_request",
+      action: "closed",
+      actor,
+      data: { pull_request: pullPayload(updated) },
+    });
+
+    // The source branch is not the merge itself; deleting it is an ordinary
+    // ref update, and only when the rule for it allows deletion.
+    const headRule = protectionFor(repo, `refs/heads/${pull.headRef}`);
+    if (pull.headRef !== pull.baseRef && !headRule?.blockDelete) {
+      try {
+        await deps.enroute.updateRefs(key, [
+          { refname: `refs/heads/${pull.headRef}`, oldObjectId: pull.headSha },
+        ]);
+      } catch (error) {
+        console.warn(`[pulls] could not delete ${pull.headRef}: ${(error as Error).message}`);
+      }
+    }
+
+    notify(deps, {
+      logins: [pull.author.login],
+      actor: actor.login,
+      repo: key,
+      subjectType: "pull",
+      subjectNumber: pull.number,
+      reason: "merge",
+      title: pull.title,
+      url: htmlUrl(deps, `/${key}/pull/${pull.number}`),
+    });
+
+    return { ok: true, commitId: merged.commitId, pull: updated };
+  } catch (error) {
+    if (error instanceof MergeRefused) {
+      return { ok: false, status: error.status, message: error.message };
+    }
+    if (error instanceof EnrouteError && (error.code === 9 || error.code === 10)) {
+      return {
+        ok: false,
+        status: 409,
+        message: "The base branch moved while merging; try again.",
+      };
+    }
+    throw error;
+  }
+}
+
 export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/repos/:owner/:repo/pulls", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
@@ -544,103 +677,19 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return c.json({ message: "Head branch was modified. Review and try again." }, 409);
     }
 
-    const targetTip = await branchSha(deps, loaded.key, pull.baseRef);
-    if (!targetTip) return unprocessable(c, "The base branch no longer exists.");
-
-    const status = await mergeability(deps, loaded.key, repo, pull);
-    if (!status.mergeable) {
-      return c.json({ message: status.message }, status.state === "blocked" ? 405 : 422);
-    }
-
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
-    const committer = {
-      name: actor.name ?? actor.login,
-      email: actor.email ?? `${actor.login}@localhost`,
-    };
-    const author = {
-      name: pull.author.name ?? pull.author.login,
-      email: pull.author.email ?? `${pull.author.login}@localhost`,
-    };
-
-    try {
-      const merged = await squashMerge(deps.enroute, {
-        key: loaded.key,
-        number: pull.number,
-        title: typeof body.commit_title === "string" && body.commit_title.trim()
-          ? body.commit_title.trim()
-          : pull.title,
-        body:
-          typeof body.commit_message === "string" && body.commit_message.trim()
-            ? body.commit_message
-            : pull.body,
-        headSha: pull.headSha,
-        targetRef: `refs/heads/${pull.baseRef}`,
-        targetTip,
-        author,
-        merger: committer,
-      });
-
-      const now = deps.now();
-      const updated = mutatePull(repo, number, (current) => ({
-        ...current,
-        state: "merged",
-        mergedBy: actor,
-        mergedAt: now,
-        mergeCommit: merged.commitId,
-        closedAt: now,
-        updatedAt: now,
-      }));
-
-      if (!updated) return c.json({ message: "Not Found" }, 404);
-      deps.webhooks?.emit({
-        repo: loaded.key,
-        event: "pull_request",
-        action: "closed",
-        actor,
-        data: { pull_request: pullPayload(updated) },
-      });
-
-      // The source branch is not the merge itself; deleting it is an ordinary
-      // ref update, and only when the rule for it allows deletion.
-      const headRule = protectionFor(repo, `refs/heads/${pull.headRef}`);
-      if (pull.headRef !== pull.baseRef && !headRule?.blockDelete) {
-        try {
-          await deps.enroute.updateRefs(loaded.key, [
-            { refname: `refs/heads/${pull.headRef}`, oldObjectId: pull.headSha },
-          ]);
-        } catch (error) {
-          console.warn(`[pulls] could not delete ${pull.headRef}: ${(error as Error).message}`);
-        }
-      }
-
-      notify(deps, {
-        logins: [pull.author.login],
-        actor: actor.login,
-        repo: loaded.key,
-        subjectType: "pull",
-        subjectNumber: pull.number,
-        reason: "merge",
-        title: pull.title,
-        url: htmlUrl(deps, `/${loaded.key}/pull/${pull.number}`),
-      });
-
-      return sendJson(c, {
-        sha: merged.commitId,
-        merged: true,
-        message: "Pull Request successfully merged",
-      });
-    } catch (error) {
-      if (error instanceof MergeRefused) {
-        return c.json({ message: error.message }, error.status as never);
-      }
-      if (error instanceof EnrouteError && (error.code === 9 || error.code === 10)) {
-        return c.json(
-          { message: "The base branch moved while merging; try again." },
-          409,
-        );
-      }
-      throw error;
+    const outcome = await mergePullRequest(deps, loaded.key, pull, actor, {
+      ...(typeof body.commit_title === "string" ? { commitTitle: body.commit_title } : {}),
+      ...(typeof body.commit_message === "string" ? { commitMessage: body.commit_message } : {}),
+    });
+    if (!outcome.ok) {
+      return c.json({ message: outcome.message }, outcome.status as never);
     }
+    return sendJson(c, {
+      sha: outcome.commitId,
+      merged: true,
+      message: "Pull Request successfully merged",
+    });
   });
 
   // ── reviews ─────────────────────────────────────────────────────────────

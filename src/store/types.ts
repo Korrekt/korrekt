@@ -193,6 +193,19 @@ export interface WebhookRecord extends Versioned {
   lastDeliveredAt?: number;
 }
 
+export interface MergeQueueRecord extends Versioned {
+  pullNumber: number;
+  /** The head the enqueue saw; a later push fails the entry instead of merging it. */
+  headSha: string;
+  baseRef: string;
+  enqueuedBy: Actor;
+  enqueuedAt: number;
+  state: "queued" | "merging" | "merged" | "failed" | "cancelled";
+  error?: string;
+  mergeCommit?: string;
+  updatedAt: number;
+}
+
 export interface WebhookDeliveryRecord extends Versioned {
   webhookId: string;
   event: string;
@@ -246,6 +259,7 @@ export interface RepoStore {
   readonly releases: Collection<ReleaseRecord>;
   readonly webhooks: Collection<WebhookRecord>;
   readonly webhookDeliveries: Collection<WebhookDeliveryRecord>;
+  readonly mergeQueue: Collection<MergeQueueRecord>;
   readonly counters: Collection<CounterRecord>;
   /** Allocate the next issue or pull number. Safe with one writer (D7). */
   allocate(kind: "issue" | "pull" | "milestone"): number;

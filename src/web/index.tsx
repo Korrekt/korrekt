@@ -20,6 +20,7 @@ import {
   IssuePage,
   ListPage,
   LoginPage,
+  MergeQueuePage,
   NewIssuePage,
   NewPullPage,
   NewReleasePage,
@@ -849,6 +850,63 @@ export function createWeb(deps: WebDeps): Hono {
       />,
       { title: `#${number} ${pull.title}`, viewer: login ? { login } : null },
     );
+  });
+
+  web.post("/:owner/:repo/pull/:number/enqueue", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/repos/${key}/pulls/${number}/enqueue`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sha: String(form.sha ?? "") }),
+    });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return c.render(<ErrorPage status={response.status} message={error.message ?? "Could not queue the pull request."} />, {
+        title: "Merge queue",
+        viewer: null,
+      });
+    }
+    return c.redirect(`/${key}/pull/${number}`, 303);
+  });
+
+  web.post("/:owner/:repo/pull/:number/dequeue", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const response = await apiCall(c, `/repos/${key}/pulls/${number}/enqueue`, {
+      method: "DELETE",
+    });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return c.render(<ErrorPage status={response.status} message={error.message ?? "Could not remove the pull request from the queue."} />, {
+        title: "Merge queue",
+        viewer: null,
+      });
+    }
+    return c.redirect(`/${key}/pull/${number}`, 303);
+  });
+
+  web.get("/:owner/:repo/merge-queue", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+    const entries =
+      (await apiJson<
+        Array<{
+          pull_number: number;
+          state: string;
+          head_sha: string;
+          enqueued_at: string;
+          error?: string | null;
+          merge_commit_sha?: string | null;
+        }>
+      >(c, `/repos/${key}/merge-queue`)) ?? [];
+    return c.render(<MergeQueuePage repo={repo} entries={entries} />, {
+      title: "Merge queue",
+      viewer: login ? { login } : null,
+    });
   });
 
   web.post("/:owner/:repo/pull/:number/merge", async (c) => {

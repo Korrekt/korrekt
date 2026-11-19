@@ -731,9 +731,14 @@ export function PullListPage(props: {
             Closed
           </a>
         </div>
-        <a class="button primary" href={`${base}/pulls/new`}>
-          New pull request
-        </a>
+        <div class="button-row">
+          <a class="button" href={`${base}/merge-queue`}>
+            Merge queue
+          </a>
+          <a class="button primary" href={`${base}/pulls/new`}>
+            New pull request
+          </a>
+        </div>
       </div>
       {props.pulls.length === 0 ? (
         <Empty>No pull requests match this view.</Empty>
@@ -831,6 +836,7 @@ export function PullPage(props: {
   viewer: string | null;
   mergeable: boolean;
   mergeMessage: string;
+  queue?: { state: string; error?: string | null };
 }) {
   const base = `/${props.repo.full_name}`;
   const open = props.pull.state === "open";
@@ -940,6 +946,26 @@ export function PullPage(props: {
               <p class={props.mergeable ? "merge-ready" : "merge-blocked"}>
                 {props.mergeMessage}
               </p>
+              {props.queue ? (
+                <div class="merge-queue-state">
+                  <p class="muted">
+                    Merge queue: <strong>{props.queue.state}</strong>
+                    {props.queue.error ? ` · ${props.queue.error}` : ""}
+                  </p>
+                  {props.queue.state === "queued" || props.queue.state === "failed" ? (
+                    <form method="post" action={`${base}/pull/${props.pull.number}/dequeue`}>
+                      <button class="button" type="submit">Remove from queue</button>
+                    </form>
+                  ) : null}
+                </div>
+              ) : (
+                <form method="post" action={`${base}/pull/${props.pull.number}/enqueue`}>
+                  <input type="hidden" name="sha" value={props.pull.head.sha} />
+                  <button class="button" type="submit" disabled={!props.mergeable}>
+                    Add to merge queue
+                  </button>
+                </form>
+              )}
               <form method="post" action={`${base}/pull/${props.pull.number}/merge`}>
                 <input type="hidden" name="merge_method" value="squash" />
                 <button class="button primary" type="submit" disabled={!props.mergeable}>
@@ -959,6 +985,52 @@ export function PullPage(props: {
           <p class="muted">{props.pull.head.sha.slice(0, 7)} → {props.pull.base.sha.slice(0, 7)}</p>
         </aside>
       </div>
+    </>
+  );
+}
+
+export function MergeQueuePage(props: {
+  repo: RepoSummary & { full_name: string };
+  entries: Array<{
+    pull_number: number;
+    state: string;
+    head_sha: string;
+    enqueued_at: string;
+    error?: string | null;
+    merge_commit_sha?: string | null;
+  }>;
+}) {
+  const base = `/${props.repo.full_name}`;
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="pulls" />
+      <div class="list-heading">
+        <h1>Merge queue</h1>
+        <a class="button" href={`${base}/pulls`}>Pull requests</a>
+      </div>
+      {props.entries.length === 0 ? (
+        <Empty>Nothing is queued.</Empty>
+      ) : (
+        <ul class="simple-list">
+          {props.entries.map((entry) => (
+            <li>
+              <div>
+                <a href={`${base}/pull/${entry.pull_number}`}>#{entry.pull_number}</a>{" "}
+                <span class={`state-pill ${entry.state === "failed" ? "closed" : "open"}`}>
+                  {entry.state}
+                </span>
+                <div class="muted">
+                  <RelativeTime value={entry.enqueued_at} />
+                  {entry.error ? ` · ${entry.error}` : ""}
+                  {entry.merge_commit_sha
+                    ? ` · merged as ${entry.merge_commit_sha.slice(0, 7)}`
+                    : ""}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }

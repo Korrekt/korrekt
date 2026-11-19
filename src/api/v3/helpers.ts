@@ -8,6 +8,7 @@ import type { SessionService } from "../../auth/session";
 import type { Actor, RepositoryMeta, Store } from "../../store/types";
 import type { EnrouteRepository } from "../../enroute/api/repository";
 import type { WebhookDispatcher } from "../../webhooks/deliver";
+import type { MergeQueueService } from "../../policy/merge-queue";
 
 export interface ApiDeps {
   enroute: EnrouteClient;
@@ -23,6 +24,8 @@ export interface ApiDeps {
   session?: SessionService;
   /** Fan-out for repository webhooks. Absent in API-only tests. */
   webhooks?: WebhookDispatcher;
+  /** Serialized merge queue. Absent in API-only tests. */
+  mergeQueue?: MergeQueueService;
 }
 
 export type ApiEnv = { Variables: { claims: TokenClaims } };

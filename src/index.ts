@@ -7,6 +7,7 @@ import { createEnrouteClient } from "./enroute/api/client";
 import { createRepositoryRegistry } from "./enroute/api/registry";
 import { createPublicKeyLoader } from "./enroute/hooks/keys";
 import { createJsonlStore } from "./store/store";
+import { createMergeQueue } from "./policy/merge-queue";
 import { createWebhookDispatcher } from "./webhooks/deliver";
 
 const enroute = createEnrouteClient({ address: config.grpcAddress });
@@ -61,6 +62,8 @@ const apiDeps: ApiDeps = {
   session,
   webhooks,
 };
+const mergeQueue = createMergeQueue({ deps: apiDeps });
+apiDeps.mergeQueue = mergeQueue;
 
 export const app = createApp({
   hooksUrl: config.hooksUrl,
@@ -103,8 +106,11 @@ export const app = createApp({
   },
 });
 
+mergeQueue.start();
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
+    mergeQueue.stop();
     registry.stop();
     enroute.close();
     store.close();
