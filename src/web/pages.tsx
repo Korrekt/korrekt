@@ -1107,7 +1107,7 @@ export interface ProtectionSummary {
 
 export interface WebhookSummary {
   id: number;
-  url: string;
+  config: { url: string };
   events: string[];
   active: boolean;
   last_response?: { code: number | null; status: string };
@@ -1210,7 +1210,7 @@ export function RepoSettingsPage(props: {
             {props.webhooks.map((hook) => (
               <li>
                 <div>
-                  <code>{hook.url}</code>
+                  <code>{hook.config.url}</code>
                   <div class="muted">
                     {hook.events.join(", ")} · {hook.active ? "active" : "disabled"}
                     {hook.last_response?.code
@@ -1273,7 +1273,7 @@ export function HookDeliveriesPage(props: {
       </p>
       <h1>Webhook deliveries</h1>
       <p>
-        <code>{props.hook.url}</code>
+        <code>{props.hook.config.url}</code>
       </p>
       {props.deliveries.length === 0 ? (
         <Empty>No deliveries yet.</Empty>
