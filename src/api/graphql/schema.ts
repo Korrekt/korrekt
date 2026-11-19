@@ -300,6 +300,13 @@ const SDL = /* GraphQL */ `
     prefix: String!
     target: GitObject
     repository: Repository!
+    branchProtectionRule: BranchProtectionRule
+  }
+
+  type BranchProtectionRule {
+    requiresStrictStatusChecks: Boolean!
+    requiresApprovingReviews: Boolean!
+    requiredApprovingReviewCount: Int
   }
 
   type CommitConnection {
@@ -549,6 +556,8 @@ const SDL = /* GraphQL */ `
     editor: User
     baseRefName: String!
     headRefName: String!
+    baseRef: Ref!
+    headRef: Ref!
     headRefOid: GitObjectID!
     baseRefOid: GitObjectID!
     headRepositoryOwner: RepositoryOwner
@@ -562,6 +571,7 @@ const SDL = /* GraphQL */ `
     projectCards(first: Int): ProjectCardConnection!
     reviewRequests(first: Int): ReviewRequestConnection!
     reviews(first: Int, last: Int, after: String): PullRequestReviewConnection!
+    latestReviews(first: Int): PullRequestReviewConnection!
     commits(first: Int, last: Int): PullRequestCommitConnection!
     statusCheckRollup: StatusCheckRollup
     locked: Boolean!
@@ -633,7 +643,7 @@ const SDL = /* GraphQL */ `
   }
 
   type StatusCheckRollup {
-    contexts(first: Int): StatusContextConnection!
+    contexts(first: Int, after: String): StatusCheckRollupContextConnection!
   }
 
   union StatusCheckRollupContext = StatusContext | CheckRun
@@ -643,12 +653,19 @@ const SDL = /* GraphQL */ `
     pageInfo: PageInfo!
   }
 
+  type StatusCheckRollupContextConnection {
+    nodes: [StatusCheckRollupContext]
+    totalCount: Int!
+    pageInfo: PageInfo!
+  }
+
   type StatusContext {
     context: String!
     state: StatusState!
     targetUrl: URI
     createdAt: DateTime
     description: String
+    isRequired(pullRequestId: ID): Boolean!
   }
 
   type CheckRun {
@@ -659,6 +676,7 @@ const SDL = /* GraphQL */ `
     startedAt: DateTime
     completedAt: DateTime
     detailsUrl: URI
+    isRequired(pullRequestId: ID): Boolean!
   }
 
   enum StatusState {
@@ -1001,8 +1019,29 @@ const SDL = /* GraphQL */ `
     removeAssigneesFromAssignable(input: RemoveAssigneesFromAssignableInput!): RemoveAssigneesFromAssignablePayload
   }
 
+  enum SearchType {
+    ISSUE
+    REPOSITORY
+    USER
+  }
+
+  union SearchResultItem = Issue | PullRequest | Repository
+
+  type SearchResultItemEdge {
+    cursor: String!
+    node: SearchResultItem
+  }
+
+  type SearchResultItemConnection {
+    issueCount: Int!
+    nodes: [SearchResultItem]
+    edges: [SearchResultItemEdge]
+    pageInfo: PageInfo!
+  }
+
   type Query {
     viewer: User!
+    search(query: String!, type: SearchType!, first: Int = 10, after: String): SearchResultItemConnection!
     repositoryOwner(login: String!): RepositoryOwner
     repository(owner: String!, name: String!): Repository
     node(id: ID!): Node
@@ -1812,6 +1851,73 @@ export function createGraphQLSchema(): GraphQLSchema {
     return repositoryObject(context as GraphQLContext, args.owner, args.name);
   };
 
+  field(schema, "Query", "search").resolve = async (
+    _source,
+    args: { query: string; type: "ISSUE" | "REPOSITORY" | "USER"; first?: number },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const filters = { repo: "", state: "", author: "", pr: false, reviewRequested: false };
+    for (const part of args.query.split(/\s+/)) {
+      const [qualifier, ...rest] = part.split(":");
+      const value = rest.join(":");
+      if (qualifier === "repo") filters.repo = value;
+      else if (qualifier === "state") filters.state = value;
+      else if (qualifier === "author") filters.author = value;
+      else if (qualifier === "is" && value === "pr") filters.pr = true;
+      else if (qualifier === "review-requested") filters.reviewRequested = true;
+    }
+
+    const nodes: Array<Record<string, unknown>> = [];
+    const limit = Math.max(1, Math.min(100, args.first ?? 10));
+    if (filters.reviewRequested) {
+      return {
+        issueCount: 0,
+        nodes: [],
+        edges: [],
+        pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
+      };
+    }
+
+    for (const key of ctx.deps.registry.keys()) {
+      if (filters.repo && key !== filters.repo) continue;
+      let repo;
+      try {
+        repo = await ctx.deps.enroute.getRepository(key);
+      } catch {
+        continue;
+      }
+      const meta = metaFor(ctx.deps, key, repo, ctx.claims);
+      if (!canRead(ctx.claims, key, meta)) continue;
+      const repoObjectValue = repoObject(ctx, meta, repo);
+
+      if (args.type === "REPOSITORY") {
+        nodes.push(repoObjectValue as never);
+      } else if (args.type === "ISSUE") {
+        for (const pull of ctx.deps.store.repo(key).pulls.list()) {
+          if (filters.author && pull.author.login !== filters.author) continue;
+          if (filters.state && filters.state !== "all" && pull.state !== filters.state) continue;
+          nodes.push(pullObject(ctx, repoObjectValue, pull) as never);
+          if (nodes.length >= limit) break;
+        }
+      }
+      if (nodes.length >= limit) break;
+    }
+
+    const page = nodes.slice(0, limit);
+    return {
+      issueCount: page.length,
+      nodes: page,
+      edges: page.map((node, index) => ({ cursor: String(index), node })),
+      pageInfo: {
+        hasNextPage: nodes.length > limit,
+        hasPreviousPage: false,
+        endCursor: page.length ? String(page.length - 1) : null,
+        startCursor: page.length ? "0" : null,
+      },
+    };
+  };
+
   field(schema, "Repository", "owner").resolve = (source, _args, context) => {
     const repo = source as RepoObject;
     return ownerObject(context as GraphQLContext, repo.ownerLogin);
@@ -2280,7 +2386,13 @@ export function createGraphQLSchema(): GraphQLSchema {
     return object;
   };
 
-  field(schema, "Commit", "statusCheckRollup").resolve = () => null;
+  field(schema, "Commit", "statusCheckRollup").resolve = () => ({
+    contexts: {
+      nodes: [],
+      totalCount: 0,
+      pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
+    },
+  });
 
   field(schema, "PullRequest", "author").resolve = (source, _args, context) =>
     ownerObject(context as GraphQLContext, (source as PullObject).authorLogin);
@@ -2378,10 +2490,76 @@ export function createGraphQLSchema(): GraphQLSchema {
     };
   };
 
+  const reviewsResolver = field(schema, "PullRequest", "reviews").resolve;
+  field(schema, "PullRequest", "latestReviews").resolve = (source, args, context, info) =>
+    reviewsResolver
+      ? reviewsResolver(source, { first: (args as { first?: number }).first }, context, info)
+      : { nodes: [], totalCount: 0, pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null } };
+
+  field(schema, "PullRequest", "baseRef").resolve = (source) => {
+    const pull = source as PullObject;
+    return {
+      __typename: "Ref",
+      id: nodeId("Ref", `${pull.key}:refs/heads/${pull.baseRefName}`),
+      name: pull.baseRefName,
+      prefix: "refs/heads/",
+      target: {
+        __typename: "Commit",
+        oid: pull.baseSha,
+        abbreviatedOid: pull.baseSha.slice(0, 7),
+        commitUrl: `${pull.repository.url}/commit/${pull.baseSha}`,
+        repository: pull.repository,
+      },
+      repository: pull.repository,
+    };
+  };
+
+  field(schema, "PullRequest", "headRef").resolve = (source) => {
+    const pull = source as PullObject;
+    return {
+      __typename: "Ref",
+      id: nodeId("Ref", `${pull.key}:refs/heads/${pull.headRefName}`),
+      name: pull.headRefName,
+      prefix: "refs/heads/",
+      target: {
+        __typename: "Commit",
+        oid: pull.headSha,
+        abbreviatedOid: pull.headSha.slice(0, 7),
+        commitUrl: `${pull.repository.url}/commit/${pull.headSha}`,
+        repository: pull.repository,
+      },
+      repository: pull.repository,
+    };
+  };
+
+  field(schema, "StatusContext", "isRequired").resolve = () => false;
+  field(schema, "CheckRun", "isRequired").resolve = () => false;
+
+  field(schema, "Ref", "branchProtectionRule").resolve = (source, _args, context) => {
+    const ref = source as { name: string; repository: RepoObject };
+    const ctx = context as GraphQLContext;
+    const refname = `refs/heads/${ref.name}`;
+    const rule = ctx.deps.store
+      .repo(ref.repository.key)
+      .protections.list()
+      .find((candidate) =>
+        candidate.pattern.endsWith("*")
+          ? refname.startsWith(candidate.pattern.slice(0, -1))
+          : candidate.pattern === refname,
+      );
+    if (!rule) return null;
+    return {
+      requiresStrictStatusChecks: rule.requireUpToDate,
+      requiresApprovingReviews: rule.requiredApprovals > 0,
+      requiredApprovingReviewCount: rule.requiredApprovals,
+    };
+  };
+
   field(schema, "PullRequest", "reviewRequests").resolve = () => ({ nodes: [], totalCount: 0 });
   field(schema, "PullRequest", "statusCheckRollup").resolve = () => ({
     contexts: {
       nodes: [],
+      totalCount: 0,
       pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
     },
   });

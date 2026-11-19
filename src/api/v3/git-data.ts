@@ -16,6 +16,7 @@ import {
   paginate,
   pagination,
   readCommit,
+  repositoryJson,
   resolveRef,
   sendJson,
   setLink,
@@ -320,6 +321,39 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     };
 
     return sendJson(c, json);
+  });
+
+  // ── checks and statuses ────────────────────────────────────────────────
+  // Korrekt does not run CI. The shapes are present so `gh pr checks` and
+  // editor status views get an empty answer instead of a 404.
+  api.get("/repos/:owner/:repo/commits/:ref/check-runs", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    return sendJson(c, { total_count: 0, check_runs: [] });
+  });
+
+  api.get("/repos/:owner/:repo/commits/:ref/check-suites", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    return sendJson(c, { total_count: 0, check_suites: [] });
+  });
+
+  api.get("/repos/:owner/:repo/commits/:ref/status", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    return sendJson(c, {
+      state: "success",
+      total_count: 0,
+      statuses: [],
+      sha: c.req.param("ref"),
+      repository: repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
+    });
+  });
+
+  api.get("/repos/:owner/:repo/commits/:ref/statuses", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    return sendJson(c, []);
   });
 
   // ── trees and blobs ─────────────────────────────────────────────────────

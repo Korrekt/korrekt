@@ -1,0 +1,202 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { graphql } from "graphql";
+
+import type { ApiDeps } from "../src/api/v3/helpers";
+import type { EnrouteClient } from "../src/enroute/api/client";
+import { createGraphQLSchema } from "../src/api/graphql/schema";
+import { createJsonlStore } from "../src/store/store";
+
+const NOW = 1_700_000_000;
+const BASE = "1".repeat(40);
+const HEAD = "2".repeat(40);
+const dirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function fixture() {
+  const dir = mkdtempSync(join(tmpdir(), "korrekt-graphql-gh-"));
+  dirs.push(dir);
+  const store = createJsonlStore({ dataDir: dir, lock: false });
+  store.repositories.put(
+    {
+      id: "acme/widgets",
+      key: "acme/widgets",
+      description: "",
+      private: false,
+      archived: false,
+      defaultBranch: "main",
+      createdAt: NOW,
+      updatedAt: NOW,
+      createdBy: { sub: "user-1", login: "octocat" },
+      version: 1,
+    },
+    0,
+  );
+  store.repo("acme/widgets").pulls.put(
+    {
+      id: "7",
+      version: 1,
+      number: 7,
+      title: "Change",
+      body: "",
+      state: "open",
+      draft: false,
+      author: { sub: "user-2", login: "hubot" },
+      headRef: "feature",
+      headSha: HEAD,
+      baseRef: "main",
+      baseSha: BASE,
+      createdAt: NOW,
+      updatedAt: NOW,
+    },
+    0,
+  );
+  store.repo("acme/widgets").reviews.put(
+    {
+      id: "review-1",
+      version: 1,
+      pullNumber: 7,
+      author: { sub: "user-1", login: "octocat" },
+      state: "approved",
+      body: "ok",
+      commitId: HEAD,
+      submittedAt: NOW,
+    },
+    0,
+  );
+  store.repo("acme/widgets").protections.put(
+    {
+      id: "refs/heads/main",
+      version: 1,
+      pattern: "refs/heads/main",
+      allowDirectPush: false,
+      blockForce: true,
+      blockDelete: true,
+      requiredApprovals: 1,
+      dismissStale: true,
+      requireUpToDate: true,
+    },
+    0,
+  );
+
+  const enroute = {
+    async getRepository(key: string) {
+      return {
+        key,
+        defaultBranch: "refs/heads/main",
+        lastPush: NOW,
+        objectFormat: "sha1" as const,
+      };
+    },
+    async listRefs() {
+      return {
+        refs: [
+          { name: "refs/heads/main", objectId: BASE },
+          { name: "refs/heads/feature", objectId: HEAD },
+        ],
+        defaultBranch: "refs/heads/main",
+      };
+    },
+    async isAncestor() {
+      return true;
+    },
+  } as unknown as EnrouteClient;
+
+  const deps: ApiDeps = {
+    enroute,
+    store,
+    registry: { keys: () => ["acme/widgets"] } as never,
+    publicUrl: "http://github.localhost",
+    apiBaseUrl: "http://github.localhost/api/v3",
+    ghesVersion: "3.13.0",
+    tokenSecret: "secret",
+    now: () => NOW,
+  };
+  const claims = {
+    sub: "user-1",
+    login: "octocat",
+    groups: ["korrekt:acme:write"],
+    exp: NOW + 1000,
+    iat: NOW,
+  };
+  return { schema: createGraphQLSchema(), deps, claims };
+}
+
+async function run(
+  source: string,
+  context: ReturnType<typeof fixture>,
+): Promise<Record<string, any>> {
+  const result = await graphql({
+    schema: context.schema,
+    source,
+    contextValue: { deps: context.deps, claims: context.claims },
+  });
+  if (result.errors?.length) throw new Error(result.errors.map((error) => error.message).join("; "));
+  return result.data as Record<string, any>;
+}
+
+describe("gh graphql coverage", () => {
+  test("pull request status fields used by gh pr status and checks", async () => {
+    const context = fixture();
+    const data = await run(
+      `query {
+        repository(owner: "acme", name: "widgets") {
+          pullRequest(number: 7) {
+            number
+            latestReviews(first: 10) { nodes { state } }
+            baseRef { name branchProtectionRule { requiresStrictStatusChecks } }
+            commits(last: 1) {
+              nodes {
+                commit {
+                  statusCheckRollup {
+                    contexts(first: 10) { nodes { __typename } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }`,
+      context,
+    );
+    expect(data.repository.pullRequest.number).toBe(7);
+    expect(data.repository.pullRequest.latestReviews.nodes[0].state).toBe("APPROVED");
+    expect(data.repository.pullRequest.baseRef.branchProtectionRule.requiresStrictStatusChecks).toBe(true);
+    expect(data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.nodes).toEqual([]);
+  });
+
+  test("search returns pull requests for gh pr status", async () => {
+    const context = fixture();
+    const data = await run(
+      `query {
+        search(query: "repo:acme/widgets state:open is:pr author:hubot", type: ISSUE, first: 10) {
+          issueCount
+          edges { node { ... on PullRequest { number title } } }
+        }
+      }`,
+      context,
+    );
+    expect(data.search.issueCount).toBe(1);
+    expect(data.search.edges[0].node.number).toBe(7);
+  });
+
+  test("a review-requested search is empty but shaped", async () => {
+    const context = fixture();
+    const data = await run(
+      `query {
+        search(query: "repo:acme/widgets state:open review-requested:", type: ISSUE, first: 10) {
+          issueCount
+          edges { node { ... on PullRequest { number } } }
+        }
+      }`,
+      context,
+    );
+    expect(data.search.issueCount).toBe(0);
+    expect(data.search.edges).toEqual([]);
+  });
+});
