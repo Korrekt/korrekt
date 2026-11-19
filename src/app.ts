@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { createApiV3 } from "./api/v3";
 import type { ApiDeps } from "./api/v3/helpers";
 import { createGraphQLRouter } from "./api/graphql";
+import type { OidcService } from "./auth/oidc";
 import type { SessionService } from "./auth/session";
 import { createWeb } from "./web";
 import { metrics } from "./lib/metrics";
@@ -34,7 +35,9 @@ export interface AppOptions {
   web?: {
     deps: ApiDeps;
     session: SessionService;
+    sessionSecret: string | undefined;
     devLogin: boolean;
+    oidc?: OidcService;
     tokenSecret: string | undefined;
     publicUrl: string;
     now: () => number;

@@ -1,4 +1,5 @@
 import { createApp } from "./app";
+import { createOidcService } from "./auth/oidc";
 import { createSessionService } from "./auth/session";
 import type { ApiDeps } from "./api/v3/helpers";
 import { config } from "./config";
@@ -28,6 +29,14 @@ const now = () => Math.floor(Date.now() / 1000);
 const session = createSessionService({
   secret: config.sessionSecret,
   publicUrl: config.publicUrl,
+});
+const oidc = createOidcService({
+  issuer: config.oidc.issuer,
+  clientId: config.oidc.clientId,
+  clientSecret: config.oidc.clientSecret,
+  groupsClaim: config.oidc.groupsClaim,
+  publicUrl: config.publicUrl,
+  now,
 });
 const isRevoked = (jti: string) => store.revocations.has(jti);
 
@@ -75,7 +84,9 @@ export const app = createApp({
   web: {
     deps: apiDeps,
     session,
+    sessionSecret: config.sessionSecret,
     devLogin: config.devLogin,
+    oidc,
     tokenSecret: config.tokenSecret,
     publicUrl: config.publicUrl,
     now,

@@ -2,6 +2,9 @@ import { Hono, type Context } from "hono";
 import { jsxRenderer } from "hono/jsx-renderer";
 
 import type { ApiDeps, ApiEnv } from "../api/v3/helpers";
+import type { OidcService } from "../auth/oidc";
+import { randomUrlSafe } from "../auth/oidc";
+import { createSealedStore } from "../auth/sealed";
 import type { SessionService } from "../auth/session";
 import { mintToken, verifyToken } from "../enroute/hooks/token";
 import { Layout } from "./layout";
@@ -35,10 +38,23 @@ export interface WebDeps {
   api: Hono<ApiEnv>;
   deps: ApiDeps;
   session: SessionService;
+  sessionSecret: string | undefined;
   devLogin: boolean;
+  oidc?: OidcService;
   tokenSecret: string | undefined;
   publicUrl: string;
   now: () => number;
+}
+
+const OIDC_STATE_COOKIE = "korrekt_oidc_state";
+
+function cookieValue(header: string | undefined, name: string): string | undefined {
+  if (!header) return undefined;
+  for (const part of header.split(";")) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) return rest.join("=");
+  }
+  return undefined;
 }
 
 type WebContext = Context;
@@ -55,6 +71,19 @@ interface RepoJson {
 
 export function createWeb(deps: WebDeps): Hono {
   const web = new Hono();
+  const oidcState = createSealedStore(deps.sessionSecret);
+  const secureCookies = deps.publicUrl.startsWith("https://");
+
+  function stateCookie(value: string, maxAge: number): string {
+    return [
+      `${OIDC_STATE_COOKIE}=${value}`,
+      "Path=/",
+      "HttpOnly",
+      "SameSite=Lax",
+      `Max-Age=${maxAge}`,
+      ...(secureCookies ? ["Secure"] : []),
+    ].join("; ");
+  }
 
   web.use("*", jsxRenderer(Layout, { docType: true }));
 
@@ -117,15 +146,100 @@ export function createWeb(deps: WebDeps): Hono {
     });
   });
 
-  web.get("/login", (c) =>
-    c.render(<LoginPage devLogin={deps.devLogin} />, {
+  web.get("/login", async (c) => {
+    if (deps.oidc?.enabled) {
+      if (!deps.session.enabled || !oidcState.enabled) {
+        return c.text("KORREKT_SESSION_SECRET is not configured\n", 500);
+      }
+
+      const state = randomUrlSafe(24);
+      const nonce = randomUrlSafe(24);
+      const verifier = randomUrlSafe(32);
+      const sealed = await oidcState.seal({ state, nonce, verifier }, deps.now(), 600);
+      if (!sealed) return c.text("sign-in could not start\n", 500);
+
+      let url: string;
+      try {
+        url = await deps.oidc.authorizationUrl({ state, nonce, verifier });
+      } catch {
+        return c.render(
+          <LoginPage devLogin={false} error="The identity provider is unavailable." />,
+          { title: "Sign in", viewer: null },
+        );
+      }
+
+      c.header("Set-Cookie", stateCookie(sealed, 600));
+      return c.redirect(url, 302);
+    }
+
+    return c.render(<LoginPage devLogin={deps.devLogin} />, {
       title: "Sign in",
       viewer: null,
-    }),
-  );
+    });
+  });
+
+  web.get("/login/callback", async (c) => {
+    if (!deps.oidc?.enabled) return c.notFound();
+
+    const fail = (message: string, status = 400) => {
+      c.status(status as 400);
+      c.header("Set-Cookie", stateCookie("", 0));
+      return c.render(<LoginPage devLogin={false} error={message} />, {
+        title: "Sign in",
+        viewer: null,
+      });
+    };
+
+    const providerError = c.req.query("error");
+    if (providerError) return fail("The identity provider refused sign-in.");
+
+    const presented = c.req.query("state");
+    const code = c.req.query("code");
+    const stored = await oidcState.open(
+      cookieValue(c.req.header("cookie"), OIDC_STATE_COOKIE) ?? "",
+      deps.now(),
+    );
+    if (
+      typeof stored !== "object" ||
+      stored === null ||
+      typeof (stored as { state?: unknown }).state !== "string" ||
+      typeof (stored as { nonce?: unknown }).nonce !== "string" ||
+      typeof (stored as { verifier?: unknown }).verifier !== "string"
+    ) {
+      return fail("Sign-in expired. Start again.");
+    }
+    const flow = stored as { state: string; nonce: string; verifier: string };
+    if (!presented || presented !== flow.state) return fail("Sign-in state did not match.");
+    if (!code) return fail("The identity provider returned no code.");
+
+    let identity;
+    try {
+      const idToken = await deps.oidc.exchangeCode({ code, verifier: flow.verifier });
+      identity = await deps.oidc.verifyIdToken(idToken, flow.nonce);
+    } catch {
+      return fail("Sign-in could not be completed.", 502);
+    }
+    if (!identity) return fail("The identity provider returned an invalid token.");
+
+    const token = await deps.session.issue(
+      {
+        sub: identity.sub,
+        login: identity.login,
+        ...(identity.name ? { name: identity.name } : {}),
+        ...(identity.email ? { email: identity.email } : {}),
+        groups: identity.groups,
+      },
+      deps.now(),
+    );
+    if (!token) return fail("KORREKT_SESSION_SECRET is not configured.", 500);
+
+    c.header("Set-Cookie", deps.session.cookie(token));
+    c.header("Set-Cookie", stateCookie("", 0), { append: true });
+    return c.redirect("/", 303);
+  });
 
   web.post("/login", async (c) => {
-    if (!deps.devLogin) return c.notFound();
+    if (!deps.devLogin || deps.oidc?.enabled) return c.notFound();
 
     const form = await c.req.parseBody();
     const login = String(form.login ?? "").trim();

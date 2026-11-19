@@ -181,6 +181,7 @@ function fixture() {
     web: {
       deps,
       session,
+      sessionSecret: "session-secret",
       devLogin: true,
       tokenSecret: "test-secret",
       publicUrl: "http://github.localhost",
