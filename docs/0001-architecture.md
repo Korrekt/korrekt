@@ -12,11 +12,18 @@ Git smart HTTP, stores repository objects in an object store, and keeps refs in 
 replicated log. Everything product-shaped — identity, policy, review state — belongs to
 Korrekt.
 
-One goal shapes every decision below:
+Two goals shape every decision below:
 
+> **Korrekt aims to be a self-hosted replacement for Forgejo** — a complete forge, not a
+> Git host with an API bolted on.
+>
 > **Existing tools should believe they are talking to an on-premises GitHub Enterprise
-> Server.** `git`, `gh`, VS Code, and CI scripts are the primary clients. A bespoke web
-> UI is a convenience, not the product.
+> Server.** `git`, `gh`, VS Code and CI scripts are clients that know nothing about
+> Korrekt.
+
+The web UI is a first-class deliverable and must look and behave like GitHub. It is,
+however, a **client of Korrekt's own public API** (D19), so the two requirements reinforce
+rather than fight each other.
 
 Operator constraints, in order of force:
 
@@ -297,6 +304,81 @@ multi-worker setup D7 forbids.
 - `app.fetch` is the single entry point, so the whole HTTP surface is testable through
   `app.request(...)` without binding a port.
 
+### D16 — The Enroute API client is hand-rolled on `node:http2`
+
+Korrekt talks to Enroute's gRPC API through its own client: an HTTP/2 request, a 5-byte
+length-prefixed message frame, `grpc-status` and `grpc-message` trailers, and the protobuf
+codec already in `src/enroute/hooks/wire.ts`.
+
+*Why:* Bun ships no gRPC client. A unary gRPC call is an HTTP/2 POST with a framed body
+and its status in trailers — small enough to own, and the genuinely hard part (protobuf)
+is already written and tested here. The alternative, `@grpc/grpc-js`, is a large
+dependency that would double the install for a protocol expressible in a few hundred
+lines. Bun's `node:http2` client exists; verified by opening a connection.
+
+*Consequences:*
+- We own framing, deadlines, status mapping, and — when a call needs it — server streaming.
+  A spike must cover those before REST tier 1 depends on them.
+- No reflection-based discovery. Field numbers come from `proto/`, vendored from the same
+  tag as the container image.
+- Every new RPC is a small explicit addition rather than generated code.
+- This decision also unblocks D10: knowing whether a repository exists requires the API.
+
+### D17 — Tier 2 (GraphQL) is in scope
+
+`gh pr` and `gh issue` — and therefore the VS Code pull-request extension — are GraphQL
+clients. Committing to them means committing to a GraphQL endpoint, not only REST.
+
+*Why:* The goal is tool parity. A host that `gh` can clone from but cannot open a pull
+request against is not a Forgejo replacement.
+
+*Consequences:*
+- A real executor plus a hand-written subset of GitHub's schema. `gh` builds queries
+  dynamically from Go structs, so responses cannot be stubbed.
+- Sequencing: it lands after the REST tier, and after pull requests and issues exist as
+  data. Writing the schema first would mean specifying an API for features that are absent.
+- It remains the largest single work item in the project.
+
+### D18 — The product target is a Forgejo replacement
+
+Scope is a complete forge: repository management, browsing, issues, pull requests,
+reviews, labels, milestones, notifications, organisations, search, releases, webhooks,
+administration and backups.
+
+*Why:* This is the stated goal, and it changes the shape of the work. A Git host with an
+API is a few weeks; parity with a mature product is a long project. Naming that plainly is
+better than discovering it six months in.
+
+*Consequences:*
+- `docs/0002-roadmap.md` owns the parity matrix and the phase ordering. It is the
+  authoritative list of what "done" means.
+- Some Forgejo features are out of reach on this substrate and must be documented as
+  divergences rather than quietly missing: **SSH transport** (Enroute serves smart HTTP
+  only) and **Git LFS** (Enroute has no LFS).
+- D7's persistence choice will be tested at this scale. Its trigger — a second process, or
+  100k records in one table — should be expected to fire sometime around issues and pull
+  requests, and the `Store` interface exists so that it fires cheaply.
+
+### D19 — The UI looks like GitHub and consumes the public API
+
+The web UI is a client of `/api/v3` and `/api/graphql`, exactly as `gh` is: same routes,
+same auth, same serialisation.
+
+*Why:* Two implementations of one rule drift apart. If the UI can only do what the API can
+do, then a working UI feature is proof that the API works — which is the requirement that
+made this project interesting in the first place.
+
+*Consequences:*
+- No privileged server-side shortcuts into storage. Where the UI needs data, the API gains
+  an endpoint.
+- Visual and behavioural target is GitHub: repository header with tabs, file browser with a
+  sticky path bar, commit list and diff views, issue list with label chips, pull request
+  conversation beside its diff.
+- The rendering approach is still open (see open questions). Server-rendered with no build
+  step is the recommendation.
+- Consequence worth stating: the UI is built *after* the API for each feature, so there is
+  a visible delay between "the API supports it" and "you can click on it".
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
@@ -330,17 +412,38 @@ walgit is the better starting point.
 
 ## Open questions
 
-1. **Tier 2 go/no-go.** Decided after tier 1 ships. Decides whether `gh pr` ever works.
-2. **Token revocation.** Revocation list vs. secret rotation. Needs a decision before the
-   first external user.
-3. **Anonymous read.** Whether public repositories exist, and if so how `authorize` and
-   `visible_refs` treat an unauthenticated caller.
-4. **Where JSONL lives.** Container volume vs. the same object store Enroute uses. Volume
-   is simpler; object store is more consistent with the rest of the system.
-5. **Backup.** JSONL snapshots are trivially copyable, but nothing schedules the copy yet.
-6. **Target GHES version** to emulate, since clients gate features on it.
+Each of these is a decision not yet made. None blocks the next phase.
 
-Resolved: ~~app framework~~ — Hono on Bun, see D15.
+1. **Token revocation.** A revocation list versus rotating the secret, which revokes all
+   tokens. Needs an answer before the first user who is not the operator.
+2. **Anonymous read / public repositories.** Whether public repos exist, and if so how
+   `authorize` and `visible_refs` treat an unauthenticated caller.
+3. **Where JSONL lives.** Container volume versus the object store Enroute already uses.
+   The volume is simpler; the object store is more consistent with the rest of the system.
+4. **Backup.** Snapshots are trivially copyable; nothing schedules the copy or proves a
+   restore yet.
+5. **Target GHES version** to emulate, since clients gate features on the reported version.
+6. **UI rendering approach.** Server-rendered Hono JSX with no build step (recommended,
+   fits D14/D15 and the single-process constraint) versus a client-side app on the API.
+7. **SSH transport.** D1 commits to HTTPS-only because Enroute serves smart HTTP only. As a
+   Forgejo replacement this is the most visible divergence: users expect
+   `git@host:owner/repo.git`. Options: document it and stop, or add an SSH front-end that
+   translates to HTTP when Enroute supports it.
+8. **Git LFS.** Enroute has none. Out of scope until it does; must be stated in the
+   divergence list rather than left to be discovered.
+9. **CI / Actions.** Out of scope as a feature. The plan is to be a *target* for external
+   CI via `post_receive` and webhooks, not a runner. Forgejo ships Act; Korrekt would not.
+10. **Notifications.** In-app only to begin with, or email as well? Depends on an SMTP story
+    nobody has scoped.
+11. **Search.** Full-text over issues and pull requests needs an actual index. `bun:sqlite`
+    FTS5 is the likely answer and may arrive together with the D7 trigger.
+12. **Organisations and teams.** D5 derives permissions from IdP group claims. Whether
+    Korrekt also stores orgs and teams of its own is unresolved, and decides how much of
+    the admin surface exists.
+
+Resolved: ~~app framework~~ — Hono on Bun (D15). ~~gRPC client~~ — hand-rolled on
+`node:http2` (D16). ~~GraphQL in scope~~ — yes (D17). ~~Product target~~ — a Forgejo
+replacement (D18). ~~UI as a client of the API~~ — yes (D19).
 
 ## Verification log
 

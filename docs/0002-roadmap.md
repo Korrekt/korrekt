@@ -1,0 +1,221 @@
+# 0002 — Roadmap
+
+- **Status:** living document. Updated when a phase closes or scope changes.
+- **Depends on:** [0001-architecture.md](./0001-architecture.md). Decisions D1–D19 are
+  binding; this document only orders the work.
+
+## What "done" means
+
+Korrekt should be something you would install instead of Forgejo for a small team, and it
+should feel like GitHub while doing it. Concretely, that means a person can:
+
+1. Sign in with the team's identity provider.
+2. Create a repository and push to it over HTTPS.
+3. Browse the code, commits and diffs in a browser.
+4. Open an issue, and close it.
+5. Open a pull request from a branch, discuss it, and merge it.
+6. Protect a branch so the above cannot be bypassed.
+7. Do all of it from `gh` and from VS Code as well as from the browser.
+
+Everything below is in service of those seven sentences.
+
+## Where things stand
+
+| Area | Status |
+|---|---|
+| Git over HTTPS, authenticated | **works** |
+| Hook signature verification | **works** |
+| Access tokens (mint via CLI) | **works** |
+| `authorize`: who may read/write | **works**, except repo existence |
+| Everything above the Git transport | **not started** |
+
+`docs/phase-0-1-checklist.md` holds the detailed, ticked-off version of the current phase.
+
+## Feature parity — Forgejo as the reference
+
+Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ undecided
+
+### Transport and identity
+
+| Feature | Status |
+|---|---|
+| Git over HTTPS | ✅ |
+| Git over SSH | ⚠️ Enroute serves smart HTTP only (open question 7) |
+| Personal access tokens | 🔨 mintable, no UI |
+| OIDC / SSO sign-in | ⬜ |
+| 2FA | ⚠️ delegated to the IdP |
+| Anonymous read of public repos | ⬜ (open question 2) |
+
+### Repositories
+
+| Feature | Status |
+|---|---|
+| Create / rename / delete | ⬜ |
+| Visibility (public / private) | ⬜ |
+| Tree and file browsing | ⬜ |
+| Commit history and diffs | ⬜ |
+| Branches and tags | ⬜ |
+| Releases | ⬜ |
+| Git LFS | ⚠️ Enroute has none |
+| Mirroring (pull/push) | ⬜ Enroute can do it; unexposed |
+| Webhooks | ⬜ via `post_receive` |
+
+### Collaboration
+
+| Feature | Status |
+|---|---|
+| Issues | ⬜ |
+| Labels, milestones, assignees | ⬜ |
+| Pull requests | ⬜ |
+| Reviews and approvals | ⬜ |
+| Merge strategies (merge / squash / rebase) | ⬜ |
+| Merge queue | ⬜ Enroute documents the pattern |
+| Notifications | ⬜ (open question 10) |
+| Stars, watches | ⬜ |
+| Search | ⬜ (open question 11) |
+
+### Policy
+
+| Feature | Status |
+|---|---|
+| Branch protection | ⬜ `pre_receive` |
+| Refuse force-push and delete | ⬜ `pre_receive` |
+| Required reviews before merge | ⬜ |
+| Push rules per repository | ⬜ |
+
+### API and integrations
+
+| Feature | Status |
+|---|---|
+| REST `/api/v3` (tier 1) | ⬜ |
+| GraphQL `/api/graphql` (tier 2) | ⬜ committed (D17) |
+| `gh` authentication and repo commands | ⬜ needs tier 1 |
+| `gh pr` / `gh issue`, VS Code PR extension | ⬜ needs tier 2 |
+
+### Web UI
+
+| Feature | Status |
+|---|---|
+| GitHub-like shell: header, tabs, navigation | ⬜ |
+| Repository list and landing pages | ⬜ |
+| File browser, blame | ⬜ |
+| Commit list and diff views | ⬜ |
+| Issue list and issue page | ⬜ |
+| Pull request conversation and diff | ⬜ |
+| Settings pages | ⬜ |
+
+### Operations
+
+| Feature | Status |
+|---|---|
+| Backup and restore | ⬜ |
+| Admin surface | ⬜ ❔ depends on open question 12 |
+| Observability (logs, metrics) | ⬜ |
+| Upgrade path | ⚠️ Enroute has no rolling upgrade; pin and migrate |
+
+## Phases
+
+Each phase ends with something demonstrable. Phases may be reordered, but the dependencies
+between them are real.
+
+### Phase 1 — Hooks and identity *(in progress)*
+
+- 1.1–1.3 landed: signature verification, tokens, `authorize`.
+- **1.4** REST tier 1: `/user`, `/meta`, `/rate_limit`, `/repos/{owner}/{repo}`,
+  `/repos/…/contents/…`, `/repos/…/git/{refs,commits,trees,blobs}`.
+- **1.5** `gh auth login` and `gh repo list` work.
+
+*Exit:* `gh` authenticates and lists repositories; `git clone` works with a token.
+
+### Phase 2 — The Enroute API client, and repositories that exist
+
+- gRPC spike on `node:http2` (D16): unary call, status trailers, deadline.
+- `ListRepositories`, `CreateRepository`, `DeleteRepository`, `ListRefs`.
+- Repository registry wired into `authorize`, closing D10: unknown keys answer
+  `DENIAL_NOT_FOUND`, and a push can no longer mint a repository.
+- Repository creation and deletion as API operations.
+
+*Exit:* repositories are created deliberately, not as a side effect of a push.
+
+### Phase 3 — Browsing
+
+- REST endpoints for tree, blob, commits, diff, branches, tags.
+- The first GitHub-like UI: repository page, file browser, commit list, diff view.
+
+*Exit:* a person can read a repository in the browser without a Git client.
+
+### Phase 4 — Issues
+
+- Data model for issues, comments, labels, milestones.
+- **Decision point: D7's escape hatch.** This is where JSONL is most likely to be replaced
+  by `bun:sqlite`, because issue lists want filtering, sorting and pagination.
+- REST endpoints, then the issue list and issue pages.
+
+*Exit:* an issue can be opened, commented on and closed, from the UI and from `gh issue
+create` (REST path).
+
+### Phase 5 — Pull requests
+
+- Data model for pull requests, reviews, review comments.
+- Create from a branch; conversation and diff views.
+- Merge by **pushing a merge commit** (D11), never `UpdateRefs`.
+- `pre_receive` refuses direct pushes to protected branches with a legible reason.
+
+*Exit:* a change lands through a pull request, and direct pushes to `main` are refused.
+
+### Phase 6 — Policy
+
+- Branch protection rules: required reviews, no force-push, no delete.
+- Merge queue, following Enroute's documented pattern.
+- Per-repository push rules.
+
+*Exit:* the rules in the UI are the rules enforced on push.
+
+### Phase 7 — GraphQL (tier 2)
+
+- Executor plus a hand-written schema subset for repositories, pull requests, issues and
+  reviews.
+- `gh pr` and `gh issue` work; the VS Code pull-request extension works.
+
+*Exit:* the browser and `gh pr` do the same things through different protocols.
+
+### Phase 8 — Organisation surface
+
+- Orgs and teams, or an explicit decision to stay claims-only (open question 12).
+- Notifications, search, releases, webhooks.
+
+### Phase 9 — Operations
+
+- Admin surface, backup and restore with a tested rehearsal, metrics, upgrade procedure.
+
+## Known divergences from Forgejo
+
+These are not bugs; they are consequences of the substrate, and they belong in the README
+so nobody discovers them by surprise.
+
+| Divergence | Cause | Mitigation |
+|---|---|---|
+| No SSH clone | Enroute serves smart HTTP only | Document; revisit if Enroute ships SSH |
+| No Git LFS | Enroute has no LFS | Document; out of scope |
+| No built-in CI | Not a runner | Be a target for external CI via `post_receive` |
+| No rolling upgrade | Enroute requires all nodes on one release | Pin versions; migrate by copying repos |
+| Single writer process | D7's JSONL projection | SQLite escape hatch; no horizontal scaling yet |
+
+## Risks
+
+| Risk | Effect | Mitigation |
+|---|---|---|
+| Enroute is `0.x`; contract and storage format can change | Forced migrations | Pin the tag; isolate every call in one module; upgrade deliberately |
+| Hand-rolled gRPC (D16) | Bugs in framing or trailers | Spike early; test against the real container, not a mock |
+| GraphQL schema drift in `gh` | Tier 2 breaks on a new `gh` release | Pin the GHES version emulated; keep the schema subset small and tested |
+| Scope: Forgejo parity is large | Never reaching "done" | Phases are independently useful; each ends demonstrable |
+| Single writer process | Cannot scale out | Accepted until the SQLite boundary is real |
+
+## How work is recorded
+
+- A decision goes in `0001-architecture.md` with its consequences, not in a commit message
+  alone.
+- A phase's detailed steps go in a checklist with acceptance criteria, the way
+  `phase-0-1-checklist.md` does.
+- This document is updated when a phase closes or scope changes. If it disagrees with the
+  code, the code is right and this document is stale.

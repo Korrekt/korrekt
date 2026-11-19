@@ -6,8 +6,13 @@ suggestions.
 
 ## What this project is
 
-A self-hosted Git forge that presents itself to clients as a GitHub Enterprise
-Server. `git`, `gh` and editor integrations are the customers; the web UI is not.
+A self-hosted replacement for Forgejo. It presents itself to clients as a GitHub
+Enterprise Server so that `git`, `gh` and editor integrations work unchanged, and
+it offers a web UI that looks and behaves like GitHub.
+
+Read `docs/0001-architecture.md` for the binding decisions and `docs/0002-roadmap.md`
+for the parity matrix and phase order before planning any work. Where this file and
+those two disagree, those two win.
 
 [Enroute](https://enroute.sh) serves Git smart HTTP, stores objects, and holds
 refs. Korrekt (this repo) owns identity, policy, and review state, and answers
@@ -63,6 +68,9 @@ which matches the pinned image. **Read it instead of fetching from the web.**
 
 | Path | Contains |
 |---|---|
+| `docs/0001-architecture.md` | Every decision, D1–D19, with consequences |
+| `docs/0002-roadmap.md` | Forgejo parity matrix, phases, risks, divergences |
+| `docs/phase-0-1-checklist.md` | The current phase, step by step, with acceptance criteria |
 | `.reference/enroute/docs/reference/hooks.md` | Every hook field |
 | `.reference/enroute/docs/reference/verify-the-signature.md` | Signing spec and test vector |
 | `.reference/enroute/skills/build-on-enroute/references/signature.md` | The signing base, step by step |

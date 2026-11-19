@@ -7,11 +7,17 @@ difference.
 *Korrekt* is Swedish for *correct*. That is the whole ambition: nothing clever in
 the interface, everything correct underneath.
 
-- **Status:** early. Phase 0 is done; hooks are being built.
+- **Status:** early. Git over HTTPS works with tokens and permissions; almost
+  nothing above the transport does yet.
 - **Scope:** a personal hobby project. Built in spare time, on personal
   hardware, at personal expense.
-- **Goal:** an easier-to-use forge, and an excuse to find out how much of a code
-  host is protocol work rather than product work.
+- **Goal:** a self-hosted replacement for Forgejo, with a web UI that looks and
+  behaves like GitHub.
+- **There is no web UI yet.** Deliberately: the UI is a client of Korrekt's own
+  API (D19), so the API comes first for every feature.
+
+[`docs/0002-roadmap.md`](docs/0002-roadmap.md) is the honest list of how far that
+is from here.
 
 ## What it is not
 
