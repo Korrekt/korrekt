@@ -175,3 +175,10 @@ ul.plain li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .merge-blocked { color: var(--danger); }
 .merged-box { padding: 8px 10px; border: 1px solid #8250df; border-radius: var(--radius); }
 select { padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); }
+
+.settings-section { border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin: 18px 0; }
+.settings-section h2 { margin-top: 0; }
+
+.release { border: 1px solid var(--border); border-radius: var(--radius); margin: 18px 0; padding: 18px; }
+.release header { display: flex; align-items: center; gap: 10px; }
+.release h2 { margin: 0; }

@@ -45,6 +45,7 @@ export function Layout(props: {
             {props.viewer ? (
               <>
                 <a href="/new">New</a>
+                <a href="/notifications">Notifications</a>
                 <a href="/settings/tokens">Tokens</a>
                 <a class="avatar-link" href={`/${props.viewer.login}`}>
                   <span class="avatar" aria-hidden="true">

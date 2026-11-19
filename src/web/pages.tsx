@@ -74,6 +74,7 @@ export function RepoHeader(props: { repo: RepoSummary; active: string }) {
         {tab("commits", `${base}/commits/${props.repo.default_branch ?? "main"}`, "Commits")}
         {tab("branches", `${base}/branches`, "Branches")}
         {tab("tags", `${base}/tags`, "Tags")}
+        {tab("releases", `${base}/releases`, "Releases")}
         {tab("settings", `${base}/settings`, "Settings")}
       </nav>
     </div>
@@ -957,6 +958,298 @@ export function PullPage(props: {
           <h2>Commits</h2>
           <p class="muted">{props.pull.head.sha.slice(0, 7)} → {props.pull.base.sha.slice(0, 7)}</p>
         </aside>
+      </div>
+    </>
+  );
+}
+
+export interface ProtectionSummary {
+  pattern: string;
+  allow_direct_push: boolean;
+  block_force: boolean;
+  block_delete: boolean;
+  required_approvals: number;
+  dismiss_stale: boolean;
+}
+
+export function RepoSettingsPage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  protections: ProtectionSummary[];
+}) {
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="settings" />
+      <h1>Settings</h1>
+
+      <section class="settings-section">
+        <h2>General</h2>
+        <form method="post" action={`/${props.repo.full_name}/settings`} class="stack">
+          <label>
+            Description
+            <input name="description" value={props.repo.description ?? ""} />
+          </label>
+          <label class="check">
+            <input type="checkbox" name="private" value="1" checked={props.repo.private} />
+            Private
+          </label>
+          <button class="button primary" type="submit">Save</button>
+        </form>
+      </section>
+
+      <section class="settings-section">
+        <h2>Branch protection</h2>
+        {props.protections.length === 0 ? (
+          <p class="muted">No protection rules.</p>
+        ) : (
+          <ul class="simple-list">
+            {props.protections.map((rule) => (
+              <li>
+                <div>
+                  <code>{rule.pattern}</code>
+                  <div class="muted">
+                    {rule.required_approvals > 0
+                      ? `${rule.required_approvals} approval(s)`
+                      : "no approvals required"}
+                    {rule.allow_direct_push ? " · direct pushes allowed" : " · pull request only"}
+                    {rule.block_force ? " · no force-push" : ""}
+                    {rule.block_delete ? " · no delete" : ""}
+                  </div>
+                </div>
+                <form method="post" action={`/${props.repo.full_name}/settings/protection/delete`}>
+                  <input type="hidden" name="pattern" value={rule.pattern} />
+                  <button class="button" type="submit">Remove</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <form method="post" action={`/${props.repo.full_name}/settings/protection`} class="stack">
+          <label>
+            Branch
+            <input name="branch" value={props.repo.default_branch} required />
+          </label>
+          <label>
+            Required approvals
+            <input name="required_approvals" type="number" min="0" max="10" value="1" />
+          </label>
+          <label class="check">
+            <input type="checkbox" name="block_force" value="1" checked /> Refuse force-pushes
+          </label>
+          <label class="check">
+            <input type="checkbox" name="block_delete" value="1" checked /> Refuse deletion
+          </label>
+          <label class="check">
+            <input type="checkbox" name="allow_direct_push" value="1" /> Allow direct pushes
+          </label>
+          <label class="check">
+            <input type="checkbox" name="dismiss_stale" value="1" checked /> Dismiss stale approvals
+          </label>
+          <button class="button primary" type="submit">Save protection</button>
+        </form>
+      </section>
+    </>
+  );
+}
+
+export interface NotificationThread {
+  id: number;
+  unread: boolean;
+  reason: string;
+  updated_at: string;
+  repository: { full_name: string };
+  subject: { title: string; type: string; url: string };
+}
+
+export function NotificationsPage(props: { threads: NotificationThread[] }) {
+  return (
+    <div class="settings">
+      <div class="list-heading">
+        <h1>Notifications</h1>
+        <form method="post" action="/notifications/read-all">
+          <button class="button" type="submit">Mark all as read</button>
+        </form>
+      </div>
+      {props.threads.length === 0 ? (
+        <Empty>No notifications.</Empty>
+      ) : (
+        <ul class="issue-list">
+          {props.threads.map((thread) => (
+            <li>
+              <span class={`issue-state ${thread.unread ? "open" : "closed"}`}>
+                {thread.unread ? "●" : "○"}
+              </span>
+              <div class="issue-body">
+                <a class="issue-title" href={thread.subject.url}>
+                  {thread.subject.title}
+                </a>
+                <div class="muted">
+                  {thread.repository.full_name} · {thread.reason} ·{" "}
+                  <RelativeTime value={thread.updated_at} />
+                </div>
+              </div>
+              {thread.unread ? (
+                <form method="post" action={`/notifications/${thread.id}/read`}>
+                  <button class="link-button" type="submit">Mark read</button>
+                </form>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function SearchPage(props: {
+  query: string;
+  repos: RepoSummary[];
+  issues: Array<{
+    number: number;
+    title: string;
+    state: string;
+    html_url: string;
+    repository_url: string;
+    user?: { login: string } | null;
+    pull_request?: unknown;
+  }>;
+  viewer: string | null;
+}) {
+  return (
+    <div>
+      <h1>Search results for “{props.query}”</h1>
+      <h2>Repositories</h2>
+      {props.repos.length === 0 ? (
+        <Empty>No repositories match.</Empty>
+      ) : (
+        <ul class="repo-list">
+          {props.repos.map((repo) => (
+            <li>
+              <div>
+                <a class="repo-name" href={`/${repo.full_name}`}>{repo.full_name}</a>
+                {repo.description ? <p class="repo-description">{repo.description}</p> : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h2>Issues and pull requests</h2>
+      {props.issues.length === 0 ? (
+        <Empty>No issues or pull requests match.</Empty>
+      ) : (
+        <ul class="issue-list">
+          {props.issues.map((issue) => (
+            <li>
+              <span class={`issue-state ${issue.state === "open" ? "open" : "closed"}`}>
+                {issue.state === "open" ? "◉" : "✓"}
+              </span>
+              <div class="issue-body">
+                <a class="issue-title" href={issue.html_url}>
+                  {issue.pull_request ? "PR" : "Issue"} #{issue.number}: {issue.title}
+                </a>
+                <div class="muted">
+                  {issue.repository_url.split("/").slice(-2).join("/")} ·{" "}
+                  {issue.user?.login ?? "unknown"}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export interface ReleaseSummary {
+  id: number;
+  tag_name: string;
+  name: string;
+  draft: boolean;
+  prerelease: boolean;
+  published_at: string | null;
+  body: string;
+  html_url: string;
+  assets: Array<{ id: number; name: string; size: number; browser_download_url: string }>;
+}
+
+export function ReleasesPage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  releases: ReleaseSummary[];
+}) {
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="releases" />
+      <div class="list-heading">
+        <h1>Releases</h1>
+        <a class="button primary" href={`/${props.repo.full_name}/releases/new`}>
+          New release
+        </a>
+      </div>
+      {props.releases.length === 0 ? (
+        <Empty>No releases yet.</Empty>
+      ) : (
+        props.releases.map((release) => (
+          <article class="release">
+            <header>
+              <a href={`/${props.repo.full_name}/releases/tag/${encodeURIComponent(release.tag_name)}`}>
+                <h2>{release.name || release.tag_name}</h2>
+              </a>
+              <span class="pill">{release.tag_name}</span>
+              {release.prerelease ? <span class="pill">Pre-release</span> : null}
+              {release.draft ? <span class="pill">Draft</span> : null}
+            </header>
+            <Markdown source={release.body} />
+            {release.assets.length > 0 ? (
+              <ul class="plain">
+                {release.assets.map((asset) => (
+                  <li>
+                    <a href={asset.browser_download_url}>{asset.name}</a>{" "}
+                    <span class="muted">{asset.size} bytes</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </article>
+        ))
+      )}
+    </>
+  );
+}
+
+export function NewReleasePage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+}) {
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="releases" />
+      <div class="auth-card wide">
+        <h1>New release</h1>
+        <form method="post" action={`/${props.repo.full_name}/releases`} class="stack">
+          <label>
+            Tag
+            <input name="tag_name" required placeholder="v1.0.0" />
+          </label>
+          <label>
+            Target
+            <input name="target_commitish" value={props.repo.default_branch} />
+          </label>
+          <label>
+            Title
+            <input name="name" placeholder="Version 1.0.0" />
+          </label>
+          <label>
+            Notes
+            <textarea name="body" rows={10} placeholder="What changed?" />
+          </label>
+          <label class="check">
+            <input type="checkbox" name="draft" value="1" /> Draft
+          </label>
+          <label class="check">
+            <input type="checkbox" name="prerelease" value="1" /> Pre-release
+          </label>
+          <button class="button primary" type="submit">Create release</button>
+        </form>
       </div>
     </>
   );

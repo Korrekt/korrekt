@@ -17,10 +17,15 @@ import {
   LoginPage,
   NewIssuePage,
   NewPullPage,
+  NewReleasePage,
   NewRepoPage,
+  NotificationsPage,
+  ReleasesPage,
   PullListPage,
   PullPage,
   RepoPage,
+  RepoSettingsPage,
+  SearchPage,
   TokensPage,
   TreePage,
 } from "./pages";
@@ -294,20 +299,69 @@ export function createWeb(deps: WebDeps): Hono {
 
   web.get("/search", async (c) => {
     const login = await viewer(c);
-    const query = (c.req.query("q") ?? "").toLowerCase().trim();
-    const repos = (await apiJson<RepoJson[]>(c, "/user/repos?per_page=100")) ?? [];
-    const filtered = query
-      ? repos.filter(
-          (repo) =>
-            repo.full_name.toLowerCase().includes(query) ||
-            (repo.description ?? "").toLowerCase().includes(query),
-        )
-      : repos;
+    const query = (c.req.query("q") ?? "").trim();
+    if (!query) {
+      return c.render(<SearchPage query="" repos={[]} issues={[]} viewer={login} />, {
+        title: "Search",
+        viewer: login ? { login } : null,
+      });
+    }
 
-    return c.render(<HomePage repos={filtered} viewer={login} />, {
-      title: query ? `Search: ${query}` : "Search",
+    const repos =
+      (await apiJson<{ items: RepoJson[] }>(
+        c,
+        `/search/repositories?q=${encodeURIComponent(query)}&per_page=50`,
+      ))?.items ?? [];
+    const issues =
+      (await apiJson<{
+        items: Array<{
+          number: number;
+          title: string;
+          state: string;
+          html_url: string;
+          repository_url: string;
+          user?: { login: string } | null;
+          pull_request?: unknown;
+        }>;
+      }>(c, `/search/issues?q=${encodeURIComponent(query)}&per_page=50`))?.items ?? [];
+
+    return c.render(<SearchPage query={query} repos={repos} issues={issues} viewer={login} />, {
+      title: `Search: ${query}`,
       viewer: login ? { login } : null,
     });
+  });
+
+
+  web.get("/notifications", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const threads =
+      (await apiJson<
+        Array<{
+          id: number;
+          unread: boolean;
+          reason: string;
+          updated_at: string;
+          repository: { full_name: string };
+          subject: { title: string; type: string; url: string };
+        }>
+      >(c, "/notifications?all=true&per_page=100")) ?? [];
+    return c.render(<NotificationsPage threads={threads} />, {
+      title: "Notifications",
+      viewer: { login },
+    });
+  });
+
+  web.post("/notifications/read-all", async (c) => {
+    await apiCall(c, "/notifications", { method: "PUT" });
+    return c.redirect("/notifications", 303);
+  });
+
+  web.post("/notifications/:id/read", async (c) => {
+    await apiCall(c, `/notifications/threads/${c.req.param("id")}`, {
+      method: "PATCH",
+    });
+    return c.redirect("/notifications", 303);
   });
 
   web.get("/:login", async (c) => {
@@ -659,6 +713,166 @@ export function createWeb(deps: WebDeps): Hono {
       body: JSON.stringify({ state: String(form.state ?? "closed") }),
     });
     return c.redirect(`/${key}/pull/${number}`, 303);
+  });
+
+
+  web.get("/:owner/:repo/settings", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+    const protections =
+      (await apiJson<Array<{
+        pattern: string;
+        allow_direct_push: boolean;
+        block_force: boolean;
+        block_delete: boolean;
+        required_approvals: number;
+        dismiss_stale: boolean;
+      }>>(c, `/repos/${key}/protections`)) ?? [];
+
+    return c.render(<RepoSettingsPage repo={repo} protections={protections} />, {
+      title: "Settings",
+      viewer: login ? { login } : null,
+    });
+  });
+
+  web.post("/:owner/:repo/settings", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/repos/${key}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        description: String(form.description ?? ""),
+        private: form.private === "1",
+      }),
+    });
+    if (!response.ok) return c.text("Could not update the repository\n", response.status as never);
+    return c.redirect(`/${key}/settings`, 303);
+  });
+
+  web.post("/:owner/:repo/settings/protection", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const branch = String(form.branch ?? "").trim();
+    if (!branch) return c.text("A branch is required\n", 422);
+    const response = await apiCall(
+      c,
+      `/repos/${key}/branches/${encodeURIComponent(branch)}/protection`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          required_pull_request_reviews: {
+            required_approving_review_count:
+              Number(form.required_approvals ?? "0") || 0,
+            dismiss_stale_reviews: form.dismiss_stale === "1",
+          },
+          allow_force_pushes: { enabled: form.block_force !== "1" },
+          allow_deletions: { enabled: form.block_delete !== "1" },
+          allow_direct_push: form.allow_direct_push === "1",
+        }),
+      },
+    );
+    if (!response.ok) return c.text("Could not save protection\n", response.status as never);
+    return c.redirect(`/${key}/settings`, 303);
+  });
+
+  web.post("/:owner/:repo/settings/protection/delete", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const pattern = String(form.pattern ?? "");
+    const branch = pattern.replace(/^refs\/heads\//, "");
+    await apiCall(
+      c,
+      `/repos/${key}/branches/${encodeURIComponent(branch)}/protection`,
+      { method: "DELETE" },
+    );
+    return c.redirect(`/${key}/settings`, 303);
+  });
+
+
+  interface ReleaseJson {
+    id: number;
+    tag_name: string;
+    name: string;
+    draft: boolean;
+    prerelease: boolean;
+    published_at: string | null;
+    body: string;
+    html_url: string;
+    assets: Array<{ id: number; name: string; size: number; browser_download_url: string }>;
+  }
+
+  web.get("/:owner/:repo/releases", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+    const releases =
+      (await apiJson<ReleaseJson[]>(c, `/repos/${key}/releases?per_page=100`)) ?? [];
+    return c.render(<ReleasesPage repo={repo} releases={releases} />, {
+      title: "Releases",
+      viewer: login ? { login } : null,
+    });
+  });
+
+  web.get("/:owner/:repo/releases/new", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+    return c.render(<NewReleasePage repo={repo} />, {
+      title: "New release",
+      viewer: { login },
+    });
+  });
+
+  web.post("/:owner/:repo/releases", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/repos/${key}/releases`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        tag_name: String(form.tag_name ?? ""),
+        target_commitish: String(form.target_commitish ?? ""),
+        name: String(form.name ?? ""),
+        body: String(form.body ?? ""),
+        draft: form.draft === "1",
+        prerelease: form.prerelease === "1",
+      }),
+    });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return c.render(<ErrorPage status={response.status} message={error.message ?? "Could not create the release."} />, {
+        title: "New release",
+        viewer: null,
+      });
+    }
+    return c.redirect(`/${key}/releases`, 303);
+  });
+
+  web.get("/:owner/:repo/releases/tag/:tag", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    const release = await apiJson<ReleaseJson>(
+      c,
+      `/repos/${key}/releases/tags/${encodeURIComponent(c.req.param("tag"))}`,
+    );
+    if (!repo || !release) {
+      return c.render(<ErrorPage status={404} message="Release not found." />, {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+    return c.render(<ReleasesPage repo={repo} releases={[release]} />, {
+      title: release.name || release.tag_name,
+      viewer: login ? { login } : null,
+    });
   });
 
   web.get("/:owner/:repo", async (c) => {

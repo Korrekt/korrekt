@@ -1,0 +1,161 @@
+import type { Hono } from "hono";
+
+import type { ProtectionRecord } from "../../store/types";
+import {
+  apiUrl,
+  loadRepo,
+  sendJson,
+  unprocessable,
+  type ApiDeps,
+  type ApiEnv,
+  type ApiContext,
+} from "./helpers";
+
+async function readJson(c: ApiContext): Promise<Record<string, any> | undefined> {
+  try {
+    const value = (await c.req.json()) as unknown;
+    return typeof value === "object" && value !== null
+      ? (value as Record<string, any>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function branchFromPath(c: ApiContext): string {
+  const marker = `/repos/${c.req.param("owner")}/${c.req.param("repo")}/branches/`;
+  const index = c.req.path.indexOf(marker);
+  if (index === -1) return "";
+  return decodeURIComponent(
+    c.req.path.slice(index + marker.length).replace(/\/protection$/, ""),
+  );
+}
+
+function ruleJson(deps: ApiDeps, key: string, branch: string, rule?: ProtectionRecord) {
+  const base = apiUrl(deps, `/repos/${key}/branches/${branch}/protection`);
+
+  return {
+    url: base,
+    required_status_checks: null,
+    enforce_admins: { enabled: false, url: `${base}/enforce_admins` },
+    required_pull_request_reviews: rule
+      ? {
+          url: `${base}/required_pull_request_reviews`,
+          dismiss_stale_reviews: rule.dismissStale,
+          require_code_owner_reviews: false,
+          required_approving_review_count: rule.requiredApprovals,
+          require_last_push_approval: false,
+        }
+      : null,
+    required_signatures: { enabled: false, url: `${base}/required_signatures` },
+    restrictions: null,
+    required_linear_history: { enabled: true },
+    allow_force_pushes: { enabled: rule ? !rule.blockForce : false },
+    allow_deletions: { enabled: rule ? !rule.blockDelete : false },
+    block_creations: { enabled: false },
+    required_conversation_resolution: { enabled: false },
+    lock_branch: { enabled: false },
+    allow_fork_syncing: { enabled: false },
+    // A Korrekt extension: whether an ordinary writer may push directly.
+    allow_direct_push: rule ? rule.allowDirectPush : false,
+  };
+}
+
+function applyBody(existing: ProtectionRecord | undefined, body: Record<string, any>): ProtectionRecord {
+  const reviews = body.required_pull_request_reviews;
+  const force = body.allow_force_pushes;
+  const deletions = body.allow_deletions;
+
+  return {
+    id: existing?.id ?? "",
+    pattern: existing?.pattern ?? "",
+    version: (existing?.version ?? 0) + 1,
+    allowDirectPush:
+      typeof body.allow_direct_push === "boolean"
+        ? body.allow_direct_push
+        : (existing?.allowDirectPush ?? false),
+    blockForce:
+      force && typeof force.enabled === "boolean"
+        ? !force.enabled
+        : (existing?.blockForce ?? true),
+    blockDelete:
+      deletions && typeof deletions.enabled === "boolean"
+        ? !deletions.enabled
+        : (existing?.blockDelete ?? true),
+    requiredApprovals:
+      reviews && Number.isInteger(reviews.required_approving_review_count)
+        ? Math.max(0, reviews.required_approving_review_count)
+        : (existing?.requiredApprovals ?? 0),
+    dismissStale:
+      reviews && typeof reviews.dismiss_stale_reviews === "boolean"
+        ? reviews.dismiss_stale_reviews
+        : (existing?.dismissStale ?? true),
+    requireUpToDate: true,
+  };
+}
+
+export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
+  // A Korrekt extension for the settings page: the rules themselves, not the
+  // GitHub per-branch shape.
+  api.get("/repos/:owner/:repo/protections", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    return sendJson(
+      c,
+      deps.store.repo(loaded.key).protections.list().map((rule) => ({
+        pattern: rule.pattern,
+        allow_direct_push: rule.allowDirectPush,
+        block_force: rule.blockForce,
+        block_delete: rule.blockDelete,
+        required_approvals: rule.requiredApprovals,
+        dismiss_stale: rule.dismissStale,
+        require_up_to_date: rule.requireUpToDate,
+      })),
+    );
+  });
+
+  api.get("/repos/:owner/:repo/branches/:branch/protection", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const branch = branchFromPath(c);
+    const repo = deps.store.repo(loaded.key);
+    const refname = `refs/heads/${branch}`;
+    const rule = repo.protections
+      .list()
+      .find((candidate) =>
+        candidate.pattern.endsWith("*")
+          ? refname.startsWith(candidate.pattern.slice(0, -1))
+          : candidate.pattern === refname,
+      );
+    return sendJson(c, ruleJson(deps, loaded.key, branch, rule));
+  });
+
+  api.put("/repos/:owner/:repo/branches/:branch/protection", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const branch = branchFromPath(c);
+    if (!branch) return unprocessable(c, "A branch is required.");
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const repo = deps.store.repo(loaded.key);
+    const pattern = `refs/heads/${branch}`;
+    const existing = repo.protections.get(pattern);
+    const rule = applyBody(existing, body);
+    rule.id = pattern;
+    rule.pattern = pattern;
+    repo.protections.put(rule, existing?.version ?? 0);
+    return sendJson(c, ruleJson(deps, loaded.key, branch, rule));
+  });
+
+  api.delete("/repos/:owner/:repo/branches/:branch/protection", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const branch = branchFromPath(c);
+    const pattern = `refs/heads/${branch}`;
+    const repo = deps.store.repo(loaded.key);
+    const existing = repo.protections.get(pattern);
+    if (existing) repo.protections.delete(existing.id, existing.version);
+    return c.body(null, 204);
+  });
+}

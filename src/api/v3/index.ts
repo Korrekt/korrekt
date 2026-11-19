@@ -10,6 +10,10 @@ import {
 import { registerGitDataRoutes, registerContentsRoutes } from "./git-data";
 import { registerIssueRoutes } from "./issues";
 import { registerPullRoutes } from "./pulls";
+import { registerProtectionRoutes } from "./protection";
+import { registerNotificationRoutes } from "./notifications";
+import { registerSearchRoutes } from "./search";
+import { registerReleaseRoutes } from "./releases";
 import { registerRepositoryRoutes } from "./repos";
 import { registerUserRoutes } from "./users";
 
@@ -60,6 +64,10 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   registerContentsRoutes(api, deps);
   registerIssueRoutes(api, deps);
   registerPullRoutes(api, deps);
+  registerProtectionRoutes(api, deps);
+  registerNotificationRoutes(api, deps);
+  registerSearchRoutes(api, deps);
+  registerReleaseRoutes(api, deps);
 
   api.notFound((c) => apiError(c, 404, "Not Found"));
 
