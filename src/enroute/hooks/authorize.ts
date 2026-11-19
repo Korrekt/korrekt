@@ -3,8 +3,8 @@ import {
   encodeAuthorizeGranted,
   type AccessName,
   type AuthorizeCall,
-  type HookHeader,
 } from "./codec";
+import { credentialFromAuthorization } from "../../auth/credentials";
 import { verifyToken } from "./token";
 
 /**
@@ -32,12 +32,15 @@ export interface AuthorizeDeps {
   /**
    * Whether this repository exists.
    *
-   * D10 says a push may not create a repository, which needs this answer. It is
-   * not wired yet — the registry arrives with the Enroute gRPC client. Until
-   * then an authorised writer could mint a repository by pushing, which is one
-   * reason hooks remain opt-in.
+   * D10 says a push may not create a repository, so this is the answer the
+   * registry cache provides. A cache that has never loaded must not answer;
+   * `registryReady` is how the route knows to fail closed instead.
    */
   repoExists?: (repoKey: string) => boolean;
+  /** False until the registry has loaded at least once. */
+  registryReady?: () => boolean;
+  /** Revoked `jti`s (D24). */
+  isRevoked?: (jti: string) => boolean;
 }
 
 export function decideAuthorize(
@@ -53,10 +56,13 @@ export function decideAuthorize(
     return unauthorised(HELP_MISCONFIGURED);
   }
 
-  const token = credentialOf(call.headers);
+  const authorization = call.headers.find(
+    (header) => header.name.toLowerCase() === "authorization",
+  )?.value;
+  const token = credentialFromAuthorization(authorization);
   if (!token) return unauthorised(HELP);
 
-  const result = verifyToken(token, secret, now);
+  const result = verifyToken(token, secret, now, { isRevoked: deps.isRevoked });
   if (!result.ok) {
     // Logged, never returned: which check failed is not the caller's business.
     console.warn(`[authorize] token rejected: ${result.reason}`);
@@ -92,41 +98,6 @@ function unauthorised(help: string): Uint8Array {
  */
 function repoKeyFromPath(repoPath: string): string {
   return repoPath.replace(/^\/+/, "").replace(/\.git$/, "");
-}
-
-/**
- * Pull the access token out of the Git request headers.
- *
- * Git sends `Basic base64(<user>:<password>)` and `gh` sends `Bearer`. The
- * username is ignored on purpose: the Git client is the one party that must not
- * be believed about who it is, so identity comes from the token's claims.
- */
-function credentialOf(headers: HookHeader[]): string | undefined {
-  const authorization = headers.find(
-    (header) => header.name.toLowerCase() === "authorization",
-  )?.value;
-
-  if (!authorization) return undefined;
-
-  const separator = authorization.indexOf(" ");
-  if (separator === -1) return undefined;
-
-  const scheme = authorization.slice(0, separator).toLowerCase();
-  const value = authorization.slice(separator + 1).trim();
-  if (value === "") return undefined;
-
-  if (scheme === "bearer") return value;
-  if (scheme !== "basic") return undefined;
-
-  let decoded: string;
-  try {
-    decoded = new TextDecoder().decode(Uint8Array.fromBase64(value));
-  } catch {
-    return undefined;
-  }
-
-  const colon = decoded.indexOf(":");
-  return colon === -1 ? decoded : decoded.slice(colon + 1);
 }
 
 /**

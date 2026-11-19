@@ -48,6 +48,28 @@ export class Reader {
     }
   }
 
+  /**
+   * A 64-bit varint, for the fields that are genuinely 64-bit: object sizes and
+   * timestamps. Negative int32 values arrive as ten-byte two's-complement
+   * varints, which `varint()` refuses; this reads them without losing the low
+   * bits.
+   */
+  #varint64(): bigint {
+    let result = 0n;
+    let shift = 0n;
+
+    for (;;) {
+      const byte = this.#buf[this.#pos++];
+      if (byte === undefined) throw new Error("truncated varint");
+
+      result |= BigInt(byte & 0x7f) << shift;
+      if ((byte & 0x80) === 0) return result;
+
+      shift += 7n;
+      if (shift > 63n) throw new Error("varint exceeds 64 bits");
+    }
+  }
+
   /** The next field number and wire type. */
   tag(): { field: number; wire: number } {
     const value = this.#varint();
@@ -56,6 +78,16 @@ export class Reader {
 
   varint(): number {
     return this.#varint();
+  }
+
+  /** A 64-bit unsigned value, as a JS number. Sizes in this contract fit. */
+  uint64(): number {
+    return Number(this.#varint64());
+  }
+
+  /** A signed int32, which protobuf encodes as a two's-complement varint. */
+  int32(): number {
+    return Number(BigInt.asIntN(32, this.#varint64()));
   }
 
   /** A length-delimited payload, as a view into the original buffer. */
@@ -81,7 +113,7 @@ export class Reader {
   skip(wire: number): void {
     switch (wire) {
       case WIRE_VARINT:
-        this.#varint();
+        this.#varint64();
         return;
       case WIRE_I64:
         this.#pos += 8;
@@ -123,25 +155,47 @@ export function expectWire(wire: number, expected: number, field: string): void 
  * emits, even when the body is empty.
  */
 export class Writer {
-  readonly #out: number[] = [];
+  #buf = new Uint8Array(64);
+  #len = 0;
 
   get length(): number {
-    return this.#out.length;
+    return this.#len;
+  }
+
+  #ensure(extra: number): void {
+    const needed = this.#len + extra;
+    if (needed <= this.#buf.length) return;
+
+    let size = this.#buf.length * 2;
+    while (size < needed) size *= 2;
+
+    const next = new Uint8Array(size);
+    next.set(this.#buf.subarray(0, this.#len));
+    this.#buf = next;
+  }
+
+  #byte(value: number): void {
+    this.#ensure(1);
+    this.#buf[this.#len++] = value;
+  }
+
+  #varintBig(value: bigint): void {
+    let remaining = value;
+
+    while (remaining > 0x7fn) {
+      this.#byte(Number(remaining & 0x7fn) | 0x80);
+      remaining >>= 7n;
+    }
+
+    this.#byte(Number(remaining));
   }
 
   #varint(value: number): void {
-    let remaining = value;
-
-    while (remaining > 0x7f) {
-      this.#out.push((remaining & 0x7f) | 0x80);
-      remaining = Math.floor(remaining / 128);
-    }
-
-    this.#out.push(remaining);
+    this.#varintBig(BigInt(value));
   }
 
   tag(field: number, wire: number): this {
-    this.#varint((field << 3) | wire);
+    this.#varintBig(BigInt((field << 3) | wire));
     return this;
   }
 
@@ -149,6 +203,22 @@ export class Writer {
   varint(field: number, value: number): this {
     if (value === 0) return this;
     return this.tag(field, 0), this.#varint(value), this;
+  }
+
+  /** A 64-bit unsigned field. Zero is omitted, per proto3. */
+  uint64(field: number, value: number | bigint): this {
+    const wide = BigInt(value);
+    if (wide === 0n) return this;
+    return this.tag(field, 0), this.#varintBig(wide), this;
+  }
+
+  /**
+   * A signed int32 field, encoded as protobuf does: ten bytes of
+   * two's-complement varint for a negative value.
+   */
+  int32(field: number, value: number): this {
+    if (value === 0) return this;
+    return this.tag(field, 0), this.#varintBig(BigInt.asUintN(64, BigInt(value))), this;
   }
 
   bool(field: number, value: boolean): this {
@@ -160,7 +230,9 @@ export class Writer {
 
     this.tag(field, 2);
     this.#varint(value.length);
-    for (const byte of value) this.#out.push(byte);
+    this.#ensure(value.length);
+    this.#buf.set(value, this.#len);
+    this.#len += value.length;
     return this;
   }
 
@@ -172,12 +244,15 @@ export class Writer {
   /** Always emits the field, because a message field's presence carries meaning. */
   message(field: number, body: Writer): this {
     this.tag(field, 2);
-    this.#varint(body.length);
-    for (const byte of body.finish()) this.#out.push(byte);
+    const bytes = body.finish();
+    this.#varint(bytes.length);
+    this.#ensure(bytes.length);
+    this.#buf.set(bytes, this.#len);
+    this.#len += bytes.length;
     return this;
   }
 
   finish(): Uint8Array {
-    return Uint8Array.from(this.#out);
+    return this.#buf.slice(0, this.#len);
   }
 }
