@@ -26,6 +26,11 @@ store objects, or compute diffs. [Enroute](https://enroute.sh) does all of that.
 Korrekt owns the parts Enroute deliberately does not: who you are, what you may
 do, and the review workflow.
 
+It is also, by decision, **HTTPS-only and without Git LFS** (D1, D20). There is no
+`git@host:owner/repo.git` and there are no LFS pointers. If either is a
+requirement, Korrekt is the wrong tool — that is a routing decision, not
+something to work around.
+
 ```
 git / gh / VS Code
         │ HTTPS

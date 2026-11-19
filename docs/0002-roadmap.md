@@ -40,7 +40,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Feature | Status |
 |---|---|
 | Git over HTTPS | ✅ |
-| Git over SSH | ⚠️ Enroute serves smart HTTP only (open question 7) |
+| Git over SSH | ⚠️ excluded by decision (D1, D20) |
 | Personal access tokens | 🔨 mintable, no UI |
 | OIDC / SSO sign-in | ⬜ |
 | 2FA | ⚠️ delegated to the IdP |
@@ -56,7 +56,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Commit history and diffs | ⬜ |
 | Branches and tags | ⬜ |
 | Releases | ⬜ |
-| Git LFS | ⚠️ Enroute has none |
+| Git LFS | ⚠️ excluded by decision (D20) |
 | Mirroring (pull/push) | ⬜ Enroute can do it; unexposed |
 | Webhooks | ⬜ via `post_receive` |
 
@@ -70,9 +70,9 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Reviews and approvals | ⬜ |
 | Merge strategies (merge / squash / rebase) | ⬜ |
 | Merge queue | ⬜ Enroute documents the pattern |
-| Notifications | ⬜ (open question 10) |
+| Notifications | ⬜ (open question 8) |
 | Stars, watches | ⬜ |
-| Search | ⬜ (open question 11) |
+| Search | ⬜ (open question 9) |
 
 ### Policy
 
@@ -109,7 +109,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Feature | Status |
 |---|---|
 | Backup and restore | ⬜ |
-| Admin surface | ⬜ ❔ depends on open question 12 |
+| Admin surface | ⬜ ❔ depends on open question 10 |
 | Observability (logs, metrics) | ⬜ |
 | Upgrade path | ⚠️ Enroute has no rolling upgrade; pin and migrate |
 
@@ -181,7 +181,7 @@ create` (REST path).
 
 ### Phase 8 — Organisation surface
 
-- Orgs and teams, or an explicit decision to stay claims-only (open question 12).
+- Orgs and teams, or an explicit decision to stay claims-only (open question 10).
 - Notifications, search, releases, webhooks.
 
 ### Phase 9 — Operations
@@ -195,8 +195,8 @@ so nobody discovers them by surprise.
 
 | Divergence | Cause | Mitigation |
 |---|---|---|
-| No SSH clone | Enroute serves smart HTTP only | Document; revisit if Enroute ships SSH |
-| No Git LFS | Enroute has no LFS | Document; out of scope |
+| No SSH clone | By decision (D1, D20): Enroute serves smart HTTP only | Documented; reopening needs a new decision |
+| No Git LFS | By decision (D20): Enroute has no LFS | Documented; reopening needs a new decision |
 | No built-in CI | Not a runner | Be a target for external CI via `post_receive` |
 | No rolling upgrade | Enroute requires all nodes on one release | Pin versions; migrate by copying repos |
 | Single writer process | D7's JSONL projection | SQLite escape hatch; no horizontal scaling yet |

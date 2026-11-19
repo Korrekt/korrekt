@@ -190,6 +190,8 @@ Code is not "done" until all four hold:
 
 ## Stop line
 
-After 1.5, stop and decide open question 1 from the architecture doc: **is tier 2 in scope?**
-That single answer determines whether the project is "a Git host that repository tooling
-accepts" or "a forge that `gh pr` accepts", and the two are very different sizes.
+After 1.5, continue into Phase 2 of [0002-roadmap.md](./0002-roadmap.md).
+
+The question this line used to ask — *is tier 2 in scope?* — was answered on 2026-11-19:
+it is (D17). The project is committed to being "a forge that `gh pr` accepts", not merely
+a Git host that repository tooling tolerates.

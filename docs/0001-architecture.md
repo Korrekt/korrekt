@@ -45,6 +45,10 @@ code path.
 *Consequences:* `git` needs an HTTP credential. Credential helpers, `netrc`, and `gh`
 token storage are the only mechanisms users need.
 
+This is permanent, not a temporary limitation: decided 2026-11-19 and recorded again as
+D20. People arriving from Forgejo will type `git@host:owner/repo.git`; it will not work,
+and that is a documented divergence rather than an oversight.
+
 ### D2 — Everything containerized, image versions pinned
 
 Enroute runs from `ghcr.io/enroute-sh/enroute:0.4.0`, never `latest` and never
@@ -379,6 +383,23 @@ made this project interesting in the first place.
 - Consequence worth stating: the UI is built *after* the API for each feature, so there is
   a visible delay between "the API supports it" and "you can click on it".
 
+### D20 — No SSH and no Git LFS, by decision
+
+Neither is a gap waiting to be filled. Git LFS is out of scope because Enroute has no LFS;
+SSH is out of scope because D1 chose HTTPS-only. Both are permanent product decisions as
+of 2026-11-19.
+
+*Why:* A substitute for a mature product is judged by what it does, and an unexplained
+absence reads as a bug. Recording the exclusions as decisions keeps the parity matrix in
+`docs/0002-roadmap.md` honest, and stops future work from treating them as unclaimed
+backlog.
+
+*Consequences:*
+- Both appear in the divergence list and in the README.
+- If a repository needs LFS, or a workflow needs `git@`, Korrekt is the wrong tool. That is
+  a routing decision for whoever operates it, not something to work around.
+- Reopening either needs a new decision in this document, not a ticket.
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
@@ -425,25 +446,20 @@ Each of these is a decision not yet made. None blocks the next phase.
 5. **Target GHES version** to emulate, since clients gate features on the reported version.
 6. **UI rendering approach.** Server-rendered Hono JSX with no build step (recommended,
    fits D14/D15 and the single-process constraint) versus a client-side app on the API.
-7. **SSH transport.** D1 commits to HTTPS-only because Enroute serves smart HTTP only. As a
-   Forgejo replacement this is the most visible divergence: users expect
-   `git@host:owner/repo.git`. Options: document it and stop, or add an SSH front-end that
-   translates to HTTP when Enroute supports it.
-8. **Git LFS.** Enroute has none. Out of scope until it does; must be stated in the
-   divergence list rather than left to be discovered.
-9. **CI / Actions.** Out of scope as a feature. The plan is to be a *target* for external
+7. **CI / Actions.** Out of scope as a feature. The plan is to be a *target* for external
    CI via `post_receive` and webhooks, not a runner. Forgejo ships Act; Korrekt would not.
-10. **Notifications.** In-app only to begin with, or email as well? Depends on an SMTP story
-    nobody has scoped.
-11. **Search.** Full-text over issues and pull requests needs an actual index. `bun:sqlite`
-    FTS5 is the likely answer and may arrive together with the D7 trigger.
-12. **Organisations and teams.** D5 derives permissions from IdP group claims. Whether
+8. **Notifications.** In-app only to begin with, or email as well? Depends on an SMTP story
+   nobody has scoped.
+9. **Search.** Full-text over issues and pull requests needs an actual index. `bun:sqlite`
+   FTS5 is the likely answer and may arrive together with the D7 trigger.
+10. **Organisations and teams.** D5 derives permissions from IdP group claims. Whether
     Korrekt also stores orgs and teams of its own is unresolved, and decides how much of
     the admin surface exists.
 
 Resolved: ~~app framework~~ — Hono on Bun (D15). ~~gRPC client~~ — hand-rolled on
 `node:http2` (D16). ~~GraphQL in scope~~ — yes (D17). ~~Product target~~ — a Forgejo
-replacement (D18). ~~UI as a client of the API~~ — yes (D19).
+replacement (D18). ~~UI as a client of the API~~ — yes (D19). ~~SSH transport~~ — excluded,
+permanent (D20). ~~Git LFS~~ — excluded, permanent (D20).
 
 ## Verification log
 
