@@ -25,9 +25,12 @@ Everything below is in service of those seven sentences.
 |---|---|
 | Git over HTTPS, authenticated | **works** |
 | Hook signature verification | **works** |
-| Access tokens (mint via CLI) | **works** |
-| `authorize`: who may read/write | **works**, except repo existence |
-| Everything above the Git transport | **not started** |
+| Access tokens (CLI and browser, with revocation) | **works** |
+| `authorize`: who may read/write, including repo existence | **works** |
+| Browser sessions and development login | **works**; OIDC pending |
+| REST tier 1 and repository browsing | **works** |
+| GraphQL subset for `gh repo` | **works** |
+| Issues, pull requests, policy, operations | **not started** |
 
 `docs/phase-0-1-checklist.md` holds the detailed, ticked-off version of the current phase.
 
@@ -41,8 +44,8 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 |---|---|
 | Git over HTTPS | ✅ |
 | Git over SSH | ⚠️ excluded by decision (D1, D20) |
-| Personal access tokens | 🔨 mintable, no UI |
-| OIDC / SSO sign-in | ⬜ |
+| Personal access tokens | ✅ mintable and revocable from the CLI and the UI |
+| OIDC / SSO sign-in | 🔨 sessions and a gated development login; the OIDC flow is pending |
 | 2FA | ⚠️ delegated to the IdP |
 | Anonymous read of public repos | ⬜ (open question 2) |
 
@@ -50,11 +53,11 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 
 | Feature | Status |
 |---|---|
-| Create / rename / delete | ⬜ |
-| Visibility (public / private) | ⬜ |
-| Tree and file browsing | ⬜ |
-| Commit history and diffs | ⬜ |
-| Branches and tags | ⬜ |
+| Create / rename / delete | 🔨 create and delete work; rename is unsupported by Enroute |
+| Visibility (public / private) | ✅ |
+| Tree and file browsing | ✅ |
+| Commit history and diffs | 🔨 history and changed-file lists; patch text is not generated |
+| Branches and tags | ✅ |
 | Releases | ⬜ |
 | Git LFS | ⚠️ excluded by decision (D20) |
 | Mirroring (pull/push) | ⬜ Enroute can do it; unexposed |
@@ -87,22 +90,22 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 
 | Feature | Status |
 |---|---|
-| REST `/api/v3` (tier 1) | ⬜ |
-| GraphQL `/api/graphql` (tier 2) | ⬜ committed (D17) |
-| `gh` authentication and repo commands | ⬜ needs tier 1 |
-| `gh pr` / `gh issue`, VS Code PR extension | ⬜ needs tier 2 |
+| REST `/api/v3` (tier 1) | ✅ |
+| GraphQL `/api/graphql` (tier 2) | 🔨 viewer, repository and repository-owner queries; issues and pull requests absent |
+| `gh` authentication and repo commands | ✅ auth status, repo list and repo view |
+| `gh pr` / `gh issue`, VS Code PR extension | ⬜ needs the rest of tier 2 |
 
 ### Web UI
 
 | Feature | Status |
 |---|---|
-| GitHub-like shell: header, tabs, navigation | ⬜ |
-| Repository list and landing pages | ⬜ |
-| File browser, blame | ⬜ |
-| Commit list and diff views | ⬜ |
+| GitHub-like shell: header, tabs, navigation | ✅ |
+| Repository list and landing pages | ✅ |
+| File browser, blame | 🔨 file browser; no blame |
+| Commit list and diff views | 🔨 commit list and changed files; no inline patch |
 | Issue list and issue page | ⬜ |
 | Pull request conversation and diff | ⬜ |
-| Settings pages | ⬜ |
+| Settings pages | 🔨 access tokens; repository settings next |
 
 ### Operations
 

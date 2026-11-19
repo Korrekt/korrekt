@@ -145,7 +145,8 @@ http://api.github.localhost {
 - [x] Minted with `bun run token …` for now; the browser "create token" button arrives with
       the OIDC flow.
 - [x] Expired, tampered and wrongly-signed tokens are refused (`tests/token.test.ts`).
-- [ ] **Accept:** the token authenticates `gh auth login --with-token`. *Needs REST tier 1.*
+- [x] **Accept:** the token authenticates `gh auth login --with-token`, and
+      `gh auth status` succeeds. Verified against the live stack.
 
 ### 1.3 `authorize`
 
@@ -157,9 +158,9 @@ http://api.github.localhost {
 - [x] Read/write from group claims (`korrekt:<owner>:read|write`, where write implies read),
       not from a table (D5).
 - [x] `ACCESS_UNSPECIFIED` refused rather than guessed at.
-- [ ] `DENIAL_NOT_FOUND` for a repository the registry does not know (D10). **Not wired:**
-      it needs the repository registry, which arrives with the Enroute gRPC client. Until
-      then an authorised writer can mint a repository by pushing.
+- [x] `DENIAL_NOT_FOUND` for a repository the registry does not know (D10). The registry
+      cache reads `ListRepositories`; a cache that has never loaded fails the hook with a
+      500 rather than answering not-found.
 - [x] **Accept:** anonymous is challenged; a read token clones; a read token cannot push
       (403); a write token pushes; both URL spellings of a repo resolve to one key.
 
@@ -168,20 +169,21 @@ http://api.github.localhost {
 Minimum set: `/user`, `/meta`, `/rate_limit`, `/repos/{o}/{r}`, `/repos/{o}/{r}/contents/{path}`,
 `/repos/{o}/{r}/git/{refs,commits,trees,blobs}`.
 
-- [ ] `Accept: application/vnd.github+json` honoured.
-- [ ] `Link` header pagination; `ETag` + `304` on immutable resources.
-- [ ] `X-OAuth-Scopes` emitted — `gh auth status` reads it.
-- [ ] `X-RateLimit-*` and `X-GitHub-Api-Version` emitted for other clients. Verified not to be
-      `gh`-blocking in 2.45.0, so do not spend a day on them.
-- [ ] **Accept:** `gh repo list`, `gh repo view acme/widgets`, `gh api /user` all succeed
-      against `github.localhost`.
+- [x] `Accept: application/vnd.github+json` honoured.
+- [x] `Link` header pagination; `ETag` + `304` on immutable resources.
+- [x] `X-OAuth-Scopes` emitted — `gh auth status` reads it.
+- [x] `X-RateLimit-*` and `X-GitHub-Api-Version` emitted for other clients.
+- [x] **Accept:** `gh repo list <owner>`, `gh repo view acme/widgets`, `gh api /user` all
+      succeed against `github.localhost`. `gh` 2.45 uses `/graphql` for these, so the
+      GraphQL viewer/repository/repository-owner subset also had to land.
 
 ### 1.5 Phase 1 exit
 
 Code is not "done" until all four hold:
 
 - [x] `git push` and `git clone` work over HTTPS with a token.
-- [ ] `gh auth login --hostname github.localhost --with-token` then `gh repo list` works.
+- [x] `gh auth login --hostname github.localhost --with-token` then `gh repo list <owner>`
+      works.
 - [ ] A push to a branch that policy forbids is refused with a human-readable `reason`.
 - [ ] `post_receive` is treated as advisory only: a CI-visible state exists that reconciles
       from `ListRefs`, not solely from the hook.

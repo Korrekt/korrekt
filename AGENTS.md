@@ -52,8 +52,8 @@ bun check             # must be clean before every commit (`tsc --noEmit`, built
 bun run dev           # app outside compose
 ```
 
-Dependencies are deliberately minimal — Hono is currently the **only** runtime
-dependency, and the goal is to keep it that way. Before adding one, check whether Bun
+Dependencies are deliberately minimal — Hono and `graphql` (explicitly named by
+D8) are the runtime dependencies, and the goal is to keep it that way. Before adding one, check whether Bun
 already ships the API: `Bun.CryptoHasher` (hashing), `crypto.subtle` (Ed25519),
 `bun:sqlite`, `Bun.file`, `Bun.serve`, `Uint8Array.fromBase64`, `bun check`, `bun fmt`.
 
@@ -70,7 +70,14 @@ which matches the pinned image. **Read it instead of fetching from the web.**
 |---|---|
 | `docs/0001-architecture.md` | Every decision, D1–D19, with consequences |
 | `docs/0002-roadmap.md` | Forgejo parity matrix, phases, risks, divergences |
-| `docs/phase-0-1-checklist.md` | The current phase, step by step, with acceptance criteria |
+| `docs/phase-0-1-checklist.md` | Phase 0–1, step by step, with acceptance criteria |
+| `src/enroute/grpc/` | Hand-rolled HTTP/2 gRPC client (D16) |
+| `src/enroute/api/` | Typed Enroute calls and the repository registry |
+| `src/store/` | Append-only JSONL review state and its projection (D7) |
+| `src/api/v3/` | REST tier 1 |
+| `src/api/graphql/` | The GraphQL subset `gh` asks for |
+| `src/auth/` | Tokens, JWE sessions and credentials |
+| `src/web/` | Server-rendered Hono JSX pages (D22) |
 | `.reference/enroute/docs/reference/hooks.md` | Every hook field |
 | `.reference/enroute/docs/reference/verify-the-signature.md` | Signing spec and test vector |
 | `.reference/enroute/skills/build-on-enroute/references/signature.md` | The signing base, step by step |
@@ -100,6 +107,12 @@ The hook path is security-critical. Tests are not optional there.
   cannot be tested.
 - Route tests go through `createApp({ ... })` with injected options rather than
   the module-level `app`, so no file system or environment is involved.
+- API and UI tests use a fake `EnrouteClient` and a temporary store; the only
+  tests that need a real container are opt-in (`KORREKT_INTEGRATION=1`).
+- The GraphQL subset is grown by capturing what `gh` sends with `GH_DEBUG=api`,
+  not by guessing. Add the captured shape to `tests/api.test.ts`.
+- `Bun.markdown` passes raw HTML through. User content must be escaped first and
+  the generated links allowlisted (`src/lib/markdown.ts`).
 
 ## Style
 

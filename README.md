@@ -7,14 +7,17 @@ difference.
 *Korrekt* is Swedish for *correct*. That is the whole ambition: nothing clever in
 the interface, everything correct underneath.
 
-- **Status:** early. Git over HTTPS works with tokens and permissions; almost
-  nothing above the transport does yet.
+- **Status:** early but usable. Git over HTTPS works with tokens and
+  permissions; REST tier 1, a GraphQL subset, browser sessions and repository
+  browsing are in place. Issues, pull requests and policy are next.
 - **Scope:** a personal hobby project. Built in spare time, on personal
   hardware, at personal expense.
 - **Goal:** a self-hosted replacement for Forgejo, with a web UI that looks and
   behaves like GitHub.
-- **There is no web UI yet.** Deliberately: the UI is a client of Korrekt's own
-  API (D19), so the API comes first for every feature.
+- **The web UI is a client of Korrekt's own API** (D19). It signs in with an
+  OIDC session (or the env-gated development login), then reads repositories,
+  trees, blobs, commits and branches through the same REST surface `gh` uses.
+  Issues and pull requests do not exist yet.
 
 [`docs/0002-roadmap.md`](docs/0002-roadmap.md) is the honest list of how far that
 is from here.
@@ -74,6 +77,20 @@ Everything is containerized. Nothing is installed on the host.
 docker compose up -d --build
 ```
 
+For the browser UI, set a session secret and, locally, enable development
+sign-in:
+
+```sh
+echo 'KORREKT_SESSION_SECRET='$(openssl rand -base64 32) >> .env
+echo 'KORREKT_DEV_LOGIN=1' >> .env
+docker compose up -d
+```
+
+`KORREKT_DEV_LOGIN=1` makes a session from whatever identity you type. Never
+enable it on a host other people can reach. With an OIDC issuer configured,
+browser sign-in uses that instead; the OIDC flow is the remaining piece of the
+identity work.
+
 Then, in another directory:
 
 ```sh
@@ -124,8 +141,15 @@ bun run dev # run the app outside compose
 
 | Path | What |
 |---|---|
-| `src/app.ts` | The whole HTTP surface. One Hono app. |
+| `src/app.ts` | The HTTP surface: hooks, REST, GraphQL and the UI |
 | `src/enroute/hooks/` | Signature verification and the hook contract |
+| `src/enroute/grpc/` | The hand-rolled HTTP/2 gRPC client |
+| `src/enroute/api/` | Typed Enroute calls and the repository registry |
+| `src/store/` | Append-only JSONL review state and its projection |
+| `src/api/v3/` | REST tier 1 |
+| `src/api/graphql/` | The GraphQL subset `gh` asks for |
+| `src/auth/` | Access tokens, sessions and credentials |
+| `src/web/` | Server-rendered Hono JSX pages |
 | `proto/` | Enroute's `.proto` files, vendored from the pinned tag |
 | `tests/` | `bun test` unit and route tests |
 | `docs/0001-architecture.md` | Every decision, and why |
@@ -148,6 +172,27 @@ These exist because getting them wrong is silent, not because they are style.
 5. **A merge is a commit Korrekt pushes.** Moving a ref through the API skips
    `pre_receive`, and therefore skips every policy check Korrekt has.
 6. **One writer process.** The JSONL projection is safe with exactly one.
+
+## What works today
+
+- `git clone`, `git push` and `git fetch` over HTTPS, with access tokens and
+  group-based permissions.
+- `authorize`, `pre_receive`, `post_receive` and `visible_refs` hook handling.
+  A repository the registry does not know answers `DENIAL_NOT_FOUND`, so a push
+  cannot mint one.
+- REST tier 1 under `/api/v3`: users, `/meta`, `/rate_limit`, repository
+  create/get/patch/delete, contents, refs, trees, blobs, branches, tags,
+  commits and compare. `gh auth status`, `gh repo list <owner>` and
+  `gh repo view` work against it.
+- A GraphQL endpoint at `/graphql` and `/api/graphql` with the viewer,
+  repository and repository-owner queries `gh` uses for those commands.
+- A browser UI for the repository list, README, tree, file, commit list, commit
+  page, branches, tags and access tokens.
+
+Not built yet: issues, pull requests, reviews, branch protection enforcement,
+notifications, search, releases, webhooks, the organisation surface, and the
+operations work in Phase 9. [`docs/0002-roadmap.md`](docs/0002-roadmap.md) keeps
+that list honest.
 
 ## License
 
