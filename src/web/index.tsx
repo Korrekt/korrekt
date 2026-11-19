@@ -444,11 +444,24 @@ export function createWeb(deps: WebDeps): Hono {
           pull_request?: unknown;
         }>;
       }>(c, `/search/issues?q=${encodeURIComponent(query)}&per_page=50`))?.items ?? [];
+    const code =
+      (await apiJson<{
+        items: Array<{
+          name: string;
+          path: string;
+          html_url: string;
+          repository: { full_name: string };
+          text_matches?: Array<{ fragment: string }>;
+        }>;
+      }>(c, `/search/code?q=${encodeURIComponent(query)}&per_page=50`))?.items ?? [];
 
-    return c.render(<SearchPage query={query} repos={repos} issues={issues} viewer={login} />, {
-      title: `Search: ${query}`,
-      viewer: login ? { login } : null,
-    });
+    return c.render(
+      <SearchPage query={query} repos={repos} issues={issues} code={code} viewer={login} />,
+      {
+        title: `Search: ${query}`,
+        viewer: login ? { login } : null,
+      },
+    );
   });
 
 

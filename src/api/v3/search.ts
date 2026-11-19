@@ -134,7 +134,145 @@ function issueSearchJson(
   };
 }
 
+interface CodeFilters {
+  text: string;
+  repo?: string;
+  path?: string;
+}
+
+function parseCodeQuery(raw: string): CodeFilters {
+  const filters: CodeFilters = { text: "" };
+  const words: string[] = [];
+  for (const part of raw.split(/\s+/)) {
+    if (part === "") continue;
+    const [qualifier, ...rest] = part.split(":");
+    const value = rest.join(":");
+    if (value && qualifier === "repo") filters.repo = value;
+    else if (value && qualifier === "path") filters.path = value.toLowerCase();
+    else if (value && qualifier === "language") {
+      // Language is a hint; the scan is textual, so it does not narrow files.
+    } else words.push(part);
+  }
+  filters.text = words.join(" ").toLowerCase();
+  return filters;
+}
+
+function snippet(text: string, index: number, length: number): string {
+  const start = Math.max(0, index - 120);
+  const end = Math.min(text.length, index + length + 120);
+  return text.slice(start, end);
+}
+
 export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
+  api.get("/search/code", async (c) => {
+    const claims = c.get("claims");
+    const filters = parseCodeQuery(c.req.query("q") ?? "");
+
+    if (filters.text.length < 2) {
+      return sendJson(c, { total_count: 0, incomplete_results: false, items: [] });
+    }
+
+    const MAX_RESULTS = 100;
+    const MAX_FILES = 500;
+    const MAX_BYTES = 8 * 1024 * 1024;
+    const MAX_FILE_BYTES = 256 * 1024;
+    const items: Array<Record<string, unknown>> = [];
+    let files = 0;
+    let bytes = 0;
+    let incomplete = false;
+
+    for (const key of deps.registry.keys()) {
+      if (filters.repo && key !== filters.repo) continue;
+      if (items.length >= MAX_RESULTS || files >= MAX_FILES || bytes >= MAX_BYTES) {
+        incomplete = true;
+        break;
+      }
+
+      let repo;
+      try {
+        repo = await deps.enroute.getRepository(key);
+      } catch {
+        continue;
+      }
+      const meta = metaFor(deps, key, repo, claims);
+      if (!canRead(claims, key, meta)) continue;
+
+      let branch = meta.defaultBranch;
+      try {
+        const refs = await deps.enroute.listRefs(key);
+        branch = refs.defaultBranch.replace(/^refs\/heads\//, "") || branch;
+      } catch {
+        continue;
+      }
+
+      let tree;
+      try {
+        tree = await deps.enroute.listTree(key, branch);
+      } catch {
+        continue;
+      }
+      if (tree.entries.length > 2000) incomplete = true;
+
+      for (const entry of tree.entries.slice(0, 2000)) {
+        if (items.length >= MAX_RESULTS || files >= MAX_FILES || bytes >= MAX_BYTES) {
+          incomplete = true;
+          break;
+        }
+        if (entry.kind !== "blob") continue;
+        if (filters.path && !entry.path.toLowerCase().includes(filters.path)) continue;
+
+        files++;
+        let object;
+        try {
+          object = await deps.enroute.getObject(key, entry.objectId, {
+            maxBytes: MAX_FILE_BYTES,
+          });
+        } catch {
+          continue;
+        }
+        if (object.header.kind !== "blob") continue;
+        bytes += object.data.length;
+        if (object.data.subarray(0, 8000).includes(0)) continue;
+
+        const text = new TextDecoder().decode(object.data);
+        const index = text.toLowerCase().indexOf(filters.text);
+        if (index === -1) continue;
+
+        const fragment = snippet(text, index, filters.text.length);
+        const offset = Math.max(0, index - 120);
+        const line = text.slice(0, index).split("\n").length;
+        const url = apiUrl(deps, `/repos/${key}/contents/${entry.path}`);
+        items.push({
+          name: entry.path.split("/").pop() ?? entry.path,
+          path: entry.path,
+          sha: entry.objectId,
+          url,
+          html_url: htmlUrl(deps, `/${key}/blob/${branch}/${entry.path}#L${line}`),
+          git_url: apiUrl(deps, `/repos/${key}/git/blobs/${entry.objectId}`),
+          repository: repositoryJson(deps, meta, repo, claims),
+          score: 1,
+          text_matches: [
+            {
+              object_url: url,
+              object_type: "FileContent",
+              property: "content",
+              fragment,
+              matches: [{ text: text.slice(index, index + filters.text.length), indices: [index - offset, index - offset + filters.text.length] }],
+            },
+          ],
+        });
+      }
+    }
+
+    const page = pagination(c);
+    setLink(c, items.length, page);
+    return sendJson(c, {
+      total_count: items.length,
+      incomplete_results: incomplete,
+      items: paginate(items, page),
+    });
+  });
+
   api.get("/search/repositories", async (c) => {
     const claims = c.get("claims");
     const filters = parseQuery(c.req.query("q") ?? "");

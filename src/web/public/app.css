@@ -215,3 +215,13 @@ select { padding: 7px 10px; border: 1px solid var(--border); border-radius: var(
 .danger {
   color: var(--danger, #cf222e);
 }
+
+.search-fragment {
+  margin: 6px 0 0;
+  padding: 8px;
+  max-height: 8rem;
+  overflow: auto;
+  border-radius: 4px;
+  background: var(--code-bg, #f6f8fa);
+  font-size: 12px;
+}

@@ -1372,10 +1372,38 @@ export function SearchPage(props: {
     pull_request?: unknown;
   }>;
   viewer: string | null;
+  code?: Array<{
+    name: string;
+    path: string;
+    html_url: string;
+    repository: { full_name: string };
+    text_matches?: Array<{ fragment: string }>;
+  }>;
 }) {
   return (
     <div>
       <h1>Search results for “{props.query}”</h1>
+      <h2>Code</h2>
+      {props.code && props.code.length > 0 ? (
+        <ul class="simple-list">
+          {props.code.map((file) => (
+            <li>
+              <div>
+                <a href={file.html_url}>
+                  <code>{file.path}</code>
+                </a>
+                <div class="muted">{file.repository.full_name}</div>
+                {file.text_matches?.[0]?.fragment ? (
+                  <pre class="search-fragment">{file.text_matches[0].fragment}</pre>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty>No code matches.</Empty>
+      )}
+
       <h2>Repositories</h2>
       {props.repos.length === 0 ? (
         <Empty>No repositories match.</Empty>
