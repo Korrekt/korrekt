@@ -1,0 +1,266 @@
+import type { Hono } from "hono";
+
+import { EnrouteError } from "../../enroute/grpc/status";
+import {
+  actorFromClaims,
+  apiError,
+  canRead,
+  canWrite,
+  forbidden,
+  loadRepo,
+  metaFor,
+  newRepositoryMeta,
+  ownerOf,
+  paginate,
+  pagination,
+  repositoryJson,
+  sendJson,
+  setLink,
+  unprocessable,
+  type ApiDeps,
+  type ApiEnv,
+} from "./helpers";
+import type { RepositoryMeta } from "../../store/types";
+
+async function readJson(c: Parameters<typeof apiError>[0]): Promise<Record<string, unknown> | undefined> {
+  try {
+    const value = (await c.req.json()) as unknown;
+    return typeof value === "object" && value !== null
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function boolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function string(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+export async function listRepositoriesFor(
+  c: Parameters<typeof apiError>[0],
+  deps: ApiDeps,
+  ownerFilter?: string,
+): Promise<Response> {
+  const claims = c.get("claims");
+  const visibility = c.req.query("visibility") ?? "all";
+  const sort = c.req.query("sort") ?? "updated";
+  const direction = c.req.query("direction") === "asc" ? 1 : -1;
+
+  const items: Array<{ json: Record<string, unknown>; sortKey: string }> = [];
+
+  for (const key of deps.registry.keys()) {
+    if (ownerFilter && ownerOf(key) !== ownerFilter) continue;
+
+    let repo;
+    try {
+      repo = await deps.enroute.getRepository(key);
+    } catch (error) {
+      // A repository deleted between the registry refresh and this read.
+      if (error instanceof EnrouteError && error.code === 5) continue;
+      throw error;
+    }
+
+    const meta = metaFor(deps, key, repo, claims);
+    if (!canRead(claims, key, meta)) continue;
+    if (visibility === "public" && meta.private) continue;
+    if (visibility === "private" && !meta.private) continue;
+
+    items.push({
+      json: repositoryJson(deps, meta, repo, claims),
+      sortKey:
+        sort === "full_name"
+          ? key
+          : sort === "created"
+            ? String(meta.createdAt)
+            : String(repo.lastPush ?? meta.updatedAt),
+    });
+  }
+
+  items.sort((left, right) =>
+    left.sortKey < right.sortKey ? -direction : left.sortKey > right.sortKey ? direction : 0,
+  );
+
+  const page = pagination(c);
+  setLink(c, items.length, page);
+  return sendJson(c, paginate(items, page).map((item) => item.json));
+}
+
+async function createRepository(
+  c: Parameters<typeof apiError>[0],
+  deps: ApiDeps,
+  owner: string,
+): Promise<Response> {
+  const claims = c.get("claims");
+  const body = await readJson(c);
+  if (!body) return unprocessable(c, "A JSON body is required.");
+
+  const name = string(body.name);
+  if (!name || !/^[A-Za-z0-9._-]+$/.test(name) || name === "." || name === "..") {
+    return unprocessable(c, "Repository name is invalid.");
+  }
+
+  const key = `${owner}/${name}`;
+  if (!canWrite(claims, key)) {
+    return forbidden(c, `You do not have write access to ${owner}.`);
+  }
+
+  const defaultBranch = string(body.default_branch) ?? "main";
+  if (!/^[A-Za-z0-9._/-]+$/.test(defaultBranch) || defaultBranch.startsWith("/")) {
+    return unprocessable(c, "Default branch name is invalid.");
+  }
+
+  let repo;
+  try {
+    repo = await deps.enroute.createRepository({
+      key,
+      defaultBranch: `refs/heads/${defaultBranch}`,
+    });
+  } catch (error) {
+    if (error instanceof EnrouteError) {
+      return apiError(c, 422, `Enroute refused the repository: ${error.message}`);
+    }
+    throw error;
+  }
+
+  const actor = actorFromClaims(claims, deps.publicUrl);
+  const now = deps.now();
+  const existing = deps.store.repositories.get(key);
+  let meta: RepositoryMeta;
+
+  if (existing) {
+    meta = {
+      ...existing,
+      description: string(body.description) ?? existing.description,
+      private: boolean(body.private, existing.private),
+      updatedAt: now,
+      version: existing.version + 1,
+    };
+    deps.store.repositories.put(meta, existing.version);
+  } else {
+    meta = newRepositoryMeta({
+      key,
+      defaultBranch,
+      actor,
+      now,
+      description: string(body.description) ?? "",
+      private: boolean(body.private, true),
+    });
+    deps.store.repositories.put(meta, 0);
+  }
+
+  // The first protection rule every repository gets: the trunk can be moved
+  // only through a pull request, never by a force-push or a delete.
+  const protections = deps.store.repo(key).protections;
+  const pattern = `refs/heads/${meta.defaultBranch}`;
+  if (!protections.has(pattern)) {
+    protections.put(
+      {
+        id: pattern,
+        pattern,
+        allowDirectPush: false,
+        blockForce: true,
+        blockDelete: true,
+        requiredApprovals: 0,
+        dismissStale: true,
+        requireUpToDate: true,
+        version: 1,
+      },
+      0,
+    );
+  }
+
+  if (boolean(body.auto_init, false)) {
+    try {
+      const refs = await deps.enroute.listRefs(key);
+      if (refs.refs.length === 0) {
+        const readme = new TextEncoder().encode(`# ${name}\n`);
+        await deps.enroute.createCommit({
+          key,
+          branch: `refs/heads/${meta.defaultBranch}`,
+          expectedOldCommit: { absent: true },
+          message: "Initial commit",
+          author: {
+            name: actor.name ?? actor.login,
+            email: actor.email ?? `${actor.login}@localhost`,
+          },
+          changes: [{ path: "README.md", put: { content: readme } }],
+        });
+      }
+    } catch (error) {
+      // The repository exists; an initial commit that could not be made is
+      // worth reporting, not worth deleting the repository over.
+      console.error(`[repos] auto_init failed for ${key}: ${(error as Error).message}`);
+    }
+  }
+
+  deps.registry.noteCreated(key);
+  return sendJson(c, repositoryJson(deps, meta, repo, claims), 201);
+}
+
+export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
+  api.get("/user/repos", (c) => listRepositoriesFor(c, deps));
+  api.get("/users/:login/repos", (c) =>
+    listRepositoriesFor(c, deps, c.req.param("login")),
+  );
+
+  api.post("/user/repos", (c) => createRepository(c, deps, c.get("claims").login));
+  api.post("/orgs/:org/repos", (c) =>
+    createRepository(c, deps, c.req.param("org")),
+  );
+
+  api.get("/repos/:owner/:repo", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    return sendJson(
+      c,
+      repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
+    );
+  });
+
+  api.patch("/repos/:owner/:repo", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const requestedBranch = string(body.default_branch);
+    if (requestedBranch && requestedBranch !== loaded.meta.defaultBranch) {
+      return unprocessable(
+        c,
+        "Moving HEAD is not supported: Enroute fixes the default branch at creation.",
+      );
+    }
+
+    const stored = deps.store.repositories.has(loaded.key);
+    const updated: RepositoryMeta = {
+      ...loaded.meta,
+      description: string(body.description) ?? loaded.meta.description,
+      private: boolean(body.private, loaded.meta.private),
+      archived: boolean(body.archived, loaded.meta.archived),
+      updatedAt: deps.now(),
+      version: loaded.meta.version + 1,
+    };
+
+    deps.store.repositories.put(updated, stored ? loaded.meta.version : 0);
+    return sendJson(c, repositoryJson(deps, updated, loaded.repo, loaded.claims));
+  });
+
+  api.delete("/repos/:owner/:repo", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    await deps.enroute.deleteRepository(loaded.key);
+    if (deps.store.repositories.has(loaded.key)) {
+      deps.store.repositories.delete(loaded.key, loaded.meta.version);
+    }
+    deps.registry.noteDeleted(loaded.key);
+
+    return c.body(null, 204);
+  });
+}

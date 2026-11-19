@@ -1,0 +1,521 @@
+import type { Context } from "hono";
+
+import type { EnrouteClient } from "../../enroute/api/client";
+import { EnrouteError } from "../../enroute/grpc/status";
+import type { RepositoryRegistry } from "../../enroute/api/registry";
+import type { TokenClaims } from "../../enroute/hooks/token";
+import type { Actor, RepositoryMeta, Store } from "../../store/types";
+import type { EnrouteRepository } from "../../enroute/api/repository";
+
+export interface ApiDeps {
+  enroute: EnrouteClient;
+  store: Store;
+  registry: RepositoryRegistry;
+  publicUrl: string;
+  /** Where JSON `url` fields point: `/api/v3` on the public host, or the API host. */
+  apiBaseUrl: string;
+  ghesVersion: string;
+  tokenSecret: string | undefined;
+  now: () => number;
+  isRevoked?: (jti: string) => boolean;
+}
+
+export type ApiEnv = { Variables: { claims: TokenClaims } };
+export type ApiContext = Context<ApiEnv>;
+
+export function ownerOf(key: string): string {
+  return key.split("/")[0] ?? "";
+}
+
+export function nameOf(key: string): string {
+  return key.split("/")[1] ?? key;
+}
+
+export function branchName(defaultBranch: string): string {
+  return defaultBranch.replace(/^refs\/heads\//, "") || "main";
+}
+
+export function canWrite(claims: TokenClaims, key: string): boolean {
+  const owner = ownerOf(key);
+  return (
+    claims.groups.includes(`korrekt:${owner}:write`) ||
+    claims.groups.includes("korrekt:admin")
+  );
+}
+
+export function isAdmin(claims: TokenClaims): boolean {
+  return claims.groups.includes("korrekt:admin");
+}
+
+export function canRead(
+  claims: TokenClaims,
+  key: string,
+  meta: Pick<RepositoryMeta, "private">,
+): boolean {
+  if (canWrite(claims, key) || isAdmin(claims)) return true;
+  if (!meta.private) return true;
+  return claims.groups.includes(`korrekt:${ownerOf(key)}:read`);
+}
+
+export function actorFromClaims(claims: TokenClaims, publicUrl: string): Actor {
+  const host = new URL(publicUrl).hostname;
+  return {
+    sub: claims.sub,
+    login: claims.login,
+    ...(claims.name ? { name: claims.name } : {}),
+    email: claims.email ?? `${claims.login}@users.noreply.${host}`,
+  };
+}
+
+export function newRepositoryMeta(input: {
+  key: string;
+  defaultBranch: string;
+  actor: Actor;
+  now: number;
+  description?: string;
+  private?: boolean;
+}): RepositoryMeta {
+  return {
+    id: input.key,
+    key: input.key,
+    description: input.description ?? "",
+    private: input.private ?? true,
+    archived: false,
+    defaultBranch: branchName(input.defaultBranch),
+    createdAt: input.now,
+    updatedAt: input.now,
+    createdBy: input.actor,
+    version: 1,
+  };
+}
+
+function synthesizedMeta(
+  key: string,
+  repo: EnrouteRepository,
+  now: number,
+  claims: TokenClaims,
+  publicUrl: string,
+): RepositoryMeta {
+  return {
+    id: key,
+    key,
+    description: "",
+    // A repository predating metadata is private until somebody says
+    // otherwise. Defaulting to public would disclose it to every token.
+    private: true,
+    archived: false,
+    defaultBranch: branchName(repo.defaultBranch),
+    createdAt: repo.lastPush ?? now,
+    updatedAt: repo.lastPush ?? now,
+    createdBy: actorFromClaims(claims, publicUrl),
+    version: 1,
+  };
+}
+
+/** The metadata a route should use, without writing a synthetic record. */
+export function metaFor(
+  deps: ApiDeps,
+  key: string,
+  repo: EnrouteRepository,
+  claims: TokenClaims,
+): RepositoryMeta {
+  return (
+    deps.store.repositories.get(key) ??
+    synthesizedMeta(key, repo, deps.now(), claims, deps.publicUrl)
+  );
+}
+
+export interface LoadedRepo {
+  key: string;
+  owner: string;
+  name: string;
+  meta: RepositoryMeta;
+  repo: EnrouteRepository;
+  claims: TokenClaims;
+}
+
+export async function loadRepo(
+  c: ApiContext,
+  deps: ApiDeps,
+  access: "read" | "write",
+): Promise<LoadedRepo | Response> {
+  const owner = c.req.param("owner") ?? "";
+  const name = c.req.param("repo") ?? "";
+  const key = `${owner}/${name}`;
+  const claims = c.get("claims");
+
+  let repo: EnrouteRepository;
+  try {
+    repo = await deps.enroute.getRepository(key);
+  } catch (error) {
+    if (error instanceof EnrouteError && error.code === 5) {
+      deps.registry.noteDeleted(key);
+      return notFound(c, "Not Found");
+    }
+    throw error;
+  }
+
+  const meta = metaFor(deps, key, repo, claims);
+
+  if (!canRead(claims, key, meta)) {
+    // A private repository the caller may not read is indistinguishable from
+    // one that does not exist, which is what GitHub does too.
+    return notFound(c, "Not Found");
+  }
+
+  if (access === "write" && !canWrite(claims, key)) {
+    return forbidden(c, "You do not have write access to this repository.");
+  }
+
+  return { key, owner, name, meta, repo, claims };
+}
+
+export function iso(seconds: number | undefined): string {
+  return new Date((seconds ?? 0) * 1000).toISOString();
+}
+
+export function numericId(value: string): number {
+  const hex = new Bun.CryptoHasher("sha256").update(value).digest("hex");
+  return Number.parseInt(hex.slice(0, 8), 16) % 2_000_000_000;
+}
+
+export function nodeId(kind: string, id: string | number): string {
+  return new TextEncoder().encode(`${kind}${id}`).toBase64();
+}
+
+export function apiUrl(deps: ApiDeps, path: string): string {
+  return `${deps.apiBaseUrl}${path}`;
+}
+
+export function htmlUrl(deps: ApiDeps, path: string): string {
+  return `${deps.publicUrl}${path}`;
+}
+
+export function userJson(
+  deps: ApiDeps,
+  login: string,
+  claims?: TokenClaims,
+): Record<string, unknown> {
+  const id = numericId(`user:${login}`);
+  const url = apiUrl(deps, `/users/${login}`);
+
+  return {
+    login,
+    id,
+    node_id: nodeId("User", login),
+    avatar_url: htmlUrl(deps, `/avatars/${login}`),
+    gravatar_id: "",
+    url,
+    html_url: htmlUrl(deps, `/${login}`),
+    followers_url: `${url}/followers`,
+    following_url: `${url}/following{/other_user}`,
+    gists_url: `${url}/gists{/gist_id}`,
+    starred_url: `${url}/starred{/owner}{/repo}`,
+    subscriptions_url: `${url}/subscriptions`,
+    organizations_url: `${url}/orgs`,
+    repos_url: `${url}/repos`,
+    events_url: `${url}/events{/privacy}`,
+    received_events_url: `${url}/received_events`,
+    type: "User",
+    site_admin: isAdmin(claims ?? { sub: "", login: "", groups: [], exp: 0 }),
+    name: claims?.name ?? login,
+    ...(claims?.email ? { email: claims.email } : {}),
+  };
+}
+
+export function viewerJson(
+  deps: ApiDeps,
+  claims: TokenClaims,
+): Record<string, unknown> {
+  return {
+    ...userJson(deps, claims.login, claims),
+    company: null,
+    blog: "",
+    location: null,
+    email: claims.email ?? null,
+    hireable: null,
+    bio: null,
+    twitter_username: null,
+    public_repos: 0,
+    public_gists: 0,
+    followers: 0,
+    following: 0,
+    created_at: iso(claims.iat ?? deps.now()),
+    updated_at: iso(claims.iat ?? deps.now()),
+    private_gists: 0,
+    total_private_repos: 0,
+    owned_private_repos: 0,
+    disk_usage: 0,
+    collaborators: 0,
+    two_factor_authentication: false,
+    plan: { name: "free", space: 976562499, collaborators: 0, private_repos: 10000 },
+  };
+}
+
+export function repositoryJson(
+  deps: ApiDeps,
+  meta: RepositoryMeta,
+  repo: EnrouteRepository,
+  claims: TokenClaims,
+): Record<string, unknown> {
+  const key = meta.key;
+  const base = apiUrl(deps, `/repos/${key}`);
+  const write = canWrite(claims, key);
+  const push = repo.lastPush ?? meta.updatedAt;
+
+  return {
+    id: numericId(`repo:${key}`),
+    node_id: nodeId("Repository", key),
+    name: nameOf(key),
+    full_name: key,
+    private: meta.private,
+    owner: userJson(deps, ownerOf(key), claims),
+    html_url: htmlUrl(deps, `/${key}`),
+    description: meta.description,
+    fork: false,
+    url: base,
+    forks_url: `${base}/forks`,
+    keys_url: `${base}/keys{/key_id}`,
+    collaborators_url: `${base}/collaborators{/collaborator}`,
+    teams_url: `${base}/teams`,
+    hooks_url: `${base}/hooks`,
+    issue_events_url: `${base}/issues/events{/number}`,
+    events_url: `${base}/events`,
+    assignees_url: `${base}/assignees{/user}`,
+    branches_url: `${base}/branches{/branch}`,
+    tags_url: `${base}/tags`,
+    blobs_url: `${base}/git/blobs{/sha}`,
+    git_tags_url: `${base}/git/tags{/sha}`,
+    git_refs_url: `${base}/git/refs{/sha}`,
+    trees_url: `${base}/git/trees{/sha}`,
+    statuses_url: `${base}/statuses/{sha}`,
+    languages_url: `${base}/languages`,
+    stargazers_url: `${base}/stargazers`,
+    contributors_url: `${base}/contributors`,
+    subscribers_url: `${base}/subscribers`,
+    subscription_url: `${base}/subscription`,
+    commits_url: `${base}/commits{/sha}`,
+    git_commits_url: `${base}/git/commits{/sha}`,
+    comments_url: `${base}/comments{/number}`,
+    issue_comment_url: `${base}/issues/comments{/number}`,
+    contents_url: `${base}/contents/{+path}`,
+    compare_url: `${base}/compare/{base}...{head}`,
+    merges_url: `${base}/merges`,
+    archive_url: `${base}/{archive_format}{/ref}`,
+    downloads_url: `${base}/downloads`,
+    issues_url: `${base}/issues{/number}`,
+    pulls_url: `${base}/pulls{/number}`,
+    milestones_url: `${base}/milestones{/number}`,
+    notifications_url: `${base}/notifications{?since,all,participating}`,
+    labels_url: `${base}/labels{/name}`,
+    releases_url: `${base}/releases{/id}`,
+    deployments_url: `${base}/deployments`,
+    created_at: iso(meta.createdAt),
+    updated_at: iso(meta.updatedAt),
+    pushed_at: iso(push),
+    git_url: `${deps.publicUrl}/${key}.git`,
+    ssh_url: "",
+    clone_url: `${deps.publicUrl}/${key}.git`,
+    svn_url: htmlUrl(deps, `/${key}`),
+    homepage: null,
+    size: 0,
+    stargazers_count: 0,
+    watchers_count: 0,
+    language: null,
+    has_issues: true,
+    has_projects: false,
+    has_downloads: true,
+    has_wiki: false,
+    has_pages: false,
+    has_discussions: false,
+    forks_count: 0,
+    mirror_url: null,
+    archived: meta.archived,
+    disabled: false,
+    open_issues_count: 0,
+    license: null,
+    allow_forking: false,
+    is_template: false,
+    web_commit_signoff_required: false,
+    topics: [],
+    visibility: meta.private ? "private" : "public",
+    forks: 0,
+    open_issues: 0,
+    watchers: 0,
+    default_branch: meta.defaultBranch,
+    permissions: {
+      admin: write,
+      maintain: write,
+      push: write,
+      triage: write,
+      pull: true,
+    },
+    organization: undefined,
+    parent: null,
+    source: null,
+    network_count: 0,
+    subscribers_count: 0,
+  };
+}
+
+export function sendJson(
+  c: ApiContext,
+  value: unknown,
+  status = 200,
+): Response {
+  const body = JSON.stringify(value);
+  const tag = `"${new Bun.CryptoHasher("sha256").update(body).digest("hex").slice(0, 32)}"`;
+
+  if (c.req.header("if-none-match") === tag) {
+    return c.newResponse(null, 304, { ETag: tag });
+  }
+
+  return c.newResponse(body, status as never, {
+    "content-type": "application/json; charset=utf-8",
+    ETag: tag,
+  });
+}
+
+export function apiError(
+  c: ApiContext,
+  status: number,
+  message: string,
+  extra: Record<string, unknown> = {},
+): Response {
+  return c.newResponse(
+    JSON.stringify({
+      message,
+      documentation_url: "https://docs.github.com/rest",
+      ...extra,
+    }),
+    status as never,
+    { "content-type": "application/json; charset=utf-8" },
+  );
+}
+
+export function unauthorized(c: ApiContext): Response {
+  c.header("WWW-Authenticate", 'Bearer realm="korrekt"');
+  c.header("X-OAuth-Scopes", "repo, read:user, user:email");
+  return apiError(c, 401, "Requires authentication");
+}
+
+export function forbidden(c: ApiContext, message = "Forbidden"): Response {
+  return apiError(c, 403, message);
+}
+
+export function notFound(c: ApiContext, message = "Not Found"): Response {
+  return apiError(c, 404, message);
+}
+
+export function unprocessable(c: ApiContext, message: string): Response {
+  return apiError(c, 422, message);
+}
+
+export interface Page {
+  page: number;
+  perPage: number;
+}
+
+export function pagination(c: ApiContext): Page {
+  const page = Math.max(1, Math.floor(Number(c.req.query("page") ?? "1")) || 1);
+  const requested = Math.floor(Number(c.req.query("per_page") ?? "30")) || 30;
+  const perPage = Math.min(100, Math.max(1, requested));
+  return { page, perPage };
+}
+
+export function paginate<T>(items: T[], page: Page): T[] {
+  const start = (page.page - 1) * page.perPage;
+  return items.slice(start, start + page.perPage);
+}
+
+/** `Link` pagination, which is how `gh` follows a list. */
+export function setLink(c: ApiContext, total: number, page: Page): void {
+  const links: string[] = [];
+  const url = new URL(c.req.url);
+
+  const link = (target: number, rel: string): string => {
+    const next = new URL(url);
+    next.searchParams.set("page", String(target));
+    next.searchParams.set("per_page", String(page.perPage));
+    return `<${next.toString()}>; rel="${rel}"`;
+  };
+
+  const last = Math.max(1, Math.ceil(total / page.perPage));
+  if (page.page < last) links.push(link(page.page + 1, "next"), link(last, "last"));
+  if (page.page > 1) links.push(link(1, "first"), link(page.page - 1, "prev"));
+
+  if (links.length > 0) c.header("Link", links.join(", "));
+}
+
+/** Resolve a branch, tag or commit id to a commit id. */
+export async function resolveRef(
+  deps: ApiDeps,
+  key: string,
+  ref?: string,
+): Promise<{ name: string; sha: string } | undefined> {
+  const { refs, defaultBranch } = await deps.enroute.listRefs(key);
+  const fallback = defaultBranch.replace(/^refs\/heads\//, "");
+  const wanted = ref && ref !== "" ? ref : fallback;
+
+  const found = refs.find(
+    (candidate) =>
+      candidate.name === `refs/heads/${wanted}` ||
+      candidate.name === `refs/tags/${wanted}`,
+  );
+  if (found) return { name: wanted, sha: found.objectId };
+
+  if (/^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(wanted)) {
+    return { name: wanted, sha: wanted };
+  }
+
+  return undefined;
+}
+
+export async function readCommit(
+  deps: ApiDeps,
+  key: string,
+  sha: string,
+) {
+  const result = await deps.enroute.listCommits(key, sha, { limit: 1 });
+  return result.commits[0];
+}
+
+export async function readTree(
+  deps: ApiDeps,
+  key: string,
+  sha: string,
+) {
+  return deps.enroute.listTree(key, sha);
+}
+
+export function commitTimestamp(commit: {
+  author: { timestamp?: number };
+  committer: { timestamp?: number };
+}): number {
+  return commit.committer.timestamp ?? commit.author.timestamp ?? 0;
+}
+
+export function commitMessage(commit: { summary: string; body: string }): string {
+  return commit.body ? `${commit.summary}\n\n${commit.body}` : commit.summary;
+}
+
+export function identityJson(identity: {
+  name: string;
+  email: string;
+  timestamp?: number;
+}): { name: string; email: string; date: string } {
+  return {
+    name: identity.name,
+    email: identity.email,
+    date: iso(identity.timestamp),
+  };
+}
+
+export function statusOf(change: {
+  oldObjectId?: string;
+  newObjectId?: string;
+}): "added" | "removed" | "modified" {
+  if (!change.oldObjectId) return "added";
+  if (!change.newObjectId) return "removed";
+  return "modified";
+}

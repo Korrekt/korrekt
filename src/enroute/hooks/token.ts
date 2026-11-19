@@ -17,10 +17,23 @@ export interface TokenClaims {
   sub: string;
   /** Display handle. */
   login: string;
+  /** Display name, when the IdP or the minter provided one. */
+  name?: string;
+  /** Address used for commit authorship. Never an identity by itself. */
+  email?: string;
   /** Group claims, e.g. `korrekt:acme:write`. */
   groups: string[];
   /** Expiry, in Unix seconds. */
   exp: number;
+  /** Issued at, in Unix seconds. Optional for tokens minted before D24. */
+  iat?: number;
+  /** Revocation handle. Optional for tokens minted before D24. */
+  jti?: string;
+}
+
+export interface VerifyOptions {
+  /** Called only when the token carries a `jti`. */
+  isRevoked?: (jti: string) => boolean;
 }
 
 export type TokenResult =
@@ -79,6 +92,7 @@ export function verifyToken(
   token: string,
   secret: string,
   now: number,
+  options: VerifyOptions = {},
 ): TokenResult {
   if (token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
     return { ok: false, reason: "malformed token" };
@@ -111,6 +125,10 @@ export function verifyToken(
   if (!isClaims(parsed)) return { ok: false, reason: "malformed claims" };
   if (parsed.exp <= now) return { ok: false, reason: "token expired" };
 
+  if (parsed.jti && options.isRevoked?.(parsed.jti)) {
+    return { ok: false, reason: "token revoked" };
+  }
+
   return { ok: true, claims: parsed };
 }
 
@@ -123,9 +141,14 @@ function isClaims(value: unknown): value is TokenClaims {
     typeof claims.sub === "string" &&
     claims.sub !== "" &&
     typeof claims.login === "string" &&
+    (claims.name === undefined || typeof claims.name === "string") &&
+    (claims.email === undefined || typeof claims.email === "string") &&
     Array.isArray(claims.groups) &&
     claims.groups.every((group) => typeof group === "string") &&
     typeof claims.exp === "number" &&
-    Number.isFinite(claims.exp)
+    Number.isFinite(claims.exp) &&
+    (claims.iat === undefined ||
+      (typeof claims.iat === "number" && Number.isFinite(claims.iat))) &&
+    (claims.jti === undefined || typeof claims.jti === "string")
   );
 }

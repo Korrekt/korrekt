@@ -1,0 +1,81 @@
+import { Hono } from "hono";
+
+import { authenticate } from "../../auth/authenticate";
+import { apiError, unauthorized, type ApiDeps, type ApiEnv } from "../v3/helpers";
+import { createGraphQLSchema, executeGraphQL } from "./schema";
+
+const MAX_QUERY_BYTES = 100 * 1024;
+
+/**
+ * `/api/graphql`, and `/graphql` on the API host.
+ *
+ * GitHub returns a 200 with an `errors` array for a GraphQL failure; `gh`
+ * reads that, so a transport-level 500 would hide the reason. Authentication
+ * is the exception: without an actor there is no query to run.
+ */
+export function createGraphQLRouter(deps: ApiDeps): Hono<ApiEnv> {
+  const schema = createGraphQLSchema();
+  const router = new Hono<ApiEnv>();
+
+  router.use("*", async (c, next) => {
+    if (!deps.tokenSecret) return apiError(c, 500, "Server Error");
+
+    const result = authenticate(c.req.raw.headers, {
+      tokenSecret: deps.tokenSecret,
+      now: deps.now(),
+      isRevoked: deps.isRevoked,
+    });
+
+    if (!result.ok) {
+      console.warn(`[graphql] authentication refused: ${result.reason}`);
+      return unauthorized(c);
+    }
+
+    c.set("claims", result.claims);
+    await next();
+    c.header("X-GitHub-Api-Version", "2022-11-28");
+    c.header("X-OAuth-Scopes", "repo, read:user, user:email");
+    c.header("X-GitHub-Request-Id", crypto.randomUUID());
+  });
+
+  router.post("/", async (c) => {
+    const raw = await c.req.text();
+    if (new TextEncoder().encode(raw).length > MAX_QUERY_BYTES) {
+      return c.json({ errors: [{ message: "Query is too large." }] }, 200);
+    }
+
+    let body: {
+      query?: unknown;
+      variables?: unknown;
+      operationName?: unknown;
+    };
+
+    try {
+      body = JSON.parse(raw) as typeof body;
+    } catch {
+      return c.json({ errors: [{ message: "Request body is not JSON." }] }, 200);
+    }
+
+    if (typeof body.query !== "string" || body.query.trim() === "") {
+      return c.json({ errors: [{ message: "A query is required." }] }, 200);
+    }
+
+    const result = await executeGraphQL(
+      schema,
+      {
+        query: body.query,
+        ...(body.variables && typeof body.variables === "object"
+          ? { variables: body.variables as Record<string, unknown> }
+          : {}),
+        ...(typeof body.operationName === "string"
+          ? { operationName: body.operationName }
+          : {}),
+      },
+      { deps, claims: c.get("claims") },
+    );
+
+    return c.json(result);
+  });
+
+  return router;
+}

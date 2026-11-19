@@ -1,0 +1,67 @@
+import { Hono } from "hono";
+
+import { authenticate } from "../../auth/authenticate";
+import {
+  apiError,
+  unauthorized,
+  type ApiDeps,
+  type ApiEnv,
+} from "./helpers";
+import { registerGitDataRoutes, registerContentsRoutes } from "./git-data";
+import { registerRepositoryRoutes } from "./repos";
+import { registerUserRoutes } from "./users";
+
+export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
+  const api = new Hono<ApiEnv>();
+
+  // The hook route is mounted elsewhere and never passes through here; these
+  // are human and `gh` requests carrying an access token.
+  api.use("*", async (c, next) => {
+    if (!deps.tokenSecret) {
+      console.error("[api] no token secret configured; refusing every request");
+      return apiError(c, 500, "Server Error");
+    }
+
+    const result = authenticate(c.req.raw.headers, {
+      tokenSecret: deps.tokenSecret,
+      now: deps.now(),
+      isRevoked: deps.isRevoked,
+    });
+
+    if (!result.ok) {
+      console.warn(`[api] authentication refused: ${result.reason}`);
+      return unauthorized(c);
+    }
+
+    c.set("claims", result.claims);
+    await next();
+  });
+
+  // Headers every client may read. `gh auth status` reads the scopes.
+  api.use("*", async (c, next) => {
+    await next();
+    c.header("X-GitHub-Api-Version", "2022-11-28");
+    c.header("X-OAuth-Scopes", "repo, read:user, user:email");
+    c.header("X-Accepted-OAuth-Scopes", "");
+    c.header("X-RateLimit-Limit", "5000");
+    c.header("X-RateLimit-Remaining", "4999");
+    c.header("X-RateLimit-Reset", String(Math.floor(deps.now() / 3600) * 3600 + 3600));
+    c.header("X-RateLimit-Used", "1");
+    c.header("X-RateLimit-Resource", "core");
+    c.header("X-GitHub-Request-Id", crypto.randomUUID());
+  });
+
+  registerUserRoutes(api, deps);
+  registerRepositoryRoutes(api, deps);
+  registerGitDataRoutes(api, deps);
+  registerContentsRoutes(api, deps);
+
+  api.notFound((c) => apiError(c, 404, "Not Found"));
+
+  api.onError((error, c) => {
+    console.error("[api] unhandled error:", error);
+    return apiError(c, 500, "Server Error");
+  });
+
+  return api;
+}

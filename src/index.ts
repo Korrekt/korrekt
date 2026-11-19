@@ -1,6 +1,68 @@
-import { app } from "./app";
+import { createApp } from "./app";
+import type { ApiDeps } from "./api/v3/helpers";
+import { config } from "./config";
+import { createEnrouteClient } from "./enroute/api/client";
+import { createRepositoryRegistry } from "./enroute/api/registry";
+import { createPublicKeyLoader } from "./enroute/hooks/keys";
+import { createJsonlStore } from "./store/store";
 
-const port = Number(process.env.PORT ?? 3000);
+const enroute = createEnrouteClient({ address: config.grpcAddress });
+const registry = createRepositoryRegistry(enroute);
+const store = createJsonlStore({
+  dataDir: config.dataDir,
+  allowCorruptTail: config.allowCorruptTail,
+});
+
+// The first load runs in the background. Until it succeeds, `authorize` fails
+// closed with a 500 rather than calling every repository missing (D10).
+registry.start();
+
+const publicHost = new URL(config.publicUrl).hostname;
+const apiBaseUrl =
+  config.apiHost.toLowerCase() !== publicHost.toLowerCase()
+    ? `${new URL(config.publicUrl).protocol}//${config.apiHost}`
+    : `${config.publicUrl}/api/v3`;
+
+const now = () => Math.floor(Date.now() / 1000);
+const isRevoked = (jti: string) => store.revocations.has(jti);
+
+const apiDeps: ApiDeps = {
+  enroute,
+  store,
+  registry,
+  publicUrl: config.publicUrl,
+  apiBaseUrl,
+  ghesVersion: config.ghesVersion,
+  tokenSecret: config.tokenSecret,
+  now,
+  isRevoked,
+};
+
+export const app = createApp({
+  hooksUrl: config.hooksUrl,
+  getHookPublicKey: createPublicKeyLoader(config.hookPublicKeyPath),
+  now,
+  authorize: {
+    tokenSecret: config.tokenSecret,
+    repoExists: (repoKey) => registry.has(repoKey),
+    registryReady: () => registry.ready(),
+    isRevoked,
+  },
+  api: {
+    deps: apiDeps,
+    apiHost: config.apiHost,
+    publicUrl: config.publicUrl,
+  },
+});
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => {
+    registry.stop();
+    enroute.close();
+    store.close();
+    process.exit(0);
+  });
+}
 
 /**
  * Bun runs this default export directly. No framework CLI, so no `--bun`
@@ -11,9 +73,11 @@ const port = Number(process.env.PORT ?? 3000);
  * server-side timeout at the same second would turn a slow hook into a mystery.
  */
 export default {
-  port,
+  port: config.port,
   fetch: app.fetch,
   idleTimeout: 60,
 };
 
-console.log(`korrekt listening on :${port}`);
+console.log(`korrekt listening on :${config.port}`);
+
+

@@ -1,0 +1,578 @@
+import type { Hono } from "hono";
+
+import type { EnrouteCommit, FileChange } from "../../enroute/api/objects";
+import type { EnrouteRef } from "../../enroute/api/refs";
+import {
+  apiUrl,
+  branchName,
+  commitMessage,
+  commitTimestamp,
+  htmlUrl,
+  identityJson,
+  loadRepo,
+  nodeId,
+  numericId,
+  paginate,
+  pagination,
+  readCommit,
+  resolveRef,
+  sendJson,
+  setLink,
+  statusOf,
+  userJson,
+  type ApiDeps,
+  type ApiEnv,
+} from "./helpers";
+
+function restAfterRepoPath(
+  c: { req: { path: string; param: (name: string) => string | undefined } },
+  suffix: string,
+): string {
+  const marker = `/repos/${c.req.param("owner")}/${c.req.param("repo")}${suffix}`;
+  const index = c.req.path.indexOf(marker);
+  if (index === -1) return "";
+  return decodeURIComponent(
+    c.req.path.slice(index + marker.length).replace(/^\/+/, ""),
+  );
+}
+
+function loginFromEmail(email: string): string | null {
+  const local = email.split("@")[0];
+  return local && local !== "" ? local : null;
+}
+
+function authorUser(deps: ApiDeps, identity: { email: string; name: string }) {
+  const login = loginFromEmail(identity.email);
+  return login ? userJson(deps, login) : null;
+}
+
+function commitJson(
+  deps: ApiDeps,
+  key: string,
+  commit: EnrouteCommit,
+): Record<string, unknown> {
+  const url = apiUrl(deps, `/repos/${key}/commits/${commit.id}`);
+
+  return {
+    sha: commit.id,
+    node_id: nodeId("Commit", commit.id),
+    commit: {
+      author: identityJson(commit.author),
+      committer: identityJson(commit.committer),
+      message: commitMessage(commit),
+      tree: {
+        sha: commit.treeId,
+        url: apiUrl(deps, `/repos/${key}/git/trees/${commit.treeId}`),
+      },
+      url: apiUrl(deps, `/repos/${key}/git/commits/${commit.id}`),
+      comment_count: 0,
+      verification: {
+        verified: false,
+        reason: "unsigned",
+        signature: null,
+        payload: null,
+      },
+    },
+    url,
+    html_url: htmlUrl(deps, `/${key}/commit/${commit.id}`),
+    comments_url: apiUrl(deps, `/repos/${key}/commits/${commit.id}/comments`),
+    author: authorUser(deps, commit.author),
+    committer: authorUser(deps, commit.committer),
+    parents: commit.parentIds.map((parent) => ({
+      sha: parent,
+      url: apiUrl(deps, `/repos/${key}/commits/${parent}`),
+      html_url: htmlUrl(deps, `/${key}/commit/${parent}`),
+    })),
+  };
+}
+
+function gitCommitJson(
+  deps: ApiDeps,
+  key: string,
+  commit: EnrouteCommit,
+): Record<string, unknown> {
+  return {
+    sha: commit.id,
+    node_id: nodeId("Commit", commit.id),
+    url: apiUrl(deps, `/repos/${key}/git/commits/${commit.id}`),
+    html_url: htmlUrl(deps, `/${key}/commit/${commit.id}`),
+    author: identityJson(commit.author),
+    committer: identityJson(commit.committer),
+    message: commitMessage(commit),
+    tree: {
+      sha: commit.treeId,
+      url: apiUrl(deps, `/repos/${key}/git/trees/${commit.treeId}`),
+    },
+    parents: commit.parentIds.map((parent) => ({
+      sha: parent,
+      url: apiUrl(deps, `/repos/${key}/git/commits/${parent}`),
+      html_url: htmlUrl(deps, `/${key}/commit/${parent}`),
+    })),
+  };
+}
+
+function refJson(
+  deps: ApiDeps,
+  key: string,
+  ref: EnrouteRef,
+): Record<string, unknown> {
+  return {
+    ref: ref.name,
+    node_id: nodeId("Ref", ref.name),
+    url: apiUrl(deps, `/repos/${key}/git/refs/${ref.name.replace(/^refs\//, "")}`),
+    object: {
+      type: "commit",
+      sha: ref.objectId,
+      url: apiUrl(deps, `/repos/${key}/git/commits/${ref.objectId}`),
+    },
+  };
+}
+
+function protectedRef(protections: Array<{ pattern: string }>, refname: string): boolean {
+  return protections.some((rule) =>
+    rule.pattern.endsWith("*")
+      ? refname.startsWith(rule.pattern.slice(0, -1))
+      : rule.pattern === refname,
+  );
+}
+
+function treeMode(kind: "blob" | "tree"): string {
+  return kind === "tree" ? "040000" : "100644";
+}
+
+function fileUrl(deps: ApiDeps, key: string, ref: string, path: string): string {
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  return htmlUrl(deps, `/${key}/blob/${ref}/${encoded}`);
+}
+
+function changeJson(
+  deps: ApiDeps,
+  key: string,
+  change: FileChange,
+): Record<string, unknown> {
+  return {
+    filename: change.path,
+    status: statusOf(change),
+    additions: 0,
+    deletions: 0,
+    changes: 0,
+    sha: change.newObjectId ?? change.oldObjectId ?? "",
+    blob_url: apiUrl(
+      deps,
+      `/repos/${key}/git/blobs/${change.newObjectId ?? change.oldObjectId ?? ""}`,
+    ),
+    raw_url: htmlUrl(deps, `/${key}/raw/${change.path}`),
+    contents_url: apiUrl(deps, `/repos/${key}/contents/${change.path}`),
+  };
+}
+
+async function commitsPage(
+  deps: ApiDeps,
+  key: string,
+  sha: string,
+  page: number,
+  perPage: number,
+): Promise<{ commits: EnrouteCommit[]; nextPageToken: string }> {
+  let token = "";
+
+  for (let current = 1; current <= page; current++) {
+    const result = await deps.enroute.listCommits(key, sha, {
+      limit: perPage,
+      pageToken: token,
+    });
+
+    if (current === page) return result;
+    if (result.nextPageToken === "") return { commits: [], nextPageToken: "" };
+    token = result.nextPageToken;
+  }
+
+  return { commits: [], nextPageToken: "" };
+}
+
+export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
+  // ── refs ────────────────────────────────────────────────────────────────
+  api.get("/repos/:owner/:repo/git/refs", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const { refs } = await deps.enroute.listRefs(loaded.key);
+    return sendJson(c, refs.map((ref) => refJson(deps, loaded.key, ref)));
+  });
+
+  const refHandler = async (c: Parameters<typeof loadRepo>[0]) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const suffix = c.req.path.includes("/git/ref/")
+      ? restAfterRepoPath(c, "/git/ref")
+      : restAfterRepoPath(c, "/git/refs");
+    const { refs } = await deps.enroute.listRefs(loaded.key);
+    const matches = suffix
+      ? refs.filter((ref) => ref.name === `refs/${suffix}`)
+      : refs;
+    const prefixed = suffix
+      ? matches.length > 0
+        ? matches
+        : refs.filter((ref) => ref.name.startsWith(`refs/${suffix}/`))
+      : matches;
+
+    if (suffix && prefixed.length === 0) {
+      return c.json({ message: "Not Found" }, 404);
+    }
+
+    const answer = prefixed.map((ref) => refJson(deps, loaded.key, ref));
+    return sendJson(c, suffix && answer.length === 1 ? answer[0] : answer);
+  };
+
+  api.get("/repos/:owner/:repo/git/refs/*", refHandler);
+  api.get("/repos/:owner/:repo/git/ref/*", refHandler);
+
+  // ── commits ─────────────────────────────────────────────────────────────
+  api.get("/repos/:owner/:repo/git/commits/:sha", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const commit = await readCommit(deps, loaded.key, c.req.param("sha"));
+    if (!commit) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, gitCommitJson(deps, loaded.key, commit));
+  });
+
+  api.get("/repos/:owner/:repo/commits", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const resolved = await resolveRef(deps, loaded.key, c.req.query("sha"));
+    if (!resolved) return c.json({ message: "Not Found" }, 404);
+
+    const page = pagination(c);
+    const result = await commitsPage(
+      deps,
+      loaded.key,
+      resolved.sha,
+      page.page,
+      page.perPage,
+    );
+
+    if (result.nextPageToken) {
+      const url = new URL(c.req.url);
+      url.searchParams.set("page", String(page.page + 1));
+      url.searchParams.set("per_page", String(page.perPage));
+      c.header("Link", `<${url.toString()}>; rel="next"`);
+    }
+
+    return sendJson(
+      c,
+      result.commits.map((commit) => commitJson(deps, loaded.key, commit)),
+    );
+  });
+
+  api.get("/repos/:owner/:repo/commits/:sha", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const resolved = await resolveRef(deps, loaded.key, c.req.param("sha"));
+    if (!resolved) return c.json({ message: "Not Found" }, 404);
+
+    const commit = await readCommit(deps, loaded.key, resolved.sha);
+    if (!commit) return c.json({ message: "Not Found" }, 404);
+
+    const diff = await deps.enroute.diffCommit(loaded.key, commit.id);
+    const json = commitJson(deps, loaded.key, commit);
+    json.files = diff.changes.map((change) => changeJson(deps, loaded.key, change));
+    json.stats = { additions: 0, deletions: 0, total: diff.changes.length };
+
+    return sendJson(c, json);
+  });
+
+  // ── trees and blobs ─────────────────────────────────────────────────────
+  api.get("/repos/:owner/:repo/git/trees/:sha", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const resolved = await resolveRef(deps, loaded.key, c.req.param("sha"));
+    const sha = resolved?.sha ?? c.req.param("sha");
+    const recursive = ["1", "true"].includes(c.req.query("recursive") ?? "");
+    const tree = await deps.enroute.listTree(loaded.key, sha);
+
+    const entries = recursive
+      ? tree.entries
+      : tree.entries.filter((entry) => !entry.path.includes("/"));
+
+    return sendJson(c, {
+      sha,
+      url: apiUrl(deps, `/repos/${loaded.key}/git/trees/${sha}`),
+      tree: entries.map((entry) => ({
+        path: entry.path,
+        mode: treeMode(entry.kind),
+        type: entry.kind,
+        sha: entry.objectId,
+        size: entry.kind === "blob" ? 0 : undefined,
+        url: apiUrl(deps, `/repos/${loaded.key}/git/${entry.kind === "tree" ? "trees" : "blobs"}/${entry.objectId}`),
+      })),
+      truncated: tree.truncated,
+    });
+  });
+
+  api.get("/repos/:owner/:repo/git/blobs/:sha", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const object = await deps.enroute.getObject(loaded.key, c.req.param("sha"));
+    if (object.header.kind !== "blob") return c.json({ message: "Not Found" }, 404);
+
+    return sendJson(c, {
+      sha: c.req.param("sha"),
+      node_id: nodeId("Blob", c.req.param("sha")),
+      size: object.header.size,
+      url: apiUrl(deps, `/repos/${loaded.key}/git/blobs/${c.req.param("sha")}`),
+      content: object.data.toBase64(),
+      encoding: "base64",
+    });
+  });
+
+  // ── branches and tags ───────────────────────────────────────────────────
+  api.get("/repos/:owner/:repo/branches", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const { refs } = await deps.enroute.listRefs(loaded.key, ["refs/heads/"]);
+    const protections = deps.store.repo(loaded.key).protections.list();
+    const items = refs
+      .filter((ref) => ref.name.startsWith("refs/heads/"))
+      .map((ref) => ({
+        name: ref.name.slice("refs/heads/".length),
+        commit: {
+          sha: ref.objectId,
+          url: apiUrl(deps, `/repos/${loaded.key}/commits/${ref.objectId}`),
+        },
+        protected: protectedRef(protections, ref.name),
+      }));
+
+    const page = pagination(c);
+    setLink(c, items.length, page);
+    return sendJson(c, paginate(items, page));
+  });
+
+  const branchHandler = async (c: Parameters<typeof loadRepo>[0]) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const name = restAfterRepoPath(c, "/branches");
+    const { refs } = await deps.enroute.listRefs(loaded.key, [`refs/heads/${name}`]);
+    const ref = refs.find((candidate) => candidate.name === `refs/heads/${name}`);
+    if (!ref) return c.json({ message: "Not Found" }, 404);
+
+    const protections = deps.store.repo(loaded.key).protections.list();
+    return sendJson(c, {
+      name,
+      commit: {
+        sha: ref.objectId,
+        url: apiUrl(deps, `/repos/${loaded.key}/commits/${ref.objectId}`),
+      },
+      protected: protectedRef(protections, ref.name),
+    });
+  };
+
+  api.get("/repos/:owner/:repo/branches/*", branchHandler);
+
+  api.get("/repos/:owner/:repo/tags", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const { refs } = await deps.enroute.listRefs(loaded.key, ["refs/tags/"]);
+    const items = refs
+      .filter((ref) => ref.name.startsWith("refs/tags/"))
+      .map((ref) => ({
+        name: ref.name.slice("refs/tags/".length),
+        commit: {
+          sha: ref.objectId,
+          url: apiUrl(deps, `/repos/${loaded.key}/commits/${ref.objectId}`),
+        },
+        zipball_url: null,
+        tarball_url: null,
+        node_id: nodeId("Tag", ref.name),
+      }));
+
+    const page = pagination(c);
+    setLink(c, items.length, page);
+    return sendJson(c, paginate(items, page));
+  });
+
+  // ── compare ─────────────────────────────────────────────────────────────
+  api.get("/repos/:owner/:repo/compare/*", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const spec = restAfterRepoPath(c, "/compare");
+    const [baseRef, headRef] = spec.split("...");
+    if (!baseRef || !headRef) {
+      return c.json({ message: "compare needs base...head" }, 422);
+    }
+
+    const base = await resolveRef(deps, loaded.key, baseRef);
+    const head = await resolveRef(deps, loaded.key, headRef);
+    if (!base || !head) return c.json({ message: "Not Found" }, 404);
+
+    const same = base.sha === head.sha;
+    const baseIsAncestor = same
+      ? true
+      : await deps.enroute.isAncestor(loaded.key, base.sha, head.sha);
+    const headIsAncestor = same
+      ? true
+      : await deps.enroute.isAncestor(loaded.key, head.sha, base.sha);
+
+    const status = same
+      ? "identical"
+      : baseIsAncestor
+        ? "ahead"
+        : headIsAncestor
+          ? "behind"
+          : "diverged";
+
+    const commits: EnrouteCommit[] = [];
+    if (!same) {
+      let token = "";
+      for (let page = 0; page < 3; page++) {
+        const result = await deps.enroute.listCommits(loaded.key, head.sha, {
+          limit: 100,
+          pageToken: token,
+        });
+        for (const commit of result.commits) {
+          if (commit.id === base.sha) break;
+          commits.push(commit);
+        }
+        if (result.commits.some((commit) => commit.id === base.sha)) break;
+        token = result.nextPageToken;
+        if (!token) break;
+      }
+    }
+
+    const diff = same
+      ? { changes: [], truncated: false }
+      : await deps.enroute.diffCommit(loaded.key, head.sha, base.sha);
+
+    const baseCommit = await readCommit(deps, loaded.key, base.sha);
+    const bases = await deps.enroute.findMergeBases(loaded.key, base.sha, head.sha);
+    const mergeBase = bases.baseCommitIds[0]
+      ? await readCommit(deps, loaded.key, bases.baseCommitIds[0])
+      : undefined;
+
+    return sendJson(c, {
+      url: apiUrl(deps, `/repos/${loaded.key}/compare/${spec}`),
+      html_url: htmlUrl(deps, `/${loaded.key}/compare/${spec}`),
+      permalink_url: apiUrl(deps, `/repos/${loaded.key}/compare/${spec}`),
+      diff_url: apiUrl(deps, `/repos/${loaded.key}/compare/${spec}.diff`),
+      patch_url: apiUrl(deps, `/repos/${loaded.key}/compare/${spec}.patch`),
+      base_commit: baseCommit ? commitJson(deps, loaded.key, baseCommit) : null,
+      merge_base_commit: mergeBase ? commitJson(deps, loaded.key, mergeBase) : null,
+      status,
+      ahead_by: commits.length,
+      behind_by: headIsAncestor && !same ? 1 : 0,
+      total_commits: commits.length,
+      commits: commits.map((commit) => commitJson(deps, loaded.key, commit)),
+      files: diff.changes.map((change) => changeJson(deps, loaded.key, change)),
+      truncated: diff.truncated,
+    });
+  });
+}
+
+/** `GET /contents` and `GET /contents/*`, which GitHub spells as one resource. */
+export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
+  const handler = async (c: Parameters<typeof loadRepo>[0]) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const path = restAfterRepoPath(c, "/contents");
+    const resolved = await resolveRef(deps, loaded.key, c.req.query("ref"));
+    if (!resolved) return c.json({ message: "Not Found" }, 404);
+
+    const tree = await deps.enroute.listTree(loaded.key, resolved.sha);
+    const entry = path === "" ? undefined : tree.entries.find((item) => item.path === path);
+    const isDirectory =
+      path === "" ||
+      entry?.kind === "tree" ||
+      (!entry && tree.entries.some((item) => item.path.startsWith(`${path}/`)));
+
+    if (entry?.kind === "blob") {
+      const object = await deps.enroute.getObject(loaded.key, entry.objectId);
+      const raw = c.req.header("accept")?.includes("vnd.github.raw");
+
+      if (raw) {
+        return c.newResponse(Uint8Array.from(object.data), 200, {
+          "content-type": "application/octet-stream",
+          "content-length": String(object.data.length),
+        });
+      }
+
+      const name = path.split("/").pop() ?? path;
+      return sendJson(c, {
+        type: "file",
+        encoding: "base64",
+        size: object.header.size,
+        name,
+        path,
+        content: object.data.toBase64(),
+        sha: entry.objectId,
+        url: apiUrl(deps, `/repos/${loaded.key}/contents/${path}`),
+        html_url: fileUrl(deps, loaded.key, resolved.name, path),
+        git_url: apiUrl(deps, `/repos/${loaded.key}/git/blobs/${entry.objectId}`),
+        download_url: htmlUrl(
+          deps,
+          `/${loaded.key}/raw/${resolved.name}/${path.split("/").map(encodeURIComponent).join("/")}`,
+        ),
+        _links: {
+          self: apiUrl(deps, `/repos/${loaded.key}/contents/${path}`),
+          git: apiUrl(deps, `/repos/${loaded.key}/git/blobs/${entry.objectId}`),
+          html: fileUrl(deps, loaded.key, resolved.name, path),
+        },
+      });
+    }
+
+    if (!isDirectory) return c.json({ message: "Not Found" }, 404);
+
+    const prefix = path === "" ? "" : `${path}/`;
+    const children = tree.entries
+      .filter((item) => item.path.startsWith(prefix))
+      .filter((item) => item.path.slice(prefix.length).split("/").length === 1)
+      .map((item) => {
+        const childPath = item.path;
+        const name = childPath.slice(prefix.length);
+        const type = item.kind === "tree" ? "dir" : "file";
+        return {
+          type,
+          size: 0,
+          name,
+          path: childPath,
+          sha: item.objectId,
+          url: apiUrl(deps, `/repos/${loaded.key}/contents/${childPath}`),
+          html_url: fileUrl(deps, loaded.key, resolved.name, childPath),
+          git_url: apiUrl(
+            deps,
+            `/repos/${loaded.key}/git/${item.kind === "tree" ? "trees" : "blobs"}/${item.objectId}`,
+          ),
+          download_url:
+            item.kind === "tree"
+              ? null
+              : htmlUrl(
+                  deps,
+                  `/${loaded.key}/raw/${resolved.name}/${childPath.split("/").map(encodeURIComponent).join("/")}`,
+                ),
+        };
+      })
+      .sort((left, right) => left.name.localeCompare(right.name));
+
+    return sendJson(c, children);
+  };
+
+  api.get("/repos/:owner/:repo/contents", handler);
+  api.get("/repos/:owner/:repo/contents/*", handler);
+}
+
+/** The commit list route is registered here because it shares the serializer. */
+export function registerCommitListRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
+  // Kept separate so the repos module does not import this one.
+  void api;
+  void deps;
+}
+
+export { commitJson, numericId, branchName, commitTimestamp };

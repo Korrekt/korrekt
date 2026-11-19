@@ -44,8 +44,12 @@ const token = mintToken(
   {
     sub,
     login: flag("login", sub) ?? sub,
+    ...(flag("name") ? { name: flag("name") } : {}),
+    ...(flag("email") ? { email: flag("email") } : {}),
     groups,
     exp: Math.floor(Date.now() / 1000) + Math.round(days * 86_400),
+    iat: Math.floor(Date.now() / 1000),
+    jti: crypto.randomUUID(),
   },
   secret,
 );

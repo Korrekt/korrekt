@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 
-import { config } from "./config";
+import { createApiV3 } from "./api/v3";
+import type { ApiDeps } from "./api/v3/helpers";
+import { createGraphQLRouter } from "./api/graphql";
 import type { AuthorizeDeps } from "./enroute/hooks/authorize";
 import { decodeHookRequest } from "./enroute/hooks/codec";
 import { dispatchHook } from "./enroute/hooks/dispatch";
-import { createPublicKeyLoader } from "./enroute/hooks/keys";
 import { verifyHookSignature } from "./enroute/hooks/signature";
 
 export interface AppOptions {
@@ -16,6 +17,12 @@ export interface AppOptions {
   now?: () => number;
   /** Authorisation policy inputs: the token secret, and repository existence. */
   authorize: AuthorizeDeps;
+  /** REST tier 1. Absent in hook-only tests. */
+  api?: {
+    deps: ApiDeps;
+    apiHost: string;
+    publicUrl: string;
+  };
 }
 
 export function createApp(options: AppOptions): Hono {
@@ -63,7 +70,20 @@ export function createApp(options: AppOptions): Hono {
 
     // The body selects the call, not the URL. A body that decodes to nothing
     // becomes an empty answer, which Enroute reads as "not implemented".
-    const answer = dispatchHook(decodeHookRequest(body), {
+    const call = decodeHookRequest(body);
+
+    // A repository question cannot be answered from a registry that has never
+    // loaded. Fail closed rather than call every existing repository missing.
+    if (
+      call.kind === "authorize" &&
+      options.authorize.registryReady &&
+      !options.authorize.registryReady()
+    ) {
+      console.error("[hooks] repository registry unavailable; refusing the call");
+      return c.text("repository registry unavailable\n", 500);
+    }
+
+    const answer = dispatchHook(call, {
       authorize: options.authorize,
       now: now(),
     });
@@ -74,13 +94,48 @@ export function createApp(options: AppOptions): Hono {
     });
   });
 
+  if (options.api) {
+    const api = createApiV3(options.api.deps);
+    const graphql = createGraphQLRouter(options.api.deps);
+    app.route("/api/v3", api);
+    app.route("/api/graphql", graphql);
+    app.route("/graphql", graphql);
+
+    // `gh` on `github.localhost` uses `api.github.localhost/` as its REST base,
+    // not `/api/v3/`. When the API host is a distinct hostname, delegate its
+    // non-API paths to the same router. A production hostname is one host, so
+    // there `/api/v3` is the only spelling and no delegation is needed.
+    const publicHost = new URL(options.api.publicUrl).hostname.toLowerCase();
+    const apiHost = options.api.apiHost.toLowerCase();
+
+    if (apiHost !== publicHost) {
+      app.use("*", async (c, next) => {
+        const host = (c.req.header("host") ?? "").split(":")[0]?.toLowerCase();
+        if (host !== apiHost) return next();
+
+        const path = c.req.path;
+        if (path === "/healthz" || path.startsWith("/api/") || path === "/graphql") {
+          return next();
+        }
+
+        const url = new URL(c.req.url);
+        // `api.fetch` is the router itself, not the mount, so it expects the
+        // unprefixed path. Hono strips `/api/v3` only when routing into it.
+        url.pathname = path;
+
+        const init: RequestInit & { duplex?: "half" } = {
+          method: c.req.method,
+          headers: c.req.raw.headers,
+        };
+        if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+          init.body = c.req.raw.body;
+          init.duplex = "half";
+        }
+
+        return api.fetch(new Request(url.toString(), init));
+      });
+    }
+  }
+
   return app;
 }
-
-export const app = createApp({
-  hooksUrl: config.hooksUrl,
-  getHookPublicKey: createPublicKeyLoader(config.hookPublicKeyPath),
-  authorize: { tokenSecret: config.tokenSecret },
-});
-
-export default app;
