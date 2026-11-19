@@ -5,6 +5,7 @@ import type { ApiDeps } from "./api/v3/helpers";
 import { createGraphQLRouter } from "./api/graphql";
 import type { OidcService } from "./auth/oidc";
 import type { SessionService } from "./auth/session";
+import type { WebhookDispatcher } from "./webhooks/deliver";
 import { createWeb } from "./web";
 import { metrics } from "./lib/metrics";
 import type { AuthorizeDeps } from "./enroute/hooks/authorize";
@@ -25,6 +26,8 @@ export interface AppOptions {
   policy?: PolicyDeps;
   /** Readiness details for `/readyz`; absent means liveness only. */
   readiness?: () => { ready: boolean; details?: Record<string, unknown> };
+  /** Repository webhook fan-out. Absent in hook-only tests. */
+  webhooks?: WebhookDispatcher;
   /** REST tier 1. Absent in hook-only tests. */
   api?: {
     deps: ApiDeps;
@@ -132,6 +135,34 @@ export function createApp(options: AppOptions): Hono {
       now: now(),
       ...(options.policy ? { policy: options.policy } : {}),
     });
+
+    if (call.kind === "post_receive" && options.webhooks) {
+      const publicUrl = options.policy?.publicUrl ?? options.api?.publicUrl ?? "";
+      for (const command of call.commands) {
+        const before = command.oldObjectId ?? "0".repeat(40);
+        const after = command.newObjectId ?? "0".repeat(40);
+        options.webhooks.emit({
+          repo: call.repoKey,
+          event: "push",
+          actor: {
+            sub: `enroute:${call.actor}`,
+            login: call.actor,
+          },
+          data: {
+            ref: command.refname,
+            before,
+            after,
+            created: command.oldObjectId === undefined && command.newObjectId !== undefined,
+            deleted: command.newObjectId === undefined,
+            forced: command.force,
+            compare: `${publicUrl}/${call.repoKey}/compare/${before}...${after}`,
+            commits: [],
+            head_commit: null,
+            pusher: { name: call.actor, email: "" },
+          },
+        });
+      }
+    }
 
     return new Response(answer, {
       status: 200,

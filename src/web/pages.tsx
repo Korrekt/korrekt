@@ -972,9 +972,28 @@ export interface ProtectionSummary {
   dismiss_stale: boolean;
 }
 
+export interface WebhookSummary {
+  id: number;
+  url: string;
+  events: string[];
+  active: boolean;
+  last_response?: { code: number | null; status: string };
+}
+
+export interface WebhookDeliverySummary {
+  guid: string;
+  event: string;
+  action: string | null;
+  status: string;
+  status_code: number;
+  created_at: string;
+  error?: string;
+}
+
 export function RepoSettingsPage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
   protections: ProtectionSummary[];
+  webhooks: WebhookSummary[];
 }) {
   return (
     <>
@@ -1048,6 +1067,112 @@ export function RepoSettingsPage(props: {
           <button class="button primary" type="submit">Save protection</button>
         </form>
       </section>
+
+      <section class="settings-section">
+        <h2>Webhooks</h2>
+        {props.webhooks.length === 0 ? (
+          <p class="muted">No webhooks.</p>
+        ) : (
+          <ul class="simple-list">
+            {props.webhooks.map((hook) => (
+              <li>
+                <div>
+                  <code>{hook.url}</code>
+                  <div class="muted">
+                    {hook.events.join(", ")} · {hook.active ? "active" : "disabled"}
+                    {hook.last_response?.code
+                      ? ` · last response ${hook.last_response.code}`
+                      : ""}
+                  </div>
+                </div>
+                <div class="row-actions">
+                  <a class="button" href={`/${props.repo.full_name}/settings/hooks/${hook.id}`}>
+                    Deliveries
+                  </a>
+                  <form method="post" action={`/${props.repo.full_name}/settings/hooks/${hook.id}/ping`}>
+                    <button class="button" type="submit">Ping</button>
+                  </form>
+                  <form method="post" action={`/${props.repo.full_name}/settings/hooks/${hook.id}/delete`}>
+                    <button class="button" type="submit">Delete</button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <form method="post" action={`/${props.repo.full_name}/settings/hooks`} class="stack">
+          <label>
+            Payload URL
+            <input name="url" type="url" required placeholder="https://example.com/hook" />
+          </label>
+          <label>
+            Events
+            <input name="events" value="push" placeholder="push, issues, pull_request" />
+          </label>
+          <label>
+            Secret
+            <input name="secret" type="password" autocomplete="new-password" />
+          </label>
+          <label class="check">
+            <input type="checkbox" name="active" value="1" checked /> Active
+          </label>
+          <button class="button primary" type="submit">Add webhook</button>
+        </form>
+        <p class="muted">
+          Deliveries are signed with <code>X-Hub-Signature-256</code> when a secret is set.
+        </p>
+      </section>
+    </>
+  );
+}
+
+export function HookDeliveriesPage(props: {
+  repo: RepoSummary & { full_name: string };
+  hook: WebhookSummary;
+  deliveries: WebhookDeliverySummary[];
+}) {
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="settings" />
+      <p class="muted">
+        <a href={`/${props.repo.full_name}/settings`}>← Repository settings</a>
+      </p>
+      <h1>Webhook deliveries</h1>
+      <p>
+        <code>{props.hook.url}</code>
+      </p>
+      {props.deliveries.length === 0 ? (
+        <Empty>No deliveries yet.</Empty>
+      ) : (
+        <ul class="simple-list">
+          {props.deliveries.map((delivery) => (
+            <li>
+              <div>
+                <strong class={delivery.status === "OK" ? "" : "danger"}>
+                  {delivery.status === "OK"
+                    ? `${delivery.status_code} OK`
+                    : `${delivery.status_code || "no response"} failed`}
+                </strong>{" "}
+                <span>
+                  {delivery.event}
+                  {delivery.action ? ` · ${delivery.action}` : ""}
+                </span>
+                <div class="muted">
+                  <RelativeTime value={delivery.created_at} />
+                  {delivery.error ? ` · ${delivery.error}` : ""}
+                </div>
+              </div>
+              <form
+                method="post"
+                action={`/${props.repo.full_name}/settings/hooks/${props.hook.id}/deliveries/${delivery.guid}/redeliver`}
+              >
+                <button class="button" type="submit">Redeliver</button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }

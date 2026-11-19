@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 
 import { notify } from "../../policy/notifications";
+import { commentPayload, issuePayload } from "../../webhooks/payloads";
 import { ConflictError } from "../../store/jsonl";
 import type {
   CommentRecord,
@@ -367,6 +368,13 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     };
 
     repo.issues.put(issue, 0);
+    deps.webhooks?.emit({
+      repo: loaded.key,
+      event: "issues",
+      action: "opened",
+      actor,
+      data: { issue: issuePayload(issue) },
+    });
     notify(deps, {
       logins: assignees,
       actor: actor.login,
@@ -403,6 +411,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!body) return unprocessable(c, "A JSON body is required.");
 
     const repo = deps.store.repo(loaded.key);
+    const previous = findIssueByKey(repo, String(number));
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
     const now = deps.now();
     let assignedNow: string[] = [];
@@ -446,6 +455,19 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     });
 
     if (!updated) return c.json({ message: "Not Found" }, 404);
+
+    deps.webhooks?.emit({
+      repo: loaded.key,
+      event: "issues",
+      action:
+        body.state === "closed" && closedNow
+          ? "closed"
+          : body.state === "open" && previous?.state === "closed"
+            ? "reopened"
+            : "edited",
+      actor,
+      data: { issue: issuePayload(updated) },
+    });
 
     notify(deps, {
       logins: assignedNow,
@@ -569,6 +591,13 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       updatedAt: now,
     };
     repo.comments.put(comment, 0);
+    deps.webhooks?.emit({
+      repo: loaded.key,
+      event: "issue_comment",
+      action: "created",
+      actor,
+      data: { issue: issuePayload(issue), comment: commentPayload(comment) },
+    });
 
     notify(deps, {
       logins: [issue.author.login, ...issue.assignees],

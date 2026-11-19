@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 
 import { EnrouteError } from "../../enroute/grpc/status";
 import { notify } from "../../policy/notifications";
+import { pullPayload, reviewPayload } from "../../webhooks/payloads";
 import { MergeRefused, squashMerge } from "../../policy/merge";
 import { ConflictError } from "../../store/jsonl";
 import type {
@@ -338,6 +339,13 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       updatedAt: now,
     };
     repo.pulls.put(pull, 0);
+    deps.webhooks?.emit({
+      repo: loaded.key,
+      event: "pull_request",
+      action: "opened",
+      actor,
+      data: { pull_request: pullPayload(pull) },
+    });
 
     notify(deps, {
       logins: [loaded.meta.createdBy.login],
@@ -408,6 +416,18 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return next;
     });
     if (!updated) return c.json({ message: "Not Found" }, 404);
+    deps.webhooks?.emit({
+      repo: loaded.key,
+      event: "pull_request",
+      action:
+        body.state === "closed" && current.state !== "closed"
+          ? "closed"
+          : body.state === "open" && current.state === "closed"
+            ? "reopened"
+            : "edited",
+      actor: actorFromClaims(loaded.claims, deps.publicUrl),
+      data: { pull_request: pullPayload(updated) },
+    });
     return sendJson(c, pullJson(deps, loaded.key, updated));
   });
 
@@ -572,6 +592,13 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       }));
 
       if (!updated) return c.json({ message: "Not Found" }, 404);
+      deps.webhooks?.emit({
+        repo: loaded.key,
+        event: "pull_request",
+        action: "closed",
+        actor,
+        data: { pull_request: pullPayload(updated) },
+      });
 
       // The source branch is not the merge itself; deleting it is an ordinary
       // ref update, and only when the rule for it allows deletion.
@@ -721,6 +748,16 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       url: htmlUrl(deps, `/${loaded.key}/pull/${number}`),
     });
 
+    deps.webhooks?.emit({
+      repo: loaded.key,
+      event: "pull_request_review",
+      action: "submitted",
+      actor,
+      data: {
+        pull_request: pullPayload(pull),
+        review: reviewPayload(review),
+      },
+    });
     return sendJson(c, reviewJson(deps, loaded.key, number, review), 201);
   });
 

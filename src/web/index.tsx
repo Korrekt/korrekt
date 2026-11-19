@@ -15,6 +15,7 @@ import {
   CommitsPage,
   ErrorPage,
   HomePage,
+  HookDeliveriesPage,
   IssueListPage,
   IssuePage,
   ListPage,
@@ -32,6 +33,8 @@ import {
   SearchPage,
   TokensPage,
   TreePage,
+  type WebhookDeliverySummary,
+  type WebhookSummary,
 } from "./pages";
 
 export interface WebDeps {
@@ -909,10 +912,16 @@ export function createWeb(deps: WebDeps): Hono {
         dismiss_stale: boolean;
       }>>(c, `/repos/${key}/protections`)) ?? [];
 
-    return c.render(<RepoSettingsPage repo={repo} protections={protections} />, {
-      title: "Settings",
-      viewer: login ? { login } : null,
-    });
+    const webhooks =
+      (await apiJson<WebhookSummary[]>(c, `/repos/${key}/hooks`)) ?? [];
+
+    return c.render(
+      <RepoSettingsPage repo={repo} protections={protections} webhooks={webhooks} />,
+      {
+        title: "Settings",
+        viewer: login ? { login } : null,
+      },
+    );
   });
 
   web.post("/:owner/:repo/settings", async (c) => {
@@ -1173,6 +1182,86 @@ export function createWeb(deps: WebDeps): Hono {
       },
     });
   });
+
+  web.post("/:owner/:repo/settings/hooks", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const url = String(form.url ?? "").trim();
+    if (!url) return c.text("A payload URL is required\n", 422);
+    const events = String(form.events ?? "push")
+      .split(",")
+      .map((event) => event.trim())
+      .filter(Boolean);
+    const secret = String(form.secret ?? "");
+
+    const response = await apiCall(c, `/repos/${key}/hooks`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "web",
+        active: form.active === "1",
+        events,
+        config: {
+          url,
+          content_type: "json",
+          ...(secret ? { secret } : {}),
+        },
+      }),
+    });
+    if (!response.ok) return c.text("Could not add the webhook\n", response.status as never);
+    return c.redirect(`/${key}/settings`, 303);
+  });
+
+  web.post("/:owner/:repo/settings/hooks/:id/delete", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    await apiCall(c, `/repos/${key}/hooks/${c.req.param("id")}`, { method: "DELETE" });
+    return c.redirect(`/${key}/settings`, 303);
+  });
+
+  web.post("/:owner/:repo/settings/hooks/:id/ping", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const id = c.req.param("id");
+    const response = await apiCall(c, `/repos/${key}/hooks/${id}/pings`, { method: "POST" });
+    if (!response.ok) return c.text("The ping could not be sent\n", response.status as never);
+    return c.redirect(`/${key}/settings/hooks/${id}`, 303);
+  });
+
+  web.get("/:owner/:repo/settings/hooks/:id", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const id = c.req.param("id");
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    const hook = await apiJson<WebhookSummary>(c, `/repos/${key}/hooks/${id}`);
+    if (!repo || !hook) return c.notFound();
+    const deliveries =
+      (await apiJson<WebhookDeliverySummary[]>(
+        c,
+        `/repos/${key}/hooks/${id}/deliveries?per_page=50`,
+      )) ?? [];
+
+    return c.render(
+      <HookDeliveriesPage repo={repo} hook={hook} deliveries={deliveries} />,
+      {
+        title: "Webhook deliveries",
+        viewer: login ? { login } : null,
+      },
+    );
+  });
+
+  web.post(
+    "/:owner/:repo/settings/hooks/:id/deliveries/:delivery/redeliver",
+    async (c) => {
+      const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+      const id = c.req.param("id");
+      const response = await apiCall(
+        c,
+        `/repos/${key}/hooks/${id}/deliveries/${c.req.param("delivery")}/attempts`,
+        { method: "POST" },
+      );
+      if (!response.ok) return c.text("The delivery could not be retried\n", response.status as never);
+      return c.redirect(`/${key}/settings/hooks/${id}`, 303);
+    },
+  );
 
   web.get("/:owner/:repo/commits/:ref", async (c) => {
     const login = await viewer(c);

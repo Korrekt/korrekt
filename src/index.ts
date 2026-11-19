@@ -7,6 +7,7 @@ import { createEnrouteClient } from "./enroute/api/client";
 import { createRepositoryRegistry } from "./enroute/api/registry";
 import { createPublicKeyLoader } from "./enroute/hooks/keys";
 import { createJsonlStore } from "./store/store";
+import { createWebhookDispatcher } from "./webhooks/deliver";
 
 const enroute = createEnrouteClient({ address: config.grpcAddress });
 const registry = createRepositoryRegistry(enroute);
@@ -39,6 +40,13 @@ const oidc = createOidcService({
   now,
 });
 const isRevoked = (jti: string) => store.revocations.has(jti);
+const webhooks = createWebhookDispatcher({
+  store,
+  publicUrl: config.publicUrl,
+  secretKey: config.sessionSecret,
+  allowPrivate: config.webhookAllowPrivate,
+  now: () => Date.now(),
+});
 
 const apiDeps: ApiDeps = {
   enroute,
@@ -51,6 +59,7 @@ const apiDeps: ApiDeps = {
   now,
   isRevoked,
   session,
+  webhooks,
 };
 
 export const app = createApp({
@@ -73,6 +82,7 @@ export const app = createApp({
     apiHost: config.apiHost,
     publicUrl: config.publicUrl,
   },
+  webhooks,
   readiness: () => ({
     ready: registry.ready() && !store.corruption(),
     details: {

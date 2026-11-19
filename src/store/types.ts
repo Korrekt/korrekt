@@ -193,6 +193,22 @@ export interface WebhookRecord extends Versioned {
   lastDeliveredAt?: number;
 }
 
+export interface WebhookDeliveryRecord extends Versioned {
+  webhookId: string;
+  event: string;
+  action?: string;
+  /** 0 means the request never produced an HTTP response. */
+  status: number;
+  ok: boolean;
+  durationMs: number;
+  /** JSON payload that was sent, bounded when recorded. */
+  requestBody: string;
+  responseBody: string;
+  error?: string;
+  redeliveryOf?: string;
+  createdAt: number;
+}
+
 export interface RevocationRecord extends Versioned {
   sub: string;
   exp: number;
@@ -229,6 +245,7 @@ export interface RepoStore {
   readonly watches: Collection<WatchRecord>;
   readonly releases: Collection<ReleaseRecord>;
   readonly webhooks: Collection<WebhookRecord>;
+  readonly webhookDeliveries: Collection<WebhookDeliveryRecord>;
   readonly counters: Collection<CounterRecord>;
   /** Allocate the next issue or pull number. Safe with one writer (D7). */
   allocate(kind: "issue" | "pull" | "milestone"): number;

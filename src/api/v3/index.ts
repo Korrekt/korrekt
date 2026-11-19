@@ -16,6 +16,7 @@ import { registerSearchRoutes } from "./search";
 import { registerReleaseRoutes } from "./releases";
 import { registerAdminRoutes } from "./admin";
 import { registerSocialRoutes } from "./social";
+import { registerHookRoutes } from "./hooks";
 import { registerRepositoryRoutes } from "./repos";
 import { registerUserRoutes } from "./users";
 
@@ -72,6 +73,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   registerReleaseRoutes(api, deps);
   registerAdminRoutes(api, deps);
   registerSocialRoutes(api, deps);
+  registerHookRoutes(api, deps);
 
   api.notFound((c) => apiError(c, 404, "Not Found"));
 

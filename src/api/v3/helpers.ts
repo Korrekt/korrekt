@@ -7,6 +7,7 @@ import type { TokenClaims } from "../../enroute/hooks/token";
 import type { SessionService } from "../../auth/session";
 import type { Actor, RepositoryMeta, Store } from "../../store/types";
 import type { EnrouteRepository } from "../../enroute/api/repository";
+import type { WebhookDispatcher } from "../../webhooks/deliver";
 
 export interface ApiDeps {
   enroute: EnrouteClient;
@@ -20,6 +21,8 @@ export interface ApiDeps {
   now: () => number;
   isRevoked?: (jti: string) => boolean;
   session?: SessionService;
+  /** Fan-out for repository webhooks. Absent in API-only tests. */
+  webhooks?: WebhookDispatcher;
 }
 
 export type ApiEnv = { Variables: { claims: TokenClaims } };

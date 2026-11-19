@@ -3,6 +3,7 @@ import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 import type { ReleaseAsset, ReleaseRecord } from "../../store/types";
+import { releasePayload } from "../../webhooks/payloads";
 import {
   actorFromClaims,
   apiUrl,
@@ -158,6 +159,13 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       assets: [],
     };
     repo.releases.put(release, 0);
+    deps.webhooks?.emit({
+      repo: loaded.key,
+      event: "release",
+      action: draft ? "created" : "published",
+      actor,
+      data: { release: releasePayload(release) },
+    });
     return sendJson(c, releaseJson(deps, loaded.key, release), 201);
   });
 
@@ -201,6 +209,18 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: release.version + 1,
     };
     repo.releases.put(updated, release.version);
+    deps.webhooks?.emit({
+      repo: loaded.key,
+      event: "release",
+      action:
+        !updated.draft && release.publishedAt === undefined
+          ? "published"
+          : updated.draft && !release.draft
+            ? "unpublished"
+            : "edited",
+      actor: actorFromClaims(loaded.claims, deps.publicUrl),
+      data: { release: releasePayload(updated) },
+    });
     return sendJson(c, releaseJson(deps, loaded.key, updated));
   });
 
@@ -211,6 +231,13 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const release = findRelease(repo, Number(c.req.param("id")));
     if (!release) return c.json({ message: "Not Found" }, 404);
     repo.releases.delete(release.id, release.version);
+    deps.webhooks?.emit({
+      repo: loaded.key,
+      event: "release",
+      action: "deleted",
+      actor: actorFromClaims(loaded.claims, deps.publicUrl),
+      data: { release: releasePayload(release) },
+    });
     return c.body(null, 204);
   });
 

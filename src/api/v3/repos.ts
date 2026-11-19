@@ -199,6 +199,12 @@ async function createRepository(
   }
 
   deps.registry.noteCreated(key);
+  deps.webhooks?.emit({
+    repo: key,
+    event: "repository",
+    action: existing ? "edited" : "created",
+    actor,
+  });
   return sendJson(c, repositoryJson(deps, meta, repo, claims), 201);
 }
 
@@ -248,6 +254,12 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     };
 
     deps.store.repositories.put(updated, stored ? loaded.meta.version : 0);
+    deps.webhooks?.emit({
+      repo: loaded.key,
+      event: "repository",
+      action: "edited",
+      actor: actorFromClaims(loaded.claims, deps.publicUrl),
+    });
     return sendJson(c, repositoryJson(deps, updated, loaded.repo, loaded.claims));
   });
 
@@ -255,6 +267,12 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
 
+    deps.webhooks?.emit({
+      repo: loaded.key,
+      event: "repository",
+      action: "deleted",
+      actor: actorFromClaims(loaded.claims, deps.publicUrl),
+    });
     await deps.enroute.deleteRepository(loaded.key);
     if (deps.store.repositories.has(loaded.key)) {
       deps.store.repositories.delete(loaded.key, loaded.meta.version);

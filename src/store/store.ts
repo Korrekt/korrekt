@@ -21,6 +21,7 @@ import type {
   StarRecord,
   Store,
   WatchRecord,
+  WebhookDeliveryRecord,
   WebhookRecord,
 } from "./types";
 
@@ -165,6 +166,10 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     const watches = bucket.add<WatchRecord>("watches", "watches.jsonl");
     const releases = bucket.add<ReleaseRecord>("releases", "releases.jsonl");
     const webhooks = bucket.add<WebhookRecord>("webhooks", "webhooks.jsonl");
+    const webhookDeliveries = bucket.add<WebhookDeliveryRecord>(
+      "webhookDeliveries",
+      "webhook-deliveries.jsonl",
+    );
     const counters = bucket.add<CounterRecord>("counters", "counters.jsonl");
 
     bucket.load();
@@ -183,6 +188,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       watches,
       releases,
       webhooks,
+      webhookDeliveries,
       counters,
 
       allocate(kind) {
