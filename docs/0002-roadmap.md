@@ -29,8 +29,8 @@ Everything below is in service of those seven sentences.
 | `authorize`: who may read/write, including repo existence | **works** |
 | Browser sessions and development login | **works**; OIDC pending |
 | REST tier 1 and repository browsing | **works** |
-| GraphQL subset for `gh repo` | **works** |
-| Issues, pull requests, policy, operations | **not started** |
+| GraphQL for `gh repo`, `gh issue` and `gh pr` | **works** for the commands listed below |
+| Notifications, search, releases, webhooks, operations | **not started** |
 
 `docs/phase-0-1-checklist.md` holds the detailed, ticked-off version of the current phase.
 
@@ -67,13 +67,13 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 
 | Feature | Status |
 |---|---|
-| Issues | ⬜ |
-| Labels, milestones, assignees | ⬜ |
-| Pull requests | ⬜ |
-| Reviews and approvals | ⬜ |
-| Merge strategies (merge / squash / rebase) | ⬜ |
+| Issues | ✅ |
+| Labels, milestones, assignees | 🔨 API and issue UI for labels; milestone management is API-only |
+| Pull requests | ✅ |
+| Reviews and approvals | ✅ |
+| Merge strategies (merge / squash / rebase) | ⚠️ squash only (D21) |
 | Merge queue | ⬜ Enroute documents the pattern |
-| Notifications | ⬜ (open question 8) |
+| Notifications | 🔨 recorded on issue and pull-request events; no list page yet |
 | Stars, watches | ⬜ |
 | Search | ⬜ (open question 9) |
 
@@ -81,19 +81,19 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 
 | Feature | Status |
 |---|---|
-| Branch protection | ⬜ `pre_receive` |
-| Refuse force-push and delete | ⬜ `pre_receive` |
-| Required reviews before merge | ⬜ |
-| Push rules per repository | ⬜ |
+| Branch protection | 🔨 `pre_receive` enforcement and seeded defaults; no settings UI yet |
+| Refuse force-push and delete | ✅ `pre_receive` |
+| Required reviews before merge | ✅ enforced at merge; configuration is not yet in the UI |
+| Push rules per repository | 🔨 protection patterns by refname or prefix |
 
 ### API and integrations
 
 | Feature | Status |
 |---|---|
 | REST `/api/v3` (tier 1) | ✅ |
-| GraphQL `/api/graphql` (tier 2) | 🔨 viewer, repository and repository-owner queries; issues and pull requests absent |
+| GraphQL `/api/graphql` (tier 2) | 🔨 repositories, issues and pull requests; status checks and teams are empty |
 | `gh` authentication and repo commands | ✅ auth status, repo list and repo view |
-| `gh pr` / `gh issue`, VS Code PR extension | ⬜ needs the rest of tier 2 |
+| `gh pr` / `gh issue`, VS Code PR extension | 🔨 core `gh issue` and `gh pr` commands work; VS Code extension not yet verified |
 
 ### Web UI
 
@@ -103,9 +103,9 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Repository list and landing pages | ✅ |
 | File browser, blame | 🔨 file browser; no blame |
 | Commit list and diff views | 🔨 commit list and changed files; no inline patch |
-| Issue list and issue page | ⬜ |
-| Pull request conversation and diff | ⬜ |
-| Settings pages | 🔨 access tokens; repository settings next |
+| Issue list and issue page | ✅ |
+| Pull request conversation, files, reviews and merge box | ✅ |
+| Settings pages | 🔨 access tokens and repository metadata; protection settings next |
 
 ### Operations
 
@@ -147,7 +147,7 @@ between them are real.
 
 *Exit:* a person can read a repository in the browser without a Git client.
 
-### Phase 4 — Issues
+### Phase 4 — Issues *(landed)*
 
 - Data model for issues, comments, labels, milestones.
 - **Decision point: D7's escape hatch.** This is where JSONL is most likely to be replaced
@@ -157,7 +157,7 @@ between them are real.
 *Exit:* an issue can be opened, commented on and closed, from the UI and from `gh issue
 create` (REST path).
 
-### Phase 5 — Pull requests
+### Phase 5 — Pull requests *(landed; squash only)*
 
 - Data model for pull requests, reviews, review comments.
 - Create from a branch; conversation and diff views.
@@ -166,7 +166,7 @@ create` (REST path).
 
 *Exit:* a change lands through a pull request, and direct pushes to `main` are refused.
 
-### Phase 6 — Policy
+### Phase 6 — Policy *(partly landed)*
 
 - Branch protection rules: required reviews, no force-push, no delete.
 - Merge queue, following Enroute's documented pattern.

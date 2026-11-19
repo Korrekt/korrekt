@@ -7,17 +7,18 @@ difference.
 *Korrekt* is Swedish for *correct*. That is the whole ambition: nothing clever in
 the interface, everything correct underneath.
 
-- **Status:** early but usable. Git over HTTPS works with tokens and
-  permissions; REST tier 1, a GraphQL subset, browser sessions and repository
-  browsing are in place. Issues, pull requests and policy are next.
+- **Status:** usable for a small team. Git over HTTPS, REST tier 1, the
+  GraphQL subset `gh` uses, browser sessions, repository browsing, issues and
+  squash-merged pull requests are in place. Policy is enforced on push.
+  Notifications, search, releases, webhooks and operations are still ahead.
 - **Scope:** a personal hobby project. Built in spare time, on personal
   hardware, at personal expense.
 - **Goal:** a self-hosted replacement for Forgejo, with a web UI that looks and
   behaves like GitHub.
 - **The web UI is a client of Korrekt's own API** (D19). It signs in with an
-  OIDC session (or the env-gated development login), then reads repositories,
-  trees, blobs, commits and branches through the same REST surface `gh` uses.
-  Issues and pull requests do not exist yet.
+  OIDC session (or the env-gated development login), then reads and writes
+  repositories, issues and pull requests through the same REST surface `gh`
+  uses.
 
 [`docs/0002-roadmap.md`](docs/0002-roadmap.md) is the honest list of how far that
 is from here.
@@ -187,11 +188,19 @@ These exist because getting them wrong is silent, not because they are style.
 - A GraphQL endpoint at `/graphql` and `/api/graphql` with the viewer,
   repository and repository-owner queries `gh` uses for those commands.
 - A browser UI for the repository list, README, tree, file, commit list, commit
-  page, branches, tags and access tokens.
+  page, branches, tags, issues, pull requests, reviews and access tokens.
+- Issues with comments, labels, milestones and assignees; pull requests with
+  reviews, review comments and a squash merge.
+- Branch protection enforced in `pre_receive`: a direct push to the default
+  branch is refused with a reason, force-pushes and deletes are refused, and
+  the first push may create the branch.
+- `gh issue create/list/view/comment/close` and
+  `gh pr create/list/view/ready/merge/close`.
 
-Not built yet: issues, pull requests, reviews, branch protection enforcement,
-notifications, search, releases, webhooks, the organisation surface, and the
-operations work in Phase 9. [`docs/0002-roadmap.md`](docs/0002-roadmap.md) keeps
+Not built yet: the merge queue, a settings UI for protection rules,
+notification and search pages, releases, webhooks, the organisation surface,
+and the operations work in Phase 9. GraphQL covers the repository, issue and
+pull-request operations `gh` sends; status checks and teams are empty. [`docs/0002-roadmap.md`](docs/0002-roadmap.md) keeps
 that list honest.
 
 ## License

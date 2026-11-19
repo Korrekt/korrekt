@@ -184,7 +184,7 @@ Code is not "done" until all four hold:
 - [x] `git push` and `git clone` work over HTTPS with a token.
 - [x] `gh auth login --hostname github.localhost --with-token` then `gh repo list <owner>`
       works.
-- [ ] A push to a branch that policy forbids is refused with a human-readable `reason`.
+- [x] A push to a branch that policy forbids is refused with a human-readable `reason`.
 - [ ] `post_receive` is treated as advisory only: a CI-visible state exists that reconciles
       from `ListRefs`, not solely from the hook.
 
