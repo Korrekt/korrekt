@@ -10,6 +10,7 @@ import { mintToken, verifyToken } from "../enroute/hooks/token";
 import { Layout } from "./layout";
 import {
   AdminPage,
+  BlamePage,
   BlobPage,
   CommitPage,
   CommitsPage,
@@ -1215,6 +1216,34 @@ export function createWeb(deps: WebDeps): Hono {
   web.get("/:owner/:repo/tree/:ref", (c) => fileRoute(c, "tree"));
   web.get("/:owner/:repo/blob/:ref", (c) => fileRoute(c, "blob"));
 
+  web.get("/:owner/:repo/blame/:ref/*", async (c) => {
+    const login = await viewer(c);
+    const owner = c.req.param("owner") ?? "";
+    const name = c.req.param("repo") ?? "";
+    const ref = c.req.param("ref") ?? "main";
+    const marker = `/blame/${ref}`;
+    const index = c.req.path.indexOf(marker);
+    const path =
+      index === -1
+        ? ""
+        : decodeURIComponent(c.req.path.slice(index + marker.length).replace(/^\/+/, ""));
+    const key = `${owner}/${name}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    const blame = await apiJson<{
+      lines: Array<{
+        line_number: number;
+        content: string;
+        commit_sha: string;
+        commit: { author: { name: string; date: string } };
+      }>;
+    }>(c, `/repos/${key}/blame/${ref}/${path}`);
+    if (!repo || !blame) return c.notFound();
+    return c.render(
+      <BlamePage repo={repo} ref={ref} path={path} lines={blame.lines} />,
+      { title: `Blame ${path}`, viewer: login ? { login } : null },
+    );
+  });
+
   web.get("/:owner/:repo/raw/:ref/*", async (c) => {
     const owner = c.req.param("owner") ?? "";
     const name = c.req.param("repo") ?? "";
@@ -1362,8 +1391,10 @@ export function createWeb(deps: WebDeps): Hono {
       });
     }
 
+    const diffResponse = await apiCall(c, `/repos/${key}/commits/${sha}.diff`);
+    const diff = diffResponse.ok ? await diffResponse.text() : "";
     return c.render(
-      <CommitPage repo={repo} commit={commit} files={commit.files ?? []} />,
+      <CommitPage repo={repo} commit={commit} files={commit.files ?? []} diff={diff} />,
       { title: commit.sha.slice(0, 7), viewer: login ? { login } : null },
     );
   });

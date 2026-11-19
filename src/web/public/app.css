@@ -187,3 +187,31 @@ select { padding: 7px 10px; border: 1px solid var(--border); border-radius: var(
 .stat { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 4px; }
 .stat strong { font-size: 22px; }
 .stat span { color: var(--muted); font-size: 12px; }
+
+.diff-view {
+  overflow: auto;
+  max-height: 70vh;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--code-bg, #f6f8fa);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+.blame-view .blame-commit {
+  width: 10rem;
+  padding: 0 10px;
+  border-right: 1px solid var(--border);
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.blame-view .blame-commit code {
+  font-size: 11px;
+}
+
+.danger {
+  color: var(--danger, #cf222e);
+}

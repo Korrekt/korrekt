@@ -312,6 +312,7 @@ export function BlobPage(props: {
           </>
         ))}
         <span class="spacer" />
+        <a href={`/${props.repo.full_name}/blame/${props.ref}/${props.path}`}>Blame</a>
         <a href={`/${props.repo.full_name}/raw/${props.ref}/${props.path}`}>Raw</a>
       </div>
       {props.markdown ? (
@@ -380,6 +381,7 @@ export function CommitPage(props: {
     commit: { message: string; author: { name: string; email: string; date: string } };
   };
   files: Array<{ filename: string; status: string; additions: number; deletions: number }>;
+  diff?: string;
 }) {
   return (
     <>
@@ -401,9 +403,60 @@ export function CommitPage(props: {
             <span class={`status ${file.status}`}>{file.status}</span>
             <code>{file.filename}</code>
             <span class="muted">+{file.additions} −{file.deletions}</span>
+            <a href={`/${props.repo.full_name}/blame/${props.commit.sha}/${file.filename}`}>
+              Blame
+            </a>
           </li>
         ))}
       </ul>
+      {props.diff ? (
+        <>
+          <h2>Diff</h2>
+          <pre class="diff-view">{props.diff}</pre>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+export function BlamePage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  ref: string;
+  path: string;
+  lines: Array<{
+    line_number: number;
+    content: string;
+    commit_sha: string;
+    commit: { author: { name: string; date: string } };
+  }>;
+}) {
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="code" />
+      <div class="path-bar">
+        <a href={`/${props.repo.full_name}/blob/${props.ref}/${props.path}`}>
+          {props.path}
+        </a>
+        <span class="muted">blame</span>
+      </div>
+      <div class="code-view blame-view">
+        <table>
+          <tbody>
+            {props.lines.map((line) => (
+              <tr>
+                <td class="blame-commit">
+                  <code>{line.commit_sha.slice(0, 7)}</code>
+                  <div class="muted">{line.commit.author.name}</div>
+                </td>
+                <td class="line-number">{line.line_number}</td>
+                <td class="line-code">
+                  <code>{line.content === "" ? " " : line.content}</code>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
@@ -836,6 +889,7 @@ export function PullPage(props: {
   viewer: string | null;
   mergeable: boolean;
   mergeMessage: string;
+  diff?: string;
   queue?: { state: string; error?: string | null };
 }) {
   const base = `/${props.repo.full_name}`;
@@ -879,6 +933,13 @@ export function PullPage(props: {
               </li>
             ))}
           </ul>
+
+          {props.diff ? (
+            <>
+              <h2>Diff</h2>
+              <pre class="diff-view">{props.diff}</pre>
+            </>
+          ) : null}
 
           <h2>Reviews</h2>
           {props.reviews.length === 0 ? (

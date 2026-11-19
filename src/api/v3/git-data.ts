@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 
 import type { EnrouteCommit, FileChange } from "../../enroute/api/objects";
 import type { EnrouteRef } from "../../enroute/api/refs";
+import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import {
   apiUrl,
   branchName,
@@ -270,16 +271,53 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
 
-    const resolved = await resolveRef(deps, loaded.key, c.req.param("sha"));
+    const raw = c.req.param("sha");
+    const format = raw.endsWith(".patch")
+      ? "patch"
+      : raw.endsWith(".diff")
+        ? "diff"
+        : undefined;
+    const ref = format ? raw.slice(0, -format.length - 1) : raw;
+
+    const resolved = await resolveRef(deps, loaded.key, ref);
     if (!resolved) return c.json({ message: "Not Found" }, 404);
 
     const commit = await readCommit(deps, loaded.key, resolved.sha);
     if (!commit) return c.json({ message: "Not Found" }, 404);
 
     const diff = await deps.enroute.diffCommit(loaded.key, commit.id);
+    if (format) {
+      const rendered = await renderChanges(deps, loaded.key, diff.changes);
+      const body = diffText(rendered.files);
+      return sendDiff(
+        c,
+        format === "patch"
+          ? patchText(body, {
+              sha: commit.id,
+              author: commit.author,
+              date: commitTimestamp(commit),
+              subject: commit.summary,
+            })
+          : body,
+      );
+    }
+
+    const rendered = await renderChanges(deps, loaded.key, diff.changes);
     const json = commitJson(deps, loaded.key, commit);
-    json.files = diff.changes.map((change) => changeJson(deps, loaded.key, change));
-    json.stats = { additions: 0, deletions: 0, total: diff.changes.length };
+    json.files = diff.changes.map((change, index) => {
+      const stat = rendered.stats[index];
+      return {
+        ...changeJson(deps, loaded.key, change),
+        additions: stat?.additions ?? 0,
+        deletions: stat?.deletions ?? 0,
+        changes: (stat?.additions ?? 0) + (stat?.deletions ?? 0),
+      };
+    });
+    json.stats = {
+      additions: rendered.stats.reduce((total, stat) => total + stat.additions, 0),
+      deletions: rendered.stats.reduce((total, stat) => total + stat.deletions, 0),
+      total: diff.changes.length,
+    };
 
     return sendJson(c, json);
   });
@@ -403,7 +441,13 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
 
-    const spec = restAfterRepoPath(c, "/compare");
+    const rawSpec = restAfterRepoPath(c, "/compare");
+    const format = rawSpec.endsWith(".patch")
+      ? "patch"
+      : rawSpec.endsWith(".diff")
+        ? "diff"
+        : undefined;
+    const spec = format ? rawSpec.slice(0, -format.length - 1) : rawSpec;
     const [baseRef, headRef] = spec.split("...");
     if (!baseRef || !headRef) {
       return c.json({ message: "compare needs base...head" }, 422);
@@ -452,10 +496,27 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       : await deps.enroute.diffCommit(loaded.key, head.sha, base.sha);
 
     const baseCommit = await readCommit(deps, loaded.key, base.sha);
+    const headCommit = await readCommit(deps, loaded.key, head.sha);
     const bases = await deps.enroute.findMergeBases(loaded.key, base.sha, head.sha);
     const mergeBase = bases.baseCommitIds[0]
       ? await readCommit(deps, loaded.key, bases.baseCommitIds[0])
       : undefined;
+
+    if (format) {
+      const rendered = await renderChanges(deps, loaded.key, diff.changes);
+      const body = diffText(rendered.files);
+      return sendDiff(
+        c,
+        format === "patch" && head
+          ? patchText(body, {
+              sha: head.sha,
+              author: headCommit?.author ?? { name: "", email: "" },
+              date: headCommit ? commitTimestamp(headCommit) : 0,
+              subject: headCommit?.summary ?? `${baseRef}...${headRef}`,
+            })
+          : body,
+      );
+    }
 
     return sendJson(c, {
       url: apiUrl(deps, `/repos/${loaded.key}/compare/${spec}`),

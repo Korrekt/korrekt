@@ -3,6 +3,8 @@ import type { Hono } from "hono";
 import { EnrouteError } from "../../enroute/grpc/status";
 import { notify } from "../../policy/notifications";
 import { pullPayload, reviewPayload } from "../../webhooks/payloads";
+import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
+import { unifiedDiff } from "../../lib/diff";
 import { MergeRefused, squashMerge } from "../../policy/merge";
 import { ConflictError } from "../../store/jsonl";
 import type {
@@ -47,8 +49,16 @@ async function readJson(c: ApiContext): Promise<Record<string, unknown> | undefi
 }
 
 function pullNumber(c: ApiContext): number | undefined {
-  const value = Number(c.req.param("number"));
+  const raw = (c.req.param("number") ?? "").replace(/\.(diff|patch)$/, "");
+  const value = Number(raw);
   return Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+function pullSuffix(c: ApiContext): "diff" | "patch" | undefined {
+  const raw = c.req.param("number") ?? "";
+  if (raw.endsWith(".diff")) return "diff";
+  if (raw.endsWith(".patch")) return "patch";
+  return undefined;
 }
 
 function branchNameOf(ref: string): string {
@@ -504,6 +514,33 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const pull = findPull(repo, number);
     if (!pull) return c.json({ message: "Not Found" }, 404);
 
+    const format = pullSuffix(c);
+    if (format) {
+      const bases = await deps.enroute.findMergeBases(
+        loaded.key,
+        pull.headSha,
+        pull.baseSha,
+      );
+      const base = bases.baseCommitIds[0] ?? pull.baseSha;
+      const diff = await deps.enroute.diffCommit(loaded.key, pull.headSha, base);
+      const rendered = await renderChanges(deps, loaded.key, diff.changes);
+      const body = diffText(rendered.files);
+      return sendDiff(
+        c,
+        format === "patch"
+          ? patchText(body, {
+              sha: pull.headSha,
+              author: {
+                name: pull.author.name ?? pull.author.login,
+                email: pull.author.email ?? `${pull.author.login}@localhost`,
+              },
+              date: pull.createdAt,
+              subject: pull.title,
+            })
+          : body,
+      );
+    }
+
     const json = pullJson(deps, loaded.key, pull);
     const status = await mergeability(deps, loaded.key, repo, pull);
     json.mergeable = status.mergeable;
@@ -577,27 +614,36 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const bases = await deps.enroute.findMergeBases(loaded.key, pull.headSha, pull.baseSha);
     const base = bases.baseCommitIds[0] ?? pull.baseSha;
     const diff = await deps.enroute.diffCommit(loaded.key, pull.headSha, base);
+    const rendered = await renderChanges(deps, loaded.key, diff.changes);
 
     return sendJson(
       c,
-      diff.changes.map((change) => ({
-        sha: change.newObjectId ?? change.oldObjectId ?? "",
-        filename: change.path,
-        status: change.oldObjectId
-          ? change.newObjectId
-            ? "modified"
-            : "removed"
-          : "added",
-        additions: 0,
-        deletions: 0,
-        changes: 0,
-        blob_url: apiUrl(
-          deps,
-          `/repos/${loaded.key}/git/blobs/${change.newObjectId ?? change.oldObjectId ?? ""}`,
-        ),
-        raw_url: htmlUrl(deps, `/${loaded.key}/raw/${pull.headRef}/${change.path}`),
-        contents_url: apiUrl(deps, `/repos/${loaded.key}/contents/${change.path}`),
-      })),
+      diff.changes.map((change, index) => {
+        const stat = rendered.stats[index];
+        const file = rendered.files[index];
+        return {
+          sha: change.newObjectId ?? change.oldObjectId ?? "",
+          filename: change.path,
+          status: change.oldObjectId
+            ? change.newObjectId
+              ? "modified"
+              : "removed"
+            : "added",
+          additions: stat?.additions ?? 0,
+          deletions: stat?.deletions ?? 0,
+          changes: (stat?.additions ?? 0) + (stat?.deletions ?? 0),
+          ...(file ? { patch: unifiedDiff(file) } : {}),
+          blob_url: apiUrl(
+            deps,
+            `/repos/${loaded.key}/git/blobs/${change.newObjectId ?? change.oldObjectId ?? ""}`,
+          ),
+          raw_url: htmlUrl(deps, `/${loaded.key}/raw/${pull.headRef}/${change.path}`),
+          contents_url: apiUrl(
+            deps,
+            `/repos/${loaded.key}/contents/${change.path}?ref=${encodeURIComponent(pull.headRef)}`,
+          ),
+        };
+      }),
     );
   });
 
