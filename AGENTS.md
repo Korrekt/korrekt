@@ -33,7 +33,7 @@ Each of these has a silent failure mode. They are not stylistic.
 | 11 | A push may not create a repository | Answer `DENIAL_NOT_FOUND` for unknown keys, or anyone can mint repos |
 | 12 | Exactly one writer process | The JSONL projection is not safe with two. No multi-worker, no serverless |
 | 13 | No SQL database unless the documented trigger fires | See D7: a second process, or >100k records in one table |
-| 14 | Do not push to a remote | No remote is configured; commits stay local |
+| 14 | Push only to `origin` — `Korrekt/korrekt`, which is **private** — and never force-push `main` | Anything else publishes work that has not been reviewed, or rewrites history others may have |
 
 ## Toolchain
 
@@ -107,4 +107,6 @@ The hook path is security-critical. Tests are not optional there.
 - Commit continuously; do not leave work uncommitted across tasks.
 - Conventional-commit prefixes (`feat`, `fix`, `docs`, `chore`, `test`).
 - The body should explain the reasoning and the trade-off, not restate the diff.
-- Never push.
+- Push to `origin` when a task is complete. Never force-push `main`.
+- Nothing secret is ever committed. `.env` is local; `.env.example` carries the keys
+  with empty values.
