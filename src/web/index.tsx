@@ -1,0 +1,553 @@
+import { Hono, type Context } from "hono";
+import { jsxRenderer } from "hono/jsx-renderer";
+
+import type { ApiDeps, ApiEnv } from "../api/v3/helpers";
+import type { SessionService } from "../auth/session";
+import { mintToken, verifyToken } from "../enroute/hooks/token";
+import { Layout } from "./layout";
+import {
+  BlobPage,
+  CommitPage,
+  CommitsPage,
+  ErrorPage,
+  HomePage,
+  ListPage,
+  LoginPage,
+  NewRepoPage,
+  RepoPage,
+  TokensPage,
+  TreePage,
+} from "./pages";
+
+export interface WebDeps {
+  api: Hono<ApiEnv>;
+  deps: ApiDeps;
+  session: SessionService;
+  devLogin: boolean;
+  tokenSecret: string | undefined;
+  publicUrl: string;
+  now: () => number;
+}
+
+type WebContext = Context;
+
+interface RepoJson {
+  full_name: string;
+  name: string;
+  description: string | null;
+  private: boolean;
+  default_branch: string;
+  updated_at: string;
+  pushed_at: string;
+}
+
+export function createWeb(deps: WebDeps): Hono {
+  const web = new Hono();
+
+  web.use("*", jsxRenderer(Layout, { docType: true }));
+
+  // SameSite=Lax plus an Origin check: a cross-site form cannot change state.
+  web.use("*", async (c, next) => {
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method)) {
+      const origin = c.req.header("origin");
+      if (origin) {
+        try {
+          if (new URL(origin).host !== new URL(deps.publicUrl).host) {
+            return c.text("cross-origin request refused\n", 403);
+          }
+        } catch {
+          return c.text("cross-origin request refused\n", 403);
+        }
+      }
+    }
+    await next();
+  });
+
+  async function apiCall(
+    c: WebContext,
+    path: string,
+    init: RequestInit = {},
+  ): Promise<Response> {
+    const headers = new Headers(init.headers);
+    const cookie = c.req.header("cookie");
+    if (cookie) headers.set("cookie", cookie);
+
+    return deps.api.fetch(
+      new Request(`http://internal${path}`, { ...init, headers }),
+    );
+  }
+
+  async function apiJson<T>(
+    c: WebContext,
+    path: string,
+  ): Promise<T | undefined> {
+    const response = await apiCall(c, path);
+    if (!response.ok) return undefined;
+    return (await response.json()) as T;
+  }
+
+  async function viewer(c: WebContext): Promise<string | null> {
+    const user = await apiJson<{ login: string }>(c, "/user");
+    return user?.login ?? null;
+  }
+
+  async function sessionClaims(c: WebContext) {
+    return deps.session.fromRequest(c.req.raw.headers, deps.now());
+  }
+
+  web.get("/", async (c) => {
+    const login = await viewer(c);
+    const repos =
+      (await apiJson<RepoJson[]>(c, "/user/repos?per_page=100")) ?? [];
+    return c.render(<HomePage repos={repos} viewer={login} />, {
+      title: "Repositories",
+      viewer: login ? { login } : null,
+    });
+  });
+
+  web.get("/login", (c) =>
+    c.render(<LoginPage devLogin={deps.devLogin} />, {
+      title: "Sign in",
+      viewer: null,
+    }),
+  );
+
+  web.post("/login", async (c) => {
+    if (!deps.devLogin) return c.notFound();
+
+    const form = await c.req.parseBody();
+    const login = String(form.login ?? "").trim();
+    if (!login) {
+      return c.render(<LoginPage devLogin error="A login is required." />, {
+        title: "Sign in",
+        viewer: null,
+      });
+    }
+
+    const groups = String(form.groups ?? "")
+      .split(",")
+      .map((group) => group.trim())
+      .filter(Boolean);
+
+    const token = await deps.session.issue(
+      {
+        sub: String(form.sub ?? "").trim() || login,
+        login,
+        ...(String(form.name ?? "").trim() ? { name: String(form.name).trim() } : {}),
+        ...(String(form.email ?? "").trim() ? { email: String(form.email).trim() } : {}),
+        groups,
+      },
+      deps.now(),
+    );
+
+    if (!token) {
+      return c.text("KORREKT_SESSION_SECRET is not configured\n", 500);
+    }
+
+    c.header("Set-Cookie", deps.session.cookie(token));
+    return c.redirect("/", 303);
+  });
+
+  web.post("/logout", (c) => {
+    c.header("Set-Cookie", deps.session.clearCookie());
+    return c.redirect("/", 303);
+  });
+
+  web.get("/settings/tokens", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    return c.render(<TokensPage viewer={login} />, {
+      title: "Access tokens",
+      viewer: { login },
+    });
+  });
+
+  web.post("/settings/tokens", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+    if (!deps.tokenSecret) return c.text("KORREKT_TOKEN_SECRET is not configured\n", 500);
+
+    const form = await c.req.parseBody();
+    const days = Math.min(
+      365,
+      Math.max(1, Math.floor(Number(form.days ?? "30")) || 30),
+    );
+    const now = deps.now();
+
+    const token = mintToken(
+      {
+        sub: claims.sub,
+        login: claims.login,
+        ...(claims.name ? { name: claims.name } : {}),
+        ...(claims.email ? { email: claims.email } : {}),
+        groups: claims.groups,
+        exp: now + days * 86_400,
+        iat: now,
+        jti: crypto.randomUUID(),
+      },
+      deps.tokenSecret,
+    );
+
+    return c.render(<TokensPage viewer={claims.login} token={token} />, {
+      title: "Access tokens",
+      viewer: { login: claims.login },
+    });
+  });
+
+  web.post("/settings/tokens/revoke", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+    if (!deps.tokenSecret) return c.text("KORREKT_TOKEN_SECRET is not configured\n", 500);
+
+    const form = await c.req.parseBody();
+    const token = String(form.token ?? "").trim();
+    const result = verifyToken(token, deps.tokenSecret, deps.now());
+
+    let flash = "That token could not be verified.";
+    if (result.ok && result.claims.jti) {
+      try {
+        deps.deps.store.revocations.put(
+          {
+            id: result.claims.jti,
+            sub: result.claims.sub,
+            exp: result.claims.exp,
+            revokedAt: deps.now(),
+            version: 1,
+          },
+          0,
+        );
+        flash = "Token revoked.";
+      } catch {
+        flash = "That token was already revoked.";
+      }
+    }
+
+    return c.render(<TokensPage viewer={claims.login} flash={flash} />, {
+      title: "Access tokens",
+      viewer: { login: claims.login },
+    });
+  });
+
+  web.get("/assets/app.css", async () => {
+    const css = await Bun.file(new URL("./public/app.css", import.meta.url)).text();
+    return new Response(css, {
+      headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=300" },
+    });
+  });
+
+  web.get("/avatars/:login", (c) => {
+    const login = c.req.param("login");
+    const hue = Number.parseInt(
+      new Bun.CryptoHasher("sha256").update(login).digest("hex").slice(0, 4),
+      16,
+    ) % 360;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="32" fill="hsl(${hue} 55% 45%)"/><text x="32" y="42" font-family="sans-serif" font-size="30" fill="white" text-anchor="middle">${login.slice(0, 1).toUpperCase()}</text></svg>`;
+    return c.body(svg, 200, { "content-type": "image/svg+xml" });
+  });
+
+  web.get("/new", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    return c.render(<NewRepoPage viewer={login} />, {
+      title: "New repository",
+      viewer: { login },
+    });
+  });
+
+  web.post("/new", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+
+    const form = await c.req.parseBody();
+    const owner = String(form.owner ?? login).trim() || login;
+    const name = String(form.name ?? "").trim();
+    if (!name) return c.text("A name is required\n", 422);
+
+    const path = owner === login ? "/user/repos" : `/orgs/${owner}/repos`;
+    const response = await apiCall(c, path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name,
+        description: String(form.description ?? ""),
+        private: form.private === "1",
+        auto_init: form.auto_init === "1",
+      }),
+    });
+
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return c.render(<ErrorPage status={response.status} message={error.message ?? "Could not create the repository."} />, {
+        title: "New repository",
+        viewer: { login },
+      });
+    }
+
+    return c.redirect(`/${owner}/${name}`, 303);
+  });
+
+  web.get("/search", async (c) => {
+    const login = await viewer(c);
+    const query = (c.req.query("q") ?? "").toLowerCase().trim();
+    const repos = (await apiJson<RepoJson[]>(c, "/user/repos?per_page=100")) ?? [];
+    const filtered = query
+      ? repos.filter(
+          (repo) =>
+            repo.full_name.toLowerCase().includes(query) ||
+            (repo.description ?? "").toLowerCase().includes(query),
+        )
+      : repos;
+
+    return c.render(<HomePage repos={filtered} viewer={login} />, {
+      title: query ? `Search: ${query}` : "Search",
+      viewer: login ? { login } : null,
+    });
+  });
+
+  web.get("/:login", async (c) => {
+    const login = await viewer(c);
+    const target = c.req.param("login");
+    const repos = (await apiJson<RepoJson[]>(c, `/users/${target}/repos?per_page=100`)) ?? [];
+    return c.render(<HomePage repos={repos} viewer={login} />, {
+      title: target,
+      viewer: login ? { login } : null,
+    });
+  });
+
+  web.get("/:owner/:repo", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) {
+      return c.render(<ErrorPage status={404} message="Repository not found." />, {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
+    const branches = (await apiJson<Array<{ name: string }>>(c, `/repos/${key}/branches`)) ?? [];
+    let readme: string | null = null;
+
+    for (const candidate of ["README.md", "readme.md", "README"]) {
+      const contents = await apiJson<{ content?: string }>(
+        c,
+        `/repos/${key}/contents/${candidate}`,
+      );
+      if (contents?.content) {
+        readme = new TextDecoder().decode(Uint8Array.fromBase64(contents.content));
+        break;
+      }
+    }
+
+    return c.render(<RepoPage repo={repo} readme={readme} branches={branches} />, {
+      title: repo.full_name,
+      viewer: login ? { login } : null,
+    });
+  });
+
+  const fileRoute = async (c: WebContext, mode: "tree" | "blob") => {
+    const login = await viewer(c);
+    const owner = c.req.param("owner") ?? "";
+    const name = c.req.param("repo") ?? "";
+    const ref = c.req.param("ref") ?? "main";
+    const key = `${owner}/${name}`;
+
+    const marker = `/${mode}/${ref}`;
+    const index = c.req.path.indexOf(marker);
+    const path =
+      index === -1
+        ? ""
+        : decodeURIComponent(c.req.path.slice(index + marker.length).replace(/^\/+/, ""));
+
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) {
+      return c.render(<ErrorPage status={404} message="Repository not found." />, {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
+    const contents = await apiJson<
+      | { type: "file"; content: string; path: string }
+      | Array<{ type: string; name: string; path: string; size: number }>
+    >(c, `/repos/${key}/contents/${path}?ref=${encodeURIComponent(ref)}`);
+
+    if (!contents) {
+      return c.render(<ErrorPage status={404} message="Path not found." />, {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
+    if (Array.isArray(contents)) {
+      return c.render(
+        <TreePage repo={repo} ref={ref} path={path} entries={contents.map((entry) => ({
+          name: entry.name,
+          path: entry.path,
+          type: entry.type === "dir" ? "dir" : "file",
+          size: entry.size,
+        }))} />,
+        { title: `${repo.full_name}/${path}`, viewer: login ? { login } : null },
+      );
+    }
+
+    const text = new TextDecoder().decode(Uint8Array.fromBase64(contents.content));
+    return c.render(
+      <BlobPage
+        repo={repo}
+        ref={ref}
+        path={contents.path}
+        text={text}
+        markdown={/\.(md|markdown)$/i.test(contents.path)}
+      />,
+      { title: `${repo.full_name}/${contents.path}`, viewer: login ? { login } : null },
+    );
+  };
+
+  web.get("/:owner/:repo/tree/:ref/*", (c) => fileRoute(c, "tree"));
+  web.get("/:owner/:repo/blob/:ref/*", (c) => fileRoute(c, "blob"));
+  web.get("/:owner/:repo/tree/:ref", (c) => fileRoute(c, "tree"));
+  web.get("/:owner/:repo/blob/:ref", (c) => fileRoute(c, "blob"));
+
+  web.get("/:owner/:repo/raw/:ref/*", async (c) => {
+    const owner = c.req.param("owner") ?? "";
+    const name = c.req.param("repo") ?? "";
+    const ref = c.req.param("ref") ?? "main";
+    const marker = `/raw/${ref}`;
+    const index = c.req.path.indexOf(marker);
+    const path =
+      index === -1
+        ? ""
+        : decodeURIComponent(c.req.path.slice(index + marker.length).replace(/^\/+/, ""));
+
+    const response = await apiCall(
+      c,
+      `/repos/${owner}/${name}/contents/${path}?ref=${encodeURIComponent(ref)}`,
+      { headers: { accept: "application/vnd.github.raw" } },
+    );
+
+    if (!response.ok) return c.text("Not Found\n", 404);
+    return new Response(response.body, {
+      status: 200,
+      headers: {
+        "content-type": response.headers.get("content-type") ?? "application/octet-stream",
+      },
+    });
+  });
+
+  web.get("/:owner/:repo/commits/:ref", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const ref = c.req.param("ref");
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) {
+      return c.render(<ErrorPage status={404} message="Repository not found." />, {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
+    const commits =
+      (await apiJson<
+        Array<{ sha: string; commit: { message: string; author: { name: string; date: string } } }>
+      >(c, `/repos/${key}/commits?sha=${encodeURIComponent(ref)}&per_page=50`)) ?? [];
+
+    return c.render(<CommitsPage repo={repo} ref={ref} commits={commits} />, {
+      title: `Commits on ${ref}`,
+      viewer: login ? { login } : null,
+    });
+  });
+
+  web.get("/:owner/:repo/commit/:sha", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const sha = c.req.param("sha");
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    const commit = await apiJson<{
+      sha: string;
+      commit: { message: string; author: { name: string; email: string; date: string } };
+      files?: Array<{ filename: string; status: string; additions: number; deletions: number }>;
+    }>(c, `/repos/${key}/commits/${sha}`);
+
+    if (!repo || !commit) {
+      return c.render(<ErrorPage status={404} message="Commit not found." />, {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
+    return c.render(
+      <CommitPage repo={repo} commit={commit} files={commit.files ?? []} />,
+      { title: commit.sha.slice(0, 7), viewer: login ? { login } : null },
+    );
+  });
+
+  web.get("/:owner/:repo/branches", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    const branches =
+      (await apiJson<Array<{ name: string; commit: { sha: string } }>>(
+        c,
+        `/repos/${key}/branches`,
+      )) ?? [];
+
+    if (!repo) return c.notFound();
+    return c.render(
+      <ListPage
+        repo={repo}
+        active="branches"
+        title="Branches"
+        items={branches.map((branch) => ({
+          name: branch.name,
+          href: `/${key}/tree/${branch.name}`,
+          meta: branch.commit.sha.slice(0, 7),
+        }))}
+      />,
+      { title: "Branches", viewer: login ? { login } : null },
+    );
+  });
+
+  web.get("/:owner/:repo/tags", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    const tags =
+      (await apiJson<Array<{ name: string; commit: { sha: string } }>>(
+        c,
+        `/repos/${key}/tags`,
+      )) ?? [];
+
+    if (!repo) return c.notFound();
+    return c.render(
+      <ListPage
+        repo={repo}
+        active="tags"
+        title="Tags"
+        items={tags.map((tag) => ({
+          name: tag.name,
+          href: `/${key}/tree/${tag.name}`,
+          meta: tag.commit.sha.slice(0, 7),
+        }))}
+      />,
+      { title: "Tags", viewer: login ? { login } : null },
+    );
+  });
+
+  web.notFound((c) =>
+    c.render(<ErrorPage status={404} message="Not found." />, {
+      title: "Not found",
+      viewer: null,
+    }),
+  );
+
+  web.onError((error, c) => {
+    console.error("[web] unhandled error:", error);
+    return c.render(<ErrorPage status={500} message="Something went wrong." />, {
+      title: "Server error",
+      viewer: null,
+    });
+  });
+
+  return web;
+}

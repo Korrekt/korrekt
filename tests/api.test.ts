@@ -10,6 +10,7 @@ import { EnrouteError } from "../src/enroute/grpc/status";
 import type { EnrouteRepository } from "../src/enroute/api/repository";
 import { mintToken } from "../src/enroute/hooks/token";
 import { createJsonlStore } from "../src/store/store";
+import { createSessionService } from "../src/auth/session";
 import type { RepositoryMeta } from "../src/store/types";
 
 const NOW = 1_700_000_000;
@@ -165,12 +166,26 @@ function fixture() {
     now: () => NOW,
   };
 
+  const session = createSessionService({
+    secret: "session-secret",
+    publicUrl: "http://github.localhost",
+  });
+  deps.session = session;
+
   const app = createApp({
     hooksUrl: "http://app:3000/api/enroute/hooks",
     getHookPublicKey: () => undefined,
     now: () => NOW,
     authorize: { tokenSecret: "test-secret" },
     api: { deps, apiHost: "api.github.localhost", publicUrl: "http://github.localhost" },
+    web: {
+      deps,
+      session,
+      devLogin: true,
+      tokenSecret: "test-secret",
+      publicUrl: "http://github.localhost",
+      now: () => NOW,
+    },
   });
 
   const token = mintToken(
@@ -196,7 +211,7 @@ function fixture() {
       },
     });
 
-  return { app, request, store, deps, token };
+  return { app, request, store, deps, token, session };
 }
 
 describe("REST tier 1", () => {
@@ -336,5 +351,66 @@ describe("GraphQL", () => {
         },
       },
     });
+  });
+});
+
+
+describe("sessions", () => {
+  test("round-trips, refuses a tampered token, and expires", async () => {
+    const { session } = fixture();
+    const token = await session.issue(
+      { sub: "user-1", login: "octocat", groups: ["korrekt:acme:read"] },
+      NOW,
+    );
+
+    expect(token).toBeTruthy();
+    const claims = await session.verify(token ?? "", NOW);
+    expect(claims?.login).toBe("octocat");
+    expect(claims?.groups).toEqual(["korrekt:acme:read"]);
+
+    expect(await session.verify(`${token}x`, NOW)).toBeUndefined();
+    expect(await session.verify(token ?? "", NOW + 9 * 60 * 60)).toBeUndefined();
+  });
+});
+
+describe("web UI", () => {
+  test("renders the signed-out home, signs in, and browses a repository", async () => {
+    const { app, session } = fixture();
+
+    const signedOut = await app.request("/");
+    expect(signedOut.status).toBe(200);
+    expect(await signedOut.text()).toContain("Sign in");
+
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        login: "octocat",
+        sub: "user-1",
+        groups: "korrekt:acme:write",
+      }).toString(),
+      redirect: "manual",
+    });
+    expect(login.status).toBe(303);
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    expect(cookie).toContain("korrekt_session=");
+
+    const home = await app.request("/", { headers: { cookie } });
+    expect(await home.text()).toContain("acme/widgets");
+
+    const repo = await app.request("/acme/widgets", { headers: { cookie } });
+    expect(await repo.text()).toContain("README.md");
+
+    const cookieFromSession = session.cookie(
+      (await session.issue({ sub: "user-1", login: "octocat", groups: [] }, NOW)) ?? "",
+    );
+    expect(cookieFromSession).toContain("HttpOnly");
+  });
+
+  test("does not sign in with a tampered session cookie", async () => {
+    const { app } = fixture();
+    const cookie = "korrekt_session=v1.eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0.x.y.z";
+    const home = await app.request("/", { headers: { cookie } });
+    expect(await home.text()).toContain("Sign in");
   });
 });

@@ -17,15 +17,16 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   // The hook route is mounted elsewhere and never passes through here; these
   // are human and `gh` requests carrying an access token.
   api.use("*", async (c, next) => {
-    if (!deps.tokenSecret) {
+    if (!deps.tokenSecret && !deps.session?.enabled) {
       console.error("[api] no token secret configured; refusing every request");
       return apiError(c, 500, "Server Error");
     }
 
-    const result = authenticate(c.req.raw.headers, {
+    const result = await authenticate(c.req.raw.headers, {
       tokenSecret: deps.tokenSecret,
       now: deps.now(),
       isRevoked: deps.isRevoked,
+      session: deps.session,
     });
 
     if (!result.ok) {

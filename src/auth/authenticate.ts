@@ -1,5 +1,6 @@
 import { verifyToken, type TokenClaims } from "../enroute/hooks/token";
 import { credentialFromAuthorization } from "./credentials";
+import { claimsFromSession, type SessionService } from "./session";
 
 export type AuthResult =
   | { ok: true; claims: TokenClaims }
@@ -10,6 +11,8 @@ export interface AuthenticateOptions {
   now: number;
   /** Revoked `jti`s (D24). */
   isRevoked?: (jti: string) => boolean;
+  /** Browser sessions, accepted alongside a token. */
+  session?: SessionService;
 }
 
 /**
@@ -18,20 +21,28 @@ export interface AuthenticateOptions {
  * Session cookies are added here with the OIDC flow; Git and `gh` always use a
  * token, so this is the one path they share.
  */
-export function authenticate(
+export async function authenticate(
   headers: Headers,
   options: AuthenticateOptions,
-): AuthResult {
-  if (!options.tokenSecret) {
-    return { ok: false, reason: "no token secret configured" };
+): Promise<AuthResult> {
+  const credential = credentialFromAuthorization(headers.get("authorization"));
+
+  if (credential) {
+    if (!options.tokenSecret) {
+      return { ok: false, reason: "no token secret configured" };
+    }
+
+    const result = verifyToken(credential, options.tokenSecret, options.now, {
+      isRevoked: options.isRevoked,
+    });
+
+    return result.ok ? result : { ok: false, reason: result.reason };
   }
 
-  const credential = credentialFromAuthorization(headers.get("authorization"));
-  if (!credential) return { ok: false, reason: "no credential" };
+  if (options.session?.enabled) {
+    const session = await options.session.fromRequest(headers, options.now);
+    if (session) return { ok: true, claims: claimsFromSession(session) };
+  }
 
-  const result = verifyToken(credential, options.tokenSecret, options.now, {
-    isRevoked: options.isRevoked,
-  });
-
-  return result.ok ? result : { ok: false, reason: result.reason };
+  return { ok: false, reason: "no credential" };
 }

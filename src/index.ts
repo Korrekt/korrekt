@@ -1,4 +1,5 @@
 import { createApp } from "./app";
+import { createSessionService } from "./auth/session";
 import type { ApiDeps } from "./api/v3/helpers";
 import { config } from "./config";
 import { createEnrouteClient } from "./enroute/api/client";
@@ -24,6 +25,10 @@ const apiBaseUrl =
     : `${config.publicUrl}/api/v3`;
 
 const now = () => Math.floor(Date.now() / 1000);
+const session = createSessionService({
+  secret: config.sessionSecret,
+  publicUrl: config.publicUrl,
+});
 const isRevoked = (jti: string) => store.revocations.has(jti);
 
 const apiDeps: ApiDeps = {
@@ -36,6 +41,7 @@ const apiDeps: ApiDeps = {
   tokenSecret: config.tokenSecret,
   now,
   isRevoked,
+  session,
 };
 
 export const app = createApp({
@@ -52,6 +58,14 @@ export const app = createApp({
     deps: apiDeps,
     apiHost: config.apiHost,
     publicUrl: config.publicUrl,
+  },
+  web: {
+    deps: apiDeps,
+    session,
+    devLogin: config.devLogin,
+    tokenSecret: config.tokenSecret,
+    publicUrl: config.publicUrl,
+    now,
   },
 });
 

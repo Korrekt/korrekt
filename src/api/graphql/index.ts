@@ -20,10 +20,11 @@ export function createGraphQLRouter(deps: ApiDeps): Hono<ApiEnv> {
   router.use("*", async (c, next) => {
     if (!deps.tokenSecret) return apiError(c, 500, "Server Error");
 
-    const result = authenticate(c.req.raw.headers, {
+    const result = await authenticate(c.req.raw.headers, {
       tokenSecret: deps.tokenSecret,
       now: deps.now(),
       isRevoked: deps.isRevoked,
+      session: deps.session,
     });
 
     if (!result.ok) {

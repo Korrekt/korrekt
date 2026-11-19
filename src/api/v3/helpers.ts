@@ -4,6 +4,7 @@ import type { EnrouteClient } from "../../enroute/api/client";
 import { EnrouteError } from "../../enroute/grpc/status";
 import type { RepositoryRegistry } from "../../enroute/api/registry";
 import type { TokenClaims } from "../../enroute/hooks/token";
+import type { SessionService } from "../../auth/session";
 import type { Actor, RepositoryMeta, Store } from "../../store/types";
 import type { EnrouteRepository } from "../../enroute/api/repository";
 
@@ -18,6 +19,7 @@ export interface ApiDeps {
   tokenSecret: string | undefined;
   now: () => number;
   isRevoked?: (jti: string) => boolean;
+  session?: SessionService;
 }
 
 export type ApiEnv = { Variables: { claims: TokenClaims } };

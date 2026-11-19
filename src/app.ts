@@ -3,6 +3,8 @@ import { Hono } from "hono";
 import { createApiV3 } from "./api/v3";
 import type { ApiDeps } from "./api/v3/helpers";
 import { createGraphQLRouter } from "./api/graphql";
+import type { SessionService } from "./auth/session";
+import { createWeb } from "./web";
 import type { AuthorizeDeps } from "./enroute/hooks/authorize";
 import { decodeHookRequest } from "./enroute/hooks/codec";
 import { dispatchHook } from "./enroute/hooks/dispatch";
@@ -22,6 +24,15 @@ export interface AppOptions {
     deps: ApiDeps;
     apiHost: string;
     publicUrl: string;
+  };
+  /** Server-rendered UI. Absent in hook-only and API-only tests. */
+  web?: {
+    deps: ApiDeps;
+    session: SessionService;
+    devLogin: boolean;
+    tokenSecret: string | undefined;
+    publicUrl: string;
+    now: () => number;
   };
 }
 
@@ -135,6 +146,11 @@ export function createApp(options: AppOptions): Hono {
         return api.fetch(new Request(url.toString(), init));
       });
     }
+  }
+
+  if (options.web) {
+    const web = createWeb({ ...options.web, api: createApiV3(options.web.deps) });
+    app.route("/", web);
   }
 
   return app;
