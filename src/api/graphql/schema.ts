@@ -534,6 +534,8 @@ const SDL = /* GraphQL */ `
     updatedAt: DateTime!
     closedAt: DateTime
     mergedAt: DateTime
+    mergedBy: User
+    mergeCommit: Commit
     isDraft: Boolean!
     merged: Boolean!
     mergeable: MergeableState!
@@ -1564,6 +1566,8 @@ interface PullObject {
   updatedAt: string;
   closedAt: string | null;
   mergedAt: string | null;
+  mergedByLogin?: string;
+  mergeCommitOid?: string;
   isDraft: boolean;
   merged: boolean;
   isCrossRepository: boolean;
@@ -1599,6 +1603,8 @@ function pullObject(ctx: GraphQLContext, repo: RepoObject, pull: PullRecord): Pu
     updatedAt: iso(pull.updatedAt),
     closedAt: pull.closedAt ? iso(pull.closedAt) : null,
     mergedAt: pull.mergedAt ? iso(pull.mergedAt) : null,
+    ...(pull.mergedBy ? { mergedByLogin: pull.mergedBy.login } : {}),
+    ...(pull.mergeCommit ? { mergeCommitOid: pull.mergeCommit } : {}),
     isDraft: pull.draft,
     merged: pull.state === "merged",
     isCrossRepository: false,
@@ -2284,6 +2290,25 @@ export function createGraphQLSchema(): GraphQLSchema {
 
   field(schema, "PullRequest", "headRepository").resolve = (source) =>
     (source as PullObject).repository;
+
+  field(schema, "PullRequest", "mergedBy").resolve = (source, _args, context) => {
+    const pull = source as PullObject;
+    return pull.mergedByLogin
+      ? ownerObject(context as GraphQLContext, pull.mergedByLogin)
+      : null;
+  };
+
+  field(schema, "PullRequest", "mergeCommit").resolve = (source) => {
+    const pull = source as PullObject;
+    if (!pull.mergeCommitOid) return null;
+    return {
+      __typename: "Commit",
+      oid: pull.mergeCommitOid,
+      abbreviatedOid: pull.mergeCommitOid.slice(0, 7),
+      commitUrl: `${pull.repository.url}/commit/${pull.mergeCommitOid}`,
+      repository: pull.repository,
+    };
+  };
 
   field(schema, "PullRequest", "commits").resolve = (source) => {
     const pull = source as PullObject;
