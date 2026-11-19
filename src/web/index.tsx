@@ -8,6 +8,7 @@ import { createSealedStore } from "../auth/sealed";
 import type { SessionService } from "../auth/session";
 import { mintToken, verifyToken } from "../enroute/hooks/token";
 import { Layout } from "./layout";
+import { log } from "../lib/logger";
 import {
   AdminPage,
   BlamePage,
@@ -1472,7 +1473,7 @@ export function createWeb(deps: WebDeps): Hono {
   );
 
   web.onError((error, c) => {
-    console.error("[web] unhandled error:", error);
+    log.error("unhandled web error", { error });
     return c.render(<ErrorPage status={500} message="Something went wrong." />, {
       title: "Server error",
       viewer: null,

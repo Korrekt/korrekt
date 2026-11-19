@@ -1,5 +1,6 @@
 import type { ApiDeps } from "../api/v3/helpers";
 import type { NotificationReason } from "../store/types";
+import { log } from "../lib/logger";
 
 /**
  * In-app notifications (D26). `post_receive` and the review routes are the
@@ -46,7 +47,7 @@ export function notify(
     } catch (error) {
       // A notification is advisory; failing to record one must not fail the
       // issue or comment the person already made.
-      console.error(`[notifications] ${(error as Error).message}`);
+      log.warn("notification write failed", { error });
     }
   }
 }

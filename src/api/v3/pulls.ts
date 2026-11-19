@@ -16,6 +16,7 @@ import type {
   ReviewRecord,
 } from "../../store/types";
 import { commitJson } from "./git-data";
+import { log } from "../../lib/logger";
 import {
   actorFromClaims,
   apiUrl,
@@ -357,7 +358,7 @@ export async function mergePullRequest(
           { refname: `refs/heads/${pull.headRef}`, oldObjectId: pull.headSha },
         ]);
       } catch (error) {
-        console.warn(`[pulls] could not delete ${pull.headRef}: ${(error as Error).message}`);
+        log.warn("could not delete merged head branch", { branch: pull.headRef, error });
       }
     }
 

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "
 import { join } from "node:path";
 
 import { Bucket, CorruptStoreError } from "./jsonl";
+import { log } from "../lib/logger";
 import type {
   Collection,
   CommentRecord,
@@ -260,7 +261,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
   const corruption = global.corruption();
   if (corruption) {
     if (!options.allowCorruptTail) {
-      console.error(`[store] ${corruption}`);
+      log.error("store corruption detected", { corruption });
     }
   }
 

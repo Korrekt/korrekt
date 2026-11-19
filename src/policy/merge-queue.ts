@@ -13,6 +13,7 @@
 import type { ApiDeps } from "../api/v3/helpers";
 import { mergePullRequest } from "../api/v3/pulls";
 import type { Actor, MergeQueueRecord, PullRecord } from "../store/types";
+import { log } from "../lib/logger";
 
 export interface MergeQueueService {
   enqueue(key: string, pull: PullRecord, actor: Actor): MergeQueueRecord;
@@ -111,7 +112,7 @@ export function createMergeQueue(input: {
             fail(key, entry, outcome.message);
           }
         } catch (error) {
-          console.error(`[merge-queue] ${key}#${entry.pullNumber} failed:`, error);
+          log.error("merge queue entry failed", { repo: key, pull: entry.pullNumber, error });
           fail(
             key,
             entry,
@@ -129,7 +130,7 @@ export function createMergeQueue(input: {
     const timer = setTimeout(() => {
       timers.delete(timer);
       void processRepo(key).catch((error) => {
-        console.error(`[merge-queue] ${key}:`, error);
+        log.error("merge queue processing failed", { repo: key, error });
       });
     }, 0);
     timers.add(timer);

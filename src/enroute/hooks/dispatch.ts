@@ -1,4 +1,5 @@
 import type { ProtectionRecord } from "../../store/types";
+import { log } from "../../lib/logger";
 import { decideAuthorize, type AuthorizeDeps } from "./authorize";
 import {
   encodePostReceiveResponse,
@@ -77,14 +78,16 @@ function judge(
 export function dispatchHook(call: HookCall, deps: DispatchDeps): Uint8Array {
   switch (call.kind) {
     case "authorize":
-      console.info(`[hooks] authorize repo=${call.repoPath} access=${call.access}`);
+      log.info("authorize", { repo: call.repoPath, access: call.access });
       return decideAuthorize(call, deps.authorize, deps.now);
 
     case "visible_refs": {
-      console.info(
-        `[hooks] visible_refs repo=${call.repoKey} actor=${call.actor} ` +
-          `access=${call.access} refs=${call.refnames.length}`,
-      );
+      log.info("visible_refs", {
+        repo: call.repoKey,
+        actor: call.actor,
+        access: call.access,
+        refs: call.refnames.length,
+      });
       // Internal refs are hidden, not secret: an object id already known can
       // still be fetched, which is what git's own hideRefs does too.
       return encodeVisibleRefsResponse(
@@ -93,15 +96,16 @@ export function dispatchHook(call: HookCall, deps: DispatchDeps): Uint8Array {
     }
 
     case "pre_receive": {
-      console.info(
-        `[hooks] pre_receive repo=${call.repoKey} actor=${call.actor} ` +
-          `commands=${call.commands.map((c) => c.refname).join(",")}`,
-      );
+      log.info("pre_receive", {
+        repo: call.repoKey,
+        actor: call.actor,
+        commands: call.commands.map((c) => c.refname),
+      });
 
       if (!deps.policy) {
         // No policy configured is not a licence to allow. An empty answer is
         // "not implemented", which fails the push closed.
-        console.warn("[hooks] pre_receive has no policy; refusing the push");
+        log.warn("pre_receive has no policy; refusing the push", { repo: call.repoKey });
         return new Uint8Array(0);
       }
 
@@ -115,10 +119,11 @@ export function dispatchHook(call: HookCall, deps: DispatchDeps): Uint8Array {
     }
 
     case "post_receive": {
-      console.info(
-        `[hooks] post_receive repo=${call.repoKey} actor=${call.actor} ` +
-          `commands=${call.commands.map((c) => c.refname).join(",")}`,
-      );
+      log.info("post_receive", {
+        repo: call.repoKey,
+        actor: call.actor,
+        commands: call.commands.map((c) => c.refname),
+      });
 
       if (!deps.policy) return encodePostReceiveResponse([]);
 
@@ -141,7 +146,7 @@ export function dispatchHook(call: HookCall, deps: DispatchDeps): Uint8Array {
     }
 
     case "unknown":
-      console.warn("[hooks] unreadable HookRequest: no call member was set");
+      log.warn("unreadable hook request: no call member was set");
       return new Uint8Array(0);
   }
 }

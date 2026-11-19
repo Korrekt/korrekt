@@ -9,6 +9,7 @@ import { createPublicKeyLoader } from "./enroute/hooks/keys";
 import { createJsonlStore } from "./store/store";
 import { createMergeQueue } from "./policy/merge-queue";
 import { createWebhookDispatcher } from "./webhooks/deliver";
+import { log } from "./lib/logger";
 
 const enroute = createEnrouteClient({ address: config.grpcAddress });
 const registry = createRepositoryRegistry(enroute);
@@ -132,6 +133,6 @@ export default {
   idleTimeout: 60,
 };
 
-console.log(`korrekt listening on :${config.port}`);
+log.info("listening", { port: config.port });
 
 

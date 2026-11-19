@@ -17,6 +17,7 @@ import type {
   WebhookRecord,
 } from "../store/types";
 import { createWebhookSecretBox, type WebhookSecretBox } from "./secrets";
+import { log } from "../lib/logger";
 
 const MAX_RESPONSE_BYTES = 4000;
 const MAX_REQUEST_CHARS = 20_000;
@@ -187,7 +188,7 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
     try {
       scope.webhookDeliveries.put(record, 0);
     } catch (error) {
-      console.warn(`[webhooks] could not record delivery: ${String(error)}`);
+      log.warn("could not record webhook delivery", { error });
       return;
     }
 
@@ -217,7 +218,7 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
         version: current.version + 1,
       });
     } catch (error) {
-      console.warn(`[webhooks] could not update status: ${String(error)}`);
+      log.warn("could not update webhook status", { error });
     }
   }
 
@@ -371,7 +372,7 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
         if (!webhook.active) continue;
         if (!webhook.events.includes("*") && !webhook.events.includes(input.event)) continue;
         void perform({ ...input, webhook }).catch((error) => {
-          console.warn(`[webhooks] delivery to ${webhook.id} failed: ${String(error)}`);
+          log.warn("webhook delivery failed", { webhook: webhook.id, error });
         });
       }
     },

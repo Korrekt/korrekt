@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { authenticate } from "../../auth/authenticate";
 import { apiError, unauthorized, type ApiDeps, type ApiEnv } from "../v3/helpers";
 import { createGraphQLSchema, executeGraphQL } from "./schema";
+import { log } from "../../lib/logger";
 
 const MAX_QUERY_BYTES = 100 * 1024;
 
@@ -28,7 +29,7 @@ export function createGraphQLRouter(deps: ApiDeps): Hono<ApiEnv> {
     });
 
     if (!result.ok) {
-      console.warn(`[graphql] authentication refused: ${result.reason}`);
+      log.warn("GraphQL authentication refused", { reason: result.reason });
       return unauthorized(c);
     }
 

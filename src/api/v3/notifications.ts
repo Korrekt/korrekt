@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 
 import type { NotificationRecord } from "../../store/types";
+import { log } from "../../lib/logger";
 import {
   apiUrl,
   htmlUrl,
@@ -163,7 +164,7 @@ export function registerNotificationRoutes(api: Hono<ApiEnv>, deps: ApiDeps): vo
         try {
           markRead(deps, notification);
         } catch (error) {
-          console.error(`[notifications] ${(error as Error).message}`);
+          log.warn("notification update failed", { error });
         }
       }
     }

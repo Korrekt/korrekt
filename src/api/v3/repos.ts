@@ -21,6 +21,7 @@ import {
   type ApiEnv,
 } from "./helpers";
 import type { RepositoryMeta } from "../../store/types";
+import { log } from "../../lib/logger";
 
 async function readJson(c: Parameters<typeof apiError>[0]): Promise<Record<string, unknown> | undefined> {
   try {
@@ -194,7 +195,7 @@ async function createRepository(
     } catch (error) {
       // The repository exists; an initial commit that could not be made is
       // worth reporting, not worth deleting the repository over.
-      console.error(`[repos] auto_init failed for ${key}: ${(error as Error).message}`);
+      log.error("auto_init failed", { repo: key, error });
     }
   }
 

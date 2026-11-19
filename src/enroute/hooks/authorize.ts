@@ -6,6 +6,7 @@ import {
 } from "./codec";
 import { credentialFromAuthorization } from "../../auth/credentials";
 import { verifyToken } from "./token";
+import { log } from "../../lib/logger";
 
 /**
  * The first hook with a real answer: which repository is this, and may this
@@ -52,7 +53,7 @@ export function decideAuthorize(
 
   const secret = deps.tokenSecret;
   if (!secret) {
-    console.error("[authorize] no token secret configured; refusing the request");
+    log.error("no token secret configured; refusing authorize");
     return unauthorised(HELP_MISCONFIGURED);
   }
 
@@ -65,7 +66,7 @@ export function decideAuthorize(
   const result = verifyToken(token, secret, now, { isRevoked: deps.isRevoked });
   if (!result.ok) {
     // Logged, never returned: which check failed is not the caller's business.
-    console.warn(`[authorize] token rejected: ${result.reason}`);
+    log.warn("authorize token rejected", { reason: result.reason, repo: call.repoPath });
     return unauthorised(HELP);
   }
 

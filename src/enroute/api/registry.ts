@@ -1,4 +1,5 @@
 import type { EnrouteClient } from "./client";
+import { log } from "../../lib/logger";
 
 /**
  * Repository existence for `authorize` (D10).
@@ -37,12 +38,12 @@ export function createRepositoryRegistry(
         const repositories = await client.listAllRepositories();
         keys = new Set(repositories.map((repository) => repository.key));
         error = undefined;
-        console.info(`[registry] ${keys.size} repositories`);
+        log.debug("registry refreshed", { repositories: keys.size });
       } catch (failure) {
         error = (failure as Error).message;
         // Keep the last good set. A transient Enroute outage must not turn
         // every existing repository into a not-found.
-        console.error(`[registry] refresh failed: ${error}`);
+        log.error("registry refresh failed", { error });
       } finally {
         inFlight = undefined;
       }

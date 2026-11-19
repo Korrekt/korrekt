@@ -21,6 +21,7 @@ import { registerMergeQueueRoutes } from "./queue";
 import { registerBlameRoutes } from "./blame";
 import { registerRepositoryRoutes } from "./repos";
 import { registerUserRoutes } from "./users";
+import { log } from "../../lib/logger";
 
 export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   const api = new Hono<ApiEnv>();
@@ -29,7 +30,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   // are human and `gh` requests carrying an access token.
   api.use("*", async (c, next) => {
     if (!deps.tokenSecret && !deps.session?.enabled) {
-      console.error("[api] no token secret configured; refusing every request");
+      log.error("no token secret configured; refusing every API request");
       return apiError(c, 500, "Server Error");
     }
 
@@ -41,7 +42,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
     });
 
     if (!result.ok) {
-      console.warn(`[api] authentication refused: ${result.reason}`);
+      log.warn("API authentication refused", { reason: result.reason });
       return unauthorized(c);
     }
 
@@ -82,7 +83,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   api.notFound((c) => apiError(c, 404, "Not Found"));
 
   api.onError((error, c) => {
-    console.error("[api] unhandled error:", error);
+    log.error("unhandled API error", { error });
     return apiError(c, 500, "Server Error");
   });
 

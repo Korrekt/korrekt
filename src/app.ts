@@ -12,6 +12,7 @@ import type { AuthorizeDeps } from "./enroute/hooks/authorize";
 import { decodeHookRequest } from "./enroute/hooks/codec";
 import { dispatchHook, type PolicyDeps } from "./enroute/hooks/dispatch";
 import { verifyHookSignature } from "./enroute/hooks/signature";
+import { log } from "./lib/logger";
 
 export interface AppOptions {
   /** Exactly the `hooks.endpoint_url` Enroute is configured with. */
@@ -98,7 +99,7 @@ export function createApp(options: AppOptions): Hono {
     const publicKeyPem = await options.getHookPublicKey();
     if (!publicKeyPem) {
       // Distinct from 401 on purpose: "I cannot check" is not "you are lying".
-      console.error("[hooks] signing key unavailable; refusing the call");
+      log.error("hook signing key unavailable; refusing the call");
       return c.text("hook signing key not configured\n", 500);
     }
 
@@ -111,7 +112,7 @@ export function createApp(options: AppOptions): Hono {
     });
 
     if (!result.ok) {
-      console.warn(`[hooks] rejected: ${result.reason}`);
+      log.warn("hook signature rejected", { reason: result.reason });
       return c.text("invalid hook signature\n", 401);
     }
 
@@ -126,7 +127,7 @@ export function createApp(options: AppOptions): Hono {
       options.authorize.registryReady &&
       !options.authorize.registryReady()
     ) {
-      console.error("[hooks] repository registry unavailable; refusing the call");
+      log.error("repository registry unavailable; refusing the hook call");
       return c.text("repository registry unavailable\n", 500);
     }
 

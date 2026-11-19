@@ -1,0 +1,134 @@
+# Operations
+
+This is the runbook for a Korrekt deployment. The architecture decisions in
+[0001-architecture.md](0001-architecture.md) are the authority; this document
+turns them into procedures.
+
+## What to back up
+
+Two things hold state, and they must be backed up together:
+
+| State | Where | How |
+|---|---|---|
+| Review state: repositories metadata, issues, pull requests, reviews, labels, releases, webhooks, merge queue, notifications, revocations | `KORREKT_DATA_DIR` (JSONL + snapshots + release assets) | `bun run backup --out <dir>` |
+| Git objects and refs | The Enroute volume | The Enroute backup procedure; do not copy a live volume |
+
+Korrekt's backup refuses to run as a second writer: stop the app first. The
+snapshot is flushed before copying, so the archive is a consistent view. The
+manifest records the size and SHA-256 of every file.
+
+```sh
+docker compose stop app
+bun run backup --out /backups/korrekt-$(date +%F)
+docker compose start app
+```
+
+`bun run backup` needs the same `KORREKT_DATA_DIR` the app uses. In compose
+that is the `korrekt-data` volume.
+
+## Restore
+
+Restore only into an empty directory. A restore that merges two stores is
+worse than a failed restore, so the script refuses a non-empty target unless
+`--force` is given, and it deletes the target when forced.
+
+```sh
+docker compose stop app
+bun run restore --from /backups/korrekt-2026-11-19 --to /srv/korrekt/data
+docker compose start app
+```
+
+Every file is verified against the manifest before anything is written. A
+changed file produces `checksum mismatch` and a non-zero exit; do not retry
+with `--force`.
+
+After restoring:
+
+1. Restore the matching Enroute volume. Review state refers to commit ids, so
+   a mismatched Enroute restore produces pull requests whose head cannot be
+   found.
+2. Start the app and read a repository, an issue and a pull request.
+3. Run `bun test` if this is a development checkout. The backup rehearsal is
+   part of the suite and does not need the production data.
+
+## Upgrade
+
+Enroute is pinned to exactly `0.4.0` and has no rolling upgrade. Treat a
+Korrekt upgrade as a short maintenance window, not a rolling deployment.
+
+1. Read the changelog and the architecture decisions that changed. The
+   vendored protos in `proto/` are part of the contract; if the Enroute tag
+   moves, update the protos and the pinned image together.
+2. Back up Korrekt state and the Enroute volume, and record the current image
+   tags.
+3. Stop the app. Do not leave two Korrekt processes pointed at one data
+   directory (D12).
+4. Pull the new image tag. Never `latest`: it moves and is rebuilt, and a
+   `0.x` release can change the storage format.
+5. Start once and watch the structured logs for `store corruption`, registry
+   failures and hook signature refusals.
+6. Smoke test: sign in, read a repository, open an issue, run `gh auth status`
+   and `gh repo view`, and push a branch.
+7. Keep the old image and backup until the smoke test has passed. There is no
+   supported downgrade.
+
+JSONL records are append-only and readers tolerate unknown fields, so a
+forward migration is usually unnecessary. A schema change that cannot be
+read by the old process is a one-way upgrade; say so in the release notes.
+
+## Logs and probes
+
+Logs are one JSON object per line by default:
+
+```json
+{"time":"2026-11-19T21:00:00.000Z","level":"info","service":"korrekt","message":"pre_receive","repo":"acme/widgets","actor":"octocat","commands":["refs/heads/main"]}
+```
+
+`KORREKT_LOG_LEVEL` is `debug`, `info`, `warn` or `error` (default `info`);
+`KORREKT_LOG_FORMAT=text` is for a terminal. Do not log hook bodies, tokens,
+webhook secrets or OIDC ID tokens; the existing call sites log identifiers and
+reasons only.
+
+- `GET /healthz` is liveness and does no I/O.
+- `GET /readyz` reports the repository registry and store readiness; a
+  non-ready answer is `503` and should be kept out of the load balancer.
+- `GET /metrics` is Prometheus text.
+
+## Hooks and pushes
+
+Every hook answer fails closed. A 500 from Korrekt fails the Git request, which
+is correct. The two usual causes are a missing signing key (`getHookPublicKey`
+returns undefined) and a registry that has not loaded yet; both are logged with
+`message` values `hook signing key unavailable` and `repository registry
+unavailable`.
+
+The hook endpoint URL in Enroute must equal `ENROUTE_HOOKS_URL` exactly. A
+proxy that rewrites the path or authority changes the signature base and every
+call becomes a 401.
+
+## Webhooks
+
+A repository owner can add up to 20 webhooks. Deliveries are signed with
+HMAC-SHA256 in `X-Hub-Signature-256` when a secret is configured; secrets are
+encrypted at rest with a key derived from `KORREKT_SESSION_SECRET`. Rotating
+the session secret therefore invalidates stored webhook secrets: re-enter
+them after a rotation.
+
+Targets that resolve to loopback or private ranges are refused. Set
+`KORREKT_WEBHOOK_ALLOW_PRIVATE=1` only on a host where reaching the private
+network is intended. Redirects are not followed.
+
+Deliveries are best effort and do not block the request that caused them. The
+last 50 attempts per webhook are kept; inspect and redeliver them from the
+repository settings page or the delivery API.
+
+## Merge queue
+
+The queue is in-process and serialized, and it resumes queued entries at
+startup. It rechecks the head, the base tip and the protection rules directly
+before each merge. An entry whose head moved fails with `The head branch
+changed while queued`; enqueue it again after review.
+
+Exactly one Korrekt process may run (D12). Two processes would have two queues
+and two JSONL writers, and the store's writer lock is a deliberate refusal,
+not a cluster coordinator.

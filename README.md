@@ -210,7 +210,8 @@ Not built yet: the merge queue, webhooks, mirroring, email notifications, code
 search, the organisation surface, and the VS Code pull-request extension's
 full GraphQL surface. GraphQL covers the repository, issue and pull-request
 operations `gh` sends; status checks and teams are empty. [`docs/0002-roadmap.md`](docs/0002-roadmap.md) keeps
-that list honest.
+that list honest. Operations, backup/restore and the upgrade procedure are in
+[`docs/0003-operations.md`](docs/0003-operations.md).
 
 ## License
 
