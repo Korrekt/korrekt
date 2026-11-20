@@ -99,7 +99,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Runner | ✅ `bun run runner` (Docker, `--ephemeral` for one job per machine), `docker compose --profile runner` |
 | Triggers | ✅ a branch push and a merge start a run; manual runs, and `gh run rerun` |
 | Checks | ✅ one check run per finished job, so required checks gate the merge (D38) |
-| Artifacts | ⬜ declared in the pipeline and recorded; not uploaded or served |
+| Artifacts | ✅ a successful job zips what `artifacts:` names and uploads it; 30-day retention, downloadable from the run page and with `gh run download` |
 | Scoped runner registration | ⬜ workers use an ordinary write token today |
 | Caching, `pull_request` runs, concurrency groups | ⬜ |
 | `.github/workflows` | ⚠️ not executed by the forge; a client may translate them (D39) |

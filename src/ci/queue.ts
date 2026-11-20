@@ -15,6 +15,8 @@ import type {
   RunRecord,
   RunStatus,
 } from "../store/types";
+import { rmSync } from "node:fs";
+
 import type { Pipeline } from "./config";
 
 export const LEASE_SECONDS = 120;
@@ -32,6 +34,9 @@ export function createRun(
     now: number;
   },
 ): RunRecord {
+  // Runs are the natural heartbeat of a repository, so this is where old artifacts go.
+  pruneArtifacts(store, input.now);
+
   const number = store.allocate("run");
   const run: RunRecord = {
     id: crypto.randomUUID(),
@@ -248,6 +253,30 @@ export function reapExpired(
   }
 
   return { requeued, failed };
+}
+
+/**
+ * Expires artifacts past the retention window: the bytes are removed and the record keeps
+ * a date, so a download that 410s can say why instead of vanishing.
+ */
+export function pruneArtifacts(store: RepoStore, now: number, days = 30): number {
+  const cutoff = now - days * 24 * 3600;
+  let pruned = 0;
+
+  for (const artifact of store.artifacts.list()) {
+    if (artifact.expiredAt !== undefined || artifact.createdAt > cutoff) continue;
+    try {
+      rmSync(`${store.runDir(artifact.runId)}/artifacts/${artifact.file}`, { force: true });
+    } catch {
+      // A missing file is already the desired end state.
+    }
+    store.artifacts.put(
+      { ...artifact, expiredAt: now, version: artifact.version + 1 },
+      artifact.version,
+    );
+    pruned++;
+  }
+  return pruned;
 }
 
 /**

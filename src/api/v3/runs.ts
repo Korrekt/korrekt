@@ -24,7 +24,11 @@ import {
   reapExpired,
   LEASE_SECONDS,
 } from "../../ci/queue";
-import type { JobRecord as Job, RunRecord as Run } from "../../store/types";
+import type {
+  ArtifactRecord,
+  JobRecord as Job,
+  RunRecord as Run,
+} from "../../store/types";
 import { log } from "../../lib/logger";
 
 async function readJson(c: ApiContext): Promise<Record<string, any> | undefined> {
@@ -421,7 +425,6 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     });
   });
 
-  /** Artifacts are declared in the pipeline but not uploaded yet; the answer is empty. */
   /**
    * `gh run rerun` on an existing run: a new run of the same commit and pipeline, which is
    * what a rerun is. The old run stays as it was — history is not rewritten.
@@ -462,10 +465,151 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, { id: run.number, run_number: run.number, status: "queued" }, 201);
   });
 
+  // ── artifacts (D39's `artifacts:` key) ───────────────────────────────────
+
+  const MAX_ARTIFACT_BYTES = 100 * 1024 * 1024;
+  const MAX_ARTIFACTS_PER_JOB = 20;
+  /** How long a build's output is kept. GitHub's free default is 90 days; 30 is honest. */
+  const ARTIFACT_RETENTION_DAYS =
+    Number(process.env.KORREKT_ARTIFACT_RETENTION_DAYS ?? "30") || 30;
+
+  /** `gh` decodes ids as integers, so the public id is derived from the stored uuid. */
+  const publicArtifactId = (artifact: ArtifactRecord): number =>
+    Number.parseInt(
+      new Bun.CryptoHasher("sha256").update(artifact.id).digest("hex").slice(0, 8),
+      16,
+    ) % 2_000_000_000;
+
+  const artifactJson = (deps: ApiDeps, key: string, artifact: ArtifactRecord) => {
+    // The URLs must carry the public id, or `gh run download` asks for an id no route has.
+    const base = apiUrl(deps, `/repos/${key}/actions/artifacts/${publicArtifactId(artifact)}`);
+    return {
+      id: publicArtifactId(artifact),
+      node_id: artifact.id,
+      name: artifact.name,
+      size_in_bytes: artifact.sizeBytes,
+      expired: artifact.expiredAt !== undefined,
+      created_at: iso(artifact.createdAt),
+      expires_at: iso(artifact.createdAt + ARTIFACT_RETENTION_DAYS * 24 * 3600),
+      updated_at: iso(artifact.createdAt),
+      archive_download_url: `${base}/zip`,
+      url: base,
+      // Korrekt extension: which job produced it.
+      job: artifact.jobName,
+    };
+  };
+
+  const findArtifact = (
+    store: ReturnType<typeof repoStore>,
+    wanted: string,
+  ): ArtifactRecord | undefined => {
+    const id = Number(wanted);
+    return store.artifacts.list().find((candidate) => publicArtifactId(candidate) === id);
+  };
+
+  const runFromParam = (store: ReturnType<typeof repoStore>, wanted: string): Run | undefined =>
+    store.runs
+      .list()
+      .find((candidate) => candidate.id === wanted || String(candidate.number) === wanted);
+
+  /** The worker uploads one zip per declared artifact: raw bytes, name in the query. */
+  api.post("/repos/:owner/:repo/runner/jobs/:id/artifacts", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const found = running(c);
+    if (found instanceof Response) return found;
+
+    const name = (c.req.query("name") ?? "").trim().slice(0, 100);
+    if (!name) return unprocessable(c, "An artifact needs a name.");
+    // Only what the pipeline declared: an artifact nobody asked for is a surprise bill.
+    if (!found.job.artifacts.includes(name)) {
+      return unprocessable(c, `This job does not declare an artifact named ${name}.`);
+    }
+
+    const already = found.store.artifacts
+      .list()
+      .filter((artifact) => artifact.jobId === found.job.id);
+    if (already.length >= MAX_ARTIFACTS_PER_JOB) {
+      return unprocessable(c, `A job may upload at most ${MAX_ARTIFACTS_PER_JOB} artifacts.`);
+    }
+
+    const body = new Uint8Array(await c.req.arrayBuffer());
+    if (body.byteLength === 0) return unprocessable(c, "The artifact is empty.");
+    if (body.byteLength > MAX_ARTIFACT_BYTES) {
+      return unprocessable(
+        c,
+        `An artifact may be at most ${Math.floor(MAX_ARTIFACT_BYTES / (1024 * 1024))} MiB.`,
+      );
+    }
+
+    const id = crypto.randomUUID();
+    const file = `${found.job.id}-${id}.zip`;
+    await Bun.write(`${found.store.runDir(found.job.runId)}/artifacts/${file}`, body);
+
+    found.store.artifacts.put(
+      {
+        id,
+        version: 1,
+        repo: loaded.key,
+        runId: found.job.runId,
+        runNumber: found.job.runNumber,
+        jobId: found.job.id,
+        jobName: found.job.name,
+        name,
+        sizeBytes: body.byteLength,
+        file,
+        createdAt: deps.now(),
+      },
+      0,
+    );
+    return sendJson(c, { name, size_in_bytes: body.byteLength }, 201);
+  });
+
   api.get("/repos/:owner/:repo/actions/runs/:id/artifacts", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
-    return sendJson(c, { total_count: 0, artifacts: [] });
+
+    const store = repoStore(loaded.key);
+    const run = runFromParam(store, c.req.param("id") ?? "");
+    if (!run) return c.json({ message: "Not Found" }, 404);
+
+    const artifacts = store.artifacts
+      .list()
+      .filter((artifact) => artifact.runId === run.id)
+      .sort((left, right) => left.name.localeCompare(right.name));
+    return sendJson(c, {
+      total_count: artifacts.length,
+      artifacts: artifacts.map((artifact) => artifactJson(deps, loaded.key, artifact)),
+    });
+  });
+
+  api.get("/repos/:owner/:repo/actions/artifacts/:artifact_id", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const artifact = findArtifact(repoStore(loaded.key), c.req.param("artifact_id") ?? "");
+    if (!artifact) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, artifactJson(deps, loaded.key, artifact));
+  });
+
+  /** `gh run download` asks for a format; only zip exists, so anything else is refused. */
+  api.get("/repos/:owner/:repo/actions/artifacts/:artifact_id/:format", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    if (c.req.param("format") !== "zip") {
+      return apiError(c, 415, "Only the zip format is available.");
+    }
+
+    const store = repoStore(loaded.key);
+    const artifact = findArtifact(store, c.req.param("artifact_id") ?? "");
+    if (!artifact) return c.json({ message: "Not Found" }, 404);
+
+    const file = Bun.file(`${store.runDir(artifact.runId)}/artifacts/${artifact.file}`);
+    if (!(await file.exists())) return apiError(c, 410, "This artifact has expired.");
+    return c.body(await file.arrayBuffer(), 200, {
+      "content-type": "application/zip",
+      "content-disposition": `attachment; filename="${artifact.name}.zip"`,
+    });
   });
 
   // ── the runner protocol (D41) ────────────────────────────────────────────

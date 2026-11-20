@@ -266,6 +266,22 @@ export interface JobRecord extends Versioned {
   logFile?: string;
 }
 
+/** A zip a job produced (D39's artifacts key). */
+export interface ArtifactRecord extends Versioned {
+  repo: string;
+  runId: string;
+  runNumber: number;
+  jobId: string;
+  jobName: string;
+  name: string;
+  sizeBytes: number;
+  /** File name inside the run's artifact directory. */
+  file: string;
+  createdAt: number;
+  /** Set when the retention window passed; the bytes are gone, the record says why. */
+  expiredAt?: number;
+}
+
 /** One commit status, the older and simpler sibling of a check run (D38). */
 export interface StatusRecord extends Versioned {
   sha: string;
@@ -537,6 +553,7 @@ export interface RepoStore {
   readonly statuses: Collection<StatusRecord>;
   readonly runs: Collection<RunRecord>;
   readonly jobs: Collection<JobRecord>;
+  readonly artifacts: Collection<ArtifactRecord>;
   /** Directory for job logs and artifacts, created on demand. */
   runDir(runId: string): string;
   readonly counters: Collection<CounterRecord>;

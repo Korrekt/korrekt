@@ -21,6 +21,8 @@
 
 export {};
 
+import { createZip } from "../ci/zip";
+
 const url = (process.env.KORREKT_URL ?? "http://github.localhost").replace(/\/+$/, "");
 const token = process.env.KORREKT_TOKEN ?? "";
 const repo = process.env.KORREKT_RUNNER_REPO ?? "";
@@ -187,6 +189,65 @@ async function runStep(
   return exitCode;
 }
 
+/**
+ * Zips each declared artifact path out of the workspace and uploads it.
+ *
+ * Paths are globs relative to the workspace (`dist`, `dist/**`, `*.log`), so a job decides
+ * what leaves the machine and nothing else does. `.git` is never included: it is the
+ * repository, not a build output.
+ */
+async function uploadArtifacts(
+  job: LeasedJob,
+  workspace: string,
+  onOutput: (chunk: string) => void,
+): Promise<void> {
+  const MAX_BYTES = 90 * 1024 * 1024;
+
+  for (const declared of job.artifacts) {
+    const pattern = declared.replace(/\/+$/, "");
+    if (!pattern || pattern.startsWith("/") || pattern.includes("..")) {
+      onOutput(`artifact ${declared}: refused (must be a relative path)\n`);
+      continue;
+    }
+
+    const glob = new Bun.Glob(pattern.endsWith("**") ? pattern : `${pattern}${pattern.includes("*") ? "" : "/**"}`);
+    const entries: Array<{ name: string; data: Uint8Array }> = [];
+    let total = 0;
+    let skipped = 0;
+
+    for await (const relative of glob.scan({ cwd: workspace, dot: true, onlyFiles: true })) {
+      if (relative === ".git" || relative.startsWith(".git/")) continue;
+      const file = Bun.file(`${workspace}/${relative}`);
+      const size = file.size;
+      if (total + size > MAX_BYTES) {
+        skipped++;
+        continue;
+      }
+      entries.push({ name: relative, data: new Uint8Array(await file.arrayBuffer()) });
+      total += size;
+    }
+
+    if (entries.length === 0) {
+      onOutput(`artifact ${declared}: nothing matched\n`);
+      continue;
+    }
+
+    const zip = createZip(entries);
+    const response = await api(`/runner/jobs/${job.id}/artifacts?name=${encodeURIComponent(declared)}`, {
+      method: "POST",
+      headers: { "content-type": "application/zip" },
+      body: zip.buffer as ArrayBuffer,
+    });
+    if (!response.ok) {
+      onOutput(`artifact ${declared}: upload failed (${response.status})\n`);
+      continue;
+    }
+    onOutput(
+      `artifact ${declared}: ${entries.length} file(s), ${total} bytes${skipped > 0 ? `, ${skipped} skipped (over the size cap)` : ""}\n`,
+    );
+  }
+}
+
 async function runJob(leaseResponse: LeaseResponse): Promise<boolean> {
   let reported = false;
   const { job } = leaseResponse;
@@ -234,6 +295,14 @@ async function runJob(leaseResponse: LeaseResponse): Promise<boolean> {
         });
         return false;
       }
+    }
+
+    if (job.artifacts.length > 0) {
+      onOutput("\n$ collect artifacts\n");
+      await uploadArtifacts(job, workspace, onOutput).catch((error: unknown) => {
+        // A failed upload must not turn a passing build into a failing one.
+        onOutput(`artifact upload failed: ${(error as Error).message}\n`);
+      });
     }
 
     await flush();

@@ -223,6 +223,12 @@ docker compose --profile runner up -d runner    # one long-lived worker
 KORREKT_URL=… KORREKT_TOKEN=… KORREKT_RUNNER_REPO=owner/repo bun run runner --ephemeral
 ```
 
+Artifacts live beside the logs, under `<data>/<owner>/<repo>/runs/<run-id>/artifacts/`, so
+they are in the same backup as everything else. They expire after
+`KORREKT_ARTIFACT_RETENTION_DAYS` (30 by default), checked whenever a run is created: the
+bytes go, the record stays with the date it expired. A busy repository therefore prunes
+continuously; a quiet one keeps the last artifacts for as long as it stays quiet.
+
 Notes for operating it:
 
 - **Leases are 120 seconds and renewed every 30.** A worker that dies mid-job is detected

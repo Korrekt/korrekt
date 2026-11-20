@@ -3124,6 +3124,25 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/${key}/runs?status=queued`, 303);
   });
 
+  web.get("/:owner/:repo/runs/:number/artifacts/:artifactId", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+
+    const response = await apiCall(
+      c,
+      `/repos/${key}/actions/artifacts/${c.req.param("artifactId")}/zip`,
+    );
+    if (!response.ok) {
+      return c.newResponse("That artifact is not available.\n", response.status as never);
+    }
+    return c.body(await response.arrayBuffer(), 200, {
+      "content-type": "application/zip",
+      "content-disposition":
+        response.headers.get("content-disposition") ?? 'attachment; filename="artifact.zip"',
+    });
+  });
+
   web.get("/:owner/:repo/runs/:number", async (c) => {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
@@ -3148,8 +3167,32 @@ export function createWeb(deps: WebDeps): Hono {
       }
     }
 
+    interface ArtifactJson {
+      id: number;
+      name: string;
+      size_in_bytes: number;
+      expired: boolean;
+    }
+    const artifacts =
+      (await apiJson<{ artifacts: ArtifactJson[] }>(
+        c,
+        `/repos/${key}/actions/runs/${run.number}/artifacts`,
+      ))?.artifacts ?? [];
+
     return c.render(
-      <RunPage repo={repo} run={run} log={log} accent="the runner" />,
+      <RunPage
+        repo={repo}
+        run={run}
+        log={log}
+        accent="the runner"
+        viewer={login}
+        artifacts={artifacts.map((artifact) => ({
+          name: artifact.name,
+          size: artifact.size_in_bytes,
+          href: `/${key}/runs/${run.number}/artifacts/${artifact.id}`,
+          expired: artifact.expired,
+        }))}
+      />,
       { title: `Run #${run.number}`, viewer: login ? { login } : null },
     );
   });

@@ -4449,6 +4449,8 @@ export function RunPage(props: {
   run: RunSummary;
   log: string;
   accent: string;
+  artifacts?: Array<{ name: string; size: number; href: string; expired: boolean }>;
+  viewer: string | null;
 }) {
   const base = `/${props.repo.full_name}`;
   return (
@@ -4494,6 +4496,37 @@ export function RunPage(props: {
         </ul>
       ) : (
         <p class="muted">No jobs recorded.</p>
+      )}
+
+      <h2>Artifacts</h2>
+      {props.artifacts && props.artifacts.length > 0 ? (
+        <ul class="simple-list">
+          {props.artifacts.map((artifact) => (
+            <li>
+              <div>
+                <a href={artifact.href}>{artifact.name}</a>
+                <div class="muted">
+                  {(artifact.size / 1024).toFixed(1)} KiB
+                  {artifact.expired ? " · expired" : ""}
+                </div>
+              </div>
+              {artifact.expired ? null : props.viewer ? (
+                <a class="button" href={artifact.href}>
+                  Download
+                </a>
+              ) : (
+                // Artifact downloads need a credential, as they do on GitHub.
+                <a class="button" href="/login">
+                  Sign in to download
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="muted">
+          Nothing was uploaded. A job uploads what its <code>artifacts:</code> key names.
+        </p>
       )}
 
       <h2>Log</h2>

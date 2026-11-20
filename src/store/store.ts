@@ -6,6 +6,7 @@ import { log } from "../lib/logger";
 import type {
   AuditRecord,
   AvatarRecord,
+  ArtifactRecord,
   JobRecord,
   RunRecord,
   CheckRunRecord,
@@ -209,6 +210,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     const statuses = bucket.add<StatusRecord>("statuses", "statuses.jsonl");
     const runs = bucket.add<RunRecord>("runs", "runs.jsonl");
     const jobs = bucket.add<JobRecord>("jobs", "jobs.jsonl");
+    const artifacts = bucket.add<ArtifactRecord>("artifacts", "artifacts.jsonl");
     const counters = bucket.add<CounterRecord>("counters", "counters.jsonl");
 
     bucket.load();
@@ -233,6 +235,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       statuses,
       runs,
       jobs,
+      artifacts,
       counters,
 
       allocate(kind) {
