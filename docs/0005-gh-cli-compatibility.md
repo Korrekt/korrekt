@@ -5,18 +5,19 @@
 
 ## How this was assessed
 
-Two passes, in this order:
+Three passes, in this order:
 
 1. **Route inventory.** Every REST route in `src/api/v3` and every GraphQL root field in
-   `src/api/graphql/schema.ts`, compared against what `gh` 2.45 sends for each command.
+   `src/api/graphql/schema.ts`, compared against what the reference `gh` sends for each
+   command.
 2. **Existing coverage tests.** `tests/api.test.ts` and `tests/graphql-gh.test.ts` exercise
    the paths `gh` uses for `repo`, `issue` and `pr`, including the `issueOrPullRequest`
    lookup and the `gh pr status` search.
 
-3. **Live replay.** `gh` 2.45.0 run against the compose stack with a real token, which is
-   what turned three rows from "probably" into "no, and here is why": `gh issue lock` and
-   `gh issue delete` speak **GraphQL**, not the REST routes that existed for them, and
-   `gh repo edit --add-topic` **reads** the topic list before writing it. Marked ✔︎.
+3. **Live replay.** The reference `gh` run against the compose stack with a real token,
+   which is what turned three rows from "probably" into "no, and here is why": `gh issue
+   lock` and `gh issue delete` speak **GraphQL**, not the REST routes that existed for them,
+   and `gh repo edit --add-topic` **reads** the topic list before writing it. Marked ✔︎.
 
 Legend: ✅ works · 🟡 partial · ⬜ missing · ⚠️ out of scope by decision.
 
@@ -69,7 +70,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh issue comment` ✔︎ | ✅ | `POST /issues/:number/comments`. |
 | `gh issue edit` ✔︎ | ✅ | `PATCH /issues/:number` for title, body, labels, assignees, milestone and state. |
 | `gh issue delete` ✔︎ | ✅ | GraphQL `deleteIssue`, plus `DELETE /issues/:number`. The GraphQL path is the one the CLI takes; the REST route exists for scripts. |
-| `gh issue develop` | 🟡 | `POST /repos/:o/:r/git/refs` exists and validates names with the parts of `git check-ref-format` that matter; `gh` 2.45 answers "not currently available" for this host, so the command itself could not be replayed. |
+| `gh issue develop` | 🟡 | `POST /repos/:o/:r/git/refs` exists and validates names with the parts of `git check-ref-format` that matter; the reference `gh` answers "not currently available" for this host, so the command itself could not be replayed. |
 | `gh issue lock` / `unlock` ✔︎ | ✅ | GraphQL `lockLockable`/`unlockLockable` over a `Lockable` **interface** (gh selects `locked` on it directly, so a union fails), plus `PUT`/`DELETE /issues/:number/lock`. A pull request locked through the same route is a pull request, as on GitHub. |
 | `gh issue pin` / `unpin` | ⬜ | GraphQL-only on GitHub; no mutation here. |
 | `gh issue transfer` | ⬜ | No move between repositories (Enroute has no cross-repo move). |
@@ -138,20 +139,23 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 
 ## Groups and membership
 
-There is no stored group roster. A group is a namespace whose membership comes from the
-identity provider's claims (`korrekt:<group>:read` / `:write`, or `korrekt:admin`), and
-`GET /orgs/:org` merges the stored record (display name, description) over that. Teams are
-the exception: their member and maintainer lists are stored because review routing needs a
-named set of people (`TeamRecord`), and they never grant access by themselves (D32).
+There are two membership sources, chosen per group (D36). A group is a namespace whose
+membership normally comes from the identity provider's claims (`korrekt:<group>:read` /
+`:write`, or `korrekt:admin`); a group whose record says `membershipSource: korrekt` keeps
+a roster in Korrekt instead, and the claims for it are ignored. `GET /orgs/:org` merges the
+stored record (display name, description) over the namespace. Teams have their own stored
+member and maintainer lists because review routing needs a named set of people
+(`TeamRecord`), and they never grant access by themselves (D32).
 
 Consequences for `gh`:
 
 - `gh org list` works; the list is "groups your claims name, groups your teams belong to,
   and every group that owns a public repository".
-- `/orgs/:org/members`, `/orgs/:org/public_members` and `/user/memberships/orgs/:org` do not
-  exist, so `gh api /orgs/acme/members` answers 404. Adding someone to a group is an IdP
-  action, not an API call — the honest UI is a sentence saying so, which group settings
-  currently does.
+- `/orgs/:org/members` and `/orgs/:org/members/:login` read whichever source the group
+  uses. The write side, `PUT`/`DELETE /orgs/:org/memberships/:login`, answers 409 with the
+  reason on an IdP-managed group rather than pretending to change access. There is no
+  `/orgs/:org/public_members` and no `/user/memberships/orgs/:org`, so a script that expects
+  those answers 404.
 - `/orgs/:org/teams` and `/orgs/:org/teams/:slug/memberships/:login` do exist, so a script
   can manage team rosters.
 
@@ -159,7 +163,7 @@ Consequences for `gh`:
 
 Closed since the first pass: issue delete, ref creation, issue and pull lock (both
 dialects), commit search, topics and homepage, and the org member routes (which arrived
-with D36's roster — the write side is Korrekt-managed groups only). What remains:
+with D36's roster — writes only on a Korrekt-managed group). What remains:
 
 1. `POST /repos/:o/:r/forks` — `gh repo fork`; needs a fork model in the registry first.
 2. `latestRelease`, `licenseInfo`, `languages`, `primaryLanguage`, `collaborators` and
@@ -171,8 +175,7 @@ with D36's roster — the write side is Korrekt-managed groups only). What remai
 ## GraphQL gaps that show up in `--json` output
 
 The schema covers the repository, issue, pull request, review and search operations `gh`
-sends for the commands above. It does not cover `latestRelease`, `licenseInfo`, `languages`,
-`primaryLanguage`, `collaborators`, `branchProtectionRules`, `teams`, `statusCheckRollup`
-content, or the project and discussion types. `gh <cmd> --json <field>` asking for one of
-those will fail with a schema error rather than return null, which is the correct failure
-mode: the field genuinely does not exist here.
+sends for the commands above. It does not cover the fields item 2 of the previous list
+names, nor `teams`, `statusCheckRollup` content, or the project and discussion types.
+`gh <cmd> --json <field>` asking for one of those will fail with a schema error rather than
+return null, which is the correct failure mode: the field genuinely does not exist here.

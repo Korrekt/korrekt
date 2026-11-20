@@ -56,9 +56,10 @@ Two consequences worth remembering:
 - **Yellow is never text on white.** `#FFE629` on white is 1.26:1. The current tab is a
   yellow *fill* with ink text, not a yellow underline, for the same reason: an underline
   would be a 1.26:1 indicator.
-- **The bright green is for text, the dark green is for fills.** White on `#30A46C` is
-  3.16:1 and fails; on `#218358` it is 4.72:1. `--success` (text) and `--success-solid`
-  (fill) are separate tokens so this cannot drift.
+- **The bright green is for text on a dark surface, the dark green is for fills.** White on
+  `#30A46C` is 3.16:1 and fails; on `#218358` it is 4.72:1. `--success` (text) and
+  `--success-solid` (fill) are separate tokens, and it is dark mode where their values
+  differ, so this cannot drift.
 
 ## Keyboard and focus
 
@@ -79,8 +80,8 @@ Two consequences worth remembering:
 
 ## Icons and chrome
 
-- **There is no icon package.** Hono is the only runtime dependency (D22), and an icon
-  library would arrive with a thousand shapes the product will never use.
+- **There is no icon package.** Hono and `graphql` are the only runtime dependencies (D8,
+  D22), and an icon library would arrive with a thousand shapes the product will never use.
   `src/web/icons.tsx` holds the set: sixteen-unit grid, 1.75 stroke, square caps, no
   rounding — the same language as the 2px rules.
 - **An icon is never the only label.** It is `aria-hidden`; the name comes from the link's

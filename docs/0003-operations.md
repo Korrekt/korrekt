@@ -1,8 +1,12 @@
-# Operations
+# 0003 — Operations
 
-This is the runbook for a Korrekt deployment. The architecture decisions in
-[0001-architecture.md](0001-architecture.md) are the authority; this document
-turns them into procedures.
+- **Status:** living document. Update it when a procedure, a limit or an operator-facing
+  default changes.
+- **Depends on:** [0001-architecture.md](./0001-architecture.md). The decisions there are
+  the authority; this document turns them into procedures.
+
+This is the runbook for a Korrekt deployment: the procedures, in the order an operator
+needs them.
 
 ## What to back up
 
@@ -214,9 +218,9 @@ repository hooks works unchanged.
 
 Two operator notes:
 
-- `KORREKT_WEBHOOK_ALLOW_PRIVATE=1` is what lets a hook target loopback or a private
-  range. It is off by default and should stay off in production; a development stack that
-  receives hooks on the host needs it. The compose file now passes it through.
+- The `KORREKT_WEBHOOK_ALLOW_PRIVATE` opt-in described under **Webhooks** applies here
+  unchanged: a group hook that resolves to loopback or a private range is refused unless it
+  is set.
 - Deleting a hook deletes its deliveries, so the log never outlives the subscription.
 
 ## Merge queue
@@ -226,7 +230,7 @@ startup. It rechecks the head, the base tip and the protection rules directly
 before each merge. An entry whose head moved fails with `The head branch
 changed while queued`; enqueue it again after review.
 
-Exactly one Korrekt process may run (D12). Two processes would have two queues
+Exactly one Korrekt process may run (D7). Two processes would have two queues
 and two JSONL writers, and the store's writer lock is a deliberate refusal,
 not a cluster coordinator.
 

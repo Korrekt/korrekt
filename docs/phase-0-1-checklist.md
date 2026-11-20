@@ -40,10 +40,13 @@ Prod: one hostname, e.g. `git.korrekt.example`. `gh` will derive `/api/v3/` and
 
 ### 0.2 Compose: Enroute, pinned and unpublished
 
+The service is the one in `docker-compose.yml`; the snippet repeats its shape, not its tag,
+because the tag is written in that file and nowhere else (D2).
+
 ```yaml
 services:
   enroute:
-    image: ghcr.io/enroute-sh/enroute:0.4.1
+    # image: the tag pinned in docker-compose.yml (D2) — the one place it is written
     command: >
       dev --dir /data --host 0.0.0.0 ${ENROUTE_HOOKS_FLAGS:-}
     volumes: ["enroute-data:/data"]
@@ -58,7 +61,7 @@ ENROUTE_HOOKS_FLAGS="--hooks http://app:3000/api/enroute/hooks --enable authoriz
 
 A failing hook fails *every* Git request, so debugging hooks and Git together wastes a day.
 
-- [ ] Image tag is the current pin (`0.4.1`), not `latest`, not `curl | sh`.
+- [ ] Image tag is the pin from `docker-compose.yml` (D2), not `latest`, not `curl | sh`.
 - [ ] `--host 0.0.0.0` present.
 - [ ] No `ports:` for 8080 or 50051 on the enroute service. Nothing outside compose reaches
       either port; the proxy is the only public entry.
@@ -93,7 +96,7 @@ http://api.github.localhost {
 
 ### 0.4 App skeleton in a container
 
-- [ ] `oven/bun:1` base image. Host toolchain is not used.
+- [ ] `oven/bun:1` base image (D14). Host toolchain is not used.
 - [ ] `bun install --frozen-lockfile` in the build; `bun.lock` committed, `node_modules`
       ignored.
 - [ ] Hono on `Bun.serve`, one long-lived process. No multi-worker, no serverless. See D7 and
@@ -140,7 +143,8 @@ http://api.github.localhost {
 ### 1.2 Token issuance
 
 - [x] `HMAC(secret, {sub, login, groups, exp})`, signed with `Bun.CryptoHasher`. Stateless:
-      nothing is stored, and revocation is by rotating the secret (D4).
+      nothing else is stored; a `jti` goes on the revocation list when a token must die
+      (D4, D24).
 - [x] Accepted as a Git HTTP Basic password **and** as a Bearer token.
 - [x] Minted with `bun run token …` for now; the browser "create token" button arrives with
       the OIDC flow.
@@ -174,8 +178,8 @@ Minimum set: `/user`, `/meta`, `/rate_limit`, `/repos/{o}/{r}`, `/repos/{o}/{r}/
 - [x] `X-OAuth-Scopes` emitted — `gh auth status` reads it.
 - [x] `X-RateLimit-*` and `X-GitHub-Api-Version` emitted for other clients.
 - [x] **Accept:** `gh repo list <owner>`, `gh repo view acme/widgets`, `gh api /user` all
-      succeed against `github.localhost`. `gh` 2.45 uses `/graphql` for these, so the
-      GraphQL viewer/repository/repository-owner subset also had to land.
+      succeed against `github.localhost`. The reference `gh` uses `/graphql` for these, so
+      the GraphQL viewer/repository/repository-owner subset also had to land.
 
 ### 1.5 Phase 1 exit
 

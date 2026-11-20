@@ -51,8 +51,10 @@ and that is a documented divergence rather than an oversight.
 
 ### D2 — Everything containerized, image versions pinned
 
-Enroute runs from `ghcr.io/enroute-sh/enroute:0.4.1`, never `latest` and never
-`curl | sh`. Compose from the first commit, not at deployment time.
+Enroute runs from `ghcr.io/enroute-sh/enroute`, pinned to the tag in `docker-compose.yml` —
+never `latest` and never `curl | sh`. Compose from the first commit, not at deployment time.
+A version literal lives in the file that consumes it, and prose refers to that file rather
+than copying the number.
 
 *Why:* The operator will not install Enroute on the host. Separately, Enroute documents
 that `latest` moves and can be rebuilt while a version tag names one image and is not
@@ -62,6 +64,12 @@ release, with no rolling upgrade and no supported downgrade.
 *Consequences:* `--host 0.0.0.0` is mandatory inside the container, or the published
 ports reach a loopback-bound listener. Port 50051 (gRPC) is never published, because
 Enroute does not terminate TLS or authenticate API callers.
+
+The rule covers every service, not only Enroute: the proxy and the app service are pinned
+in `docker-compose.yml`, the app's base image in `Dockerfile`, and the default image for
+`.korrekt/ci.yml` in `src/ci/config.ts`. A bump is an edit there; these documents follow by
+reference. `docs/0006-ci.md` is the one place that names the CI default, because a pipeline
+author has to know what the parser will run when `image` is omitted.
 
 ### D3 — One upstream IdP; no session or user tables
 
@@ -328,8 +336,9 @@ multi-worker setup D7 forbids.
   cover persistence and serving without packages.
 - No `--bun` prefix footgun: `bun src/index.ts` is the server, with no framework CLI in
   between.
-- The UI, when it arrives after tier 1, is a separate service or a separate React app via
-  Vite. It may not reshape the API process.
+- The UI landed in this process as server-rendered Hono JSX (D22), so there is no second
+  service; a client-side app later would consume the same API rather than reshaping this
+  process.
 - `app.fetch` is the single entry point, so the whole HTTP surface is testable through
   `app.request(...)` without binding a port.
 
@@ -403,8 +412,8 @@ made this project interesting in the first place.
 - Visual and behavioural target is GitHub: repository header with tabs, file browser with a
   sticky path bar, commit list and diff views, issue list with label chips, pull request
   conversation beside its diff.
-- The rendering approach is still open (see open questions). Server-rendered with no build
-  step is the recommendation.
+- The rendering approach is server-rendered Hono JSX in the app process (D22), not a
+  client-side app and not a build step.
 - Consequence worth stating: the UI is built *after* the API for each feature, so there is
   a visible delay between "the API supports it" and "you can click on it".
 
@@ -487,8 +496,8 @@ Minted tokens carry a random `jti` and `iat`. The token itself is never stored. 
 token appends its `jti` to `data/revocations.jsonl`; verification checks that list.
 
 *Why:* D4 accepts that a stateless token cannot be individually revoked without a list.
-Adding the list now, before a second person uses the deployment, closes open question 1
-without turning tokens into rows to synchronise.
+Adding the list now, before a second person uses the deployment, closes the revocation
+question without turning tokens into rows to synchronise.
 
 *Consequences:* Tokens minted before this decision have no `jti` and cannot be revoked
 individually; they expire. Rotating the secret still revokes everything. Expired revocations
@@ -514,8 +523,11 @@ sent.
 *Why:* Email needs an SMTP story and a delivery guarantee nobody has scoped. An in-app
 record is useful and testable immediately.
 
-*Consequences:* Open question 8 stays open for email. Anything whose correctness depends on
-a person being told needs its own record, exactly as `post_receive` does.
+*Consequences:* Email stays open. Anything whose correctness depends on a person being told
+needs its own record, exactly as `post_receive` does.
+
+*Revising:* D37 adds opt-in email delivered from a queue, so the in-app record is now the
+always-present half rather than the whole feature.
 
 ### D27 — Search scans the projection
 
@@ -561,7 +573,7 @@ loop merges entries in order, rereading the pull request and protection rules
 immediately before each squash merge. A changed head fails the entry.
 
 *Why:* A queue that trusts the state it saw at enqueue time would merge a commit nobody
-reviewed. A second process would duplicate the worker and violate D12.
+reviewed. A second process would duplicate the worker and violate D7.
 
 *Consequences:* Queued entries resume after a restart. There is no cross-process lock,
 no distributed queue and no scheduled retry; a failed entry must be enqueued again.
@@ -644,6 +656,27 @@ answers `invalid_grant` / `authorization_pending` and issues nothing; a denied o
 response does not brick a login, and only the client holding the device code can ask.
 Revocation is the same `jti` list as every other token (D24).
 
+### D35 — The audit log is append-only, and a failed write never fails the request
+
+Every mutating action writes one `AuditRecord` through a single `recordAudit` helper: who,
+what, to what, from which address, with a small map of primitives as detail. Records are
+never rewritten and never deleted, and a key whose name looks like a credential is dropped
+before it is stored.
+
+*Why:* a self-hosted forge that cannot answer "who deleted the repository" is not
+installable in the places that care about that question, and the answer has to be
+trustworthy rather than reconstructed from webhook deliveries.
+
+*Consequences:* the record is evidence, so it is append-only and carries the client address
+as the proxy reported it (`X-Forwarded-For`), absent rather than guessed when there is no
+proxy. Writing an audit record is the one store write that must not be able to fail a
+request: an I/O failure is logged, counted as `korrekt_audit_write_failures_total`, and the
+mutation the person asked for still stands — fail-closed here would turn a full disk into an
+outage and would still not have recorded anything. Merges are recorded inside
+`mergePullRequest`, where REST, GraphQL and the merge queue converge, so a merge cannot be
+missed or double-counted. Reads are filtered views over the same bucket
+(`GET /admin/audit`, `GET /orgs/:org/audit-log`), exportable as JSONL-shaped JSON or CSV.
+
 ### D36 — A group says where its membership comes from, and one module answers access
 
 Every access question is answered by `src/policy/access.ts`. A group record carries
@@ -675,28 +708,6 @@ an access model whose rules can both grant and take away is one where a single m
 locks somebody out of their own work. Team membership is Korrekt-managed, never the IdP's,
 so a grant is a thing this deployment fully controls.
 
-### D38 — The forge owns the result; runners are clients, and there is one merge gate
-
-Korrekt stores check runs and commit statuses and decides what they mean for a merge.
-Runners authenticate with an ordinary token that may write the repository, report over
-`POST /check-runs` and `POST /statuses/:sha`, and never touch the data directory — so D12
-still holds: a runner is a second process but not a second writer, and D7's trigger does
-not fire.
-
-*Why:* "no built-in CI" is not the same as "no CI story". A forge that can show whether a
-commit passed, block a merge on it, and let any runner report it is the thing an external
-pipeline needs; running build code inside the forge is a different product with a much
-worse blast radius.
-
-*Consequences:* a required check with no result at all **blocks**, because silence is the
-failure mode a required check exists to prevent, and the gate reads the branch's real tip
-rather than the pull record, because a push the hook has not seen yet would otherwise merge
-on an old green build. The rollup has two shapes (`CheckRun` and `StatusContext`) because
-GitHub has two, and the latest result per context decides. One lesson is recorded here
-because it was a real bypass: the GraphQL merge used to re-implement the gate and checked
-approvals but not status checks, so the same rule bound REST callers and not GraphQL ones.
-Merges now go through one function, and a new gate cannot be added to one dialect only.
-
 ### D37 — Email is a queue drained by the writer, and a development sink ships with it
 
 `KORREKT_SMTP_URL` turns on outbound mail. Notifications then do two things: an in-app
@@ -718,33 +729,34 @@ told otherwise, because a sink that accepts mail from the network is a relay. Po
 never used: it needs root and is usually the workstation's own MTA. `/admin/mail` is the
 delivery log an operator actually asks questions of.
 
-### D35 — The audit log is append-only, and a failed write never fails the request
+### D38 — The forge owns the result; runners are clients, and there is one merge gate
 
-Every mutating action writes one `AuditRecord` through a single `recordAudit` helper: who,
-what, to what, from which address, with a small map of primitives as detail. Records are
-never rewritten and never deleted, and a key whose name looks like a credential is dropped
-before it is stored.
+Korrekt stores check runs and commit statuses and decides what they mean for a merge.
+Runners authenticate with an ordinary token that may write the repository, report over
+`POST /check-runs` and `POST /statuses/:sha`, and never touch the data directory — so the
+single-writer rule still holds: a runner is a second process but not a second writer, and
+D7's trigger does not fire.
 
-*Why:* a self-hosted forge that cannot answer "who deleted the repository" is not
-installable in the places that care about that question, and the answer has to be
-trustworthy rather than reconstructed from webhook deliveries.
+*Why:* "no built-in CI" is not the same as "no CI story". A forge that can show whether a
+commit passed, block a merge on it, and let any runner report it is the thing an external
+pipeline needs; running build code inside the forge is a different product with a much
+worse blast radius.
 
-*Consequences:* the record is evidence, so it is append-only and carries the client address
-as the proxy reported it (`X-Forwarded-For`), absent rather than guessed when there is no
-proxy. Writing an audit record is the one store write that must not be able to fail a
-request: an I/O failure is logged, counted as `korrekt_audit_write_failures_total`, and the
-mutation the person asked for still stands — fail-closed here would turn a full disk into an
-outage and would still not have recorded anything. Merges are recorded inside
-`mergePullRequest`, where REST, GraphQL and the merge queue converge, so a merge cannot be
-missed or double-counted. Reads are filtered views over the same bucket
-(`GET /admin/audit`, `GET /orgs/:org/audit-log`), exportable as JSONL-shaped JSON or CSV.
+*Consequences:* a required check with no result at all **blocks**, because silence is the
+failure mode a required check exists to prevent, and the gate reads the branch's real tip
+rather than the pull record, because a push the hook has not seen yet would otherwise merge
+on an old green build. The rollup has two shapes (`CheckRun` and `StatusContext`) because
+GitHub has two, and the latest result per context decides. One lesson is recorded here
+because it was a real bypass: the GraphQL merge used to re-implement the gate and checked
+approvals but not status checks, so the same rule bound REST callers and not GraphQL ones.
+Merges now go through one function, and a new gate cannot be added to one dialect only.
 
 ### D39 — Korrekt reads one pipeline format first, and it is not GitHub's
 
 `.korrekt/ci.yml` is the native pipeline: jobs with an image, steps, `needs`, `env`,
-`timeout_seconds` and `artifacts`. It is read from the commit being tested, so a run always
+`timeout` and `artifacts`. It is read from the commit being tested, so a run always
 describes the pipeline that shipped with the code. `.github/workflows` is not read by the
-forge; it is translated or executed by a client later (D41), where its semantics can be
+forge; it is translated or executed by a client later, where its semantics can be
 implemented honestly instead of partially.
 
 *Why:* GitHub Actions is not a YAML schema, it is an expression language, a marketplace of
@@ -769,7 +781,7 @@ answers to "who merged this". The audience moving off GitLab is moving to a forg
 existing `gh`, editor and scripts already speak.
 
 *Consequences:* a GitLab-shaped pipeline can still **run**, because a client may translate
-it (D41), but nothing GitLab-branded is served or promised. The roadmap lists the gap
+it (D39), but nothing GitLab-branded is served or promised. The roadmap lists the gap
 rather than hiding it.
 
 ### D41 — Jobs are leased, workers are disposable, and Korrekt ships its own runner
@@ -780,7 +792,7 @@ and reports a result. A lease that expires is re-queued, up to three attempts. T
 does not need to be Korrekt's: the protocol is four endpoints and a token.
 
 *Why:* the forge must not run build code — a pipeline is untrusted input, and the process
-that holds the data directory (D12) is the worst possible place to evaluate it. Leases
+that holds the data directory (D7) is the worst possible place to evaluate it. Leases
 rather than a queue daemon mean nothing new to operate, and a worker that dies does not
 take a job with it.
 
@@ -817,9 +829,10 @@ prefix, not on a list that could drift.
 truth and the API was phase 6. That inverts the goal: the clients Korrekt must satisfy are
 `git` and `gh`, and neither needs a web page.
 
-**Next.js as the app framework.** Rejected for Phase 0–1 in favour of Hono (D15). It is not
-rejected forever: the UI arrives after tier 1 and can use Next.js as a separate service
-without disturbing the single-writer constraint.
+**Next.js as the app framework.** Rejected for Phase 0–1 in favour of Hono (D15), and the
+UI then landed as server-rendered Hono JSX (D22). It is not rejected forever: a client-side
+app could arrive later as a separate service consuming the same API, without disturbing the
+single-writer constraint.
 
 **GitLab as substrate.** Emulating GHES is the requirement; GitLab's API is a different
 product with its own object model.
@@ -844,24 +857,24 @@ walgit is the better starting point.
 
 ## Open questions
 
-One is still open. The rest were decided and now live as numbered decisions: token
-revocation (D24), where JSONL lives and backup (D28), the GHES version (D23), UI rendering
-(D22), search (D27), anonymous read (D31), notifications (D26) and groups and teams (D32).
+None. Each question that used to be listed here was decided and now lives as a numbered
+decision: token revocation (D24), where JSONL lives and backup (D28), the GHES version
+(D23), UI rendering (D22), search (D27), anonymous read (D31), notifications (D26, then
+email in D37) and groups and teams (D32).
 
-1. **Email notifications.** D26 keeps them in-app for now; sending mail needs an SMTP
-   story nobody has scoped.
-
-**Not an open question, but a non-goal:** CI / Actions. Korrekt is a *target* for external
-CI through `post_receive` and webhooks, never a runner. Forgejo ships Act; Korrekt does
-not.
+**Not an open question, but a non-goal:** executing `.github/workflows`, and evaluating
+build code inside the forge. Korrekt stores the results, leases jobs to disposable workers
+and owns a small pipeline format of its own (D38, D39, D41); it is not an Actions runner.
+Forgejo ships Act; Korrekt does not.
 
 Resolved: ~~app framework~~ — Hono on Bun (D15). ~~gRPC client~~ — hand-rolled on
 `node:http2` (D16). ~~GraphQL in scope~~ — yes (D17). ~~Product target~~ — a Forgejo
 replacement (D18). ~~UI as a client of the API~~ — yes (D19). ~~SSH transport~~ — excluded,
 permanent (D20). ~~Git LFS~~ — excluded, permanent (D20). ~~Merge strategy~~ — squash only
-(D21). ~~UI rendering~~ — server-rendered Hono JSX (D22). ~~Target GHES version~~ — 3.13
-(D23). ~~Token revocation~~ — `jti` list (D24). ~~Organisations and teams~~ — claims-only
-(D25). ~~Notifications~~ — in-app only (D26). ~~Search~~ — projection scan, FTS5 with the
+(D21). ~~UI rendering~~ — server-rendered Hono JSX (D22). ~~Target GHES version~~ — pinned
+by D23. ~~Token revocation~~ — `jti` list (D24). ~~Organisations and teams~~ — claims-only
+(D25). ~~Notifications~~ — in-app only (D26). ~~Email notifications~~ — a queue drained by
+the writer, with a development sink (D37). ~~Search~~ — projection scan, FTS5 with the
 D7 trigger (D27). ~~Where JSONL lives~~ — the app data volume (D28). ~~Backup~~ — a CLI and
 a rehearsed restore (D28, Phase 9). ~~Anonymous read~~ — public repositories are readable and
 cloneable without a credential; private ones stay claims-only (D31). ~~Organisations and
@@ -876,8 +889,9 @@ repository and group, one delivery path (D42).
 
 Checked against primary sources on 2026-11-12 rather than assumed:
 
-- Enroute ships `ghcr.io/enroute-sh/enroute:0.4.1`; `--host 0.0.0.0` is required in a
-  container; hooks reach a host app through `host.docker.internal` with `--add-host`.
+- Enroute ships `ghcr.io/enroute-sh/enroute` at an immutable version tag (D2);
+  `--host 0.0.0.0` is required in a container; hooks reach a host app through
+  `host.docker.internal` with `--add-host`.
 - Enroute supports Git smart HTTP only; SSH and `git://` are roadmap. It does not
   terminate TLS or authenticate API callers. `UpdateRefs` does not run `pre_receive`.
   `post_receive` is best-effort. Read limits: 100 repos/commits per page, 50 000
@@ -888,10 +902,11 @@ Checked against primary sources on 2026-11-12 rather than assumed:
 - `cli/go-gh` `pkg/auth/auth.go`: `IsEnterprise()` excludes `github.localhost`, which is
   what makes plain-HTTP local development possible; `GH_ENTERPRISE_TOKEN` is used for
   enterprise hosts.
-- Installed `gh 2.45.0` contains `github.localhost`, `api/v3`, `api/graphql`,
-  `GH_ENTERPRISE_TOKEN`, `x-oauth-scopes`, and `vnd.github` strings. It does **not**
-  contain `x-ratelimit-limit` or `x-github-api-version`, so those headers are emitted for
-  other clients but are not `gh`-blocking.
-- Bun 1.4.4 is installed on the host, and `oven/bun:1` plus `oven/bun:1-alpine` both
-  resolve from the local daemon. Bun documents Next.js support through
-  `bun --bun next dev|build|start`, which is why that prefix is mandatory in D14.
+- The installed `gh` — the reference client of `docs/0005-gh-cli-compatibility.md` —
+  contains `github.localhost`, `api/v3`, `api/graphql`, `GH_ENTERPRISE_TOKEN`,
+  `x-oauth-scopes`, and `vnd.github` strings. It does **not** contain
+  `x-ratelimit-limit` or `x-github-api-version`, so those headers are emitted for other
+  clients but are not `gh`-blocking.
+- Bun (the version D14 records) is installed on the host, and `oven/bun:1` plus
+  `oven/bun:1-alpine` both resolve from the local daemon. Bun documents Next.js support
+  through `bun --bun next dev|build|start`, which is why that prefix is mandatory in D14.

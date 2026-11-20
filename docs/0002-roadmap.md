@@ -1,7 +1,7 @@
 # 0002 — Roadmap
 
 - **Status:** living document. Updated when a phase closes or scope changes.
-- **Depends on:** [0001-architecture.md](./0001-architecture.md). Decisions D1–D19 are
+- **Depends on:** [0001-architecture.md](./0001-architecture.md). Decisions D1–D42 are
   binding; this document only orders the work.
 
 ## What "done" means
@@ -32,7 +32,8 @@ Everything below is in service of those seven sentences.
 | GraphQL for `gh repo`, `gh issue` and `gh pr` | **works** for the commands listed below |
 | Notifications, search, releases, webhooks, operations | **works** |
 
-`docs/phase-0-1-checklist.md` holds the detailed, ticked-off version of the current phase.
+`docs/phase-0-1-checklist.md` holds the step-by-step record of Phase 0–1, with the items
+still owed left unticked.
 
 ## Feature parity — Forgejo as the reference
 
@@ -110,7 +111,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 |---|---|
 | REST `/api/v3` (tier 1) | ✅ |
 | GraphQL `/api/graphql` (tier 2) | 🔨 repositories, issues, pull requests and `gh pr status`/`checks`; status checks and teams are empty but shaped |
-| `gh` authentication and repo commands | ✅ auth status, repo list, repo view, topics and homepage; issue delete and lock and commit search verified live against `gh` 2.45 |
+| `gh` authentication and repo commands | ✅ auth status, repo list, repo view, topics and homepage; issue delete and lock and commit search verified live against the reference `gh` ([0005](./0005-gh-cli-compatibility.md)) |
 | `gh run` | ✅ list, view, view --job, rerun, `--log` and `--log-failed` |
 | `gh pr` / `gh issue`, VS Code PR extension | 🔨 the core `gh` commands work; the per-command matrix and the gaps are in [0005-gh-cli-compatibility.md](./0005-gh-cli-compatibility.md); VS Code extension not yet verified |
 
