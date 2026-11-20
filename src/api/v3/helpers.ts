@@ -572,6 +572,11 @@ export function repositoryJson(
       ? {
           viewer_starred: bucket.stars.has(claims.login),
           viewer_watching: bucket.watches.has(claims.login),
+          // Forking needs somewhere to put the fork: a namespace the caller may write to
+          // that is not the repository's own, which is what the API refuses with a 422.
+          viewer_can_fork:
+            canWrite(accessFromClaims(deps.store, claims), `${claims.login}/${nameOf(key)}`) &&
+            claims.login !== ownerOf(key),
         }
       : {}),
   };

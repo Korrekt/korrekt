@@ -164,6 +164,8 @@ export interface RepoSummary {
   topics?: string[];
   viewer_starred?: boolean;
   viewer_watching?: boolean;
+  viewer_can_fork?: boolean;
+  forks_count?: number;
   permissions?: { admin?: boolean; push?: boolean; pull?: boolean };
 }
 
@@ -1580,6 +1582,17 @@ export function RepoHeader(props: { repo: RepoSummary; active: string }) {
                 {props.repo.viewer_watching ? "Watching" : "Watch"}
               </button>
             </form>
+            {props.repo.viewer_can_fork ? (
+              // A fork copies nothing (Enroute has no repository copy), so the button says
+              // so before it is pressed rather than after the clone comes back empty.
+              <form method="post" action={`${base}/fork`}>
+                <button type="submit">
+                  <Icon name="repo" />
+                  Fork
+                  <span class="count">{props.repo.forks_count ?? 0}</span>
+                </button>
+              </form>
+            ) : null}
           </div>
         ) : null}
       </div>
