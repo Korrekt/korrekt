@@ -278,6 +278,11 @@ The pass logs one line per run with the counts, so "the data volume stopped grow
 answer in the container log. Artifacts used to be pruned only when a run was created, which
 meant a quiet repository kept them forever; the timer fixes that.
 
+`POST /admin/maintenance` (administrators only) runs this pass and the job reaper
+immediately and returns both reports. It is the same code the timers call, so it is the
+pass and not a rehearsal — useful after lowering a floor, or to confirm the settings in
+`/admin` are the ones in effect.
+
 Notes for operating it:
 
 - **Leases are 120 seconds and renewed every 30.** A worker that dies mid-job is detected
