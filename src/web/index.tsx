@@ -161,6 +161,64 @@ function sniffImage(bytes: Uint8Array): { contentType: string; extension: string
   return undefined;
 }
 
+/**
+ * Pixel size read from the file's own header. A 1×1 image is accepted by every format
+ * check and renders as a coloured block at 64px, so the size is the only way to tell an
+ * avatar from a placeholder. `undefined` means "could not tell", which is not a refusal.
+ */
+function imageSize(
+  bytes: Uint8Array,
+  contentType: string,
+): { width: number; height: number } | undefined {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+  if (contentType === "image/png") {
+    if (bytes.length < 24) return undefined;
+    return { width: view.getUint32(16), height: view.getUint32(20) };
+  }
+
+  if (contentType === "image/jpeg") {
+    let offset = 2;
+    while (offset + 9 < bytes.length) {
+      if (bytes[offset] !== 0xff) return undefined;
+      const marker = bytes[offset + 1] ?? 0;
+      // SOF0–SOF15 carry the frame size, except DHT (C4), JPG (C8) and DAC (CC).
+      const frame =
+        marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
+      if (frame) {
+        return { height: view.getUint16(offset + 5), width: view.getUint16(offset + 7) };
+      }
+      offset += 2 + view.getUint16(offset + 2);
+    }
+    return undefined;
+  }
+
+  if (contentType === "image/webp" && bytes.length >= 30) {
+    const chunk = String.fromCharCode(...bytes.slice(12, 16));
+    if (chunk === "VP8X") {
+      const read = (at: number) =>
+        1 + ((bytes[at] ?? 0) | ((bytes[at + 1] ?? 0) << 8) | ((bytes[at + 2] ?? 0) << 16));
+      return { width: read(24), height: read(27) };
+    }
+    if (chunk === "VP8 ") {
+      return {
+        width: view.getUint16(26, true) & 0x3fff,
+        height: view.getUint16(28, true) & 0x3fff,
+      };
+    }
+    if (chunk === "VP8L") {
+      const bits =
+        (bytes[21] ?? 0) |
+        ((bytes[22] ?? 0) << 8) |
+        ((bytes[23] ?? 0) << 16) |
+        ((bytes[24] ?? 0) << 24);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+    }
+  }
+
+  return undefined;
+}
+
 function cookieValue(header: string | undefined, name: string): string | undefined {
   if (!header) return undefined;
   for (const part of header.split(";")) {
@@ -168,6 +226,16 @@ function cookieValue(header: string | undefined, name: string): string | undefin
     if (key === name) return rest.join("=");
   }
   return undefined;
+}
+
+/**
+ * A `next` parameter is only a path back to where the person was. Anything that could
+ * leave this host — an absolute URL, `//evil.example`, a scheme — becomes the home page,
+ * because a 303 to another origin is an open redirect.
+ */
+function localPath(value: string): string {
+  if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
+  return value;
 }
 
 type WebContext = Context;
@@ -224,10 +292,12 @@ export function createWeb(deps: WebDeps): Hono {
     jsxRenderer(
       (props, c) => {
         const theme = cookieValue(c.req.header("cookie"), THEME_COOKIE);
+        const url = new URL(c.req.url);
         return (
           <Layout
             {...props}
             theme={theme === "light" || theme === "dark" ? theme : undefined}
+            next={`${url.pathname}${url.search}`}
           />
         );
       },
@@ -840,6 +910,11 @@ export function createWeb(deps: WebDeps): Hono {
     const kind = sniffImage(bytes);
     if (!kind) return { ok: false, message: "Avatars must be PNG, JPEG or WebP." };
 
+    const size = imageSize(bytes, kind.contentType);
+    if (size && (size.width < 32 || size.height < 32)) {
+      return { ok: false, message: "An avatar must be at least 32×32 pixels." };
+    }
+
     const hash = new Bun.CryptoHasher("sha256").update(bytes).digest("hex").slice(0, 16);
     const file = `${owner.replace(/[^a-z0-9._-]/gi, "_")}-${hash}.${kind.extension}`;
     await Bun.write(join(deps.deps.store.avatarDir(), file), bytes);
@@ -930,6 +1005,21 @@ export function createWeb(deps: WebDeps): Hono {
       `${THEME_COOKIE}=${value}; Path=/; SameSite=Lax; Max-Age=${value ? 31_536_000 : 0}`,
     );
     return c.redirect("/settings/appearance?status=saved", 303);
+  });
+
+  /**
+   * The header toggle. Kept separate from the settings form because it is available
+   * signed out: a display preference should not need an account.
+   */
+  web.post("/settings/theme", async (c) => {
+    const form = await c.req.parseBody();
+    const requested = String(form.theme ?? "");
+    const value = requested === "light" || requested === "dark" ? requested : "";
+    c.header(
+      "set-cookie",
+      `${THEME_COOKIE}=${value}; Path=/; SameSite=Lax; Max-Age=${value ? 31_536_000 : 0}`,
+    );
+    return c.redirect(localPath(String(form.next ?? "")), 303);
   });
 
   /**
@@ -1387,10 +1477,11 @@ export function createWeb(deps: WebDeps): Hono {
         return c.body(await file.arrayBuffer(), 200, {
           "content-type": stored.contentType,
           // With `?v=<hash>` the bytes behind a URL never change; without it they can, so
-          // the window is short rather than a year of a stale face.
+          // the browser has to ask again — otherwise removing an avatar leaves the old
+          // face on screen for minutes.
           "cache-control": c.req.query("v")
             ? "public, max-age=31536000, immutable"
-            : "public, max-age=300",
+            : "no-cache",
         });
       }
     }
@@ -1399,10 +1490,14 @@ export function createWeb(deps: WebDeps): Hono {
       new Bun.CryptoHasher("sha256").update(login).digest("hex").slice(0, 4),
       16,
     ) % 360;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="32" fill="hsl(${hue} 55% 45%)"/><text x="32" y="42" font-family="sans-serif" font-size="30" fill="white" text-anchor="middle">${login.slice(0, 1).toUpperCase()}</text></svg>`;
+    // Square, like every other corner in the product; 26% lightness keeps white legible
+    // on every hue (the lightest, yellow, still clears 4.5:1).
+    const initial = login.slice(0, 1).toUpperCase().replace(/[<>&"']/g, "");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="hsl(${hue} 60% 26%)"/><text x="32" y="45" font-family="system-ui, sans-serif" font-size="34" font-weight="700" fill="#ffffff" text-anchor="middle">${initial}</text></svg>`;
     return c.body(svg, 200, {
       "content-type": "image/svg+xml",
-      "cache-control": "public, max-age=300",
+      // Same reasoning: the generated tile replaces an uploaded one at the same URL.
+      "cache-control": "no-cache",
     });
   });
 

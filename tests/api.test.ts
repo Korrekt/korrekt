@@ -30,6 +30,18 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+/** Enough of a PNG for the sniffer and the size check: signature, IHDR, dimensions. */
+function pngHeader(width: number, height: number): Uint8Array {
+  const bytes = new Uint8Array(64);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  bytes.set([0x00, 0x00, 0x00, 0x0d], 8);
+  bytes.set([0x49, 0x48, 0x44, 0x52], 12);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return bytes;
+}
+
 function fakeEnroute(): EnrouteClient {
   const repositories = new Map<string, EnrouteRepository>();
   repositories.set("acme/widgets", {
@@ -1035,6 +1047,32 @@ describe("profiles and appearance", () => {
       redirect: "manual",
     });
     expect(system.headers.get("set-cookie")).toContain("korrekt_theme=;");
+  });
+
+  test("the header toggle writes the theme and returns where it came from", async () => {
+    const { app } = fixture();
+    const toggle = (body: Record<string, string>) =>
+      app.request("/settings/theme", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams(body).toString(),
+        redirect: "manual",
+      });
+
+    // Signed out on purpose: a display preference should not need an account.
+    const saved = await toggle({ theme: "light", next: "/acme/widgets?state=closed" });
+    expect(saved.status).toBe(303);
+    expect(saved.headers.get("set-cookie")).toContain("korrekt_theme=light");
+    expect(saved.headers.get("location")).toBe("/acme/widgets?state=closed");
+
+    // A `next` that leaves the host would be an open redirect.
+    const offsite = await toggle({ theme: "dark", next: "//evil.example/steal" });
+    expect(offsite.headers.get("location")).toBe("/");
+    const absolute = await toggle({ theme: "dark", next: "https://evil.example" });
+    expect(absolute.headers.get("location")).toBe("/");
+
+    const page = await app.request("/acme/widgets");
+    expect(await page.text()).toContain('class="theme-toggle"');
   });
 
   test("settings requires a session and marks the current section", async () => {
@@ -2432,10 +2470,8 @@ describe("profile and account depth", () => {
     const { app } = fixture();
     const cookie = await signIn(app, "octocat", "korrekt:admin");
 
-    const png = new Uint8Array(64);
-    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const form = new FormData();
-    form.set("avatar", new File([png], "face.png", { type: "image/png" }));
+    form.set("avatar", new File([pngHeader(64, 64)], "face.png", { type: "image/png" }));
 
     const uploaded = await app.request("/settings/avatar", {
       method: "POST",
@@ -2464,6 +2500,18 @@ describe("profile and account depth", () => {
       redirect: "manual",
     });
     expect(refused.status).toBe(422);
+
+    // A valid PNG whose header says 1x1 is a coloured block at 64px, not a face.
+    const tiny = new FormData();
+    tiny.set("avatar", new File([pngHeader(1, 1)], "tiny.png", { type: "image/png" }));
+    const tooSmall = await app.request("/settings/avatar", {
+      method: "POST",
+      headers: { cookie },
+      body: tiny,
+      redirect: "manual",
+    });
+    expect(tooSmall.status).toBe(422);
+    expect(await tooSmall.text()).toContain("32×32");
   });
 
   test("adds an address, verifies it by token and makes it primary", async () => {

@@ -71,7 +71,8 @@ Two consequences worth remembering:
 - Every control is at least 24x24 CSS px (2.5.8); the default button is 40px tall and an
   input is 44px.
 - Nothing requires a pointer. Disclosure widgets are native `<details>`, filters are
-  links, and every form posts without JavaScript.
+  links, and every form posts without JavaScript — including the theme switch, which is a
+  form that a script merely makes instant.
 - Verification is `PageHeader`/`StatusMessage`-free of traps and disclosures: `role="status"`
   announces "saved" without stealing focus; errors the person must act on stay inline
   next to the field.
@@ -86,6 +87,30 @@ Two consequences worth remembering:
 - Forms always render a visible `<label>`; placeholders are examples, never the label.
 - Status is never colour alone: the merge box, the review state and the issue state all
   carry words.
+
+## Theme
+
+The look is defined twice — once for `prefers-color-scheme: dark` and once for
+`[data-theme="dark"]` — because a person may choose a theme that disagrees with their
+operating system.
+
+- **One source of truth:** the `korrekt_theme` cookie (`light`, `dark`, or absent for
+  System). The server renders it as `<html data-theme>`; `Settings → Appearance` writes it
+  through a form, and the switch in the header writes the same value.
+- **The header switch is a form first.** It posts `theme` and a `next` path, so it works
+  with scripts blocked; `next` is refused unless it is a path on this host (an absolute
+  URL would be an open redirect).
+- **The one script in the product** upgrades that switch: it flips `data-theme` and the
+  cookie in place, so the page does not reload, and it reads `matchMedia` when the choice
+  is System — the server cannot know what the operating system decided.
+- **Every dark rule needs both guards.** A bare
+  `@media (prefers-color-scheme: dark) { … }` would keep a dark-only style — border
+  colours, the auth panel — when someone on a dark OS picks Light. Write
+  `:root:not([data-theme="light"])` inside the media query and repeat the rule under
+  `:root[data-theme="dark"]`, as the tokens do.
+- The header switch is labelled by what it does ("Switch to light theme"), not by the
+  state it is in; the icon is decorative and swaps with the theme in CSS, so a stale label
+  is impossible before the script runs.
 
 ## Motion
 
@@ -123,6 +148,9 @@ at 1024px, 390px and 320px, in both themes:
 
 - The repository tab strip scrolls horizontally at 320px; it is a labelled nav, so a
   keyboard user can still reach every tab.
-- The theme is a per-browser cookie set under Settings → Appearance, with System as the
-  default. There is no per-account preference, so signing in on a new browser starts at
-  System.
+- The theme is a per-browser cookie, set from the header switch or Settings →
+  Appearance, with System as the default. There is no per-account preference, so signing
+  in on a new browser starts at System.
+- Published avatar URLs carry the content hash, so a replaced image is a new URL. An
+  uploaded image below 32×32 is refused: it passes every format check and renders as a
+  coloured block.

@@ -14,6 +14,39 @@ declare module "hono" {
   }
 }
 
+/**
+ * The one piece of script in the product. Without it the toggle is a form that reloads
+ * the page in the other theme; with it the switch is instant and the button keeps
+ * pointing the right way when the operating system is deciding.
+ */
+const THEME_SCRIPT = `
+(function () {
+  var root = document.documentElement;
+  var form = document.querySelector(".theme-toggle");
+  if (!form) return;
+  var button = form.querySelector("button");
+  var field = form.querySelector('input[name="theme"]');
+  var label = form.querySelector(".theme-label");
+  var current = function () {
+    if (root.dataset.theme) return root.dataset.theme;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  };
+  var describe = function (theme) {
+    if (label) label.textContent = "Switch to " + (theme === "dark" ? "light" : "dark") + " theme";
+    if (field) field.value = theme === "dark" ? "light" : "dark";
+  };
+  describe(current());
+  button.addEventListener("click", function (event) {
+    // The cookie is the same one /settings/theme writes, so a reload keeps the choice.
+    event.preventDefault();
+    var next = current() === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    document.cookie = "korrekt_theme=" + next + "; path=/; max-age=31536000; samesite=lax";
+    describe(next);
+  });
+})();
+`;
+
 export function Layout(props: {
   title?: string;
   viewer?: { login: string } | null;
@@ -21,17 +54,24 @@ export function Layout(props: {
   bare?: boolean;
   /** `undefined` means "follow the operating system". */
   theme?: "light" | "dark";
+  /** Where the header toggle sends you back to. */
+  next?: string;
   children?: Child;
 }) {
   const title = props.title ? `${props.title} · Korrekt` : "Korrekt";
+  // With System as the choice the server cannot know what the toggle should point at;
+  // this is the answer without JavaScript, and the script corrects it on load.
+  const nextTheme = props.theme === "dark" ? "light" : "dark";
 
   return (
     <html lang="en" data-theme={props.theme}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="color-scheme" content="light dark" />
+        <meta name="theme-color" content="#000000" />
         <title>{title}</title>
-        <link rel="stylesheet" href="/assets/app.css?v=43" />
+        <link rel="stylesheet" href="/assets/app.css?v=54" />
       </head>
       <body class={props.bare ? "auth-body" : undefined}>
         {props.bare ? (
@@ -88,6 +128,19 @@ export function Layout(props: {
                 ) : (
                   <a href="/login">Sign in</a>
                 )}
+                <form class="theme-toggle" method="post" action="/settings/theme">
+                  <input type="hidden" name="next" value={props.next ?? "/"} />
+                  <input type="hidden" name="theme" value={nextTheme} />
+                  <button type="submit" class="theme-button">
+                    <span class="theme-icon" aria-hidden="true">
+                      <span class="theme-sun">☀</span>
+                      <span class="theme-moon">☾</span>
+                    </span>
+                    <span class="visually-hidden theme-label">
+                      {props.theme ? `Switch to ${nextTheme} theme` : "Switch colour theme"}
+                    </span>
+                  </button>
+                </form>
               </nav>
             </header>
 
@@ -108,6 +161,7 @@ export function Layout(props: {
             </footer>
           </>
         )}
+        {props.bare ? null : <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />}
       </body>
     </html>
   );

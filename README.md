@@ -247,7 +247,8 @@ These exist because getting them wrong is silent, not because they are style.
   in GraphQL.
 - Groups and teams: one-level groups (no sub-groups), teams with members and
   maintainers, group pages and settings. Profiles with a display name, bio and
-  links, and per-browser light/dark/system appearance.
+  links, and a light/dark switch in the header (per browser, with System as the
+  default).
 - Teams, with members, maintainers, review routing and **repository grants**: give a team
   read, write or admin on a repository and every member gets it. Grants only ever add.
 - Groups whose membership is decided by the identity provider **or** by a roster you

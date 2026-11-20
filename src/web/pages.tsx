@@ -41,10 +41,56 @@ export function Avatar(props: { login: string; size?: number; version?: string }
   );
 }
 
+/**
+ * A timestamp the way a person reads it: "3 hours ago", with the exact moment in the
+ * `title` and in `datetime` for anything that needs to parse it.
+ */
 export function RelativeTime(props: { value?: string | number }) {
   if (props.value === undefined || props.value === null) return <span>—</span>;
   const date = new Date(props.value);
-  return <time datetime={date.toISOString()}>{date.toISOString().slice(0, 10)}</time>;
+  if (Number.isNaN(date.getTime())) return <span>—</span>;
+
+  const seconds = Math.round((Date.now() - date.getTime()) / 1000);
+  const ahead = seconds < 0;
+  const elapsed = Math.abs(seconds);
+
+  let label: string;
+  if (elapsed < 45) {
+    label = "just now";
+  } else if (elapsed < 3600) {
+    const minutes = Math.round(elapsed / 60);
+    label = `${ahead ? "in " : ""}${minutes} minute${minutes === 1 ? "" : "s"}${ahead ? "" : " ago"}`;
+  } else if (elapsed < 86_400) {
+    const hours = Math.round(elapsed / 3600);
+    label = `${ahead ? "in " : ""}${hours} hour${hours === 1 ? "" : "s"}${ahead ? "" : " ago"}`;
+  } else if (elapsed < 15 * 86_400) {
+    const days = Math.round(elapsed / 86_400);
+    label = `${ahead ? "in " : ""}${days} day${days === 1 ? "" : "s"}${ahead ? "" : " ago"}`;
+  } else {
+    label = date.toISOString().slice(0, 10);
+  }
+
+  return (
+    <time datetime={date.toISOString()} title={date.toISOString()}>
+      {label}
+    </time>
+  );
+}
+
+/** A job or run took this long. Seconds below a minute; `—` when it never finished. */
+export function Duration(props: { from?: string | null; to?: string | null }) {
+  if (!props.from) return <span class="duration">—</span>;
+  const start = new Date(props.from).getTime();
+  const end = props.to ? new Date(props.to).getTime() : Date.now();
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return <span>—</span>;
+  const seconds = Math.round((end - start) / 1000);
+  const label =
+    seconds < 60
+      ? `${seconds}s`
+      : seconds < 3600
+        ? `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`
+        : `${Math.floor(seconds / 3600)}h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, "0")}m`;
+  return <span class="duration">{props.to ? label : `${label} so far`}</span>;
 }
 
 export function Markdown(props: { source: string }) {
@@ -289,13 +335,15 @@ export function SettingsProfilePage(props: {
               New avatar
               <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" required />
             </label>
-            <p class="muted">
+            <div class="button-row">
+              <button class="button primary" type="submit">
+                Upload avatar
+              </button>
+            </div>
+            <p class="hint">
               PNG, JPEG or WebP, up to 1 MiB. The type is read from the bytes, and SVG is
               refused: an SVG served from this origin can run script.
             </p>
-            <button class="button primary" type="submit">
-              Upload avatar
-            </button>
           </form>
           {props.avatar ? (
             <form method="post" action="/settings/avatar/delete">
@@ -378,6 +426,10 @@ export function AppearancePage(props: {
       items={SETTINGS_NAV}
     >
       {props.saved ? <StatusMessage>Appearance saved.</StatusMessage> : null}
+      <p class="muted">
+        The theme switch in the header flips between light and dark on any page. Use
+        System here when you would rather Korrekt followed your operating system again.
+      </p>
       <form method="post" action="/settings/appearance" class="stack">
         <fieldset class="choice-group">
           <legend>Theme</legend>
@@ -845,9 +897,7 @@ export function GroupSettingsPage(props: {
         </label>
         <label>
           Description
-          <textarea name="description" rows={4} disabled={!props.canAdmin}>
-            {props.group.description}
-          </textarea>
+          <input name="description" value={props.group.description} disabled={!props.canAdmin} />
         </label>
         {props.canAdmin ? (
           <button class="button primary" type="submit">
@@ -1544,18 +1594,27 @@ export function RepoPage(props: {
       <RepoHeader repo={props.repo} active="code" />
       <div class="repo-body">
         <aside class="repo-sidebar">
-          {props.repo.description ? <p class="repo-description">{props.repo.description}</p> : null}
-          {props.repo.homepage ? (
-            <p class="repo-homepage">
-              <a href={props.repo.homepage} rel="nofollow noopener">{props.repo.homepage}</a>
-            </p>
-          ) : null}
-          {props.repo.topics && props.repo.topics.length > 0 ? (
-            <div class="topic-list">
-              {props.repo.topics.map((topic) => (
-                <span class="topic-chip">{topic}</span>
-              ))}
-            </div>
+          {props.repo.description || props.repo.homepage || (props.repo.topics ?? []).length > 0 ? (
+            <section class="repo-about">
+              <h2>About</h2>
+              {props.repo.description ? (
+                <p class="repo-description">{props.repo.description}</p>
+              ) : null}
+              {props.repo.homepage ? (
+                <p class="repo-homepage">
+                  <a href={props.repo.homepage} rel="nofollow noopener">
+                    {props.repo.homepage}
+                  </a>
+                </p>
+              ) : null}
+              {props.repo.topics && props.repo.topics.length > 0 ? (
+                <div class="topic-list">
+                  {props.repo.topics.map((topic) => (
+                    <span class="topic-chip">{topic}</span>
+                  ))}
+                </div>
+              ) : null}
+            </section>
           ) : null}
 
           <h2>Branches</h2>
@@ -2607,6 +2666,20 @@ export function PullListPage(props: {
   return (
     <>
       <RepoHeader repo={props.repo} active="pulls" />
+      <PageHeader
+        title="Pull requests"
+        description="Proposals waiting on review, and the ones that already landed."
+        actions={
+          <>
+            <a class="button" href={`${base}/merge-queue`}>
+              Merge queue
+            </a>
+            <a class="button primary" href={`${base}/pulls/new`}>
+              New pull request
+            </a>
+          </>
+        }
+      />
       <div class="list-heading">
         <div class="state-tabs">
           <a class={props.state === "open" ? "state-tab active" : "state-tab"} href={`${base}/pulls`}>
@@ -2614,14 +2687,6 @@ export function PullListPage(props: {
           </a>
           <a class={props.state === "closed" ? "state-tab active" : "state-tab"} href={`${base}/pulls?state=closed`}>
             Closed
-          </a>
-        </div>
-        <div class="button-row">
-          <a class="button" href={`${base}/merge-queue`}>
-            Merge queue
-          </a>
-          <a class="button primary" href={`${base}/pulls/new`}>
-            New pull request
           </a>
         </div>
       </div>
@@ -3829,7 +3894,7 @@ export function AuditLogPage(props: {
   const lastPage = Math.max(1, Math.ceil(props.total / Math.max(props.perPage, 1)));
 
   return (
-    <div class="settings">
+    <div class="settings wide">
       <PageHeader
         title={props.title}
         description={props.description}
@@ -4078,7 +4143,7 @@ export function GroupIssuesPage(props: {
   };
 
   return (
-    <div class="settings">
+    <div class="settings wide">
       <PageHeader
         title={`${props.group.name || props.group.login} issues`}
         description={`Everything ${props.state === "open" ? "open" : props.state} across ${props.repos.length} ${props.repos.length === 1 ? "repository" : "repositories"}.`}
@@ -4282,6 +4347,40 @@ export function EmailSettingsPage(props: {
   );
 }
 
+/**
+ * A user agent string is evidence, not a heading: it is long, it repeats itself, and no
+ * one reads it at a glance. Name the browser and keep the raw string as the detail.
+ */
+function browserName(userAgent: string | undefined): string {
+  if (!userAgent) return "Unknown browser";
+  const browser = /Edg\//.test(userAgent)
+    ? "Edge"
+    : /OPR\//.test(userAgent)
+      ? "Opera"
+      : /Firefox\//.test(userAgent)
+        ? "Firefox"
+        : /Chrome\//.test(userAgent)
+          ? "Chrome"
+          : /Safari\//.test(userAgent)
+            ? "Safari"
+            : /curl\//.test(userAgent)
+              ? "curl"
+              : null;
+  const system = /Windows/.test(userAgent)
+    ? "Windows"
+    : /Android/.test(userAgent)
+      ? "Android"
+      : /iPhone|iPad/.test(userAgent)
+        ? "iOS"
+        : /Mac OS X|Macintosh/.test(userAgent)
+          ? "macOS"
+          : /Linux/.test(userAgent)
+            ? "Linux"
+            : null;
+  if (!browser) return userAgent;
+  return system ? `${browser} on ${system}` : browser;
+}
+
 export function SessionsPage(props: {
   sessions: Array<{
     id: string;
@@ -4308,14 +4407,15 @@ export function SessionsPage(props: {
             {props.sessions.map((session) => (
               <li>
                 <div>
-                  <strong>
-                    {session.current ? "This browser" : (session.userAgent ?? "Unknown browser")}
-                  </strong>
+                  <strong>{browserName(session.userAgent)}</strong>
+                  {session.current ? <span class="pill">This browser</span> : null}
                   <div class="muted">
                     started <RelativeTime value={session.createdAt * 1000} />
                     {session.ip ? ` · ${session.ip}` : ""}
-                    {session.current ? "" : ` · ${session.userAgent ?? ""}`}
                   </div>
+                  {session.userAgent ? (
+                    <div class="session-agent muted">{session.userAgent}</div>
+                  ) : null}
                 </div>
               </li>
             ))}
@@ -4421,10 +4521,11 @@ export function RunsPage(props: {
                 </td>
                 <td>
                   <a class="issue-title" href={`${base}/runs/${run.number}`}>
-                    #{run.number} {run.status}
+                    #{run.number}
                   </a>
                   <div class="muted">
-                    {run.job_count} {run.job_count === 1 ? "job" : "jobs"} · {run.created_by}
+                    {run.job_count} {run.job_count === 1 ? "job" : "jobs"} ·{" "}
+                    <Duration from={run.started_at} to={run.completed_at} />
                   </div>
                 </td>
                 <td class="col-repo">
@@ -4468,31 +4569,40 @@ export function RunPage(props: {
 
       <h2>Jobs</h2>
       {props.run.jobs && props.run.jobs.length > 0 ? (
-        <ul class="simple-list">
-          {props.run.jobs.map((job) => (
-            <li>
-              <div>
-                <strong>{job.name}</strong>
-                <div class="muted">
-                  {job.status}
-                  {job.conclusion ? ` · ${job.conclusion}` : ""}
-                  {job.attempts > 1 ? ` · attempt ${job.attempts}` : ""}
-                  {job.runner ? ` · ${job.runner}` : ""}
-                  {job.image ? ` · ${job.image}` : ""}
+        <ul class="job-list">
+          {props.run.jobs.map((job) => {
+            const outcome = job.conclusion ?? job.status;
+            return (
+              <li class="job">
+                <div class="job-head">
+                  <span class={`job-status ${outcome}`} aria-hidden="true">
+                    {outcome === "success" ? "✓" : outcome === "failure" ? "✕" : "◉"}
+                  </span>
+                  <strong>{job.name}</strong>
+                  <span class="visually-hidden">{outcome}</span>
+                  <span class="job-duration">
+                    <Duration from={job.started_at} to={job.completed_at} />
+                  </span>
                 </div>
-                {job.error ? <div class="muted">{job.error}</div> : null}
-                {job.steps ? (
+                <p class="job-meta muted">
+                  {job.image ? <code>{job.image}</code> : null}
+                  {job.runner ? <span>runner {job.runner}</span> : null}
+                  {job.attempts > 1 ? <span>attempt {job.attempts}</span> : null}
+                </p>
+                {job.error ? <p class="job-error">{job.error}</p> : null}
+                {job.steps && job.steps.length > 0 ? (
                   <ol class="run-steps">
                     {job.steps.map((step) => (
                       <li>
+                        {step.name ? <span class="step-name">{step.name}</span> : null}
                         <code>{step.run}</code>
                       </li>
                     ))}
                   </ol>
                 ) : null}
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p class="muted">No jobs recorded.</p>

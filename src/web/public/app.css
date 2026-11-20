@@ -223,6 +223,30 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
   text-decoration: none;
 }
 .header-nav form { display: inline-flex; margin: 0; }
+.theme-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 2px solid #3a3a3a;
+  background: transparent;
+  color: #ffffff;
+  font: 1rem/1 var(--font-sans);
+}
+.theme-button:hover { background: #1a1a1a; border-color: #a3a3a3; }
+.theme-button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.theme-icon { display: inline-flex; align-items: center; justify-content: center; }
+/* The icon names the action, so it follows the theme the page is rendered in. */
+.theme-sun { display: none; }
+.theme-moon { display: inline; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-sun { display: inline; }
+  :root:not([data-theme="light"]) .theme-moon { display: none; }
+}
+:root[data-theme="dark"] .theme-sun { display: inline; }
+:root[data-theme="dark"] .theme-moon { display: none; }
 .avatar-link { gap: 0.5rem; padding-right: 0.5rem; }
 .avatar {
   display: inline-block;
@@ -419,6 +443,15 @@ label.check {
 .simple-list li:hover,
 .commit-list li:hover,
 .issue-list li:hover { background: var(--surface-2); }
+/* Three items spread with `space-between` put the file name in the middle of nowhere.
+   Grid keeps the status left, the name left of the gap, and the counts right. */
+.changed-files li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+.changed-files li code { justify-self: start; min-width: 0; overflow-wrap: anywhere; }
 .repo-name { color: var(--ink); font-size: 1.125rem; font-weight: 800; margin-right: 0.5rem; }
 .repo-description { margin: 0.35rem 0 0; color: var(--muted); font-size: 1rem; line-height: 1.5; }
 .repo-meta { color: var(--muted); font-size: 0.875rem; white-space: nowrap; }
@@ -477,7 +510,14 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   text-transform: uppercase;
 }
 @media (prefers-color-scheme: dark) {
-  .label-chip { border-color: #404040; border-left-color: var(--label, var(--purple)); }
+  :root:not([data-theme="light"]) .label-chip {
+    border-color: #404040;
+    border-left-color: var(--label, var(--purple));
+  }
+}
+:root[data-theme="dark"] .label-chip {
+  border-color: #404040;
+  border-left-color: var(--label, var(--purple));
 }
 
 .state-tabs { display: flex; gap: 0.25rem; border-bottom: 2px solid var(--border); }
@@ -864,6 +904,8 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 /* Settings and miscellaneous */
 
 .settings { width: 100%; max-width: 56rem; }
+/* A log or a board is read across; 56rem squeezes the columns that carry the data. */
+.settings.wide { max-width: 100%; }
 .settings-section,
 .release {
   margin: 1.25rem 0;
@@ -877,7 +919,8 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .release h2 { margin: 0; }
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  /* Three across: five plus an orphan on the next row is the layout nobody chose. */
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   gap: 1rem;
   margin: 1rem 0;
 }
@@ -1033,8 +1076,18 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 }
 .auth-panel .field-row { grid-template-columns: 1fr; }
 @media (prefers-color-scheme: dark) {
-  .auth-panel { border-left: 2px solid #262626; }
-  .auth-panel .auth-card { padding: 2rem; border: 2px solid var(--border); background: var(--surface); }
+  :root:not([data-theme="light"]) .auth-panel { border-left: 2px solid #262626; }
+  :root:not([data-theme="light"]) .auth-panel .auth-card {
+    padding: 2rem;
+    border: 2px solid var(--border);
+    background: var(--surface);
+  }
+}
+:root[data-theme="dark"] .auth-panel { border-left: 2px solid #262626; }
+:root[data-theme="dark"] .auth-panel .auth-card {
+  padding: 2rem;
+  border: 2px solid var(--border);
+  background: var(--surface);
 }
 .tile-kicker {
   display: flex;
@@ -1372,12 +1425,26 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 
 /* Audit log (D36) */
 
-.audit-board .col-when { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.audit-board .col-actor { white-space: nowrap; }
-.audit-board .col-scope code { white-space: nowrap; }
+/* Fixed columns: without them the action text decides the layout and scope drifts
+   halfway across the page. */
+.audit-board { table-layout: fixed; }
+.audit-board th { padding-block: 0.45rem; background: var(--surface-2); }
+.audit-board .col-when { width: 10.5rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.audit-board .col-actor { width: 9rem; white-space: nowrap; }
+.audit-board .col-scope { width: 15rem; }
+.audit-board .col-address { width: 8.5rem; white-space: nowrap; }
+.audit-board td { vertical-align: top; }
+.audit-board .col-scope code { white-space: normal; overflow-wrap: anywhere; }
 .audit-board .audit-target,
-.audit-board .audit-detail { font-size: 0.875rem; margin-top: 0.15rem; }
-.audit-board code { font-size: 0.9375rem; }
+.audit-board .audit-detail {
+  margin-top: 0.2rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.audit-board code { font-size: 0.875rem; }
 .audit-target { overflow-wrap: anywhere; }
 
 .pagination {
@@ -1503,7 +1570,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   min-height: 2.75rem;
   padding: 0.5rem 1rem;
   border: 2px solid var(--border);
-  border-radius: 999px;
   color: var(--muted);
   font-weight: 600;
   text-decoration: none;
@@ -1524,12 +1590,11 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .topic-chip {
   padding: 0.15rem 0.6rem;
   border: 2px solid var(--border);
-  border-radius: 999px;
   color: var(--muted);
   font-size: 0.875rem;
   text-decoration: none;
 }
-.topic-chip:hover { color: var(--brand); border-color: var(--brand); text-decoration: none; }
+.topic-chip:hover { color: var(--text); border-color: var(--brand); text-decoration: none; }
 .repo-homepage { margin: 0.35rem 0 0; overflow-wrap: anywhere; }
 .avatar-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .group-name { display: inline-flex; align-items: center; gap: 0.5rem; }
@@ -1542,3 +1607,90 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .webhook-table td, .webhook-table th { overflow-wrap: anywhere; }
 .webhook-table .col-assignee { width: 12rem; }
 .webhook-table .col-updated { width: 8rem; }
+
+/* Form polish */
+
+/* The OS file control ignores the theme in some engines, so the avatar uploader was a
+   light rectangle in a black page. Styling both parts fixes it in every engine. */
+input[type="file"] {
+  width: auto;
+  max-width: 100%;
+  padding: 0.4rem;
+  border: 2px dashed var(--control);
+  background: var(--surface-2);
+  color: var(--muted);
+  font: 0.9375rem/1.3 var(--font-sans);
+  cursor: pointer;
+}
+input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.4rem 0.8rem;
+  border: 2px solid var(--control);
+  background: var(--surface);
+  color: var(--text);
+  font: 700 0.9375rem/1.2 var(--font-sans);
+  cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover {
+  background: var(--brand);
+  border-color: var(--brand-deep);
+  color: var(--on-brand);
+}
+input[type="file"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.avatar-row { align-items: center; }
+.avatar-row .inline-form { flex: 1 1 22rem; align-items: center; gap: 0.5rem; }
+.avatar-row form { margin: 0; }
+
+/* A settings column is read down, not across; at 80rem the eye loses the next field. */
+.settings-body { max-width: 52rem; }
+.profile-settings form.stack { max-width: 46rem; }
+/* A stretched primary button is a bar, not a button. */
+.stack > button,
+.stack > .button { justify-self: start; }
+.hint { margin: 0.5rem 0 0; color: var(--muted); font-size: 0.9375rem; }
+
+/* Repository sidebar */
+
+.repo-about { margin-bottom: 1.75rem; }
+.repo-sidebar .topic-list { margin-top: 0.6rem; }
+.repo-sidebar .repo-description { margin: 0 0 0.5rem; }
+.repo-sidebar .repo-homepage { margin: 0; }
+.repo-sidebar ul > li { padding: 0.25rem 0; }
+
+/* One job of a run: status, name, duration, then the steps that ran. */
+
+.job-list { display: grid; gap: 0.75rem; margin: 0.5rem 0 1.5rem; padding: 0; list-style: none; }
+.job { padding: 0.85rem 1rem; border: 2px solid var(--border); background: var(--surface); }
+.job-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.6rem; }
+.job-head strong { font-size: 1.0625rem; }
+.job-duration { margin-left: auto; color: var(--muted); font: 0.875rem/1.2 var(--font-mono); }
+.job-status { font-weight: 800; }
+.job-status.success { color: var(--success); }
+.job-status.failure { color: var(--danger); }
+.job-status.running,
+.job-status.queued,
+.job-status.cancelled { color: var(--muted); }
+.job-meta { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin: 0.35rem 0 0; font-size: 0.9375rem; }
+.job-meta code { font-size: 0.875rem; }
+.job-error {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.65rem;
+  border-left: 6px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.9375rem;
+}
+.job .run-steps { margin-top: 0.6rem; }
+.job .run-steps li { margin-bottom: 0.35rem; }
+.step-name { margin-right: 0.5rem; color: var(--muted); font-size: 0.875rem; font-weight: 700; }
+.duration { font-variant-numeric: tabular-nums; }
+
+/* Run log: the arrow lines the UI adds are the structure, so keep them legible. */
+.run-log { tab-size: 2; }
+
+/* A number field is a number, not a paragraph. */
+input[type="number"] { max-width: 8rem; }
+
+/* Session list: the user agent is evidence under the row, not the row's title. */
+.session-agent { margin-top: 0.2rem; font-size: 0.8125rem; line-height: 1.4; overflow-wrap: anywhere; }
+.simple-list li > div > .pill { margin-left: 0.5rem; }
