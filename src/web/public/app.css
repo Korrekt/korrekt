@@ -1035,6 +1035,9 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .token-box code { border: 0; background: none; padding: 0; font-size: 0.9375rem; }
 .empty {
   padding: 2rem;
+  /* A heading follows an empty state as often as it precedes one, and the next section has
+     no margin of its own to keep it off the border. */
+  margin: 0 0 1.5rem;
   border: 2px dashed var(--border-strong);
   background: var(--surface);
   color: var(--muted);
