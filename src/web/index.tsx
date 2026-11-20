@@ -513,7 +513,11 @@ export function createWeb(deps: WebDeps): Hono {
     if (!claims) return c.redirect("/login?next=%2Flogin%2Fdevice", 303);
 
     const form = await c.req.parseBody();
-    const userCode = normaliseUserCode(String(form.user_code ?? ""));
+    // Eight boxes are the form; `user_code` stays accepted for scripts and old links.
+    const boxes = [1, 2, 3, 4, 5, 6, 7, 8]
+      .map((index) => String(form[`c${index}`] ?? ""))
+      .join("");
+    const userCode = normaliseUserCode(boxes || String(form.user_code ?? ""));
     const record = deps.deps.store.deviceCodes
       .list()
       .find(

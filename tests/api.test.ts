@@ -1207,10 +1207,15 @@ describe("OAuth device flow", () => {
     });
     const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
 
+    // The form posts eight boxes, not the dash-separated string.
+    const digits = code.user_code.replace("-", "").split("");
+    const boxes = Object.fromEntries(
+      digits.map((char, index) => [`c${index + 1}`, char]),
+    );
     const approved = await app.request("/login/device", {
       method: "POST",
       headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ user_code: code.user_code }).toString(),
+      body: new URLSearchParams(boxes).toString(),
     });
     expect(approved.status).toBe(200);
 
