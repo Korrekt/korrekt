@@ -937,6 +937,26 @@ export function GroupSettingsPage(props: {
           </p>
         )}
       </section>
+
+      {props.canAdmin ? (
+        <section class="settings-section danger-zone" aria-labelledby="group-danger-heading">
+          <h2 id="group-danger-heading">Danger zone</h2>
+          <p class="muted">
+            Deleting a group removes its roster and its teams. It is refused while the group
+            still owns repositories: delete those first, or they become state nobody
+            administers.
+          </p>
+          <form method="post" action={`/groups/${props.group.login}/delete`} class="inline-form">
+            <label class="check">
+              <input type="checkbox" name="confirm" value="1" required />
+              I understand this cannot be undone
+            </label>
+            <button class="button danger" type="submit">
+              Delete {props.group.name || props.group.login}
+            </button>
+          </form>
+        </section>
+      ) : null}
     </SettingsLayout>
   );
 }

@@ -206,6 +206,44 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   });
 
   /**
+   * Deleting a group. A group with repositories is refused rather than emptied: those
+   * repositories exist in Enroute, and silently orphaning them would leave state nobody
+   * administers. Delete or move them first, then the group.
+   */
+  api.delete("/orgs/:org", async (c) => {
+    const claims = c.get("claims");
+    const group = (c.req.param("org") ?? "").toLowerCase();
+    if (!isGroupAdmin(accessOf(c), group)) return apiError(c, 403, "Forbidden");
+
+    const owned = deps.store.repositories
+      .list()
+      .filter((meta) => meta.key.split("/")[0] === group);
+    if (owned.length > 0) {
+      return apiError(
+        c,
+        422,
+        `This group still owns ${owned.length} ${owned.length === 1 ? "repository" : "repositories"}. Delete them first.`,
+      );
+    }
+
+    const record = deps.store.groups.get(group);
+    if (!record) return apiError(c, 404, "Not Found");
+
+    const teams = deps.store.teams.list().filter((team) => team.group === group);
+    for (const team of teams) deps.store.teams.delete(team.id, team.version);
+    deps.store.groups.delete(group, record.version);
+
+    auditRequest(c, deps, {
+      action: "group.delete",
+      claims,
+      scope: group,
+      target: group,
+      detail: { teams: teams.length },
+    });
+    return c.body(null, 204);
+  });
+
+  /**
    * The group's slice of the audit log (D36). Group-level actions carry the group key as
    * their scope, and repository actions carry `group/repo`, so one prefix covers both.
    */

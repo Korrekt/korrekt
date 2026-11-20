@@ -2179,6 +2179,22 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/groups/${group}/settings`, 303);
   });
 
+  web.post("/groups/:group/delete", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const form = await c.req.parseBody();
+    // The checkbox is the browser's guard; this is the server's, because a form is not a
+    // security boundary.
+    if (form.confirm !== "1") return c.text("Confirm the deletion first\n", 422);
+
+    const response = await apiCall(c, `/orgs/${group}`, { method: "DELETE" });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as { message?: string };
+      return c.newResponse(`${body.message ?? "Could not delete the group"}\n`, response.status as never);
+    }
+    return c.redirect("/groups", 303);
+  });
+
   web.get("/groups/:group/audit", async (c) => {
     const login = await viewer(c);
     const claims = await groupClaims(c);

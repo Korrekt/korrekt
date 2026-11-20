@@ -565,6 +565,7 @@ export type AuditAction =
   | "group.create"
   | "group.update"
   | "group.membership"
+  | "group.delete"
   | "team.create"
   | "team.update"
   | "team.delete"
