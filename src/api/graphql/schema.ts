@@ -10,12 +10,12 @@ import {
 } from "graphql";
 
 import type { TokenClaims } from "../../enroute/hooks/token";
-import type { IssueRecord, LabelRecord, MilestoneRecord, PullRecord, RepoStore, RepositoryMeta, ReviewRecord } from "../../store/types";
+import type { IssueRecord, LabelRecord, MilestoneRecord, PullRecord, ReleaseRecord, RepoStore, RepositoryMeta, ReviewRecord } from "../../store/types";
 import { ConflictError } from "../../store/jsonl";
 import { createPullRequestTrigger } from "../../ci/trigger";
 import { notify } from "../../policy/notifications";
 import { MergeRefused, squashMerge } from "../../policy/merge";
-import { mergePullRequest } from "../v3/pulls";
+import { mergePullRequest, resolvePullHead } from "../v3/pulls";
 import { evaluateApprovals } from "../../policy/approvals";
 import { listTreeBlobs } from "../../enroute/git/tree";
 import {
@@ -147,6 +147,14 @@ const SDL = /* GraphQL */ `
       ownerAffiliations: [RepositoryAffiliation]
       orderBy: RepositoryOrder
     ): RepositoryConnection!
+    # gh org list asks for this to fill its table.
+    organizations(first: Int, after: String): OrganizationConnection!
+  }
+
+  type OrganizationConnection {
+    nodes: [Organization]
+    totalCount: Int!
+    pageInfo: PageInfo!
   }
 
   type Organization implements Node & RepositoryOwner {
@@ -221,6 +229,8 @@ const SDL = /* GraphQL */ `
     languages(first: Int, after: String): LanguageConnection!
     licenseInfo: License
     latestRelease: Release
+    # gh release list reads this connection, newest first by default.
+    releases(first: Int, after: String, orderBy: ReleaseOrder): ReleaseConnection!
     parent: Repository
     mergeCommitAllowed: Boolean!
     rebaseMergeAllowed: Boolean!
@@ -247,7 +257,7 @@ const SDL = /* GraphQL */ `
     ref(qualifiedName: String!): Ref
     repositoryTopics(first: Int): RepositoryTopicConnection!
     # gh resolves label names against the repository before adding one to a pull or issue.
-    labels(first: Int, after: String, orderBy: LabelOrder): LabelConnection!
+    labels(first: Int, after: String, orderBy: LabelOrder, query: String): LabelConnection!
     # gh validates an --add-assignee login against this. There is no user table (D3), so it
     # cannot enumerate who is assignable; it can only accept the login it is asked about.
     assignableUsers(first: Int, after: String, query: String): UserConnection!
@@ -279,8 +289,27 @@ const SDL = /* GraphQL */ `
     spdxId: String
   }
 
+  type ReleaseConnection {
+    nodes: [Release]
+    totalCount: Int!
+    pageInfo: PageInfo!
+  }
+
+  input ReleaseOrder {
+    field: ReleaseOrderField!
+    direction: OrderDirection!
+  }
+
+  enum ReleaseOrderField {
+    CREATED_AT
+    NAME
+  }
+
   type Release {
     id: ID!
+    # gh release list asks for these two; a release list without "is it the latest" and a
+    # tag name cannot be rendered the way the command expects.
+    isLatest: Boolean!
     tagName: String!
     name: String
     description: String
@@ -438,6 +467,8 @@ const SDL = /* GraphQL */ `
     mentioned: String
     milestone: String
     since: DateTime
+    # gh issue status sends states inside filterBy rather than beside it.
+    states: [IssueState!]
   }
 
   enum MilestoneState {
@@ -871,6 +902,9 @@ const SDL = /* GraphQL */ `
     repositoryId: ID!
     baseRefName: String!
     headRefName: String!
+    # The head's repository when the branch is in a fork. gh pr create --head owner:branch
+    # puts the owner in headRefName; a client that names the repository uses this.
+    headRepositoryId: ID
     title: String!
     body: String
     draft: Boolean
@@ -1205,6 +1239,8 @@ const SDL = /* GraphQL */ `
     viewer: User!
     search(query: String!, type: SearchType!, first: Int = 10, after: String): SearchResultItemConnection!
     repositoryOwner(login: String!): RepositoryOwner
+    # gh org list starts here rather than at the viewer.
+    user(login: String!): User
     repository(owner: String!, name: String!): Repository
     node(id: ID!): Node
   }
@@ -1264,6 +1300,27 @@ function cursorOf(offset: number): string {
   return new TextEncoder().encode(String(offset)).toBase64();
 }
 
+function releaseObject(
+  ctx: GraphQLContext,
+  repo: RepoObject,
+  release: ReleaseRecord,
+  isLatest = false,
+): Record<string, unknown> {
+  return {
+    __typename: "Release",
+    id: nodeId("Release", `${repo.key}:${release.tagName}`),
+    tagName: release.tagName,
+    name: release.name || null,
+    description: release.body || null,
+    isDraft: release.draft,
+    isPrerelease: release.prerelease,
+    isLatest,
+    createdAt: iso(release.createdAt),
+    publishedAt: release.publishedAt ? iso(release.publishedAt) : null,
+    url: `${ctx.deps.publicUrl}/${repo.key}/releases/tag/${release.tagName}`,
+  };
+}
+
 function offsetOf(cursor: string | null | undefined): number {
   if (!cursor) return 0;
   try {
@@ -1295,7 +1352,8 @@ function repoObject(
     description: meta.description || null,
     homepageUrl: meta.homepage || null,
     isPrivate: meta.private,
-    isFork: false,
+    // The edge is recorded on the fork (RepositoryMeta.forkOf); Enroute has no fork model.
+    isFork: meta.forkOf !== undefined,
     isArchived: meta.archived,
     isInOrganization: ownerOf(key) !== ctx.claims.login,
     isEmpty: repo.lastPush === undefined,
@@ -1313,7 +1371,9 @@ function repoObject(
     hasWikiEnabled: false,
     hasProjectsEnabled: false,
     stargazerCount: bucket.stars.list().length,
-    forkCount: 0,
+    forkCount: ctx.deps.store.repositories
+      .list()
+      .filter((record) => record.forkOf === key).length,
     issueCount: issues.length,
     openIssueCount: issues.filter((issue) => issue.state === "open").length,
     pullRequestCount: pulls.length,
@@ -1614,6 +1674,7 @@ function issueConnection(
       mentioned?: string | null;
       milestone?: string | null;
       since?: string | null;
+      states?: Array<"OPEN" | "CLOSED"> | null;
     } | null;
   },
 ): Record<string, unknown> {
@@ -1629,8 +1690,22 @@ function issueConnection(
   if (args.filterBy?.assignee) {
     items = items.filter((issue) => issue.assignees.includes(args.filterBy?.assignee ?? ""));
   }
+  const filterStates = args.filterBy?.states ?? args.states;
+  if (filterStates && filterStates.length > 0) {
+    const states = new Set(filterStates.map((state) => (state === "CLOSED" ? "closed" : "open")));
+    items = items.filter((issue) => states.has(issue.state));
+  }
   if (args.filterBy?.createdBy) {
     items = items.filter((issue) => issue.author.login === args.filterBy?.createdBy);
+  }
+  if (args.filterBy?.mentioned) {
+    // What a mention is, is already decided once in the search parser: the body and the
+    // thread, never the author's own words (D27's subject shape).
+    const login = args.filterBy.mentioned.toLowerCase();
+    items = items.filter((issue) => {
+      if (issue.author.login.toLowerCase() === login) return false;
+      return mentionedLogins(issue.body).some((name) => name.toLowerCase() === login);
+    });
   }
   if (args.filterBy?.milestone) {
     const number = Number(args.filterBy.milestone);
@@ -1782,6 +1857,10 @@ interface PullObject {
   isDraft: boolean;
   merged: boolean;
   isCrossRepository: boolean;
+  /** The owner of the repository the head branch is in. */
+  headRepositoryOwnerLogin: string;
+  /** The head's repository, when it is not this one; absent means "a branch here". */
+  headRepository?: RepoObject;
   maintainerCanModify: boolean;
   additions: number;
   deletions: number;
@@ -1800,6 +1879,9 @@ interface PullObject {
 }
 
 function pullObject(ctx: GraphQLContext, repo: RepoObject, pull: PullRecord): PullObject {
+  const headKey = pull.headRepo ?? repo.key;
+  const headMeta = pull.headRepo ? ctx.deps.store.repositories.get(pull.headRepo) : undefined;
+
   return {
     __typename: "PullRequest",
     id: nodeId("PullRequest", `${repo.key}#${pull.number}`),
@@ -1818,7 +1900,19 @@ function pullObject(ctx: GraphQLContext, repo: RepoObject, pull: PullRecord): Pu
     ...(pull.mergeCommit ? { mergeCommitOid: pull.mergeCommit } : {}),
     isDraft: pull.draft,
     merged: pull.state === "merged",
-    isCrossRepository: false,
+    isCrossRepository: headKey !== repo.key,
+    headRepositoryOwnerLogin: ownerOf(headKey),
+    // Built from the record rather than fetched: `pullObject` is synchronous and is called for
+    // every row of a list. `lastPush` is the pull's own update, which is the last moment the
+    // fork is known to have been pushed.
+    ...(headMeta
+      ? {
+          headRepository: repoObject(ctx, headMeta, {
+            defaultBranch: headMeta.defaultBranch,
+            lastPush: Math.floor(pull.updatedAt),
+          }),
+        }
+      : {}),
     maintainerCanModify: false,
     additions: 0,
     deletions: 0,
@@ -1896,7 +1990,14 @@ async function pullConnection(
     );
   }
   if (args.baseRefName) items = items.filter((pull) => pull.baseRef === args.baseRefName);
-  if (args.headRefName) items = items.filter((pull) => pull.headRef === args.headRefName);
+  if (args.headRefName) {
+    // `owner:branch` is the form `gh pr list --head` takes for a fork, and the branch is the
+    // part the record stores; the owner is a property of `headRepository`, not of the name.
+    const wanted = args.headRefName.includes(":")
+      ? args.headRefName.slice(args.headRefName.indexOf(":") + 1)
+      : args.headRefName;
+    items = items.filter((pull) => pull.headRef === wanted);
+  }
 
   const direction = args.orderBy?.direction === "ASC" ? 1 : -1;
   items.sort((left, right) =>
@@ -2591,6 +2692,17 @@ export function createGraphQLSchema(): GraphQLSchema {
     );
   };
 
+  field(schema, "Repository", "parent").resolve = async (source, _args, context) => {
+    const ctx = context as GraphQLContext;
+    const edge = ctx.deps.store.repositories.get((source as RepoObject).key)?.forkOf;
+    if (!edge) return null;
+    const [owner, name] = edge.split("/");
+    if (!owner || !name) return null;
+    // Answering nothing when the parent is unreadable is the same rule `repository()` follows:
+    // a fork does not disclose a repository the viewer cannot see.
+    return (await repositoryObject(ctx, owner, name)) ?? null;
+  };
+
   field(schema, "Repository", "owner").resolve = (source, _args, context) => {
     const repo = source as RepoObject;
     return ownerObject(context as GraphQLContext, repo.ownerLogin);
@@ -2672,6 +2784,44 @@ export function createGraphQLSchema(): GraphQLSchema {
     return { __typename: "License", ...license };
   };
 
+  field(schema, "Repository", "releases").resolve = (
+    source,
+    args: { first?: number | null; after?: string | null; orderBy?: { field: string; direction: string } | null },
+    context,
+  ) => {
+    const repo = source as RepoObject;
+    const ctx = context as GraphQLContext;
+    const releases = [...ctx.deps.store.repo(repo.key).releases.list()];
+    const direction = args.orderBy?.direction === "ASC" ? 1 : -1;
+    const field = args.orderBy?.field ?? "CREATED_AT";
+    releases.sort((left, right) =>
+      field === "NAME"
+        ? direction * left.name.localeCompare(right.name)
+        : direction * (left.createdAt - right.createdAt),
+    );
+
+    const first = Math.min(100, Math.max(1, args.first ?? 30));
+    const offset = offsetOf(args.after);
+    // "Latest" is the newest published release, which is what a client shows as current;
+    // a draft is not published, so it can never be it.
+    const latestTag = releases
+      .filter((release) => !release.draft)
+      .sort((left, right) => right.createdAt - left.createdAt)[0]?.tagName;
+    const nodes = releases
+      .slice(offset, offset + first)
+      .map((release) => releaseObject(ctx, repo, release, release.tagName === latestTag));
+    return {
+      nodes,
+      totalCount: releases.length,
+      pageInfo: {
+        hasNextPage: offset + first < releases.length,
+        hasPreviousPage: offset > 0,
+        endCursor: nodes.length === first ? String(offset + first) : null,
+        startCursor: offset > 0 ? String(offset) : null,
+      },
+    };
+  };
+
   field(schema, "Repository", "latestRelease").resolve = (source, _args, context) => {
     const repo = source as RepoObject;
     const ctx = context as GraphQLContext;
@@ -2683,19 +2833,7 @@ export function createGraphQLSchema(): GraphQLSchema {
       .filter((release) => !release.draft)
       .sort((left, right) => right.createdAt - left.createdAt)[0];
     if (!latest) return null;
-
-    return {
-      __typename: "Release",
-      id: nodeId("Release", `${repo.key}:${latest.tagName}`),
-      tagName: latest.tagName,
-      name: latest.name || null,
-      description: latest.body || null,
-      isDraft: false,
-      isPrerelease: latest.prerelease,
-      createdAt: iso(latest.createdAt),
-      publishedAt: latest.publishedAt ? iso(latest.publishedAt) : null,
-      url: `${ctx.deps.publicUrl}/${repo.key}/releases/tag/${latest.tagName}`,
-    };
+    return releaseObject(ctx, repo, latest, true);
   };
 
   for (const ownerType of ["User", "Organization"]) {
@@ -2791,10 +2929,63 @@ export function createGraphQLSchema(): GraphQLSchema {
     };
   };
 
-  field(schema, "Repository", "labels").resolve = (source, args: { first?: number }, context) => {
+  field(schema, "Repository", "labels").resolve = (
+    source,
+    args: { first?: number; query?: string | null },
+    context,
+  ) => {
     const repo = source as RepoObject;
     const ctx = context as GraphQLContext;
-    return labelConnection(ctx, repo.key, ctx.deps.store.repo(repo.key).labels.list(), args.first);
+    const all = ctx.deps.store.repo(repo.key).labels.list();
+    // gh label list always sends a query, often empty: an empty one means every label, and
+    // anything else is a case-insensitive match on the name, which is what GitHub does.
+    const wanted = args.query?.trim().toLowerCase() ?? "";
+    const filtered = wanted
+      ? all.filter(
+          (label) =>
+            label.name.toLowerCase().includes(wanted) ||
+            (label.description ?? "").toLowerCase().includes(wanted),
+        )
+      : all;
+    return labelConnection(ctx, repo.key, filtered, args.first);
+  };
+
+  field(schema, "Query", "user").resolve = (source, args: { login: string }, context) => {
+    const ctx = context as GraphQLContext;
+    return ownerObject(ctx, String(args.login ?? ""));
+  };
+
+  field(schema, "User", "organizations").resolve = (
+    source,
+    args: { first?: number | null; after?: string | null },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const login = (source as { login: string }).login;
+    // The groups this person is recorded in, plus the namespaces their claims name — the
+    // same two sources `gh org list`'s REST half reads, so the two agree (D25, D32).
+    const recorded = ctx.deps.store.groups
+      .list()
+      .filter((group) => (group.members ?? []).includes(login))
+      .map((group) => group.key);
+    const claimed = ctx.claims.groups
+      .map((claim) => /^korrekt:([^:]+)/.exec(claim)?.[1] ?? "")
+      .filter((key) => key !== "");
+    const keys = [...new Set([...recorded, ...claimed])].sort();
+
+    const first = Math.min(100, Math.max(1, args.first ?? 30));
+    const offset = offsetOf(args.after);
+    const page = keys.slice(offset, offset + first);
+    return {
+      nodes: page.map((key) => ({ ...ownerObject(ctx, key), __typename: "Organization" })),
+      totalCount: keys.length,
+      pageInfo: {
+        hasNextPage: offset + first < keys.length,
+        hasPreviousPage: offset > 0,
+        endCursor: page.length === first ? String(offset + first) : null,
+        startCursor: offset > 0 ? String(offset) : null,
+      },
+    };
   };
 
   field(schema, "Issue", "labels").resolve = (source, args: { first?: number }, context) => {
@@ -3335,10 +3526,14 @@ export function createGraphQLSchema(): GraphQLSchema {
     ownerObject(context as GraphQLContext, (source as PullObject).authorLogin);
 
   field(schema, "PullRequest", "headRepositoryOwner").resolve = (source, _args, context) =>
-    ownerObject(context as GraphQLContext, ownerOf((source as PullObject).key));
+    ownerObject(context as GraphQLContext, (source as PullObject).headRepositoryOwnerLogin);
 
-  field(schema, "PullRequest", "headRepository").resolve = (source) =>
-    (source as PullObject).repository;
+  field(schema, "PullRequest", "headRepository").resolve = (source) => {
+    const pull = source as PullObject;
+    // A same-repository head is this repository, which is what a record without `headRepo`
+    // means; a cross-repository head is the fork the record names.
+    return pull.headRepository ?? pull.repository;
+  };
 
   field(schema, "PullRequest", "mergedBy").resolve = (source, _args, context) => {
     const pull = source as PullObject;
@@ -3589,18 +3784,45 @@ export function createGraphQLSchema(): GraphQLSchema {
   ) => {
     const ctx = context as GraphQLContext;
     const input = args.input;
+    // Read on the target, write on the branch being proposed: a fork head is a write on the
+    // fork, exactly as in the REST route, and never on the repository being proposed to.
     const repo = await repositoryFromNode(ctx, String(input.repositoryId ?? ""));
-    if (!repo || !canWrite(contextAccess(ctx), repo.key)) throw new Error("Not Found");
+    if (!repo) throw new Error("Not Found");
 
     const baseRef = String(input.baseRefName ?? "");
-    const headRef = String(input.headRefName ?? "");
-    if (!baseRef || !headRef || baseRef === headRef) {
+    const headRefName = String(input.headRefName ?? "");
+    if (!baseRef || !headRefName) {
       throw new Error("baseRefName and headRefName must name two branches");
     }
 
-    const headSha = await branchShaFor(ctx, repo.key, headRef);
+    let headInput = headRefName;
+    if (input.headRepositoryId) {
+      const named = await repositoryFromNode(ctx, String(input.headRepositoryId));
+      if (!named) throw new Error("Head repository not found");
+      if (!headRefName.includes(":")) headInput = `${named.key}:${headRefName}`;
+    }
+
+    const resolved = await resolvePullHead(
+      ctx.deps,
+      ctx.claims,
+      contextAccess(ctx),
+      repo.key,
+      headInput,
+    );
+    if (!resolved.ok) throw new Error(resolved.message);
+    const head = resolved.head;
+    const crossRepository = head.repoKey !== repo.key;
+
+    if (head.ref === baseRef && !crossRepository) {
+      throw new Error("baseRefName and headRefName must name two branches");
+    }
+    if (!canWrite(contextAccess(ctx), head.repoKey)) {
+      throw new Error(`You do not have write access to ${head.repoKey}.`);
+    }
+
     const baseSha = await branchShaFor(ctx, repo.key, baseRef);
-    if (!headSha || !baseSha) throw new Error("Branch not found");
+    if (!baseSha) throw new Error("Branch not found");
+    const headSha = head.sha;
 
     const repoStore = ctx.deps.store.repo(repo.key);
     const number = repoStore.allocate("pull");
@@ -3615,8 +3837,10 @@ export function createGraphQLSchema(): GraphQLSchema {
       state: "open",
       draft: input.draft === true,
       author: actor,
-      headRef,
+      headRef: head.ref,
       headSha,
+      // Absent for a branch here; see `PullRecord.headRepo`.
+      ...(crossRepository ? { headRepo: head.repoKey } : {}),
       baseRef,
       baseSha,
       createdAt: now,
@@ -3626,15 +3850,19 @@ export function createGraphQLSchema(): GraphQLSchema {
 
     // `gh pr create` comes through here, not through the REST route, so a `pull_request`
     // pipeline has to start from this path too or the command every reviewer uses would
-    // open a pull request with no check on it.
-    await createPullRequestTrigger(ctx.deps)({
-      repoKey: repo.key,
-      number,
-      headRef,
-      headSha,
-      baseRef,
-      baseSha,
-    });
+    // open a pull request with no check on it. A head in another repository starts no run,
+    // for the reasons written at the REST route: the pipeline and the commit are in the fork
+    // and the checks of a run land there, while this pull request's gate reads here.
+    if (!crossRepository) {
+      await createPullRequestTrigger(ctx.deps)({
+        repoKey: repo.key,
+        number,
+        headRef: head.ref,
+        headSha,
+        baseRef,
+        baseSha,
+      });
+    }
 
     return {
       pullRequest: pullObject(ctx, repo, pull),

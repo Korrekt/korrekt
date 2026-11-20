@@ -121,6 +121,10 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh search code` | ✅ | `/search/code` — a bounded scan across readable repositories (D27), not an index. |
 | `gh search commits` ✔︎ | ✅ | `GET /search/commits`, a bounded scan of each readable repository's default branch (D27) with `incomplete_results` when the cap is hit. |
 | `gh org list` | ✅ | `GET /user/orgs` — stored groups plus the namespaces your claims name. |
+| `gh issue status` | ✅ | `filterBy: {assignee, createdBy, mentioned, states}` over GraphQL, which is the shape the command sends; the REST half answers the same because both use one parser. |
+| `gh release list` | ✅ | `Repository.releases` ordered by `createdAt` or name, with `isLatest` set on the newest published release. |
+| `gh label list` | ✅ | `Repository.labels(query:)` — an empty query means every label, anything else matches the name or description case-insensitively. |
+| `gh org list` | ✅ | `Query.user(login:)` and `User.organizations`, from stored group membership and the namespaces your claims name. |
 | `gh status` | ✅ | Composed from the GraphQL searches; the REST half agrees because both use one parser. The activity feed it loads first (`/users/:login/received_events`) answers an empty page: Korrekt keeps no timeline. |
 | `gh api <path>` | ✅ | Any implemented route; anything below 404s. |
 | `gh run list` | ✅ | `GET /repos/:o/:r/actions/runs`, with workflow ids resolved through `/actions/workflows`. |

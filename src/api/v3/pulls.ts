@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 
 import { EnrouteError } from "../../enroute/grpc/status";
+import { keysOwnedBy } from "../../enroute/api/registry";
 import { notify } from "../../policy/notifications";
 import { pullPayload, reviewPayload } from "../../webhooks/payloads";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
@@ -8,6 +9,8 @@ import { unifiedDiff } from "../../lib/diff";
 import { MergeRefused, squashMerge } from "../../policy/merge";
 import { createPushTrigger, createPullRequestTrigger } from "../../ci/trigger";
 import { evaluateApprovals, type ApprovalRequirement } from "../../policy/approvals";
+import type { Access } from "../../policy/access";
+import type { TokenClaims } from "../../enroute/hooks/token";
 import { unsatisfiedChecks } from "../../policy/checks";
 import { ConflictError } from "../../store/jsonl";
 import type {
@@ -23,15 +26,22 @@ import { labelJson, normaliseLabels, stringList } from "./issues";
 import { log } from "../../lib/logger";
 import { recordAudit } from "../../lib/audit";
 import {
+  accessOf,
   actorFromClaims,
+  apiError,
   auditRequest,
   apiUrl,
+  canRead,
   canWrite,
+  forbidden,
   htmlUrl,
   iso,
   loadRepo,
+  metaFor,
+  nameOf,
   nodeId,
   numericId,
+  ownerOf,
   paginate,
   pagination,
   repositoryJson,
@@ -81,9 +91,14 @@ function pullJson(
   pull: PullRecord,
   repo: RepoStore,
 ): Record<string, unknown> {
-  const owner = key.split("/")[0] ?? "";
-  const name = key.split("/")[1] ?? key;
-  const headLabel = `${owner}:${pull.headRef}`;
+  const owner = ownerOf(key);
+  const name = nameOf(key);
+  // The head is a branch of this repository unless the record names another one, so the
+  // label, the user and the repository object are all built from the recorded head.
+  const headKey = pull.headRepo ?? key;
+  const headOwner = ownerOf(headKey);
+  const headName = nameOf(headKey);
+  const headLabel = `${headOwner}:${pull.headRef}`;
   const url = apiUrl(deps, `/repos/${key}/pulls/${pull.number}`);
 
   // Labels are joined through the repository's label bucket and shaped by the same
@@ -155,12 +170,16 @@ function pullJson(
       label: headLabel,
       ref: pull.headRef,
       sha: pull.headSha,
-      user: userJson(deps, owner),
+      user: userJson(deps, headOwner),
       repo: {
-        id: numericId(`repo:${key}`),
-        name,
-        full_name: key,
-        owner: userJson(deps, owner),
+        id: numericId(`repo:${headKey}`),
+        node_id: nodeId("Repository", headKey),
+        name: headName,
+        full_name: headKey,
+        private: deps.store.repositories.get(headKey)?.private ?? false,
+        owner: userJson(deps, headOwner),
+        url: apiUrl(deps, `/repos/${headKey}`),
+        html_url: htmlUrl(deps, `/${headKey}`),
       },
     },
     base: {
@@ -170,9 +189,13 @@ function pullJson(
       user: userJson(deps, owner),
       repo: {
         id: numericId(`repo:${key}`),
+        node_id: nodeId("Repository", key),
         name,
         full_name: key,
+        private: deps.store.repositories.get(key)?.private ?? false,
         owner: userJson(deps, owner),
+        url: apiUrl(deps, `/repos/${key}`),
+        html_url: htmlUrl(deps, `/${key}`),
       },
     },
     _links: {
@@ -231,6 +254,146 @@ async function branchSha(
   return refs.find((ref) => ref.name === `refs/heads/${branch}`)?.objectId;
 }
 
+/** Where a pull request's head lives, and the commit it points at. */
+export interface PullHead {
+  repoKey: string;
+  ref: string;
+  sha: string;
+}
+
+export type PullHeadOutcome =
+  | { ok: true; head: PullHead }
+  | { ok: false; status: number; message: string };
+
+type RepositoryProbe = { ok: true; key: string } | { ok: false; status: number; message: string };
+
+/** A repository the caller may read, or nothing — "missing" and "not yours" answer alike. */
+async function probeRepository(
+  deps: ApiDeps,
+  claims: TokenClaims,
+  access: Access,
+  key: string,
+): Promise<boolean> {
+  if (!/^[^/\s]+\/[^/\s]+$/.test(key)) return false;
+
+  let repo;
+  try {
+    repo = await deps.enroute.getRepository(key);
+  } catch (error) {
+    if (error instanceof EnrouteError && error.code === 5) return false;
+    throw error;
+  }
+  return canRead(access, key, metaFor(deps, key, repo, claims));
+}
+
+/**
+ * The repository `owner` in an `owner:branch` head names.
+ *
+ * A fork keeps its parent's name, so `owner/<parent name>` is tried first. Failing that, the
+ * forks of the parent under that owner are the candidates — one of them is the answer, and
+ * more than one is refused rather than guessed, because a guess resolves the head in the
+ * wrong repository and every reader then answers about the wrong commit.
+ */
+async function headRepository(
+  deps: ApiDeps,
+  claims: TokenClaims,
+  access: Access,
+  baseKey: string,
+  owner: string,
+): Promise<RepositoryProbe> {
+  // `owner/repo` is explicit. Repository keys are `owner/name` here, so this form says
+  // exactly which repository is meant; GitHub's `owner:branch` assumes the fork kept the
+  // parent's name and cannot say.
+  if (owner.includes("/")) {
+    return (await probeRepository(deps, claims, access, owner))
+      ? { ok: true, key: owner }
+      : { ok: false, status: 422, message: `The repository ${owner} does not exist.` };
+  }
+
+  const sameName = `${owner}/${nameOf(baseKey)}`;
+  if (await probeRepository(deps, claims, access, sameName)) return { ok: true, key: sameName };
+
+  const forks: string[] = [];
+  for (const key of keysOwnedBy(deps.registry, owner)) {
+    if (key === baseKey || deps.store.repositories.get(key)?.forkOf !== baseKey) continue;
+    if (!(await probeRepository(deps, claims, access, key))) continue;
+    forks.push(key);
+  }
+
+  if (forks.length === 1) return { ok: true, key: forks[0] as string };
+  if (forks.length === 0) {
+    return {
+      ok: false,
+      status: 422,
+      message: `There is no repository ${sameName} and no fork of ${baseKey} under ${owner}.`,
+    };
+  }
+  return {
+    ok: false,
+    status: 422,
+    message: `${owner} has more than one fork of ${baseKey}; name one as ${owner}/<repo>:<branch>.`,
+  };
+}
+
+/**
+ * Resolves the `head` of a pull request, which may name a branch in another repository.
+ *
+ * Accepted forms: `branch`, `owner:branch` and `owner/repo:branch`. Every branch is resolved
+ * against the refs of the repository it names — never against the target's — because a fork's
+ * branch is not a ref the target repository has.
+ */
+export async function resolvePullHead(
+  deps: ApiDeps,
+  claims: TokenClaims,
+  access: Access,
+  baseKey: string,
+  raw: string,
+): Promise<PullHeadOutcome> {
+  const value = raw.trim();
+  const separator = value.indexOf(":");
+  const owner = separator === -1 ? "" : value.slice(0, separator).trim();
+  const ref = separator === -1 ? value : value.slice(separator + 1).trim();
+  if (!ref) return { ok: false, status: 422, message: `"${value}" does not name a branch.` };
+
+  let repoKey = baseKey;
+  if (owner) {
+    const resolved = await headRepository(deps, claims, access, baseKey, owner);
+    if (!resolved.ok) return resolved;
+    repoKey = resolved.key;
+  }
+
+  const sha = await branchSha(deps, repoKey, ref);
+  if (!sha) {
+    return {
+      ok: false,
+      status: 422,
+      message:
+        repoKey === baseKey
+          ? "The head or base branch does not exist."
+          : `${repoKey} has no branch ${ref}.`,
+    };
+  }
+  return { ok: true, head: { repoKey, ref, sha } };
+}
+
+/**
+ * The head commit is only readable in the repository that stores it, so a route that diffs or
+ * walks it refuses across the boundary instead of asking Enroute for an object it does not
+ * have — which would answer a 500 about a missing object.
+ */
+function crossRepositoryRefusal(
+  c: ApiContext,
+  key: string,
+  pull: PullRecord,
+): Response | undefined {
+  if (!pull.headRepo || pull.headRepo === key) return undefined;
+  return apiError(
+    c,
+    422,
+    `The head of this pull request is in ${pull.headRepo}; its diff and commits cannot be read through ${key}.`,
+  );
+}
+
 function protectionFor(
   repo: RepoStore,
   refname: string,
@@ -260,6 +423,18 @@ async function mergeability(
       mergeable: false,
       state: pull.state === "merged" ? "unknown" : "dirty",
       message: pull.state === "merged" ? "Already merged" : "Pull request is closed",
+      requirements: [],
+    };
+  }
+
+  // A head in another repository cannot be merged here: a squash merge reads the head's tree
+  // and diff inside the target repository (D21), and this repository stores neither. The
+  // answer names the repository instead of failing later on a missing object.
+  if (pull.headRepo && pull.headRepo !== key) {
+    return {
+      mergeable: false,
+      state: "blocked",
+      message: `The head of this pull request is in ${pull.headRepo}; merging across repositories is not supported here. Merge it from a checkout.`,
       requirements: [],
     };
   }
@@ -528,7 +703,11 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   });
 
   api.post("/repos/:owner/:repo/pulls", async (c) => {
-    const loaded = await loadRepo(c, deps, "write");
+    // Read on the target, then the write on the branch being proposed: for a head in the same
+    // repository that is the same check as before, and for a fork it is a write on the fork,
+    // never on the target (D3, D25). Opening a pull request is not a change to the target —
+    // the merge is, and the merge route still demands write there.
+    const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
 
     const body = await readJson(c);
@@ -537,27 +716,53 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const headRaw = typeof body.head === "string" ? body.head : "";
     const baseRef = typeof body.base === "string" ? body.base : "";
-    const headRef = headRaw.includes(":") ? headRaw.slice(headRaw.indexOf(":") + 1) : headRaw;
 
-    if (!title || !headRef || !baseRef) {
+    if (!title || !headRaw || !baseRef) {
       return unprocessable(c, "title, head and base are required.");
     }
-    if (headRef === baseRef) {
-      return unprocessable(c, "A pull request needs two different branches.");
+
+    // An unqualified head is a branch of this repository, so the write check needs no ref read
+    // and a caller who cannot write here is refused before anything is looked up — the same
+    // answer, in the same order, as when this route required write to load the repository.
+    if (!headRaw.includes(":") && !canWrite(accessOf(c), loaded.key)) {
+      return forbidden(c, "You do not have write access to this repository.", "push");
     }
 
-    const headSha = await branchSha(deps, loaded.key, headRef);
+    const resolved = await resolvePullHead(deps, loaded.claims, accessOf(c), loaded.key, headRaw);
+    if (!resolved.ok) return apiError(c, resolved.status, resolved.message);
+    const head = resolved.head;
+    const crossRepository = head.repoKey !== loaded.key;
+
+    if (head.ref === baseRef && !crossRepository) {
+      return unprocessable(c, "A pull request needs two different branches.");
+    }
+    if (!canWrite(accessOf(c), head.repoKey)) {
+      return forbidden(
+        c,
+        crossRepository
+          ? `You do not have write access to ${head.repoKey}, so its branches are not yours to propose.`
+          : "You do not have write access to this repository.",
+        "push",
+      );
+    }
+
     const baseSha = await branchSha(deps, loaded.key, baseRef);
-    if (!headSha || !baseSha) {
+    if (!baseSha) {
       return unprocessable(c, "The head or base branch does not exist.");
     }
-    if (headSha === baseSha) {
+    if (!crossRepository && head.sha === baseSha) {
       return unprocessable(c, "The head branch has no commits the base branch lacks.");
     }
 
-    const bases = await deps.enroute.findMergeBases(loaded.key, headSha, baseSha);
-    if (bases.exhausted) {
-      return unprocessable(c, "The two branches share no history this repository can vouch for.");
+    // Merge bases are computed inside the target repository, so they can only be asked for
+    // when the head is a branch of it. For a head elsewhere the question is not answerable
+    // here at all — asking would look at a commit this repository does not store — and the
+    // merge gate already refuses such a pull request for the same reason.
+    if (!crossRepository) {
+      const bases = await deps.enroute.findMergeBases(loaded.key, head.sha, baseSha);
+      if (bases.exhausted) {
+        return unprocessable(c, "The two branches share no history this repository can vouch for.");
+      }
     }
 
     const repo = deps.store.repo(loaded.key);
@@ -573,8 +778,10 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       state: "open",
       draft: body.draft === true,
       author: actor,
-      headRef,
-      headSha,
+      headRef: head.ref,
+      headSha: head.sha,
+      // Absent for a branch here, which is what every record written before forks means.
+      ...(crossRepository ? { headRepo: head.repoKey } : {}),
       baseRef,
       baseSha,
       createdAt: now,
@@ -606,14 +813,31 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     // request standing — but it is awaited so the run exists by the time the server answers.
     // A later push to the branch is the `synchronize` half, and it arrives through
     // `post_receive` in `src/ci/trigger.ts`: a push is the only way a head branch moves.
-    await createPullRequestTrigger(deps)({
-      repoKey: loaded.key,
-      number,
-      headRef,
-      headSha,
-      baseRef,
-      baseSha,
-    });
+    //
+    // A head in another repository gets no run, and that is deliberate rather than an
+    // omission. A run's pipeline is read from the commit it tests and its checks land in the
+    // repository the run belongs to (D39); for a cross-repository head those are two
+    // different repositories, and this pull request's gate reads this one. Running the
+    // fork's pipeline would execute fork-authored build definitions whose result the gate
+    // never sees, and running this repository's pipeline against a commit it does not store
+    // is not possible at all. Neither is "the right code", so nothing runs: a cross-repository
+    // pull request is reviewed on its diff, and CI for a fork is the fork's own push run.
+    if (crossRepository) {
+      log.info("not starting a run: the head lives in another repository", {
+        repo: loaded.key,
+        head_repo: head.repoKey,
+        pull: number,
+      });
+    } else {
+      await createPullRequestTrigger(deps)({
+        repoKey: loaded.key,
+        number,
+        headRef: head.ref,
+        headSha: head.sha,
+        baseRef,
+        baseSha,
+      });
+    }
 
     return sendJson(c, pullJson(deps, loaded.key, pull, repo), 201);
   });
@@ -630,6 +854,8 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const format = pullSuffix(c);
     if (format) {
+      const refused = crossRepositoryRefusal(c, loaded.key, pull);
+      if (refused) return refused;
       const bases = await deps.enroute.findMergeBases(
         loaded.key,
         pull.headSha,
@@ -737,6 +963,9 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const pull = findPull(repo, number);
     if (!pull) return c.json({ message: "Not Found" }, 404);
 
+    const refused = crossRepositoryRefusal(c, loaded.key, pull);
+    if (refused) return refused;
+
     const bases = await deps.enroute.findMergeBases(loaded.key, pull.headSha, pull.baseSha);
     const base = bases.baseCommitIds[0] ?? pull.baseSha;
     const diff = await deps.enroute.diffCommit(loaded.key, pull.headSha, base);
@@ -782,6 +1011,9 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const repo = deps.store.repo(loaded.key);
     const pull = findPull(repo, number);
     if (!pull) return c.json({ message: "Not Found" }, 404);
+
+    const refused = crossRepositoryRefusal(c, loaded.key, pull);
+    if (refused) return refused;
 
     const bases = await deps.enroute.findMergeBases(loaded.key, pull.headSha, pull.baseSha);
     const base = bases.baseCommitIds[0] ?? pull.baseSha;

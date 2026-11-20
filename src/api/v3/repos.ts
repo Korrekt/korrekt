@@ -5,15 +5,21 @@ import {
   accessOf,
   actorFromClaims,
   apiError,
+  apiUrl,
   UPSTREAM_UNAVAILABLE,
   auditRequest,
   canRead,
   canWrite,
   forbidden,
+  htmlUrl,
+  iso,
   loadRepo,
   metaFor,
+  nameOf,
   newRepositoryMeta,
+  nodeId,
   notFound,
+  numericId,
   ownerOf,
   paginate,
   pagination,
@@ -21,9 +27,11 @@ import {
   sendJson,
   setLink,
   unprocessable,
+  userJson,
   type ApiDeps,
   type ApiEnv,
 } from "./helpers";
+import { canFork } from "../../policy/access";
 import type { RepositoryMeta } from "../../store/types";
 import { removeRepositoryDirectory } from "../../store/store";
 import {
@@ -86,7 +94,7 @@ export async function listRepositoriesFor(
     if (visibility === "private" && !meta.private) continue;
 
     items.push({
-      json: repositoryJson(deps, meta, repo, claims),
+      json: forkJson(deps, meta, repo, claims),
       sortKey:
         sort === "full_name"
           ? key
@@ -170,24 +178,7 @@ async function createRepository(
 
   // The first protection rule every repository gets: the trunk can be moved
   // only through a pull request, never by a force-push or a delete.
-  const protections = deps.store.repo(key).protections;
-  const pattern = `refs/heads/${meta.defaultBranch}`;
-  if (!protections.has(pattern)) {
-    protections.put(
-      {
-        id: pattern,
-        pattern,
-        allowDirectPush: false,
-        blockForce: true,
-        blockDelete: true,
-        requiredApprovals: 0,
-        dismissStale: true,
-        requireUpToDate: true,
-        version: 1,
-      },
-      0,
-    );
-  }
+  bootstrapDefaultProtection(deps, key, meta.defaultBranch);
 
   if (boolean(body.auto_init, false)) {
     try {
@@ -227,12 +218,97 @@ async function createRepository(
     target: key,
     detail: { private: meta.private, default_branch: meta.defaultBranch },
   });
-  return sendJson(c, repositoryJson(deps, meta, repo, claims), 201);
+  return sendJson(c, forkJson(deps, meta, repo, claims), 201);
+}
+
+/**
+ * The trunk rule every new repository gets: the default branch moves only through a pull
+ * request, never by a force-push or a delete.
+ *
+ * Shared with the fork route, because a fork is an ordinary repository from the moment it
+ * exists, and a fork whose trunk was pushable would be a policy hole that only appears when
+ * somebody forks.
+ */
+function bootstrapDefaultProtection(deps: ApiDeps, key: string, defaultBranch: string): void {
+  const protections = deps.store.repo(key).protections;
+  const pattern = `refs/heads/${defaultBranch}`;
+  if (protections.has(pattern)) return;
+  protections.put(
+    {
+      id: pattern,
+      pattern,
+      allowDirectPush: false,
+      blockForce: true,
+      blockDelete: true,
+      requiredApprovals: 0,
+      dismissStale: true,
+      requireUpToDate: true,
+      version: 1,
+    },
+    0,
+  );
+}
+
+/**
+ * A parent repository, as GitHub nests it: enough to identify and link it, not a second
+ * copy of a repository object that would have to be kept in step with the real one.
+ */
+function parentJson(deps: ApiDeps, key: string): Record<string, unknown> {
+  const meta = deps.store.repositories.get(key);
+  return {
+    id: numericId(`repo:${key}`),
+    node_id: nodeId("Repository", key),
+    name: nameOf(key),
+    full_name: key,
+    private: meta?.private ?? false,
+    owner: userJson(deps, ownerOf(key)),
+    description: meta?.description ?? "",
+    html_url: htmlUrl(deps, `/${key}`),
+    url: apiUrl(deps, `/repos/${key}`),
+    fork: false,
+    default_branch: meta?.defaultBranch ?? "",
+    created_at: meta ? iso(meta.createdAt) : null,
+    updated_at: meta ? iso(meta.updatedAt) : null,
+    forks_url: apiUrl(deps, `/repos/${key}/forks`),
+  };
+}
+
+/**
+ * The fork fields of a repository object.
+ *
+ * `repositoryJson` answers `fork: false`, a null `parent` and a zero `forks_count` because
+ * it describes what Enroute knows, and Enroute has no fork model (D6). The edge lives in the
+ * projection, so it is patched in here, for the repository routes that can see it. It belongs
+ * in `repositoryJson` beside the other derived counters; that file is outside this change.
+ */
+function forkFields(deps: ApiDeps, meta: RepositoryMeta): Record<string, unknown> {
+  const forks = deps.store.repositories.list().filter((record) => record.forkOf === meta.key);
+  const parent = meta.forkOf ? parentJson(deps, meta.forkOf) : null;
+  return {
+    fork: meta.forkOf !== undefined,
+    // Forking exists now, so the advertised capability is true. Nothing is copied when it
+    // happens (Enroute has no repository-copy call), which is why the fork starts empty.
+    allow_forking: true,
+    forks_count: forks.length,
+    forks: forks.length,
+    network_count: forks.length,
+    parent,
+    source: parent,
+  };
+}
+
+/** One repository object, with what the projection knows about forks folded in. */
+function forkJson(
+  deps: ApiDeps,
+  meta: RepositoryMeta,
+  repo: Parameters<typeof repositoryJson>[2],
+  claims: Parameters<typeof repositoryJson>[3],
+): Record<string, unknown> {
+  return { ...repositoryJson(deps, meta, repo, claims), ...forkFields(deps, meta) };
 }
 
 /** `null` means the request is not a set of topics; an empty array is legitimate. */
-function normaliseTopics(input: unknown[]): string[] | null {
-  const topics = new Set<string>();
+function normaliseTopics(input: unknown[]): string[] | null {  const topics = new Set<string>();
   for (const value of input) {
     if (typeof value !== "string") return null;
     const topic = value.trim().toLowerCase().replace(/\s+/g, "-");
@@ -260,12 +336,138 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     createRepository(c, deps, c.req.param("org")),
   );
 
+  /**
+   * Forking (docs/0005, item 1).
+   *
+   * The fork is an ordinary repository in the caller's namespace — or in the organisation
+   * they name, as GitHub does with `organization` — plus one recorded edge saying what it was
+   * forked from. That edge is the whole model: Enroute has no repository-copy call, so the
+   * fork starts empty and its first push carries whatever history the client sends. Nothing
+   * here copies objects, refs or settings from the parent, and nothing here reads untrusted
+   * input from it.
+   *
+   * `default_branch_only`, which GitHub accepts, has nothing to act on for the same reason:
+   * there are no branches to copy yet.
+   */
+  api.post("/repos/:owner/:repo/forks", async (c) => {
+    const claims = c.get("claims");
+    const body = (await readJson(c)) ?? {};
+
+    // Read on the parent, never write: forking a repository is not a change to it.
+    const parent = await loadRepo(c, deps, "read");
+    if (parent instanceof Response) return parent;
+
+    const actor = actorFromClaims(claims, deps.publicUrl);
+    const organisation = string(body.organization)?.trim();
+    const owner = organisation && organisation.length > 0 ? organisation : claims.login;
+    const requested = string(body.name)?.trim();
+    // A fork keeps the parent's name unless the caller names it, because that is the name a
+    // client expects to find under their own namespace after `gh repo fork`.
+    const name = requested && requested.length > 0 ? requested : parent.name;
+
+    if (!/^[A-Za-z0-9._-]+$/.test(name) || name === "." || name === "..") {
+      return unprocessable(c, "Repository name is invalid.");
+    }
+
+    const key = `${owner}/${name}`;
+    if (key === parent.key) {
+      return unprocessable(c, "A repository cannot be forked into itself.");
+    }
+    if (!canFork(accessOf(c), parent.key, parent.meta, key)) {
+      // The parent was readable, so the missing right is the one to name: a 404 here would
+      // say the repository is gone, and it is not.
+      return forbidden(c, `You do not have write access to ${owner}.`);
+    }
+    if (deps.registry.has(key)) {
+      return unprocessable(c, `The name ${key} is already taken.`);
+    }
+
+    let created;
+    try {
+      created = await deps.enroute.createRepository({
+        key,
+        defaultBranch: `refs/heads/${parent.meta.defaultBranch}`,
+      });
+    } catch (error) {
+      if (error instanceof EnrouteError) {
+        // ALREADY_EXISTS is a name taken between the registry check and this call; anything
+        // else is Enroute refusing the write. Both are the caller's to fix, so neither is a
+        // 500 — and code 6 keeps the same 422 the registry check would have answered.
+        return error.code === 6
+          ? unprocessable(c, `The name ${key} is already taken.`)
+          : apiError(c, 422, `Enroute refused the fork: ${error.message}`);
+      }
+      throw error;
+    }
+
+    // Visibility is inherited, as GitHub does: a fork of a public repository is public, and
+    // one of a private repository stays private.
+    const meta: RepositoryMeta = {
+      ...newRepositoryMeta({
+        key,
+        defaultBranch: parent.meta.defaultBranch,
+        actor,
+        now: deps.now(),
+        description: parent.meta.description,
+        private: parent.meta.private,
+      }),
+      forkOf: parent.key,
+    };
+    deps.store.repositories.put(meta, 0);
+    bootstrapDefaultProtection(deps, key, meta.defaultBranch);
+
+    deps.registry.noteCreated(key);
+    deps.webhooks?.emit({ repo: key, event: "repository", action: "created", actor });
+    auditRequest(c, deps, {
+      action: "repo.create",
+      claims,
+      scope: key,
+      target: key,
+      detail: { forked_from: parent.key, private: meta.private },
+    });
+
+    return sendJson(c, forkJson(deps, meta, created, claims), 201);
+  });
+
+  /**
+   * The forks of one repository, read from the projection (the only place the edge exists).
+   *
+   * A private fork the caller may not read is left out rather than listed, the same rule as
+   * every other listing: naming it would disclose that it exists.
+   */
+  api.get("/repos/:owner/:repo/forks", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const forks: Array<{ meta: RepositoryMeta; json: Record<string, unknown> }> = [];
+    for (const meta of deps.store.repositories.list()) {
+      if (meta.forkOf !== loaded.key) continue;
+      if (!canRead(accessOf(c), meta.key, meta)) continue;
+
+      let repo;
+      try {
+        repo = await deps.enroute.getRepository(meta.key);
+      } catch (error) {
+        // A fork deleted between the record and this read; the record will be cleaned up by
+        // the delete route that removed the repository.
+        if (error instanceof EnrouteError && error.code === 5) continue;
+        throw error;
+      }
+      forks.push({ meta, json: forkJson(deps, meta, repo, loaded.claims) });
+    }
+
+    forks.sort((left, right) => left.meta.createdAt - right.meta.createdAt);
+    const page = pagination(c);
+    setLink(c, forks.length, page);
+    return sendJson(c, paginate(forks, page).map((fork) => fork.json));
+  });
+
   api.get("/repos/:owner/:repo", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
     return sendJson(
       c,
-      repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
+      forkJson(deps, loaded.meta, loaded.repo, loaded.claims),
     );
   });
 
@@ -322,7 +524,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
         archived_changed: updated.archived !== loaded.meta.archived,
       },
     });
-    return sendJson(c, repositoryJson(deps, updated, loaded.repo, loaded.claims));
+    return sendJson(c, forkJson(deps, updated, loaded.repo, loaded.claims));
   });
 
   /**

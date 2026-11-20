@@ -97,6 +97,15 @@ export interface RepositoryMeta extends Versioned {
   createdBy: Actor;
   /** Pull mirror configuration (D44). It rides on the repository record, so there is one place a mirror can be. */
   mirror?: MirrorRecord;
+  /**
+   * The repository this one was forked from, as an `owner/name` key.
+   *
+   * Recorded on the fork and nowhere else: the fork-of edge is one level deep and the
+   * relationship is a fact about the fork, so the parent's record does not grow a list that
+   * would have to be kept in step with it. Enroute owns existence (D6) and has no idea what
+   * a fork is, so this is the only place the edge can live.
+   */
+  forkOf?: string;
 }
 
 export interface IssueRecord extends Versioned {
@@ -135,6 +144,14 @@ export interface PullRecord extends Versioned {
   author: Actor;
   headRef: string;
   headSha: string;
+  /**
+   * The repository the head branch lives in, when it is not this one. Absent means the head
+   * is a branch here, which is also what every record written before forks existed means.
+   *
+   * `headSha` alone cannot say where to fetch the commit, so the edge has to be stored: a
+   * reader that assumed the record's own repository would look for a commit it does not have.
+   */
+  headRepo?: string;
   baseRef: string;
   baseSha: string;
   mergedBy?: Actor;
