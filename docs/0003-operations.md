@@ -57,8 +57,9 @@ After restoring:
 
 ## Upgrade
 
-Enroute is pinned to exactly `0.4.1` and has no rolling upgrade. Treat a
-Korrekt upgrade as a short maintenance window, not a rolling deployment.
+Enroute is pinned to the tag in `docker-compose.yml` (D2) and has no rolling
+upgrade. Treat a Korrekt upgrade as a short maintenance window, not a rolling
+deployment.
 
 1. Read the changelog and the architecture decisions that changed. The
    vendored protos in `proto/` are part of the contract; if the Enroute tag
@@ -66,7 +67,7 @@ Korrekt upgrade as a short maintenance window, not a rolling deployment.
 2. Back up Korrekt state and the Enroute volume, and record the current image
    tags.
 3. Stop the app. Do not leave two Korrekt processes pointed at one data
-   directory (D12).
+   directory (D7).
 4. Pull the new image tag. Never `latest`: it moves and is rebuilt, and a
    `0.x` release can change the storage format.
 5. Start once and watch the structured logs for `store corruption`, registry
