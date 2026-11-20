@@ -159,7 +159,9 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
   align-items: center;
   gap: 1.25rem;
   min-height: 4.25rem;
-  padding: 0.5rem 1.5rem;
+  /* The chrome shares the content's ruler. `.page` centres an 80rem column behind a 1.5rem
+     gutter; a flat 1.5rem here left the logo at x=24 while the title sat at x=104. */
+  padding: 0.5rem max(1.5rem, (100% - 80rem) / 2 + 1.5rem);
   background: #000000;
   border-top: 3px solid var(--brand);
   border-bottom: 2px solid #262626;
@@ -318,20 +320,34 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
   font: 600 0.875rem/1.2 var(--font-sans);
 }
 .site-header .link-button { color: #ffffff; }
+/* `--focus` is near-black, which is invisible on the black masthead. Every header link, both
+   menus and the bell lost their only focus indicator. */
+.site-header :focus-visible { outline-color: var(--brand); }
 
 .page {
   width: 100%;
   max-width: 80rem;
-  margin: 2rem auto;
-  padding: 0 1.5rem 4rem;
+  /* No bottom margin: it would collapse with the footer's and add to the 3rem gutter. */
+  margin: 2rem auto 0;
+  padding: 0 1.5rem 3rem;
 }
 /* Centred and quiet, like GitHub's: a footer that looks like navigation is a footer
    people click by mistake. */
 .site-footer {
   width: 100%;
   max-width: 80rem;
-  margin: 3rem auto 2rem;
+  /* No top margin: `.page` already ends on a 3rem gutter and the rule is the boundary, so
+     4rem + 3rem + 3rem was leaving 112px of dead space above it on every page. */
+  margin: 0 auto 2rem;
   padding: 1.25rem 1.5rem 0;
+  position: relative;
+}
+/* The rule sits inside the gutter. On the border box it spanned the full 80rem and was one
+   gutter wider than every content rule above it. */
+.site-footer::before {
+  content: "";
+  position: absolute;
+  inset: 0 1.5rem auto;
   border-top: 2px solid var(--border);
 }
 .footer-nav ul {
@@ -628,6 +644,9 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 
 /* Issues sub-navigation and milestones */
 
+/* The active item grows its highlight by 8px a side and pulls the same 8px back with a
+   negative margin, so the label never moves on navigation and the first one stays on the
+   content axis. Padding on the base class instead pushed every label 8px right. */
 .subnav { display: flex; gap: 1.25rem; margin-bottom: 1rem; }
 .subnav-link {
   padding: 0.25rem 0;
@@ -641,6 +660,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   background: var(--brand);
   border-bottom-color: var(--brand);
   padding-inline: 0.5rem;
+  margin-inline: -0.5rem;
 }
 
 .panel {
@@ -764,7 +784,9 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 
 /* Repository header and body */
 
-.repo-header { border-bottom: 2px solid var(--border); margin-bottom: 1.5rem; }
+/* The rule below the tabs lives on `.tabs`. A second one here stacked into 4px, the only
+   4px rule in the product. */
+.repo-header { margin-bottom: 1.5rem; }
 .repo-heading {
   display: flex;
   align-items: center;
@@ -820,6 +842,8 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   white-space: nowrap;
 }
 .tab:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
+/* The first label sits on the title's axis instead of 12.8px to its right. */
+.tab:first-child { padding-inline-start: 0; }
 .tab.active {
   color: var(--on-brand);
   background: var(--brand);
@@ -842,7 +866,9 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 
 .readme { border: 2px solid var(--border); background: var(--surface); }
 .readme-header {
-  padding: 0.6rem 0.875rem;
+  /* Shares the body's 1.5rem inset: the file name has to sit above the text it names, and
+     0.875rem here left it 10px to the left of every paragraph below. */
+  padding: 0.6rem 1.5rem;
   border-bottom: 2px solid var(--border);
   background: var(--surface-2);
   color: var(--muted);
@@ -970,7 +996,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
-  padding: 0.65rem 0.875rem;
+  padding: 0.65rem 1.5rem;
   border-bottom: 2px solid var(--border);
   background: var(--surface-2);
   font-size: 0.875rem;
@@ -1036,8 +1062,9 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .empty {
   padding: 2rem;
   /* A heading follows an empty state as often as it precedes one, and the next section has
-     no margin of its own to keep it off the border. */
-  margin: 0 0 1.5rem;
+     no margin of its own to keep it off the border. The top half matters where a state tabs
+     strip precedes it, which used to leave the box welded to the rule. */
+  margin: 1.5rem 0;
   border: 2px dashed var(--border-strong);
   background: var(--surface);
   color: var(--muted);
