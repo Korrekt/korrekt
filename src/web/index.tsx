@@ -18,8 +18,10 @@ import {
   ErrorPage,
   HomePage,
   HookDeliveriesPage,
+  IssueEditPage,
   IssueListPage,
   IssuePage,
+  LabelsPage,
   ListPage,
   LoginPage,
   MergeQueuePage,
@@ -148,9 +150,11 @@ export function createWeb(deps: WebDeps): Hono {
     return (await response.json()) as T;
   }
 
+  // The session is the browser's identity, and asking the API (`/user`) on every page
+  // turned an anonymous visitor into a 401 per request. Signed-out means null here.
   async function viewer(c: WebContext): Promise<string | null> {
-    const user = await apiJson<{ login: string }>(c, "/user");
-    return user?.login ?? null;
+    const claims = await sessionClaims(c);
+    return claims?.login ?? null;
   }
 
   // Send the browser back where the button was, but never to another host: an open
@@ -173,8 +177,12 @@ export function createWeb(deps: WebDeps): Hono {
 
   web.get("/", async (c) => {
     const login = await viewer(c);
+    // A visitor sees the public repositories; a signed-in person sees what they may read.
     const repos =
-      (await apiJson<RepoJson[]>(c, "/user/repos?per_page=100")) ?? [];
+      (await apiJson<RepoJson[]>(
+        c,
+        login ? "/user/repos?per_page=100" : "/repositories?per_page=100",
+      )) ?? [];
     return c.render(<HomePage repos={repos} viewer={login} />, {
       title: "Repositories",
       viewer: login ? { login } : null,
@@ -810,6 +818,73 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/${key}/issues/${number}`, 303);
   });
 
+  web.get("/:owner/:repo/issues/:number/edit", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const repo = await issueRepo(c, key);
+    const issue = await apiJson<{
+      number: number;
+      title: string;
+      state: string;
+      body: string;
+      labels: Array<{ name: string; color: string }>;
+      assignees: Array<{ login: string }>;
+      comments: number;
+      updated_at: string;
+      milestone?: { number?: number; title: string } | null;
+    }>(c, `/repos/${key}/issues/${number}`);
+    if (!repo || !issue) return c.notFound();
+
+    const milestones =
+      (await apiJson<Array<{ number: number; title: string }>>(
+        c,
+        `/repos/${key}/milestones?state=open&per_page=100`,
+      )) ?? [];
+    // A closed milestone is not in the open list; keep it selectable so saving the form
+    // does not silently unassign the issue.
+    const current = issue.milestone;
+    if (current?.number && !milestones.some((item) => item.number === current.number)) {
+      milestones.push({ number: current.number, title: current.title });
+    }
+
+    return c.render(<IssueEditPage repo={repo} issue={issue} milestones={milestones} />, {
+      title: `Edit #${issue.number}`,
+      viewer: { login },
+    });
+  });
+
+  web.post("/:owner/:repo/issues/:number/edit", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    const split = (value: unknown) =>
+      String(value ?? "")
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
+    const milestone = Number(form.milestone);
+
+    const response = await apiCall(c, `/repos/${key}/issues/${number}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: String(form.title ?? ""),
+        body: String(form.body ?? ""),
+        labels: split(form.labels),
+        assignees: split(form.assignees),
+        milestone: Number.isInteger(milestone) && milestone > 0 ? milestone : null,
+        state: form.state === "closed" ? "closed" : "open",
+      }),
+    });
+    if (!response.ok) {
+      return c.newResponse("Could not update the issue\n", response.status as never);
+    }
+    return c.redirect(`/${key}/issues/${number}`, 303);
+  });
+
   web.post("/:owner/:repo/issues/:number/labels", async (c) => {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const number = c.req.param("number");
@@ -826,6 +901,83 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/${key}/issues/${number}`, 303);
   });
 
+
+  web.get("/:owner/:repo/labels", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await issueRepo(c, key);
+    if (!repo) return c.notFound();
+    const labels =
+      (await apiJson<Array<{ name: string; color: string; description: string | null }>>(
+        c,
+        `/repos/${key}/labels?per_page=100`,
+      )) ?? [];
+    return c.render(
+      <LabelsPage repo={repo} labels={labels} canWrite={repo.permissions?.push === true} />,
+      { title: "Labels", viewer: login ? { login } : null },
+    );
+  });
+
+  web.post("/:owner/:repo/labels", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/repos/${key}/labels`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: String(form.name ?? ""),
+        color: String(form.color ?? ""),
+        description: String(form.description ?? ""),
+      }),
+    });
+    if (!response.ok) {
+      return c.newResponse("Could not create the label\n", response.status as never);
+    }
+    return c.redirect(`/${key}/labels`, 303);
+  });
+
+  // Labels are identified by name, which can contain slashes and spaces, so the web
+  // routes take the name in the body instead of the path.
+  web.post("/:owner/:repo/labels/update", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const original = String(form.original ?? "");
+    const response = await apiCall(
+      c,
+      `/repos/${key}/labels/${encodeURIComponent(original)}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          new_name: String(form.name ?? ""),
+          color: String(form.color ?? ""),
+          description: String(form.description ?? ""),
+        }),
+      },
+    );
+    if (!response.ok) {
+      return c.newResponse("Could not update the label\n", response.status as never);
+    }
+    return c.redirect(`/${key}/labels`, 303);
+  });
+
+  web.post("/:owner/:repo/labels/delete", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const name = String(form.name ?? "");
+    const response = await apiCall(
+      c,
+      `/repos/${key}/labels/${encodeURIComponent(name)}`,
+      { method: "DELETE" },
+    );
+    if (!response.ok) {
+      return c.newResponse("Could not delete the label\n", response.status as never);
+    }
+    return c.redirect(`/${key}/labels`, 303);
+  });
 
   web.get("/:owner/:repo/pulls", async (c) => {
     const login = await viewer(c);

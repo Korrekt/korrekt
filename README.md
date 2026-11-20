@@ -202,6 +202,9 @@ These exist because getting them wrong is silent, not because they are style.
 - Issues with comments, labels, assignees and milestones, including a milestones
   page with progress, close and reopen; pull requests with reviews, review
   comments and a squash merge.
+- Public repositories readable and cloneable without an account: `git clone` and the
+  read pages work for anonymous visitors, while every write still needs a token and
+  private repositories stay claims-only (D31).
 - Branch protection enforced in `pre_receive`: a direct push to the default
   branch is refused with a reason, force-pushes and deletes are refused, and
   the first push may create the branch.

@@ -42,6 +42,8 @@ export interface AuthorizeDeps {
   registryReady?: () => boolean;
   /** Revoked `jti`s (D24). */
   isRevoked?: (jti: string) => boolean;
+  /** Whether the repository is public, which makes reads anonymous (D31). */
+  isPublic?: (repoKey: string) => boolean;
 }
 
 export function decideAuthorize(
@@ -61,7 +63,20 @@ export function decideAuthorize(
     (header) => header.name.toLowerCase() === "authorization",
   )?.value;
   const token = credentialFromAuthorization(authorization);
-  if (!token) return unauthorised(HELP);
+
+  if (!token) {
+    // A public repository is world-readable (D31), so a clone needs no credential.
+    // A private one is challenged rather than answered 404: `git` only prompts
+    // when it sees `WWW-Authenticate`, and a 404 would leave the person stuck.
+    // Either way, writes are never granted without a token.
+    if (deps.repoExists && !deps.repoExists(repoKey)) {
+      return encodeAuthorizeDenied({ denial: "DENIAL_NOT_FOUND" });
+    }
+    if (call.access === "ACCESS_READ" && deps.isPublic?.(repoKey)) {
+      return encodeAuthorizeGranted({ repoKey, actor: "anonymous" });
+    }
+    return unauthorised(HELP);
+  }
 
   const result = verifyToken(token, secret, now, { isRevoked: deps.isRevoked });
   if (!result.ok) {

@@ -92,7 +92,8 @@ storage, no rotation job, and no session store.
   signing secret, which revokes **all** tokens. This is the accepted trade-off; it is the
   same trade-off walgit documents for its own token format.
 - Mitigation: short lifetime (30 days), `sub` embedded so an incident is attributable.
-- Token verification happens in the `authorize` hook, never in web-framework middleware.
+- Token verification for Git happens in the `authorize` hook; the REST tier checks the same
+  tokens in its own middleware, and both refuse what they cannot verify.
 
 ### D5 — Authorization is a function of claims, not of tables
 
@@ -543,17 +544,30 @@ reviewed. A second process would duplicate the worker and violate D12.
 *Consequences:* Queued entries resume after a restart. There is no cross-process lock,
 no distributed queue and no scheduled retry; a failed entry must be enqueued again.
 
-### D31 — Public means any authenticated user
+### D31 — Public means anyone, including anonymous callers
 
-A public repository may be read by any caller with a valid token, whether or not any
-`korrekt:<owner>:read` group names them. Anonymous callers are still challenged.
+A public repository may be read by anyone: a caller with a valid token, whether or not any
+`korrekt:<owner>:read` group names them, and a caller with no credential at all. Clone and
+fetch over HTTPS work without a token, and a signed-out visitor can read the repository,
+its code, commits, issues and pull requests in the browser.
 
-*Why:* It gives visibility a meaning while keeping one auth path. Anonymous read needs a
-decision about what `authorize` does with no credential, and that is still open question 2.
+*Why:* a forge whose public repositories require an account is not a forge. `git clone` of
+an open project is the first thing anyone tries, and a 401 there ends the evaluation.
 
-*Consequences:* A private repository remains claims-only. `/user/repos` lists public
-repositories the caller can read plus the ones their groups grant. Nothing is readable
-without a token.
+*Consequences:* `authorize` grants `ACCESS_READ` on a public key with no credential, with
+the actor `anonymous`; a write still needs a token, so nothing anonymous reaches
+`pre_receive`. `visible_refs` already hides only internal refs, so an anonymous clone sees
+the same branches as a member. In the API, `GET` under `/repos/{owner}/{repo}` and
+`GET /repositories` answer without a credential and every other route answers 401; the
+public listing never includes a private repository, whatever groups the caller holds. In
+the browser, read pages render for a signed-out visitor and the write controls disappear.
+
+A private repository without a credential is challenged with `WWW-Authenticate`, not
+answered 404. Enroute's own pattern recommends one `DENIAL_NOT_FOUND` for both "no such
+repository" and "not yours", which hides existence but leaves a person with a valid token
+stuck: `git` only prompts for a credential when it sees a challenge. We take the prompting
+behaviour GitHub has, and the trade-off with it: a private key answers the same way as a
+missing one, so the challenge discloses nothing either.
 
 ## Rejected alternatives
 
@@ -588,28 +602,19 @@ walgit is the better starting point.
 
 ## Open questions
 
-Each of these is a decision not yet made. None blocks the next phase.
+Two are still open. The rest were decided and now live as numbered decisions: token
+revocation (D24), where JSONL lives and backup (D28), the GHES version (D23), UI rendering
+(D22), search (D27), anonymous read (D31) and notifications (D26).
 
-1. **Token revocation.** A revocation list versus rotating the secret, which revokes all
-   tokens. Needs an answer before the first user who is not the operator.
-2. **Anonymous read / public repositories.** Whether public repos exist, and if so how
-   `authorize` and `visible_refs` treat an unauthenticated caller.
-3. **Where JSONL lives.** Container volume versus the object store Enroute already uses.
-   The volume is simpler; the object store is more consistent with the rest of the system.
-4. **Backup.** Snapshots are trivially copyable; nothing schedules the copy or proves a
-   restore yet.
-5. **Target GHES version** to emulate, since clients gate features on the reported version.
-6. **UI rendering approach.** Server-rendered Hono JSX with no build step (recommended,
-   fits D14/D15 and the single-process constraint) versus a client-side app on the API.
-7. **CI / Actions.** Out of scope as a feature. The plan is to be a *target* for external
-   CI via `post_receive` and webhooks, not a runner. Forgejo ships Act; Korrekt would not.
-8. **Notifications.** In-app only to begin with, or email as well? Depends on an SMTP story
-   nobody has scoped.
-9. **Search.** Full-text over issues and pull requests needs an actual index. `bun:sqlite`
-   FTS5 is the likely answer and may arrive together with the D7 trigger.
-10. **Organisations and teams.** D5 derives permissions from IdP group claims. Whether
-    Korrekt also stores orgs and teams of its own is unresolved, and decides how much of
-    the admin surface exists.
+1. **Organisations and teams.** D5 derives permissions from IdP group claims. Whether
+   Korrekt also stores orgs and teams of its own is unresolved, and decides how much of
+   the admin surface exists.
+2. **Email notifications.** D26 keeps them in-app for now; sending mail needs an SMTP
+   story nobody has scoped.
+
+**Not an open question, but a non-goal:** CI / Actions. Korrekt is a *target* for external
+CI through `post_receive` and webhooks, never a runner. Forgejo ships Act; Korrekt does
+not.
 
 Resolved: ~~app framework~~ — Hono on Bun (D15). ~~gRPC client~~ — hand-rolled on
 `node:http2` (D16). ~~GraphQL in scope~~ — yes (D17). ~~Product target~~ — a Forgejo
@@ -619,7 +624,8 @@ permanent (D20). ~~Git LFS~~ — excluded, permanent (D20). ~~Merge strategy~~ �
 (D23). ~~Token revocation~~ — `jti` list (D24). ~~Organisations and teams~~ — claims-only
 (D25). ~~Notifications~~ — in-app only (D26). ~~Search~~ — projection scan, FTS5 with the
 D7 trigger (D27). ~~Where JSONL lives~~ — the app data volume (D28). ~~Backup~~ — a CLI and
-a rehearsed restore (D28, Phase 9).
+a rehearsed restore (D28, Phase 9). ~~Anonymous read~~ — public repositories are readable and
+cloneable without a credential; private ones stay claims-only (D31).
 
 ## Verification log
 

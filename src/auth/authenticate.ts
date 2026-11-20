@@ -2,6 +2,18 @@ import { verifyToken, type TokenClaims } from "../enroute/hooks/token";
 import { credentialFromAuthorization } from "./credentials";
 import { claimsFromSession, type SessionService } from "./session";
 
+/**
+ * The identity of a caller who presented nothing. Public repositories are
+ * readable without a credential (D31), and `login` stays empty so nothing can
+ * mistake this for a person: it owns no issues, stars nothing, and cannot write.
+ */
+export const ANONYMOUS_CLAIMS: TokenClaims = {
+  sub: "anonymous",
+  login: "",
+  groups: [],
+  exp: 0,
+};
+
 export type AuthResult =
   | { ok: true; claims: TokenClaims }
   | { ok: false; reason: string };

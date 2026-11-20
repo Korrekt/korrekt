@@ -372,9 +372,14 @@ export function repositoryJson(
     network_count: 0,
     subscribers_count: subscribers,
     // GitHub exposes the viewer's star only through GraphQL's `viewerHasStarred`. The web
-    // UI needs it on the same fetch as the repository, so it rides along here.
-    viewer_starred: bucket.stars.has(claims.login),
-    viewer_watching: bucket.watches.has(claims.login),
+    // UI needs it on the same fetch as the repository, so it rides along here — but only
+    // for a real viewer: absent means "nobody to star as", not "not starred".
+    ...(claims.login
+      ? {
+          viewer_starred: bucket.stars.has(claims.login),
+          viewer_watching: bucket.watches.has(claims.login),
+        }
+      : {}),
   };
 }
 

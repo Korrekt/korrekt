@@ -75,6 +75,7 @@ export const app = createApp({
     repoExists: (repoKey) => registry.has(repoKey),
     registryReady: () => registry.ready(),
     isRevoked,
+    isPublic: (repoKey) => store.repositories.get(repoKey)?.private === false,
   },
   policy: {
     protections: (repoKey) => store.repo(repoKey).protections.list(),

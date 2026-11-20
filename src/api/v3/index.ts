@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 
-import { authenticate } from "../../auth/authenticate";
+import { ANONYMOUS_CLAIMS, authenticate } from "../../auth/authenticate";
 import {
   apiError,
   unauthorized,
@@ -23,6 +23,26 @@ import { registerRepositoryRoutes } from "./repos";
 import { registerUserRoutes } from "./users";
 import { log } from "../../lib/logger";
 
+/**
+ * Whether an unauthenticated request may be answered at all.
+ *
+ * Only reads, and only where the repository is public and known: a private
+ * repository must keep answering 401, or its existence leaks. The path is
+ * matched without assuming the `/api/v3` mount, because the API host serves
+ * the same router unprefixed.
+ */
+function publicRead(method: string, path: string, deps: ApiDeps): boolean {
+  if (method !== "GET" && method !== "HEAD") return false;
+  if (/\/repositories$/.test(path)) return true;
+
+  const match = /\/repos\/([^/]+)\/([^/]+)(?:\/|$)/.exec(path);
+  if (!match) return false;
+
+  const key = `${decodeURIComponent(match[1] ?? "")}/${decodeURIComponent(match[2] ?? "")}`;
+  const meta = deps.store.repositories.get(key);
+  return meta !== undefined && !meta.private;
+}
+
 export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   const api = new Hono<ApiEnv>();
 
@@ -42,6 +62,12 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
     });
 
     if (!result.ok) {
+      // Public repositories are readable without a credential (D31). Everything
+      // else still needs one, and nothing anonymous may change state.
+      if (publicRead(c.req.method, c.req.path, deps)) {
+        c.set("claims", ANONYMOUS_CLAIMS);
+        return next();
+      }
       log.warn("API authentication refused", { reason: result.reason });
       return unauthorized(c);
     }

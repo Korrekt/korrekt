@@ -46,6 +46,7 @@ export async function listRepositoriesFor(
   c: Parameters<typeof apiError>[0],
   deps: ApiDeps,
   ownerFilter?: string,
+  options: { publicOnly?: boolean } = {},
 ): Promise<Response> {
   const claims = c.get("claims");
   const visibility = c.req.query("visibility") ?? "all";
@@ -68,6 +69,7 @@ export async function listRepositoriesFor(
 
     const meta = metaFor(deps, key, repo, claims);
     if (!canRead(claims, key, meta)) continue;
+    if (options.publicOnly && meta.private) continue;
     if (visibility === "public" && meta.private) continue;
     if (visibility === "private" && !meta.private) continue;
 
@@ -210,6 +212,12 @@ async function createRepository(
 }
 
 export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
+  // GitHub's public listing. Anonymous callers reach it without a credential, so it can
+  // never include a private repository, whatever groups the caller holds.
+  api.get("/repositories", (c) =>
+    listRepositoriesFor(c, deps, undefined, { publicOnly: true }),
+  );
+
   api.get("/user/repos", (c) => listRepositoriesFor(c, deps));
   api.get("/users/:login/repos", (c) =>
     listRepositoriesFor(c, deps, c.req.param("login")),

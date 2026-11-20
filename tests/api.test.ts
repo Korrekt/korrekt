@@ -427,6 +427,62 @@ describe("web UI", () => {
   });
 });
 
+describe("anonymous read", () => {
+  test("a public repository is readable without a credential", async () => {
+    const { app } = fixture();
+
+    const repo = await app.request("/api/v3/repos/acme/widgets");
+    expect(repo.status).toBe(200);
+    const body = await json(repo);
+    expect(body.full_name).toBe("acme/widgets");
+    // No viewer means no star state: the header renders no buttons instead of a
+    // button that would only bounce the visitor to the login page.
+    expect(body.viewer_starred).toBeUndefined();
+
+    const readme = await app.request("/api/v3/repos/acme/widgets/contents/README.md");
+    expect(readme.status).toBe(200);
+
+    const home = await app.request("/");
+    const homeMarkup = await home.text();
+    expect(homeMarkup).toContain("acme/widgets");
+    expect(homeMarkup).toContain("Sign in");
+
+    const page = await app.request("/acme/widgets");
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("README.md");
+  });
+
+  test("the public listing never includes a private repository", async () => {
+    const { app, store } = fixture();
+    const meta = store.repositories.get("acme/widgets");
+    expect(meta).toBeDefined();
+    store.repositories.put({ ...meta!, private: true, version: meta!.version + 1 }, meta!.version);
+
+    expect((await app.request("/api/v3/repos/acme/widgets")).status).toBe(401);
+
+    const listing = await app.request("/api/v3/repositories");
+    expect(listing.status).toBe(200);
+    expect(await json(listing)).toEqual([]);
+
+    const home = await app.request("/");
+    expect(await home.text()).not.toContain("acme/widgets");
+  });
+
+  test("a write without a credential is refused", async () => {
+    const { app } = fixture();
+
+    const issue = await app.request("/api/v3/repos/acme/widgets/issues", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Nope" }),
+    });
+    expect(issue.status).toBe(401);
+
+    expect((await app.request("/api/v3/user")).status).toBe(401);
+    expect((await app.request("/api/v3/user/repos")).status).toBe(401);
+  });
+});
+
 describe("stars, watches and counters", () => {
   test("starring and watching are reflected in the repository document", async () => {
     const { request } = fixture();
@@ -645,6 +701,116 @@ describe("issues", () => {
   });
 });
 
+
+describe("labels and issue editing in the browser", () => {
+  test("creates, edits and deletes a label, and edits an issue", async () => {
+    const { app } = fixture();
+
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        login: "octocat",
+        sub: "user-1",
+        groups: ["korrekt:acme:write"].join(","),
+      }).toString(),
+      redirect: "manual",
+    });
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+    const created = await app.request("/acme/widgets/labels", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        name: "needs-triage",
+        color: "d73a4a",
+        description: "Look at this soon",
+      }).toString(),
+      redirect: "manual",
+    });
+    expect(created.status).toBe(303);
+
+    const page = await app.request("/acme/widgets/labels", { headers: { cookie } });
+    const markup = await page.text();
+    expect(markup).toContain("needs-triage");
+    expect(markup).toContain("Look at this soon");
+    expect(markup).toContain("/acme/widgets/labels/update");
+
+    const renamed = await app.request("/acme/widgets/labels/update", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        original: "needs-triage",
+        name: "triage",
+        color: "0d74ce",
+        description: "Renamed",
+      }).toString(),
+      redirect: "manual",
+    });
+    expect(renamed.status).toBe(303);
+    const afterRename = await (
+      await app.request("/acme/widgets/labels", { headers: { cookie } })
+    ).text();
+    expect(afterRename).toContain(">triage<");
+    expect(afterRename).not.toContain('name="original" value="needs-triage"');
+
+    const issue = await app.request("/acme/widgets/issues", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ title: "First title", body: "Original body" }).toString(),
+      redirect: "manual",
+    });
+    expect(issue.status).toBe(303);
+
+    const editForm = await app.request("/acme/widgets/issues/1/edit", {
+      headers: { cookie },
+    });
+    expect(editForm.status).toBe(200);
+    expect(await editForm.text()).toContain('value="First title"');
+
+    const edited = await app.request("/acme/widgets/issues/1/edit", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        title: "Renamed title",
+        body: "New body",
+        labels: "triage",
+        assignees: "hubot",
+        milestone: "",
+        state: "closed",
+      }).toString(),
+      redirect: "manual",
+    });
+    expect(edited.status).toBe(303);
+
+    const issuePage = await app.request("/acme/widgets/issues/1", { headers: { cookie } });
+    const issueMarkup = await issuePage.text();
+    expect(issueMarkup).toContain("Renamed title");
+    expect(issueMarkup).toContain("New body");
+    expect(issueMarkup).toContain("hubot");
+    expect(issueMarkup).toContain("Closed");
+
+    const removed = await app.request("/acme/widgets/labels/delete", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ name: "triage" }).toString(),
+      redirect: "manual",
+    });
+    expect(removed.status).toBe(303);
+    expect(
+      await (await app.request("/acme/widgets/labels", { headers: { cookie } })).text(),
+    ).toContain("No labels yet");
+  });
+
+  test("a signed-out visitor cannot see the label controls", async () => {
+    const { app } = fixture();
+    const page = await app.request("/acme/widgets/labels");
+    const markup = await page.text();
+    expect(page.status).toBe(200);
+    expect(markup).toContain("No labels yet");
+    expect(markup).not.toContain('action="/acme/widgets/labels"');
+  });
+});
 
 describe("milestones in the browser", () => {
   test("creates, lists, filters and closes a milestone", async () => {

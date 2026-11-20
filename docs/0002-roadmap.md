@@ -47,7 +47,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Personal access tokens | ✅ mintable and revocable from the CLI and the UI |
 | OIDC / SSO sign-in | ✅ authorization code flow with PKCE, state and nonce; the development login stays available when no issuer is configured |
 | 2FA | ⚠️ delegated to the IdP |
-| Anonymous read of public repos | ⬜ (open question 2) |
+| Anonymous read of public repos | ✅ read and clone without a token; private repositories stay claims-only (D31) |
 
 ### Repositories
 

@@ -137,6 +137,62 @@ describe("decideAuthorize", () => {
     expect(result.help).toContain("token");
   });
 
+  test("a public repository is readable without a credential", () => {
+    const result = answer(
+      decideAuthorize(
+        call(),
+        deps({ repoExists: () => true, isPublic: () => true }),
+        NOW,
+      ),
+    );
+
+    // D31: public means anyone, authenticated or not, may clone.
+    expect(result).toEqual({
+      kind: "granted",
+      repoKey: "acme/widgets",
+      actor: "anonymous",
+    });
+  });
+
+  test("a private repository without a credential is challenged, not denied as missing", () => {
+    const result = answer(
+      decideAuthorize(
+        call(),
+        deps({ repoExists: () => true, isPublic: () => false }),
+        NOW,
+      ),
+    );
+
+    expect(result.kind).toBe("denied");
+    if (result.kind !== "denied") return;
+    expect(result.denial).toBe(UNAUTHORIZED);
+    expect(result.wwwAuthenticate).toBe('Basic realm="korrekt"');
+  });
+
+  test("an unknown repository answers NOT_FOUND to an anonymous caller", () => {
+    const result = answer(
+      decideAuthorize(call(), deps({ repoExists: () => false }), NOW),
+    );
+
+    expect(result.kind).toBe("denied");
+    if (result.kind !== "denied") return;
+    expect(result.denial).toBe(NOT_FOUND);
+  });
+
+  test("no credential never writes, even to a public repository", () => {
+    const result = answer(
+      decideAuthorize(
+        call({ access: "ACCESS_WRITE" }),
+        deps({ repoExists: () => true, isPublic: () => true }),
+        NOW,
+      ),
+    );
+
+    expect(result.kind).toBe("denied");
+    if (result.kind !== "denied") return;
+    expect(result.denial).toBe(UNAUTHORIZED);
+  });
+
   test("a read token grants read", () => {
     const result = answer(
       decideAuthorize(call({ headers: basic(token()) }), deps(), NOW),

@@ -642,21 +642,21 @@ export interface IssueSummary {
   pull_request?: unknown;
 }
 
-export function IssueNav(props: { base: string; active: "issues" | "milestones" }) {
+export function IssueNav(props: {
+  base: string;
+  active: "issues" | "labels" | "milestones";
+}) {
+  const link = (key: "issues" | "labels" | "milestones", label: string, href: string) => (
+    <a class={props.active === key ? "subnav-link active" : "subnav-link"} href={href}>
+      {label}
+    </a>
+  );
+
   return (
     <nav class="subnav" aria-label="Issues">
-      <a
-        class={props.active === "issues" ? "subnav-link active" : "subnav-link"}
-        href={`${props.base}/issues`}
-      >
-        Issues
-      </a>
-      <a
-        class={props.active === "milestones" ? "subnav-link active" : "subnav-link"}
-        href={`${props.base}/milestones`}
-      >
-        Milestones
-      </a>
+      {link("issues", "Issues", `${props.base}/issues`)}
+      {link("labels", "Labels", `${props.base}/labels`)}
+      {link("milestones", "Milestones", `${props.base}/milestones`)}
     </nav>
   );
 }
@@ -752,9 +752,16 @@ export function IssuePage(props: {
         <h1>
           {props.issue.title} <span class="muted">#{props.issue.number}</span>
         </h1>
-        <span class={open ? "state-pill open" : "state-pill closed"}>
-          {open ? "Open" : "Closed"}
-        </span>
+        <div class="issue-heading-actions">
+          <span class={open ? "state-pill open" : "state-pill closed"}>
+            {open ? "Open" : "Closed"}
+          </span>
+          {props.viewer ? (
+            <a class="button" href={`${base}/issues/${props.issue.number}/edit`}>
+              Edit
+            </a>
+          ) : null}
+        </div>
       </div>
 
       <div class="issue-layout">
@@ -842,6 +849,174 @@ export function IssuePage(props: {
           ) : null}
         </aside>
       </div>
+    </>
+  );
+}
+
+export function IssueEditPage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  issue: IssueSummary & {
+    body: string;
+    assignees: Array<{ login: string }>;
+    milestone?: { number?: number; title: string } | null;
+  };
+  milestones: Array<{ number: number; title: string }>;
+}) {
+  const base = `/${props.repo.full_name}`;
+
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="issues" />
+      <div class="auth-card wide">
+        <h1>Edit issue #{props.issue.number}</h1>
+        <form method="post" action={`${base}/issues/${props.issue.number}/edit`} class="stack">
+          <label>
+            Title
+            <input name="title" value={props.issue.title} required />
+          </label>
+          <label>
+            Description
+            <textarea name="body" rows={10}>{props.issue.body}</textarea>
+          </label>
+          <label>
+            Labels
+            <input
+              name="labels"
+              value={props.issue.labels.map((label) => label.name).join(", ")}
+              placeholder="bug, ui"
+            />
+          </label>
+          <label>
+            Assignees
+            <input
+              name="assignees"
+              value={props.issue.assignees.map((assignee) => assignee.login).join(", ")}
+              placeholder="octocat"
+            />
+          </label>
+          <label>
+            Milestone
+            <select name="milestone">
+              <option value="" selected={!props.issue.milestone}>
+                No milestone
+              </option>
+              {props.milestones.map((milestone) => (
+                <option
+                  value={String(milestone.number)}
+                  selected={props.issue.milestone?.title === milestone.title}
+                >
+                  {milestone.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            State
+            <select name="state">
+              <option value="open" selected={props.issue.state === "open"}>
+                Open
+              </option>
+              <option value="closed" selected={props.issue.state === "closed"}>
+                Closed
+              </option>
+            </select>
+          </label>
+          <div class="button-row">
+            <button class="button primary" type="submit">
+              Save changes
+            </button>
+            <a class="button" href={`${base}/issues/${props.issue.number}`}>
+              Cancel
+            </a>
+          </div>
+        </form>
+      </div>
+    </>
+  );
+}
+
+export function LabelsPage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  labels: Array<{ name: string; color: string; description?: string | null }>;
+  canWrite: boolean;
+}) {
+  const base = `/${props.repo.full_name}`;
+
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="issues" />
+      <IssueNav base={base} active="labels" />
+      {props.canWrite ? (
+        <details class="panel">
+          <summary class="button">New label</summary>
+          <form method="post" action={`${base}/labels`} class="stack">
+            <label>
+              Name
+              <input name="name" required placeholder="needs-triage" />
+            </label>
+            <label>
+              Colour
+              <input name="color" placeholder="d73a4a" pattern="#?[0-9a-fA-F]{6}" />
+            </label>
+            <label>
+              Description
+              <input name="description" placeholder="What this label means" />
+            </label>
+            <button class="button primary" type="submit">
+              Create label
+            </button>
+          </form>
+        </details>
+      ) : null}
+      {props.labels.length === 0 ? (
+        <Empty>No labels yet.</Empty>
+      ) : (
+        <ul class="label-list">
+          {props.labels.map((label) => (
+            <li>
+              <div class="label-heading">
+                <span class="label-chip" style={`--label:#${label.color}`}>
+                  {label.name}
+                </span>
+                {label.description ? (
+                  <span class="muted">{label.description}</span>
+                ) : null}
+              </div>
+              {props.canWrite ? (
+                <div class="label-actions">
+                  <details class="inline-panel">
+                    <summary class="button">Edit</summary>
+                    <form method="post" action={`${base}/labels/update`} class="stack">
+                      <input type="hidden" name="original" value={label.name} />
+                      <label>
+                        Name
+                        <input name="name" value={label.name} required />
+                      </label>
+                      <label>
+                        Colour
+                        <input name="color" value={label.color} pattern="#?[0-9a-fA-F]{6}" />
+                      </label>
+                      <label>
+                        Description
+                        <input name="description" value={label.description ?? ""} />
+                      </label>
+                      <button class="button primary" type="submit">
+                        Save label
+                      </button>
+                    </form>
+                  </details>
+                  <form method="post" action={`${base}/labels/delete`}>
+                    <input type="hidden" name="name" value={label.name} />
+                    <button class="button danger" type="submit">
+                      Delete
+                    </button>
+                  </form>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
