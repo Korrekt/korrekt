@@ -6,6 +6,7 @@ import { pullPayload, reviewPayload } from "../../webhooks/payloads";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import { unifiedDiff } from "../../lib/diff";
 import { MergeRefused, squashMerge } from "../../policy/merge";
+import { createPushTrigger } from "../../ci/trigger";
 import { evaluateApprovals, type ApprovalRequirement } from "../../policy/approvals";
 import { unsatisfiedChecks } from "../../policy/checks";
 import { ConflictError } from "../../store/jsonl";
@@ -379,6 +380,15 @@ export async function mergePullRequest(
       targetTip,
       author,
       merger: committer,
+    });
+
+    // A merge is a push as far as a pipeline is concerned, but Enroute does not call
+    // `post_receive` for `CreateCommit`, so the trigger runs here. Fire and forget: a
+    // pipeline that cannot be read must never fail a merge that already happened.
+    void createPushTrigger(deps)({
+      repoKey: key,
+      ref: `refs/heads/${pull.baseRef}`,
+      after: merged.commitId,
     });
 
     const now = deps.now();

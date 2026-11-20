@@ -14,6 +14,7 @@ import {
   MAX_ATTEMPTS,
 } from "../src/ci/queue";
 import { createApiV3 } from "../src/api/v3";
+import { createPushTrigger } from "../src/ci/trigger";
 import type { ApiDeps } from "../src/api/v3/helpers";
 import type { EnrouteClient } from "../src/enroute/api/client";
 import { mintToken } from "../src/enroute/hooks/token";
@@ -335,5 +336,98 @@ describe("the runner protocol", () => {
     // message shape from a repository whose commit has none.
     const missing = await api.request(auth("/repos/nobody/nothing/runs", {}));
     expect(missing.status).toBe(404);
+  });
+});
+
+describe("the push trigger", () => {
+  function depsWith(ci: string | undefined) {
+    const dir = mkdtempSync(join(tmpdir(), "korrekt-runs-push-"));
+    dirs.push(dir);
+    const store = createJsonlStore({ dataDir: dir, lock: false });
+    store.repositories.put(
+      {
+        id: "acme/widgets",
+        key: "acme/widgets",
+        description: "",
+        private: false,
+        archived: false,
+        defaultBranch: "main",
+        createdAt: NOW,
+        updatedAt: NOW,
+        createdBy: { sub: "user-1", login: "octocat" },
+        version: 1,
+      },
+      0,
+    );
+
+    const enroute = {
+      async getRepository(key: string) {
+        return { key, defaultBranch: "refs/heads/main", lastPush: NOW, objectFormat: "sha1" as const };
+      },
+      async listTree(_key: string, id: string) {
+        if (ci === undefined) return { entries: [] };
+        return id === "a".repeat(40)
+          ? { entries: [{ path: ".korrekt", kind: "tree", objectId: "tree-1" }] }
+          : { entries: [{ path: "ci.yml", kind: "blob", objectId: "blob-1" }] };
+      },
+      async getObject() {
+        return { header: { kind: "blob" }, data: new TextEncoder().encode(ci ?? "") };
+      },
+    } as unknown as EnrouteClient;
+
+    return {
+      store,
+      deps: {
+        enroute,
+        store,
+        registry: { has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
+        publicUrl: "http://github.localhost",
+        apiBaseUrl: "http://github.localhost/api/v3",
+        ghesVersion: "3.13.0",
+        tokenSecret: TOKEN_SECRET,
+        now: () => NOW,
+      } as ApiDeps,
+    };
+  }
+
+  test("a push queues a run for the pushed commit", async () => {
+    const { store, deps } = depsWith("jobs:\n  build:\n    steps:\n      - run: echo hi\n");
+    await createPushTrigger(deps)({ repoKey: "acme/widgets", ref: "refs/heads/main", after: "a".repeat(40) });
+
+    const runs = store.repo("acme/widgets").runs.list();
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.sha).toBe("a".repeat(40));
+    expect(runs[0]!.event).toBe("push");
+    expect(store.repo("acme/widgets").jobs.list()).toHaveLength(1);
+  });
+
+  test("nothing is queued for a branch push with no pipeline", async () => {
+    const { store, deps } = depsWith(undefined);
+    await createPushTrigger(deps)({ repoKey: "acme/widgets", ref: "refs/heads/main", after: "a".repeat(40) });
+    expect(store.repo("acme/widgets").runs.list()).toHaveLength(0);
+  });
+
+  test("a tag, a deleted branch and a broken pipeline are all ignored", async () => {
+    const { store, deps } = depsWith("jobs:\n  build:\n    image: alpine\n    typo: yes\n");
+    const trigger = createPushTrigger(deps);
+
+    await trigger({ repoKey: "acme/widgets", ref: "refs/tags/v1", after: "a".repeat(40) });
+    await trigger({ repoKey: "acme/widgets", ref: "refs/heads/main" });
+    // A pipeline with an unknown key is refused rather than half-run.
+    await trigger({ repoKey: "acme/widgets", ref: "refs/heads/main", after: "a".repeat(40) });
+
+    expect(store.repo("acme/widgets").runs.list()).toHaveLength(0);
+  });
+
+  test("a read failure never propagates: the push has already happened", async () => {
+    const { store, deps } = depsWith("jobs: {}");
+    deps.enroute.listTree = async () => {
+      throw new Error("enroute is down");
+    };
+
+    await expect(
+      createPushTrigger(deps)({ repoKey: "acme/widgets", ref: "refs/heads/main", after: "a".repeat(40) }),
+    ).resolves.toBeUndefined();
+    expect(store.repo("acme/widgets").runs.list()).toHaveLength(0);
   });
 });

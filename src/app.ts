@@ -29,6 +29,11 @@ export interface AppOptions {
   readiness?: () => { ready: boolean; details?: Record<string, unknown> };
   /** Repository webhook fan-out. Absent in hook-only tests. */
   webhooks?: WebhookDispatcher;
+  /**
+   * Called after a ref moves, to start a pipeline. Best effort by contract: the push has
+   * already happened (see src/ci/trigger.ts).
+   */
+  onPush?: (input: { repoKey: string; ref: string; after?: string }) => void;
   /** REST tier 1. Absent in hook-only tests. */
   api?: {
     deps: ApiDeps;
@@ -136,6 +141,17 @@ export function createApp(options: AppOptions): Hono {
       now: now(),
       ...(options.policy ? { policy: options.policy } : {}),
     });
+
+    if (call.kind === "post_receive" && options.onPush) {
+      for (const command of call.commands) {
+        if (!command.refname.startsWith("refs/heads/")) continue;
+        options.onPush({
+          repoKey: call.repoKey,
+          ref: command.refname,
+          after: command.newObjectId,
+        });
+      }
+    }
 
     if (call.kind === "post_receive" && options.webhooks) {
       const publicUrl = options.policy?.publicUrl ?? options.api?.publicUrl ?? "";

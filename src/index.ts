@@ -8,6 +8,7 @@ import { createRepositoryRegistry } from "./enroute/api/registry";
 import { createPublicKeyLoader } from "./enroute/hooks/keys";
 import { createJsonlStore } from "./store/store";
 import { createMergeQueue } from "./policy/merge-queue";
+import { createPushTrigger } from "./ci/trigger";
 import { accessFromClaims } from "./policy/access";
 import { parseSmtpUrl } from "./mail/smtp";
 import { drainOutbox } from "./mail/outbox";
@@ -78,6 +79,7 @@ const apiDeps: ApiDeps = {
   webhooks,
 };
 const mergeQueue = createMergeQueue({ deps: apiDeps });
+const pushTrigger = createPushTrigger(apiDeps);
 apiDeps.mergeQueue = mergeQueue;
 
 export const app = createApp({
@@ -103,6 +105,8 @@ export const app = createApp({
     publicUrl: config.publicUrl,
   },
   webhooks,
+  // A push starts the pipeline committed in that push, if there is one (D39).
+  onPush: (input) => void pushTrigger(input),
   readiness: () => ({
     ready: registry.ready() && !store.corruption(),
     details: {

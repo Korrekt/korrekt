@@ -13,7 +13,7 @@ import {
   type ApiDeps,
   type ApiEnv,
 } from "./helpers";
-import { parsePipeline } from "../../ci/config";
+import { loadPipelineAt } from "../../ci/source";
 import {
   completeJob,
   createRun,
@@ -34,35 +34,6 @@ async function readJson(c: ApiContext): Promise<Record<string, any> | undefined>
   } catch {
     return undefined;
   }
-}
-
-/** Reads a file at a commit by walking one tree level at a time (max three deep). */
-async function fileAtCommit(
-  deps: ApiDeps,
-  key: string,
-  commitId: string,
-  path: string,
-): Promise<string | undefined> {
-  let current = commitId;
-
-  for (const [index, segment] of path.split("/").entries()) {
-    const tree = await deps.enroute.listTree(key, current);
-    const entry = tree.entries.find(
-      (candidate) => candidate.path === segment && candidate.kind === (index === path.split("/").length - 1 ? "blob" : "tree"),
-    );
-    if (!entry) return undefined;
-
-    if (index === path.split("/").length - 1) {
-      const object = await deps.enroute.getObject(key, entry.objectId, { maxBytes: 256 * 1024 });
-      if (object.header.kind !== "blob") return undefined;
-      return new TextDecoder().decode(object.data);
-    }
-
-    // A subtree's tree id is the entry's object id.
-    current = entry.objectId;
-  }
-
-  return undefined;
 }
 
 function runJson(deps: ApiDeps, run: Run): Record<string, unknown> {
@@ -131,22 +102,18 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       refs.refs.find((candidate) => candidate.name === refs.defaultBranch)?.objectId;
     if (!sha) return unprocessable(c, `No ref ${ref} in this repository.`);
 
-    const source = await fileAtCommit(deps, loaded.key, sha, ".korrekt/ci.yml").catch(
-      (error: unknown) => {
-        log.warn("could not read the pipeline", { error });
-        return undefined;
-      },
-    );
-    if (source === undefined) {
+    const found = await loadPipelineAt(deps, loaded.key, sha);
+    if (found.kind === "unreadable") {
+      return apiError(c, 500, "The pipeline could not be read from the repository.");
+    }
+    if (found.kind === "missing") {
       return unprocessable(
         c,
         "This commit has no .korrekt/ci.yml, so there is no pipeline to run.",
       );
     }
-
-    const parsed = parsePipeline(source);
-    if (!parsed.ok) {
-      return c.json({ message: "The pipeline is not valid.", errors: parsed.errors }, 422);
+    if (found.kind === "invalid") {
+      return c.json({ message: "The pipeline is not valid.", errors: found.errors }, 422);
     }
 
     const run = createRun(repoStore(loaded.key), {
@@ -154,7 +121,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       sha,
       ref,
       event: body.event === "pull_request" || body.event === "workflow_dispatch" ? body.event : "push",
-      pipeline: parsed.pipeline,
+      pipeline: found.pipeline,
       createdBy: loaded.claims.login,
       now: deps.now(),
     });

@@ -140,7 +140,7 @@ off by default, so every request may read and push; keep the stack on loopback.
 To enable hooks once the verifier has a key:
 
 ```sh
-echo 'ENROUTE_HOOKS_FLAGS=--hooks http://app:3000/api/enroute/hooks --enable authorize' > .env
+echo 'ENROUTE_HOOKS_FLAGS=--hooks http://app:3000/api/enroute/hooks --enable authorize,pre_receive,post_receive' > .env
 docker compose up -d
 ```
 
@@ -271,9 +271,9 @@ These exist because getting them wrong is silent, not because they are style.
   the browser, and it stores an ordinary access token.
 - Search over repositories, issues, pull requests and file contents with
   GitHub-style qualifiers; code search is bounded and permission-checked.
-- Pipelines from `.korrekt/ci.yml`: runs and jobs, a worker that leases one job at a time
-  (Docker, `--ephemeral` for autoscaling), live logs, and a check run per job so required
-  checks block the merge. `bun run runner` is the worker; `docker compose --profile runner
+- Pipelines from `.korrekt/ci.yml`, started by a push or a merge: runs and jobs, a worker
+  that leases one job at a time (Docker, `--ephemeral` for autoscaling), live logs, and a
+  check run per job so required checks block the merge. `bun run runner` is the worker; `docker compose --profile runner
   up -d runner` runs it beside the stack. See [docs/0006-ci.md](docs/0006-ci.md).
 - Releases with notes and binary assets, stored on the data volume.
 - Repository webhooks with signed deliveries, a delivery log and redelivery.

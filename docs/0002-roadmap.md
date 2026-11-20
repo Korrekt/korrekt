@@ -204,8 +204,9 @@ create` (REST path).
 
 - `.korrekt/ci.yml`, runs and jobs, leases with heartbeats and a reaper, a Docker worker
   with `--ephemeral`, and a check run per job so required checks gate the merge.
-- Still open: push-triggered runs, artifact upload, scoped runner registration, and
-  `.github/workflows` execution by a client (D39).
+- Runs start on a push and on a merge; a job writes its check when it finishes.
+- Still open: artifact upload, scoped runner registration, and `.github/workflows`
+  execution by a client (D39).
 
 ## Known divergences from Forgejo
 
