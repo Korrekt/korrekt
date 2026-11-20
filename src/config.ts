@@ -47,6 +47,12 @@ export const config = {
     clientId: process.env.KORREKT_OIDC_CLIENT_ID,
     clientSecret: process.env.KORREKT_OIDC_CLIENT_SECRET,
     groupsClaim: process.env.KORREKT_OIDC_GROUPS_CLAIM ?? "groups",
+    /**
+     * Where this process fetches discovery, token and keys when the issuer's hostname is
+     * not resolvable from here (a container next to its IdP, typically). The issuer in the
+     * document must still match `KORREKT_OIDC_ISSUER`.
+     */
+    internalUrl: process.env.KORREKT_OIDC_INTERNAL_URL,
   },
 
   /** Env-gated development sign-in. Never an implicit fallback (D22). */

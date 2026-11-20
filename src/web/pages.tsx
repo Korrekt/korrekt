@@ -1085,7 +1085,7 @@ export function LoginPage(props: {
             {props.error ? <div class="flash error">{props.error}</div> : null}
 
             {props.oidc ? (
-              <a class="auth-method primary" href="/login">
+              <a class="auth-method primary" href="/login?sso=1">
                 Continue with SSO <span class="arrow" aria-hidden="true">→</span>
               </a>
             ) : null}

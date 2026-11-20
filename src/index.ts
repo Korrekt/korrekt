@@ -41,6 +41,7 @@ const oidc = createOidcService({
   clientId: config.oidc.clientId,
   clientSecret: config.oidc.clientSecret,
   groupsClaim: config.oidc.groupsClaim,
+  internalUrl: config.oidc.internalUrl,
   publicUrl: config.publicUrl,
   now,
 });

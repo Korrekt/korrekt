@@ -34,6 +34,9 @@ services:
       KORREKT_OIDC_CLIENT_ID: ${KORREKT_OIDC_CLIENT_ID:-}
       KORREKT_OIDC_CLIENT_SECRET: ${KORREKT_OIDC_CLIENT_SECRET:-}
       KORREKT_OIDC_GROUPS_CLAIM: ${KORREKT_OIDC_GROUPS_CLAIM:-groups}
+      # The browser resolves the issuer; this container often cannot, so discovery, token
+      # and keys are fetched from the service name instead.
+      KORREKT_OIDC_INTERNAL_URL: ${KORREKT_OIDC_INTERNAL_URL:-}
       # Development sign-in, off unless explicitly enabled (D22).
       KORREKT_DEV_LOGIN: ${KORREKT_DEV_LOGIN:-0}
       # Notification email (D37). Empty means email is off and nothing is queued.
@@ -61,6 +64,31 @@ services:
     depends_on:
       - app
       - enroute
+
+  # A development identity provider (D3): discovery, authorize, token, jwks, userinfo and
+  # end-session on one port, with identities you can switch between. Started only with
+  # `--profile idp`; point the app at it with
+  #   KORREKT_OIDC_ISSUER=http://idp.localhost:8899
+  #   KORREKT_OIDC_CLIENT_ID=korrekt
+  # and leave KORREKT_DEV_LOGIN=0.
+  idp:
+    build: .
+    command: ["bun", "dev/idp/index.ts"]
+    profiles: ["idp"]
+    environment:
+      IDP_PORT: "8899"
+      IDP_ISSUER: http://idp.localhost:8899
+      IDP_CLIENT_ID: korrekt
+      # Reachable through the published port; loopback inside a container is not.
+      IDP_BIND: 0.0.0.0
+    networks:
+      default:
+        # So the app can resolve the same issuer the browser uses. `host-gateway` would
+        # point at the *default* bridge, which a compose network cannot reach.
+        aliases:
+          - idp.localhost
+    ports:
+      - "0.0.0.0:8899:8899"
 
   # A development mail sink (D37): SMTP on 2525, a viewer on 8025. Started only with
   # `--profile mail`, so a normal stack has no extra container. Point the app at it with

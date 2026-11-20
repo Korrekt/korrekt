@@ -99,7 +99,26 @@ browser sign-in redirects to that issuer. Register
 set `KORREKT_OIDC_ISSUER`, `KORREKT_OIDC_CLIENT_ID` and, for a confidential
 client, `KORREKT_OIDC_CLIENT_SECRET`. Groups come from
 `KORREKT_OIDC_GROUPS_CLAIM` and map to `korrekt:<owner>:read|write`.
-Development sign-in is refused while an issuer is configured.
+Development sign-in is refused while an issuer is configured, unless it is
+explicitly enabled too — then the page offers both.
+
+To try SSO without an identity provider, start the one that ships here:
+
+```sh
+docker compose --profile idp up -d
+# in .env:
+#   KORREKT_OIDC_ISSUER=http://idp.localhost:8899
+#   KORREKT_OIDC_CLIENT_ID=korrekt
+#   KORREKT_OIDC_INTERNAL_URL=http://idp:8899
+docker compose up -d --build app
+```
+
+It serves discovery, the authorize form, the token endpoint, JWKS, userinfo and
+`/logout`, with four identities: `octocat` (admin), `dana`, `nobody` (sends no
+groups) and `unverified` (an address the provider says is unverified, which
+sign-in refuses). `KORREKT_OIDC_INTERNAL_URL` is the split-horizon case: the app
+fetches discovery, token and keys from a name it can resolve, while the browser
+is redirected to the issuer's real URL.
 
 Then, in another directory:
 

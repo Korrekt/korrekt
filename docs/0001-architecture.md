@@ -76,7 +76,27 @@ IdP already owns that fact.
 person uses the IdP `sub` string. If an IdP is unavailable, sign-in is unavailable; that
 is accepted. The redirect URI is `${KORREKT_PUBLIC_URL}/login/callback`, and the flow
 uses PKCE, a sealed state/nonce cookie and the issuer's discovered JWKS. The
-development form is refused while an issuer is configured.
+development form is refused while an issuer is configured *unless* development sign-in is
+explicitly enabled too, in which case the page offers both.
+Revising D3 (kept here rather than as its own decision, because it refines the same
+mechanism):
+
+- **An unverified email is refused.** If the provider says `email_verified: false`, sign-in
+  fails with that reason instead of storing an address Korrekt would later mail.
+- **Signing out ends the provider session too,** through the discovered
+  `end_session_endpoint` with `post_logout_redirect_uri`. A local sign-out that the
+  provider silently undoes on the next visit is not a sign-out.
+- **`KORREKT_OIDC_INTERNAL_URL` is the split-horizon escape hatch.** Discovery, token and
+  keys are fetched from that base when the issuer's hostname is not resolvable from the app
+  (a container next to its IdP); the document's `issuer` must still match exactly, and
+  `authorization_endpoint` is never rewritten because that URL belongs to the browser.
+- **`prompt=none` is supported** by the flow and answered by the development provider with
+  `login_required`, which is the failure a silent renew has to handle. Korrekt does not yet
+  renew silently or with refresh tokens; that is the remaining gap in this area.
+- The development provider in `dev/idp` is a real OpenID Provider — discovery, authorize
+  form, token, JWKS, userinfo, end-session, identities including one with no groups and one
+  with an unverified address — so the whole round trip is testable in-process and by hand.
+  It is development tooling: it authenticates nobody and must never be reachable off-host.
 
 ### D4 — One stateless HMAC access token as the only Git/`gh` credential
 

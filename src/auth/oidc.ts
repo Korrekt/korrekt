@@ -20,6 +20,8 @@ export interface OidcDiscovery {
   token_endpoint: string;
   jwks_uri: string;
   token_endpoint_auth_methods_supported?: string[];
+  /** Where RP-initiated logout goes, when the provider offers one. */
+  end_session_endpoint?: string;
 }
 
 export interface OidcIdentity {
@@ -27,6 +29,11 @@ export interface OidcIdentity {
   login: string;
   name?: string;
   email?: string;
+  /**
+   * The provider's answer to "is this address really theirs". `false` means the address
+   * must not be used for notifications; `undefined` means the provider did not say.
+   */
+  emailVerified?: boolean;
   groups: string[];
 }
 
@@ -34,6 +41,10 @@ export interface OidcFlowInput {
   state: string;
   nonce: string;
   verifier: string;
+  /** `none` asks for no UI, which is what a silent renew needs. */
+  prompt?: "none" | "login" | "consent";
+  /** Forwarded to the provider so a returning person skips the picker. */
+  loginHint?: string;
 }
 
 export interface OidcService {
@@ -42,6 +53,11 @@ export interface OidcService {
   authorizationUrl(input: OidcFlowInput): Promise<string>;
   exchangeCode(input: { code: string; verifier: string }): Promise<string>;
   verifyIdToken(idToken: string, nonce: string): Promise<OidcIdentity | undefined>;
+  /**
+   * Where to send the browser so the provider also ends its own session. `undefined`
+   * means the provider offers no way to do that, and the caller should just go home.
+   */
+  logoutUrl(input: { postLogoutRedirectUri?: string }): Promise<string | undefined>;
 }
 
 export interface OidcOptions {
@@ -50,6 +66,15 @@ export interface OidcOptions {
   clientSecret: string | undefined;
   groupsClaim: string;
   publicUrl: string;
+  /**
+   * Where to fetch discovery, token and keys from, when the issuer's own hostname is not
+   * reachable from this process — the ordinary container case, where the browser resolves
+   * `idp.example` and the app resolves `idp`. The `issuer` claim in the document must still
+   * match `issuer` exactly, and `authorization_endpoint` is never rewritten: that URL is
+   * the browser's, not ours.
+   */
+  internalUrl?: string;
+  /** Unix seconds. Defaults to the wall clock in seconds, like every other clock here. */
   now?: () => number;
   fetch?: typeof fetch;
 }
@@ -90,16 +115,21 @@ export function createOidcService(options: OidcOptions): OidcService {
   const issuer = options.issuer ?? "";
   const clientId = options.clientId ?? "";
   const redirectUri = `${options.publicUrl.replace(/\/+$/, "")}/login/callback`;
-  const now = options.now ?? Date.now;
+  // JWT claims are in seconds and the JWKS fetcher's cache is in milliseconds. Keeping one
+  // clock and converting at the boundary is the only way both stay right: mixing the two
+  // made every real ID token look expired, which no test that stubs `fetch` could see.
+  const now = options.now ?? (() => Math.floor(Date.now() / 1000));
+  const nowMs = () => now() * 1000;
   const fetchImpl = options.fetch ?? fetch;
   let discovery: { at: number; value: OidcDiscovery } | undefined;
   let jwks: (() => Promise<JwkSet>) | undefined;
 
   async function discover(): Promise<OidcDiscovery> {
     if (!enabled) throw new Error("oidc is not configured");
-    if (discovery && now() - discovery.at < 10 * 60 * 1000) return discovery.value;
+    if (discovery && now() - discovery.at < 10 * 60) return discovery.value;
 
-    const url = `${issuer.replace(/\/+$/, "")}/.well-known/openid-configuration`;
+    const internal = options.internalUrl?.replace(/\/+$/, "");
+    const url = `${internal ?? issuer.replace(/\/+$/, "")}/.well-known/openid-configuration`;
     const response = await fetchImpl(url, {
       headers: { accept: "application/json" },
       signal: AbortSignal.timeout(5000),
@@ -118,15 +148,27 @@ export function createOidcService(options: OidcOptions): OidcService {
     // A discovery document for a different issuer is a mix-up attack.
     if (body.issuer !== issuer) throw new Error("oidc issuer mismatch");
 
+    /** Only endpoints this process calls are rewritten; the browser's is left alone. */
+    const viaInternal = (endpoint: string): string => {
+      if (!internal) return endpoint;
+      const publicBase = issuer.replace(/\/+$/, "");
+      return endpoint.startsWith(publicBase)
+        ? `${internal}${endpoint.slice(publicBase.length)}`
+        : endpoint;
+    };
+
     const value: OidcDiscovery = {
       issuer: body.issuer,
       authorization_endpoint: body.authorization_endpoint,
-      token_endpoint: body.token_endpoint,
-      jwks_uri: body.jwks_uri,
+      token_endpoint: viaInternal(body.token_endpoint),
+      jwks_uri: viaInternal(body.jwks_uri),
       token_endpoint_auth_methods_supported: body.token_endpoint_auth_methods_supported,
+      ...(typeof body.end_session_endpoint === "string"
+        ? { end_session_endpoint: body.end_session_endpoint }
+        : {}),
     };
     discovery = { at: now(), value };
-    jwks = createJwksFetcher(value.jwks_uri, { fetch: fetchImpl, now });
+    jwks = createJwksFetcher(value.jwks_uri, { fetch: fetchImpl, now: nowMs });
     return value;
   }
 
@@ -143,6 +185,8 @@ export function createOidcService(options: OidcOptions): OidcService {
       url.searchParams.set("scope", "openid profile email");
       url.searchParams.set("state", input.state);
       url.searchParams.set("nonce", input.nonce);
+      if (input.prompt) url.searchParams.set("prompt", input.prompt);
+      if (input.loginHint) url.searchParams.set("login_hint", input.loginHint);
       const digest = await crypto.subtle.digest(
         "SHA-256",
         new TextEncoder().encode(input.verifier),
@@ -190,9 +234,29 @@ export function createOidcService(options: OidcOptions): OidcService {
       return payload.id_token;
     },
 
+    async logoutUrl(input) {
+      if (!enabled) return undefined;
+      let doc: OidcDiscovery;
+      try {
+        doc = await discover();
+      } catch {
+        // A provider that cannot be discovered must not make sign-out fail: the local
+        // session is already gone, and that is the part Korrekt controls.
+        return undefined;
+      }
+      if (!doc.end_session_endpoint) return undefined;
+
+      const url = new URL(doc.end_session_endpoint);
+      url.searchParams.set("client_id", clientId);
+      if (input.postLogoutRedirectUri) {
+        url.searchParams.set("post_logout_redirect_uri", input.postLogoutRedirectUri);
+      }
+      return url.toString();
+    },
+
     async verifyIdToken(idToken, nonce) {
       const doc = await discover();
-      if (!jwks) jwks = createJwksFetcher(doc.jwks_uri, { fetch: fetchImpl, now });
+      if (!jwks) jwks = createJwksFetcher(doc.jwks_uri, { fetch: fetchImpl, now: nowMs });
 
       const result = await verifyJwt(idToken, {
         issuer: doc.issuer,
@@ -212,11 +276,14 @@ export function createOidcService(options: OidcOptions): OidcService {
       const name = stringClaim(claims, "name");
       const login = preferred ?? (email ? email.split("@")[0] : undefined) ?? name ?? sub;
 
+      const emailVerified = claims.email_verified;
+
       return {
         sub,
         login,
         name,
         email,
+        ...(typeof emailVerified === "boolean" ? { emailVerified } : {}),
         groups: groupsClaim(claims, options.groupsClaim),
       };
     },

@@ -9,6 +9,7 @@ RUN bun install --frozen-lockfile
 COPY tsconfig.json ./
 COPY src ./src
 COPY scripts ./scripts
+COPY dev ./dev
 COPY tests ./tests
 
 ENV NODE_ENV=production

@@ -45,7 +45,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Git over HTTPS | ✅ |
 | Git over SSH | ⚠️ excluded by decision (D1, D20) |
 | Personal access tokens | ✅ mintable and revocable from the CLI and the UI |
-| OIDC / SSO sign-in | ✅ authorization code flow with PKCE, state and nonce; the development login stays available when no issuer is configured |
+| OIDC / SSO sign-in | ✅ authorization code flow with PKCE, state and nonce; unverified addresses refused; RP-initiated logout; split-horizon discovery via `KORREKT_OIDC_INTERNAL_URL`; silent renew not yet implemented; a real development provider ships in `dev/idp` |
 | 2FA | ⚠️ delegated to the IdP |
 | Anonymous read of public repos | ✅ read and clone without a token; private repositories stay claims-only (D31) |
 

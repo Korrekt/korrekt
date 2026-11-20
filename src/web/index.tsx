@@ -319,7 +319,10 @@ export function createWeb(deps: WebDeps): Hono {
   web.get("/login", async (c) => {
     const next = safeNext(c.req.query("next"));
 
-    if (deps.oidc?.enabled) {
+    // With SSO configured the page is a redirect. When development sign-in is also on,
+    // the page renders both choices instead: a dev build that hides its own login behind a
+    // provider round trip is a dev build nobody uses.
+    if (deps.oidc?.enabled && (!deps.devLogin || c.req.query("sso") === "1")) {
       if (!deps.session.enabled || !oidcState.enabled) {
         return c.text("KORREKT_SESSION_SECRET is not configured\n", 500);
       }
@@ -398,6 +401,12 @@ export function createWeb(deps: WebDeps): Hono {
       return fail("Sign-in could not be completed.", 502);
     }
     if (!identity) return fail("The identity provider returned an invalid token.");
+    // Email is a notification channel, so an address the provider says is unverified is
+    // refused here rather than used later: mailing an address nobody proved they own is
+    // how a forge becomes a spam relay.
+    if (identity.email && identity.emailVerified === false) {
+      return fail("The identity provider says your email address is unverified.", 403);
+    }
 
     const token = await deps.session.issue(
       {
@@ -673,11 +682,20 @@ export function createWeb(deps: WebDeps): Hono {
       auditWeb(c, deps, {
         action: "session.logout",
         claims,
-        detail: { method: "browser" },
+        detail: { method: deps.oidc?.enabled ? "oidc" : "browser" },
       });
     }
     c.header("Set-Cookie", deps.session.clearCookie());
-    return c.redirect("/", 303);
+
+    // Signing out of Korrekt while the provider still holds a session means the next
+    // visit silently signs back in, which nobody expects from "sign out".
+    const logout =
+      deps.oidc?.enabled === true
+        ? await deps.oidc
+            .logoutUrl({ postLogoutRedirectUri: `${deps.publicUrl}/` })
+            .catch(() => undefined)
+        : undefined;
+    return c.redirect(logout ?? "/", 303);
   });
 
   web.get("/settings", (c) => c.redirect("/settings/profile", 303));
