@@ -301,13 +301,10 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
   object-fit: cover;
   vertical-align: middle;
 }
+/* The header is always black, so the avatar keeps a dark border whatever the theme. */
 .site-header .avatar {
-  background: #ffffff;
-  border-color: #ffffff;
-  color: #0a0a0a;
-  width: 2rem !important;
-  height: 2rem !important;
-  font-size: 0.75rem !important;
+  background: #141414;
+  border-color: #404040;
 }
 /* Icons are inline SVG on a 16-unit grid; they take the colour of the text they sit in. */
 .icon { display: inline-block; flex: 0 0 auto; vertical-align: -0.15em; }

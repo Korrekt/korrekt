@@ -110,6 +110,10 @@ The shell is GitHub's shape, with our own furniture:
   claim that can create one.
 - The account menu carries "Your repositories" and "Your groups" before the settings
   entries, because those are destinations, not configuration.
+- The account avatar is the same image the rest of the product uses — the uploaded face or
+  its content-hashed tile — never a letter in a box. The shell reads the version hash from
+  the store (synchronously, and tolerantly: a route with no store still renders) so a new
+  upload appears in the header immediately.
 
 ## Structure
 

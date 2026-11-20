@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 
 import { Icon } from "./icons";
+import { Avatar } from "./pages";
 
 declare module "hono" {
   interface ContextRenderer {
@@ -58,6 +59,8 @@ export function Layout(props: {
   theme?: "light" | "dark";
   /** Where the header toggle sends you back to. */
   next?: string;
+  /** Content hash of the viewer's avatar; absent falls back to the generated tile. */
+  viewerAvatar?: string;
   children?: Child;
 }) {
   const title = props.title ? `${props.title} · Korrekt` : "Korrekt";
@@ -73,7 +76,7 @@ export function Layout(props: {
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#000000" />
         <title>{title}</title>
-        <link rel="stylesheet" href="/assets/app.css?v=61" />
+        <link rel="stylesheet" href="/assets/app.css?v=62" />
       </head>
       <body class={props.bare ? "auth-body" : undefined}>
         {props.bare ? (
@@ -135,9 +138,14 @@ export function Layout(props: {
                     </a>
                     <details class="account-menu">
                       <summary class="account-summary">
-                        <span class="avatar" aria-hidden="true">
-                          {props.viewer.login.slice(0, 1).toUpperCase()}
-                        </span>
+                        {/* The same face as everywhere else. A letter in a white box
+                            read as a zero, and it was the only place the real avatar
+                            was not used. */}
+                        <Avatar
+                          login={props.viewer.login}
+                          size={28}
+                          version={props.viewerAvatar}
+                        />
                         <span class="account-login">{props.viewer.login}</span>
                         <Icon name="chevron-down" size={12} class="chevron" />
                       </summary>

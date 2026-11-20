@@ -295,11 +295,18 @@ export function createWeb(deps: WebDeps): Hono {
       (props, c) => {
         const theme = cookieValue(c.req.header("cookie"), THEME_COOKIE);
         const url = new URL(c.req.url);
+        // The store read is synchronous, so the shell can show the same face the pages do.
+        // It is also the one lookup the shell cannot fail on: a route with no store
+        // behind it must still render a page.
+        const avatar = props.viewer
+          ? deps.deps.store?.avatars?.get(props.viewer.login.toLowerCase())
+          : undefined;
         return (
           <Layout
             {...props}
             theme={theme === "light" || theme === "dark" ? theme : undefined}
             next={`${url.pathname}${url.search}`}
+            viewerAvatar={avatar?.hash}
           />
         );
       },
