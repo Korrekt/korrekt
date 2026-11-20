@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 
 import type { Hono } from "hono";
 
-import { retentionFromEnv } from "../../ci/queue";
+import { reapAll, retentionFromEnv, runRetention } from "../../ci/queue";
 import { config } from "../../config";
 import { auditCsv, selectAudit, type AuditQuery } from "../../lib/audit";
 import { membershipSource } from "../../policy/access";
@@ -297,6 +297,21 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       })),
     ),
   );
+
+  /**
+   * Run the housekeeping timers now: the retention pass and the reaper (docs/0003).
+   *
+   * The timers run hourly because that is the right cadence, not because an operator should
+   * have to wait an hour to see what a pass would do. This is the same code path the timers
+   * call, with the same logging, so a run here is not a rehearsal — and it costs nothing
+   * when there is nothing to prune.
+   */
+  api.post("/admin/maintenance", (c) => {
+    const at = deps.now();
+    const retention = runRetention(deps.store, at, retentionFromEnv());
+    const reap = reapAll(deps.store, { now: at, publicUrl: deps.publicUrl });
+    return sendJson(c, { at, retention, reap });
+  });
 
   /**
    * The read-only instance report: what is here, how much disk it takes, and whether the

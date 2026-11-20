@@ -362,4 +362,35 @@ describe("the admin API", () => {
     });
     expect(byKey.get("beta")).toMatchObject({ membership_source: "idp", members: 0, admins: 0 });
   });
+
+  // The timers run hourly, which is the right cadence but a bad way to find out whether a
+  // pass does what the settings say. This is the same code path, from the same process.
+  test("maintenance runs the retention pass and the reaper on demand", async () => {
+    const { api, store } = fixture();
+    const response = await api.request(
+      new Request("http://api.github.localhost/admin/maintenance", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token(ADMIN)}` },
+      }),
+    );
+    expect(response.status).toBe(200);
+
+    const body = (await response.json()) as any;
+    expect(body.retention).toMatchObject({ repositories: expect.any(Number), runs: 0 });
+    // The queued run keeps its jobs (retention never touches a live run), and the reaper
+    // re-queues the job whose lease expired rather than leaving it running forever.
+    expect(body.reap).toMatchObject({ requeued: 1 });
+    expect(store.repo("acme/widgets").jobs.get("lint")?.status).toBe("queued");
+  });
+
+  test("maintenance is not found for a caller who is not an admin", async () => {
+    const { api } = fixture();
+    const response = await api.request(
+      new Request("http://api.github.localhost/admin/maintenance", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token([])}` },
+      }),
+    );
+    expect(response.status).toBe(404);
+  });
 });
