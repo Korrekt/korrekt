@@ -32,6 +32,7 @@ import {
   DashboardPage,
   GroupIssuesPage,
   RunPage,
+  type GroupDeliverySummary,
   RunsPage,
   SessionsPage,
   type DashboardItem,
@@ -2139,15 +2140,66 @@ export function createWeb(deps: WebDeps): Hono {
         c,
         `/orgs/${group}/membership-source`,
       )) ?? { membership_source: "idp", members: [], admins: [] };
+    const canAdmin = isGroupAdminClaims(accessOf(claims), group);
+
+    // The hooks routes answer 403 to anyone but a group admin; an ordinary member sees the
+    // page without the section rather than an error.
+    interface HookJson {
+      id: number;
+      config: { url: string };
+      events: string[];
+      active: boolean;
+      last_response?: { code: number | null };
+    }
+    interface DeliveryJson {
+      guid: string;
+      event: string;
+      status: string;
+      status_code: number;
+      created_at: string;
+      error?: string;
+    }
+
+    const hooks = canAdmin
+      ? ((await apiJson<HookJson[]>(c, `/orgs/${group}/hooks`)) ?? [])
+      : [];
+
+    const deliveries: GroupDeliverySummary[] = [];
+    for (const hook of hooks.slice(0, 20)) {
+      const listed =
+        (await apiJson<DeliveryJson[]>(c, `/orgs/${group}/hooks/${hook.id}/deliveries`)) ?? [];
+      for (const delivery of listed.slice(0, 5)) {
+        deliveries.push({
+          hookId: String(hook.id),
+          event: delivery.event,
+          ok: delivery.status === "OK",
+          status: delivery.status_code,
+          at: Math.floor(new Date(delivery.created_at).getTime() / 1000),
+          ...(delivery.error ? { error: delivery.error } : {}),
+        });
+      }
+    }
+    deliveries.sort((left, right) => right.at - left.at);
+
     return c.render(
       <GroupSettingsPage
         group={org}
-        canAdmin={isGroupAdminClaims(accessOf(claims), group)}
+        canAdmin={canAdmin}
         membership={{
           source: source.membership_source === "korrekt" ? "korrekt" : "idp",
           members: source.members,
           admins: source.admins,
         }}
+        webhooks={hooks.map((hook) => ({
+          id: String(hook.id),
+          url: hook.config.url,
+          events: hook.events,
+          active: hook.active,
+          ...(typeof hook.last_response?.code === "number"
+            ? { lastStatus: hook.last_response.code }
+            : {}),
+        }))}
+        deliveries={deliveries.slice(0, 10)}
       />,
       { title: `${org.name || group} settings`, viewer: login ? { login } : null },
     );
@@ -2196,6 +2248,61 @@ export function createWeb(deps: WebDeps): Hono {
       return c.newResponse(`${message}\n`, response.status as never);
     }
     return c.redirect(`/groups/${group}/settings`, 303);
+  });
+
+  web.post("/groups/:group/settings/hooks", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const form = await c.req.parseBody();
+    const events = form.events === undefined
+      ? ["push"]
+      : Array.isArray(form.events)
+        ? form.events.map(String)
+        : [String(form.events)];
+
+    const response = await apiCall(c, `/orgs/${group}/hooks`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        events,
+        active: true,
+        config: {
+          url: String(form.url ?? "").trim(),
+          content_type: "json",
+          ...(String(form.secret ?? "") ? { secret: String(form.secret) } : {}),
+        },
+      }),
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as { message?: string };
+      return c.newResponse(`${body.message ?? "Could not add the webhook"}\n`, response.status as never);
+    }
+    return c.redirect(`/groups/${group}/settings#webhooks`, 303);
+  });
+
+  web.post("/groups/:group/settings/hooks/:id/delete", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const response = await apiCall(c, `/orgs/${group}/hooks/${c.req.param("id")}`, {
+      method: "DELETE",
+    });
+    if (!response.ok) {
+      return c.newResponse("Could not delete the webhook\n", response.status as never);
+    }
+    return c.redirect(`/groups/${group}/settings#webhooks`, 303);
+  });
+
+  web.post("/groups/:group/settings/hooks/:id/ping", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const response = await apiCall(c, `/orgs/${group}/hooks/${c.req.param("id")}/pings`, {
+      method: "POST",
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as { message?: string };
+      return c.newResponse(`${body.message ?? "Could not send the ping"}\n`, response.status as never);
+    }
+    return c.redirect(`/groups/${group}/settings#webhooks`, 303);
   });
 
   web.post("/groups/:group/settings", async (c) => {

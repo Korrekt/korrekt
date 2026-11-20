@@ -235,6 +235,15 @@ export function iso(seconds: number | undefined): string {
   return new Date((seconds ?? 0) * 1000).toISOString();
 }
 
+/**
+ * `iso` for webhook deliveries, which were written with a millisecond clock until that
+ * was fixed. Reading them back as seconds put the delivery log in the year 58857; this
+ * recognises the old shape instead of leaving a page of nonsense dates behind.
+ */
+export function isoDelivery(when: number): string {
+  return iso(when > 100_000_000_000 ? Math.floor(when / 1000) : when);
+}
+
 export function numericId(value: string): number {
   const hex = new Bun.CryptoHasher("sha256").update(value).digest("hex");
   return Number.parseInt(hex.slice(0, 8), 16) % 2_000_000_000;

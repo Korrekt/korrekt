@@ -10,6 +10,7 @@ import {
   auditRequest,
   apiUrl,
   iso,
+  isoDelivery,
   loadRepo,
   paginate,
   pagination,
@@ -84,7 +85,7 @@ function deliveryJson(deps: ApiDeps, key: string, delivery: WebhookDeliveryRecor
     event: delivery.event,
     action: delivery.action ?? null,
     duration: delivery.durationMs,
-    created_at: iso(delivery.createdAt),
+    created_at: isoDelivery(delivery.createdAt),
     url: apiUrl(deps, `/repos/${key}/hooks/${delivery.webhookId}/deliveries/${delivery.id}`),
     request: {
       headers: { "content-type": "application/json" },

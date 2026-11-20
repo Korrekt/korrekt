@@ -790,10 +790,29 @@ export interface GroupMembership {
   admins: string[];
 }
 
+export interface GroupHookSummary {
+  id: string;
+  url: string;
+  events: string[];
+  active: boolean;
+  lastStatus?: number;
+}
+
+export interface GroupDeliverySummary {
+  hookId: string;
+  event: string;
+  ok: boolean;
+  status: number;
+  at: number;
+  error?: string;
+}
+
 export function GroupSettingsPage(props: {
   group: GroupSummary;
   canAdmin: boolean;
   membership: GroupMembership;
+  webhooks?: GroupHookSummary[];
+  deliveries?: GroupDeliverySummary[];
 }) {
   const korrekt = props.membership.source === "korrekt";
   const roster = [...new Set([...props.membership.members, ...props.membership.admins])].sort();
@@ -805,6 +824,9 @@ export function GroupSettingsPage(props: {
       items={[
         { key: "general", label: "General", href: `/groups/${props.group.login}/settings` },
         { key: "teams", label: "Teams", href: `/groups/${props.group.login}/teams` },
+        ...(props.canAdmin
+          ? [{ key: "webhooks", label: "Webhooks", href: `/groups/${props.group.login}/settings#webhooks` }]
+          : []),
         ...(props.canAdmin
           ? [
               {
@@ -969,6 +991,115 @@ export function GroupSettingsPage(props: {
           </p>
         )}
       </section>
+
+      {props.canAdmin ? (
+        <section class="settings-section" id="webhooks" aria-labelledby="group-hooks-heading">
+          <h2 id="group-hooks-heading">Webhooks</h2>
+          <p class="muted">
+            One hook here receives the events of every repository this group owns, instead
+            of one hook per repository. Deliveries are signed with the secret you give, and
+            the same delivery log is kept.
+          </p>
+
+          {(props.webhooks ?? []).length === 0 ? (
+            <Empty>No webhooks yet.</Empty>
+          ) : (
+            <ul class="simple-list">
+              {(props.webhooks ?? []).map((hook) => (
+                <li>
+                  <div>
+                    <code>{hook.url}</code>
+                    <div class="muted">
+                      {hook.events.join(", ")}
+                      {hook.active ? "" : " · paused"}
+                      {hook.lastStatus === undefined
+                        ? " · never delivered"
+                        : ` · last response ${hook.lastStatus || "none"}`}
+                    </div>
+                  </div>
+                  <div class="hook-actions">
+                    <form method="post" action={`/groups/${props.group.login}/settings/hooks/${hook.id}/ping`}>
+                      <button class="button" type="submit">
+                        Send a ping
+                      </button>
+                    </form>
+                    <form method="post" action={`/groups/${props.group.login}/settings/hooks/${hook.id}/delete`}>
+                      <button class="button danger" type="submit">
+                        Delete
+                      </button>
+                    </form>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {(props.deliveries ?? []).length > 0 ? (
+            <>
+              <h3>Recent deliveries</h3>
+              <table class="issue-board webhook-table">
+                <caption class="visually-hidden">The last deliveries of this group's hooks</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Result</th>
+                    <th scope="col">Event</th>
+                    <th scope="col" class="col-assignee">Response</th>
+                    <th scope="col" class="col-updated">When</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(props.deliveries ?? []).map((delivery) => (
+                    <tr>
+                      <td class="col-state">
+                        <span class={`issue-state ${delivery.ok ? "closed" : "open"}`}>
+                          <span aria-hidden="true">{delivery.ok ? "✓" : "✕"}</span>
+                          <span class="visually-hidden">{delivery.ok ? "delivered" : "failed"}</span>
+                        </span>
+                      </td>
+                      <td>{delivery.event}</td>
+                      <td class="col-assignee">
+                        {/* The raw error is a sentence; a page of it helps nobody. */}
+                        {delivery.status === 0
+                          ? (delivery.error ?? "no response").slice(0, 90)
+                          : delivery.status}
+                      </td>
+                      <td class="col-updated">
+                        <RelativeTime value={delivery.at * 1000} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          ) : null}
+
+          <h3>Add a webhook</h3>
+          <form method="post" action={`/groups/${props.group.login}/settings/hooks`} class="stack narrow-form">
+            <label>
+              Payload URL
+              <input name="url" type="url" required placeholder="https://example.com/hook" />
+            </label>
+            <label>
+              Secret
+              <input name="secret" type="password" placeholder="used to sign each delivery" />
+            </label>
+            <fieldset class="check-group">
+              <legend>Events</legend>
+              {["push", "issues", "issue_comment", "pull_request", "release"].map((event) => (
+                <label class="check">
+                  <input type="checkbox" name="events" value={event} checked={event === "push"} /> {event}
+                </label>
+              ))}
+              <label class="check">
+                <input type="checkbox" name="events" value="*" /> everything
+              </label>
+            </fieldset>
+            <button class="button primary" type="submit">
+              Add webhook
+            </button>
+          </form>
+        </section>
+      ) : null}
 
       {props.canAdmin ? (
         <section class="settings-section danger-zone" aria-labelledby="group-danger-heading">

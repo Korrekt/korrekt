@@ -37,6 +37,8 @@ import type {
   WatchRecord,
   MergeQueueRecord,
   WebhookDeliveryRecord,
+  GroupWebhookDeliveryRecord,
+  GroupWebhookRecord,
   WebhookRecord,
 } from "./types";
 
@@ -161,6 +163,14 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
   const avatars = global.add<AvatarRecord>("avatars", "avatars.jsonl");
   const sessions = global.add<SessionRecord>("sessions", "sessions.jsonl");
   const follows = global.add<FollowRecord>("follows", "follows.jsonl");
+  const groupWebhooks = global.add<GroupWebhookRecord>(
+    "groupWebhooks",
+    "group-webhooks.jsonl",
+  );
+  const groupWebhookDeliveries = global.add<GroupWebhookDeliveryRecord>(
+    "groupWebhookDeliveries",
+    "group-webhook-deliveries.jsonl",
+  );
   global.load();
 
   const repos = new Map<string, RepoStore>();
@@ -279,6 +289,8 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     avatars,
     sessions,
     follows,
+    groupWebhooks,
+    groupWebhookDeliveries,
     repo,
 
     avatarDir() {

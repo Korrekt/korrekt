@@ -88,7 +88,8 @@ function fixture(options: { allowPrivate: boolean }) {
     publicUrl: "http://github.localhost",
     secretKey: SESSION_SECRET,
     allowPrivate: options.allowPrivate,
-    now: () => NOW * 1000,
+    // Seconds, like the store: a millisecond clock here put the delivery log in 58857.
+    now: () => NOW,
   });
 
   const deps: ApiDeps = {
@@ -237,5 +238,136 @@ describe("webhook secret storage", () => {
     expect(await box.open(sealed)).toBe("s3cret");
     expect(await box.open(`${sealed}x`)).toBeUndefined();
     expect(await box.open("")).toBeUndefined();
+  });
+});
+
+describe("group webhooks", () => {
+  test("a group hook sees every repository the group owns, and nothing else", async () => {
+    const { api, store, webhooks } = fixture({ allowPrivate: true });
+    const url = `http://127.0.0.1:${target.port}/hook`;
+
+    const created = await api.request(
+      request("/orgs/acme/hooks", {
+        method: "POST",
+        body: JSON.stringify({ events: ["push"], config: { url, secret: "s3cret" } }),
+      }),
+    );
+    expect(created.status).toBe(201);
+    const hook = (await created.json()) as { id: number; type: string };
+    expect(hook.type).toBe("Organization");
+
+    // A repository push reaches the group hook with the organization in the payload.
+    webhooks.emit({
+      repo: "acme/widgets",
+      event: "push",
+      actor: { sub: "user-1", login: "octocat" },
+      data: { ref: "refs/heads/main" },
+    });
+
+    for (let attempt = 0; attempt < 50 && store.groupWebhookDeliveries.list().length === 0; attempt++) {
+      await Bun.sleep(10);
+    }
+
+    const deliveries = store.groupWebhookDeliveries.list();
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries[0]!.group).toBe("acme");
+    expect(deliveries[0]!.webhookId).toBe(String(hook.id));
+
+    const payload = JSON.parse(lastBody) as {
+      organization?: { login: string };
+      repository?: { full_name: string };
+    };
+    expect(payload.organization?.login).toBe("acme");
+    expect(payload.repository?.full_name).toBe("acme/widgets");
+    expect(lastHeaders.get("x-github-hook-installation-target-type")).toBe("organization");
+
+    // The signature is the same scheme as a repository hook, over the same bytes.
+    const expected = new Bun.CryptoHasher("sha256", "s3cret").update(lastBody).digest("hex");
+    expect(lastHeaders.get("x-hub-signature-256")).toBe(`sha256=${expected}`);
+
+    // A repository in another group does not reach it.
+    store.repositories.put(
+      {
+        id: "other/widget",
+        key: "other/widget",
+        description: "",
+        private: false,
+        archived: false,
+        defaultBranch: "main",
+        createdAt: NOW,
+        updatedAt: NOW,
+        createdBy: { sub: "user-1", login: "octocat" },
+        version: 1,
+      },
+      0,
+    );
+    webhooks.emit({ repo: "other/widget", event: "push", data: { ref: "refs/heads/main" } });
+    await Bun.sleep(50);
+    expect(store.groupWebhookDeliveries.list()).toHaveLength(1);
+
+    const listed = (await (await api.request(request(`/orgs/acme/hooks/${hook.id}/deliveries`))).json()) as Array<{
+      status: string;
+    }>;
+    expect(listed).toHaveLength(1);
+    expect(listed[0]!.status).toBe("OK");
+
+    const deleted = await api.request(
+      request(`/orgs/acme/hooks/${hook.id}`, { method: "DELETE" }),
+    );
+    expect(deleted.status).toBe(204);
+    expect(store.groupWebhooks.list()).toHaveLength(0);
+    // Deleting a hook deletes its delivery log with it.
+    expect(store.groupWebhookDeliveries.list()).toHaveLength(0);
+  });
+
+  test("only a group admin may install one", async () => {
+    const { api } = fixture({ allowPrivate: true });
+    const outsider = new Request("http://github.localhost/orgs/other/hooks", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token()}`, "content-type": "application/json" },
+      body: JSON.stringify({ config: { url: "http://example.test/hook" } }),
+    });
+    expect((await api.request(outsider)).status).toBe(403);
+  });
+
+  test("a ping needs a repository to describe", async () => {
+    const { api, store } = fixture({ allowPrivate: true });
+    store.repositories.delete("acme/widgets", store.repositories.get("acme/widgets")!.version);
+
+    const created = await api.request(
+      request("/orgs/acme/hooks", {
+        method: "POST",
+        body: JSON.stringify({ config: { url: `http://127.0.0.1:${target.port}/hook` } }),
+      }),
+    );
+    const hook = (await created.json()) as { id: number };
+    const ping = await api.request(request(`/orgs/acme/hooks/${hook.id}/pings`, { method: "POST" }));
+    expect(ping.status).toBe(422);
+    expect(await ping.text()).toContain("no repository");
+  });
+});
+
+describe("delivery timestamps", () => {
+  test("are recorded in seconds, which is what every projection assumes", async () => {
+    const { store, webhooks } = fixture({ allowPrivate: true });
+    const hook = {
+      id: "321",
+      url: `http://127.0.0.1:${target.port}/hook`,
+      events: ["push"],
+      active: true,
+      secretCiphertext: "",
+      createdAt: NOW,
+      updatedAt: NOW,
+      version: 1,
+    };
+    store.repo("acme/widgets").webhooks.put(hook, 0);
+
+    const delivery = await webhooks.deliver({
+      repo: "acme/widgets",
+      webhook: hook,
+      event: "push",
+    });
+    // A millisecond clock here renders as the year 58857 in every delivery list.
+    expect(delivery.createdAt).toBe(NOW);
   });
 });

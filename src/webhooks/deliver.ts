@@ -37,6 +37,8 @@ export interface WebhookEventInput {
 
 export interface WebhookDeliveryInput extends WebhookEventInput {
   webhook: WebhookRecord;
+  /** Set when this hook belongs to a group rather than to the repository itself. */
+  group?: string;
 }
 
 export interface WebhookDispatcher {
@@ -54,6 +56,11 @@ export interface WebhookDispatcherOptions {
   /** Key material for encrypting signing secrets; absent means no secret storage. */
   secretKey: string | undefined;
   allowPrivate: boolean;
+  /**
+   * Unix seconds, like every other clock in the store. Delivery records are rendered with
+   * `iso()`, which assumes seconds; a millisecond clock here put the delivery log in the
+   * year 58857.
+   */
   now?: () => number;
   fetch?: typeof fetch;
 }
@@ -89,6 +96,17 @@ function repositoryJson(publicUrl: string, meta: RepositoryMeta) {
     created_at: iso(meta.createdAt),
     updated_at: iso(meta.updatedAt),
     pushed_at: iso(meta.updatedAt),
+  };
+}
+
+function organizationJson(publicUrl: string, group: string) {
+  return {
+    login: group,
+    id: hashId(`group:${group}`),
+    node_id: `O_${hashId(`group:${group}`)}`,
+    url: `${publicUrl}/api/v3/orgs/${group}`,
+    html_url: `${publicUrl}/groups/${group}`,
+    description: null,
   };
 }
 
@@ -179,51 +197,87 @@ export function webhookSignature(secret: string, body: string): string {
 
 export function createWebhookDispatcher(options: WebhookDispatcherOptions): WebhookDispatcher {
   const store = options.store;
-  const now = options.now ?? Date.now;
+  const now = options.now ?? (() => Math.floor(Date.now() / 1000));
   const fetchImpl = options.fetch ?? fetch;
   const secrets: WebhookSecretBox = createWebhookSecretBox(options.secretKey);
 
-  function recordDelivery(repo: string, record: WebhookDeliveryRecord): void {
-    const scope = store.repo(repo);
+  /**
+   * Where a hook's deliveries and status live. A repository hook is scoped to its
+   * repository; a group hook has no single repository, so it lives globally and every
+   * delivery carries the group it belongs to.
+   */
+  function scopeFor(repo: string, group?: string) {
+    if (!group) {
+      const scoped = store.repo(repo);
+      return {
+        hooks: scoped.webhooks,
+        deliveries: scoped.webhookDeliveries,
+        targetType: "repository",
+        targetId: hashId(repo),
+        wrap: (record: WebhookDeliveryRecord) => record as WebhookDeliveryRecord & { group?: string },
+      };
+    }
+    return {
+      hooks: store.groupWebhooks,
+      deliveries: store.groupWebhookDeliveries,
+      targetType: "organization",
+      targetId: hashId(`group:${group}`),
+      wrap: (record: WebhookDeliveryRecord) =>
+        ({ ...record, group }) as WebhookDeliveryRecord & { group?: string },
+    };
+  }
+
+  function recordDelivery(repo: string, record: WebhookDeliveryRecord, group?: string): void {
+    const scope = scopeFor(repo, group);
     try {
-      scope.webhookDeliveries.put(record, 0);
+      scope.deliveries.put(scope.wrap(record), 0);
     } catch (error) {
       log.warn("could not record webhook delivery", { error });
       return;
     }
 
-    const stale = scope.webhookDeliveries
+    const stale = scope.deliveries
       .list()
       .filter((entry) => entry.webhookId === record.webhookId)
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(DELIVERIES_PER_HOOK);
     for (const entry of stale) {
       try {
-        scope.webhookDeliveries.delete(entry.id, entry.version);
+        scope.deliveries.delete(entry.id, entry.version);
       } catch {
         // A concurrent prune already removed it.
       }
     }
   }
 
-  function rememberStatus(repo: string, webhookId: string, status: number, at: number): void {
-    const scope = store.repo(repo);
-    const current = scope.webhooks.get(webhookId);
+  function rememberStatus(
+    repo: string,
+    webhookId: string,
+    status: number,
+    at: number,
+    group?: string,
+  ): void {
+    const scope = scopeFor(repo, group);
+    const current = scope.hooks.get(webhookId);
     if (!current) return;
     try {
-      scope.webhooks.put({
-        ...current,
-        lastStatus: status,
-        lastDeliveredAt: at,
-        version: current.version + 1,
-      });
+      scope.hooks.put(
+        {
+          ...current,
+          lastStatus: status,
+          lastDeliveredAt: at,
+          version: current.version + 1,
+        },
+        current.version,
+      );
     } catch (error) {
       log.warn("could not update webhook status", { error });
     }
   }
 
   async function perform(input: WebhookDeliveryInput): Promise<WebhookDeliveryRecord> {
-    const { repo, webhook, event, action, actor, data, rawBody, redeliveryOf } = input;
+    const { repo, webhook, group, event, action, actor, data, rawBody, redeliveryOf } = input;
+    const scope = scopeFor(repo, group);
     const deliveryId = crypto.randomUUID();
     const at = now();
     const repoMeta = store.repositories.get(repo);
@@ -237,6 +291,8 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
         ...(action ? { action } : {}),
         ...(data ?? {}),
         repository: repositoryJson(options.publicUrl, repoMeta),
+        // A group hook sees the same event, and the group is what it was installed for.
+        ...(group ? { organization: organizationJson(options.publicUrl, group) } : {}),
       };
       const sender = senderJson(actor);
       if (sender) payload.sender = sender;
@@ -262,8 +318,8 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
           createdAt: at,
           version: 1,
         };
-        recordDelivery(repo, failed);
-        rememberStatus(repo, webhook.id, 0, at);
+        recordDelivery(repo, failed, group);
+        rememberStatus(repo, webhook.id, 0, at, group);
         return failed;
       }
     }
@@ -287,7 +343,7 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
         createdAt: at,
         version: 1,
       };
-      recordDelivery(repo, failed);
+      recordDelivery(repo, failed, group);
       return failed;
     }
 
@@ -308,8 +364,8 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
         createdAt: at,
         version: 1,
       };
-      recordDelivery(repo, failed);
-      rememberStatus(repo, webhook.id, 0, at);
+      recordDelivery(repo, failed, group);
+      rememberStatus(repo, webhook.id, 0, at, group);
       return failed;
     }
 
@@ -320,8 +376,8 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
       "x-github-event": event,
       "x-github-delivery": deliveryId,
       "x-github-hook-id": webhook.id,
-      "x-github-hook-installation-target-id": String(hashId(repo)),
-      "x-github-hook-installation-target-type": "repository",
+      "x-github-hook-installation-target-id": String(scope.targetId),
+      "x-github-hook-installation-target-type": scope.targetType,
     };
     if (secret !== undefined) headers["x-hub-signature-256"] = webhookSignature(secret, body);
 
@@ -360,19 +416,30 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
       createdAt: completedAt,
       version: 1,
     };
-    recordDelivery(repo, record);
-    rememberStatus(repo, webhook.id, status, completedAt);
+    recordDelivery(repo, record, group);
+    rememberStatus(repo, webhook.id, status, completedAt, group);
     return record;
   }
 
   return {
     emit(input) {
-      const scope = store.repo(input.repo);
-      for (const webhook of scope.webhooks.list()) {
-        if (!webhook.active) continue;
-        if (!webhook.events.includes("*") && !webhook.events.includes(input.event)) continue;
+      const wants = (hook: WebhookRecord) =>
+        hook.active &&
+        (hook.events.includes("*") || hook.events.includes(input.event));
+
+      for (const webhook of store.repo(input.repo).webhooks.list()) {
+        if (!wants(webhook)) continue;
         void perform({ ...input, webhook }).catch((error) => {
           log.warn("webhook delivery failed", { webhook: webhook.id, error });
+        });
+      }
+
+      // A group hook receives every event from the repositories the group owns.
+      const owner = input.repo.split("/")[0]?.toLowerCase() ?? "";
+      for (const hook of store.groupWebhooks.list()) {
+        if (hook.group !== owner || !wants(hook)) continue;
+        void perform({ ...input, webhook: hook, group: owner }).catch((error) => {
+          log.warn("group webhook delivery failed", { webhook: hook.id, group: owner, error });
         });
       }
     },

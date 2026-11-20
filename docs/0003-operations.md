@@ -157,6 +157,21 @@ is small (a few hundred bytes), and `data/global-snapshot.json` plus the JSONL f
 included in the backup. If a queue grows because the relay is gone, draining stops at the
 retry limit and records stop being sent rather than accumulating attempts.
 
+## Group webhooks (D42)
+
+A group hook is stored globally (`group-webhooks.jsonl`) with its deliveries
+(`group-webhook-deliveries.jsonl`), because it has no repository to be scoped to. The
+delivery log keeps the last fifty per hook, same as a repository hook, and carries the same
+signature, `x-github-event` and `x-github-delivery` headers — so a receiver written for
+repository hooks works unchanged.
+
+Two operator notes:
+
+- `KORREKT_WEBHOOK_ALLOW_PRIVATE=1` is what lets a hook target loopback or a private
+  range. It is off by default and should stay off in production; a development stack that
+  receives hooks on the host needs it. The compose file now passes it through.
+- Deleting a hook deletes its deliveries, so the log never outlives the subscription.
+
 ## Merge queue
 
 The queue is in-process and serialized, and it resumes queued entries at

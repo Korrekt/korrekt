@@ -56,7 +56,7 @@ const webhooks = createWebhookDispatcher({
   publicUrl: config.publicUrl,
   secretKey: config.sessionSecret,
   allowPrivate: config.webhookAllowPrivate,
-  now: () => Date.now(),
+  now,
 });
 
 const apiDeps: ApiDeps = {

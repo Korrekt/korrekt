@@ -791,6 +791,26 @@ token; scoped runner registration is the next step and is not pretended here. Le
 ownership is checked against the **account** that leased the job, not the name the worker
 chose for itself, because a self-assigned name is not a credential.
 
+### D42 — A group hook is the repository hook, fanned out by owner
+
+A webhook can be set on a group. It receives the events of every repository the group owns,
+with `organization` added to the payload and `organization` as the installation target. It
+is the same delivery machinery: same signing scheme, same headers, same delivery log, same
+retry-free best-effort semantics.
+
+*Why:* a group with thirty repositories otherwise needs thirty hooks pointing at one URL,
+and the person who has to update that URL has to find all thirty. Installing restrictions
+where the repositories are grouped is the only shape that scales past a handful.
+
+*Consequences:* delivery records for a group hook live in a global bucket, because there is
+no single repository to file them under; the log is capped per hook like the repository
+one. Only a group admin may install, edit or delete one — a hook can post a group's events
+anywhere, which is an administrative decision. A repository hook and a group hook both
+receive the same event, which is correct rather than duplicated: they are two different
+subscribers and the payloads differ by `organization`. Nothing can make a group hook
+observe a repository the group does not own, because the fan-out is keyed on the owner
+prefix, not on a list that could drift.
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
@@ -849,7 +869,8 @@ teams~~ — stored groups and teams, one level, claims still decide access (D32)
 requirements~~ — a flat count plus team rules, additive and free (D33). ~~CLI sign-in~~ — the
 OAuth device flow, as GHES serves it (D34). ~~CI~~ — the forge stores results and leases
 jobs; Korrekt ships a Docker runner, and `.github/workflows` execution is a client concern
-(D39, D41). ~~GitLab compatibility~~ — none, permanently (D40).
+(D39, D41). ~~GitLab compatibility~~ — none, permanently (D40). ~~Webhook scope~~ —
+repository and group, one delivery path (D42).
 
 ## Verification log
 

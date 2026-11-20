@@ -18,6 +18,7 @@ import { registerReleaseRoutes } from "./releases";
 import { registerAdminRoutes } from "./admin";
 import { registerSocialRoutes } from "./social";
 import { registerHookRoutes } from "./hooks";
+import { registerOrgHookRoutes } from "./org-hooks";
 import { registerMergeQueueRoutes } from "./queue";
 import { registerBlameRoutes } from "./blame";
 import { registerRepositoryRoutes } from "./repos";
@@ -116,6 +117,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   registerAdminRoutes(api, deps);
   registerSocialRoutes(api, deps);
   registerHookRoutes(api, deps);
+  registerOrgHookRoutes(api, deps);
   registerMergeQueueRoutes(api, deps);
   registerBlameRoutes(api, deps);
 

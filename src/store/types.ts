@@ -454,6 +454,18 @@ export interface WebhookRecord extends Versioned {
   lastDeliveredAt?: number;
 }
 
+/**
+ * A webhook set on a group rather than on one repository: it receives the events of every
+ * repository the group owns. Stored globally because it has no single repository scope.
+ */
+export interface GroupWebhookRecord extends WebhookRecord {
+  group: string;
+}
+
+export interface GroupWebhookDeliveryRecord extends WebhookDeliveryRecord {
+  group: string;
+}
+
 export interface MergeQueueRecord extends Versioned {
   pullNumber: number;
   /** The head the enqueue saw; a later push fails the entry instead of merging it. */
@@ -630,6 +642,8 @@ export interface Store {
   readonly avatars: Collection<AvatarRecord>;
   readonly sessions: Collection<SessionRecord>;
   readonly follows: Collection<FollowRecord>;
+  readonly groupWebhooks: Collection<GroupWebhookRecord>;
+  readonly groupWebhookDeliveries: Collection<GroupWebhookDeliveryRecord>;
   /** Directory for uploaded avatars, created on demand. */
   avatarDir(): string;
   repo(key: string): RepoStore;

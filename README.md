@@ -278,7 +278,9 @@ These exist because getting them wrong is silent, not because they are style.
   check run per job so required checks block the merge. `bun run runner` is the worker; `docker compose --profile runner
   up -d runner` runs it beside the stack. See [docs/0006-ci.md](docs/0006-ci.md).
 - Releases with notes and binary assets, stored on the data volume.
-- Repository webhooks with signed deliveries, a delivery log and redelivery.
+- Webhooks on a repository **or on a group** — one signed delivery log, a redelivery button
+  and a ping that proves the endpoint and the secret work. A group hook receives the events
+  of every repository the group owns.
 - A serialized merge queue that rechecks the head and protection rules
   immediately before merging.
 - Unified diffs on commits, compares and pull requests, with `.diff`/`.patch`

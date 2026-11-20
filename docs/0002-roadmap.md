@@ -61,7 +61,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Releases | ✅ notes and binary assets |
 | Git LFS | ⚠️ excluded by decision (D20) |
 | Mirroring (pull/push) | ⬜ Enroute can do it; unexposed |
-| Webhooks | ✅ signed deliveries, delivery log and redelivery |
+| Webhooks | ✅ signed deliveries, delivery log and redelivery; on a repository or on a group, so a group with many repositories needs one hook (D42) |
 
 ### Collaboration
 

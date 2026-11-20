@@ -1535,3 +1535,10 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .group-name { display: inline-flex; align-items: center; gap: 0.5rem; }
 .group-identity { display: flex; align-items: center; gap: 1rem; margin: 0.5rem 0 1rem; }
 .group-identity .page-description { margin: 0; }
+.hook-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.check-group { border: 2px solid var(--border); padding: 0.75rem 1rem; display: grid; gap: 0.35rem; }
+.check-group legend { padding: 0 0.35rem; font-weight: 700; }
+.webhook-table { table-layout: fixed; }
+.webhook-table td, .webhook-table th { overflow-wrap: anywhere; }
+.webhook-table .col-assignee { width: 12rem; }
+.webhook-table .col-updated { width: 8rem; }

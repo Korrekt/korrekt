@@ -42,6 +42,9 @@ services:
       # Notification email (D37). Empty means email is off and nothing is queued.
       KORREKT_SMTP_URL: ${KORREKT_SMTP_URL:-}
       KORREKT_MAIL_INTERVAL: ${KORREKT_MAIL_INTERVAL:-15}
+      # Webhooks refuse loopback and private ranges unless this is 1. A dev stack that
+      # receives hooks on the host needs it; a real deployment should not set it.
+      KORREKT_WEBHOOK_ALLOW_PRIVATE: ${KORREKT_WEBHOOK_ALLOW_PRIVATE:-0}
     volumes:
       # Read-only: Enroute generates this key into its data volume on first run
       # with --hooks. Korrekt only ever reads the public half (D13).
