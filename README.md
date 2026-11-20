@@ -252,6 +252,9 @@ These exist because getting them wrong is silent, not because they are style.
   manage in Korrekt — per group. With no identity provider at all, Korrekt is the
   authority: create a group, add people, and they can read and push. With one, claims stay
   authoritative and each group can still opt out of them.
+- A group-wide issue board: every open issue across a group's repositories in one
+  table, filterable by repository, assignee and label, with each row linking to its
+  repository and issue.
 - Notifications for issue and pull-request events, with a list and mark-read — and opt-in
   email through your own SMTP relay, queued and retried so a slow relay never delays the
   comment that caused it. `bun run mail` starts a development sink (SMTP on 2525, viewer on

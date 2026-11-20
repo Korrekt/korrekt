@@ -1453,3 +1453,13 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .check.pending > span[aria-hidden],
 .check.neutral > span[aria-hidden] { color: var(--muted); }
 .check a { font-weight: 700; }
+
+/* Group-wide issue board */
+
+.group-board .col-repo { white-space: nowrap; }
+.group-board .col-repo a { font-weight: 700; }
+
+@media (max-width: 860px) {
+  .group-board .col-repo,
+  .group-board .col-comments { display: none; }
+}

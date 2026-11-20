@@ -68,7 +68,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Feature | Status |
 |---|---|
 | Issues | ✅ conversation, labels, assignees, milestones |
-| Issue board | ✅ dense list with reporter, assignee, milestone, comments and bookmarkable filters by reporter, assignee, label and milestone |
+| Issue board | ✅ dense list with reporter, assignee, milestone, comments and bookmarkable filters by reporter, assignee, label and milestone; plus a **group-wide board** at `/groups/<group>/issues` with a repository column and filters by repository, assignee and label |
 | Groups and teams | ✅ one-level groups; teams with members, maintainers and settings (D32); per-group membership source: IdP claims or a roster managed in Korrekt, so it works with no IdP and with one that sends no groups (D36) |
 | Labels, milestones, assignees | ✅ labels and assignees on issues; milestones with per-milestone progress, close and reopen |
 | Pull requests | ✅ |

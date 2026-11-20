@@ -391,6 +391,9 @@ export function GroupPage(props: {
         actions={
           props.canAdmin ? (
             <>
+              <a class="button" href={`${base}/issues`}>
+                Issues
+              </a>
               <a class="button" href={`${base}/teams`}>
                 Teams
               </a>
@@ -399,9 +402,14 @@ export function GroupPage(props: {
               </a>
             </>
           ) : (
-            <a class="button" href={`${base}/teams`}>
-              Teams
-            </a>
+            <>
+              <a class="button" href={`${base}/issues`}>
+                Issues
+              </a>
+              <a class="button" href={`${base}/teams`}>
+                Teams
+              </a>
+            </>
           )
         }
       />
@@ -3655,5 +3663,184 @@ export function NotificationSettingsPage(props: {
         )}
       </section>
     </SettingsLayout>
+  );
+}
+
+export interface GroupIssueRow {
+  repo: string;
+  number: number;
+  title: string;
+  state: string;
+  labels: Array<{ name: string; color: string }>;
+  user?: { login: string } | null;
+  assignees: Array<{ login: string }>;
+  milestone?: { title: string } | null;
+  comments: number;
+  updated_at: string;
+}
+
+/**
+ * One board across a whole group (D36's group, GitHub's "organisation issues").
+ *
+ * The rows come from each repository's own issue list rather than a second index: there is
+ * still exactly one projection (D7), and the repository column is the only thing this view
+ * adds. Filters are in the query string, so a filtered board is a link someone can paste.
+ */
+export function GroupIssuesPage(props: {
+  group: { login: string; name: string };
+  repos: string[];
+  issues: GroupIssueRow[];
+  state: string;
+  filters: { repo?: string; assignee?: string; label?: string };
+  canWrite: boolean;
+  viewer: string | null;
+}) {
+  const base = `/groups/${props.group.login}`;
+  const query = new URLSearchParams();
+  if (props.state !== "open") query.set("state", props.state);
+  if (props.filters.repo) query.set("repo", props.filters.repo);
+  if (props.filters.assignee) query.set("assignee", props.filters.assignee);
+  if (props.filters.label) query.set("label", props.filters.label);
+  const qs = query.toString();
+  const stateHref = (state: string) => {
+    const next = new URLSearchParams(query);
+    if (state === "open") next.delete("state");
+    else next.set("state", state);
+    const search = next.toString();
+    return `${base}/issues${search ? `?${search}` : ""}`;
+  };
+
+  return (
+    <div class="settings">
+      <PageHeader
+        title={`${props.group.name || props.group.login} issues`}
+        description={`Everything ${props.state === "open" ? "open" : props.state} across ${props.repos.length} ${props.repos.length === 1 ? "repository" : "repositories"}.`}
+        actions={
+          <a class="button" href={base}>
+            Group overview
+          </a>
+        }
+      />
+
+      <form class="board-filters" method="get" action={`${base}/issues`}>
+        <input type="hidden" name="state" value={props.state} />
+        <label>
+          Repository
+          <select name="repo">
+            <option value="">any repository</option>
+            {props.repos.map((repo) => (
+              <option value={repo} selected={props.filters.repo === repo}>
+                {repo}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Assignee
+          <input name="assignee" value={props.filters.assignee ?? ""} placeholder="anyone" />
+        </label>
+        <label>
+          Label
+          <input name="label" value={props.filters.label ?? ""} placeholder="any label" />
+        </label>
+        <div class="board-filter-actions">
+          <button class="button" type="submit">
+            Apply
+          </button>
+          <a class="button" href={`${base}/issues`}>
+            Clear
+          </a>
+        </div>
+      </form>
+
+      <div class="state-tabs">
+        <a
+          class={props.state === "open" ? "state-tab active" : "state-tab"}
+          href={stateHref("open")}
+          aria-current={props.state === "open" ? "page" : undefined}
+        >
+          Open
+        </a>
+        <a
+          class={props.state === "closed" ? "state-tab active" : "state-tab"}
+          href={stateHref("closed")}
+          aria-current={props.state === "closed" ? "page" : undefined}
+        >
+          Closed
+        </a>
+      </div>
+
+      {props.issues.length === 0 ? (
+        <Empty>
+          <p>No issues match this view.</p>
+          <p class="muted">
+            {props.state === "open"
+              ? "Nothing open in this group's repositories."
+              : "Try the open tab."}
+          </p>
+        </Empty>
+      ) : (
+        <table class="issue-board group-board">
+          <caption class="visually-hidden">
+            {props.state} issues across {props.group.name || props.group.login}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">
+                <span class="visually-hidden">State</span>
+              </th>
+              <th scope="col">Issue</th>
+              <th scope="col" class="col-repo">Repository</th>
+              <th scope="col" class="col-assignee">Assignee</th>
+              <th scope="col" class="col-comments">Comments</th>
+              <th scope="col" class="col-updated">Updated</th>
+            </tr>
+          </thead>
+          <tbody>
+            {props.issues.map((issue) => (
+              <tr>
+                <td class="col-state">
+                  <span class={`issue-state ${issue.state}`}>
+                    <span aria-hidden="true">{issue.state === "open" ? "◉" : "✓"}</span>
+                    <span class="visually-hidden">{issue.state}</span>
+                  </span>
+                </td>
+                <td class="col-issue">
+                  <a class="issue-title" href={`/${issue.repo}/issues/${issue.number}`}>
+                    {issue.title}
+                  </a>
+                  <span class="issue-number muted">#{issue.number}</span>
+                  <div class="issue-labels">
+                    {issue.labels.map((label) => (
+                      <span class="label-chip" style={`--label:#${label.color}`}>
+                        {label.name}
+                      </span>
+                    ))}
+                  </div>
+                  <div class="board-mobile-meta muted">
+                    {issue.repo} · {issue.user?.login ?? "unknown"} ·{" "}
+                    {issue.comments} comments
+                  </div>
+                </td>
+                <td class="col-repo">
+                  <a href={`/${issue.repo}`}>{issue.repo.replace(`${props.group.login}/`, "")}</a>
+                </td>
+                <td class="col-assignee">
+                  {issue.assignees.length === 0 ? (
+                    <span class="muted">—</span>
+                  ) : (
+                    issue.assignees.map((assignee) => assignee.login).join(", ")
+                  )}
+                </td>
+                <td class="col-comments">{issue.comments}</td>
+                <td class="col-updated">
+                  <RelativeTime value={issue.updated_at} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }

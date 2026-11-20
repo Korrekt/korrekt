@@ -2328,3 +2328,89 @@ describe("checks and statuses (D38)", () => {
     expect(ready.message).toBe("Ready to merge");
   });
 });
+
+describe("group-wide issue board", () => {
+  async function signIn(app: ReturnType<typeof fixture>["app"], login: string, groups: string) {
+    const response = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ login, sub: `user-${login}`, groups }).toString(),
+      redirect: "manual",
+    });
+    return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  }
+
+  test("shows issues from every repository in the group, with a repository column", async () => {
+    const { app, request, store, deps } = fixture();
+    const cookie = await signIn(app, "octocat", "korrekt:admin,korrekt:acme:write");
+
+    // A second repository in the same group, with its own issue.
+    const created = await request("/api/v3/orgs/acme/repos", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "gadgets" }),
+    });
+    expect(created.status).toBe(201);
+    // The fixture's registry is a stub; teach it the new repository so listings see it.
+    const keys = ["acme/widgets", "acme/gadgets"];
+    deps.registry.keys = () => keys;
+    deps.registry.has = (key: string) => keys.includes(key);
+
+    await request("/api/v3/repos/acme/widgets/issues", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Widgets fall over", assignees: ["dana"] }),
+    });
+    await request("/api/v3/repos/acme/gadgets/issues", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Gadgets are slow" }),
+    });
+
+    const board = await app.request("/groups/acme/issues", { headers: { cookie } });
+    expect(board.status).toBe(200);
+    const html = await board.text();
+    expect(html).toContain("Widgets fall over");
+    expect(html).toContain("Gadgets are slow");
+    expect(html).toContain("acme/gadgets");
+
+    // Filtering by repository is a query string, so the view is a link.
+    const single = await app.request("/groups/acme/issues?repo=acme/gadgets", {
+      headers: { cookie },
+    });
+    const singleHtml = await single.text();
+    expect(singleHtml).toContain("Gadgets are slow");
+    expect(singleHtml).not.toContain("Widgets fall over");
+
+    // …and by assignee, which is what a person actually asks for.
+    const assigned = await app.request("/groups/acme/issues?assignee=dana", {
+      headers: { cookie },
+    });
+    const assignedHtml = await assigned.text();
+    expect(assignedHtml).toContain("Widgets fall over");
+    expect(assignedHtml).not.toContain("Gadgets are slow");
+
+    // Pull requests are not issues, even though the REST issue list carries both.
+    store.repo("acme/gadgets").pulls.put(
+      {
+        id: "9",
+        version: 1,
+        number: 9,
+        title: "A pull request",
+        body: "",
+        state: "open",
+        draft: false,
+        author: { sub: "user-1", login: "octocat" },
+        headRef: "x",
+        baseRef: "main",
+        headSha: COMMIT,
+        baseSha: COMMIT,
+        createdAt: NOW,
+        updatedAt: NOW,
+      } as never,
+      0,
+    );
+    const withoutPulls = await (await app.request("/groups/acme/issues", { headers: { cookie } })).text();
+    expect(withoutPulls).not.toContain("A pull request");
+  });
+});
