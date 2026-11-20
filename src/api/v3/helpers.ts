@@ -666,7 +666,11 @@ export async function resolveRef(
   ref?: string,
 ): Promise<{ name: string; sha: string } | undefined> {
   const { refs, defaultBranch } = await deps.enroute.listRefs(key);
-  const fallback = defaultBranch.replace(/^refs\/heads\//, "");
+  // Korrekt's record wins over Enroute's HEAD: Enroute reads a default branch only when it
+  // creates the repository and cannot be told a different one afterwards, so a mirror that
+  // adopted the upstream's branch would read its own HEAD as a ref that is not there.
+  const recorded = deps.store.repositories.get(key)?.defaultBranch;
+  const fallback = (recorded ?? defaultBranch).replace(/^refs\/heads\//, "");
   const wanted = ref && ref !== "" ? ref : fallback;
 
   const found = refs.find(
