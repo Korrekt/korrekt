@@ -2837,3 +2837,134 @@ describe("profile and account depth", () => {
     expect(await refused.text()).toContain("acme");
   });
 });
+
+describe("advertised repository URLs answer", () => {
+  test("forks_url answers an empty list rather than a 404", async () => {
+    const { request } = fixture();
+    const repository = await json(await request("/api/v3/repos/acme/widgets"));
+    expect(repository.forks_url).toBe(
+      "http://api.github.localhost/repos/acme/widgets/forks",
+    );
+
+    const forks = await request("/api/v3/repos/acme/widgets/forks");
+    expect(forks.status).toBe(200);
+    expect(await json(forks)).toEqual([]);
+  });
+
+  test("contributors_url answers the authors the commit log proves", async () => {
+    const { request } = fixture();
+    const repository = await json(await request("/api/v3/repos/acme/widgets"));
+    expect(repository.contributors_url).toBe(
+      "http://api.github.localhost/repos/acme/widgets/contributors",
+    );
+
+    const response = await request("/api/v3/repos/acme/widgets/contributors");
+    expect(response.status).toBe(200);
+    const contributors = await json(response);
+    expect(contributors).toHaveLength(1);
+    expect(contributors[0]).toMatchObject({
+      login: "octocat",
+      type: "User",
+      contributions: 1,
+    });
+    expect(typeof contributors[0].id).toBe("number");
+  });
+});
+
+describe("check suites (D38)", () => {
+  test("the suites for a commit are the runs for that commit, under one id", async () => {
+    const { request } = fixture();
+    for (const name of ["build", "test"]) {
+      const created = await request("/api/v3/repos/acme/widgets/check-runs", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name,
+          head_sha: COMMIT,
+          status: "completed",
+          conclusion: "success",
+        }),
+      });
+      expect(created.status).toBe(201);
+    }
+
+    const runs = await json(
+      await request(`/api/v3/repos/acme/widgets/commits/${COMMIT}/check-runs`),
+    );
+    expect(runs.total_count).toBe(2);
+
+    const suites = await json(
+      await request(`/api/v3/repos/acme/widgets/commits/${COMMIT}/check-suites`),
+    );
+    expect(suites.total_count).toBe(suites.check_suites.length);
+    expect(suites.check_suites).toHaveLength(1);
+    expect(suites.check_suites[0]).toMatchObject({
+      head_sha: COMMIT,
+      status: "completed",
+      conclusion: "success",
+      latest_check_runs_count: runs.total_count,
+    });
+    // A suite the runs point at, not a second invention of the same id.
+    expect(suites.check_suites[0].id).toBe(runs.check_runs[0].check_suite.id);
+
+    // The URLs the suite advertises answer, and answer the same set of runs.
+    const suitePath = String(suites.check_suites[0].url).replace(
+      "http://api.github.localhost",
+      "/api/v3",
+    );
+    expect((await json(await request(suitePath))).id).toBe(suites.check_suites[0].id);
+    const suiteRuns = await json(await request(`${suitePath}/check-runs`));
+    expect(suiteRuns.total_count).toBe(runs.total_count);
+    expect(suiteRuns.check_runs.map((run: { name: string }) => run.name)).toEqual(
+      runs.check_runs.map((run: { name: string }) => run.name),
+    );
+  });
+
+  test("a commit with nothing reported has no suite and no runs", async () => {
+    const { request } = fixture();
+    const suites = await json(
+      await request(`/api/v3/repos/acme/widgets/commits/${COMMIT}/check-suites`),
+    );
+    expect(suites).toEqual({ total_count: 0, check_suites: [] });
+  });
+});
+
+describe("notification repository visibility", () => {
+  function thread(repo: string, id: string) {
+    return {
+      id,
+      version: 1,
+      login: "octocat",
+      repo,
+      subjectType: "issue" as const,
+      subjectNumber: 1,
+      reason: "comment" as const,
+      title: "Widgets",
+      url: `http://github.localhost/${repo}/issues/1`,
+      unread: true,
+      updatedAt: NOW,
+    };
+  }
+
+  test("private follows the repository record instead of a constant", async () => {
+    const { request, store } = fixture();
+    store.notifications.put(thread("acme/widgets", "n-1"), 0);
+
+    const listed = await json(await request("/api/v3/notifications"));
+    expect(listed[0].repository.private).toBe(false);
+
+    const meta = store.repositories.get("acme/widgets")!;
+    store.repositories.put({ ...meta, private: true, version: meta.version + 1 }, meta.version);
+
+    const after = await json(await request("/api/v3/notifications"));
+    expect(after[0].repository.private).toBe(true);
+  });
+
+  test("a thread whose repository record is gone does not claim privacy", async () => {
+    const { request, store } = fixture();
+    store.notifications.put(thread("acme/gone", "n-2"), 0);
+
+    const listed = await json(await request("/api/v3/notifications"));
+    expect(listed[0].repository.private).toBe(false);
+  });
+});

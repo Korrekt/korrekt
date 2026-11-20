@@ -9,7 +9,12 @@ import {
   combinedStatus,
   type ContextResult,
 } from "../../policy/checks";
-import type { CheckRunRecord, StatusRecord } from "../../store/types";
+import type {
+  CheckConclusion,
+  CheckRunRecord,
+  RepoStore,
+  StatusRecord,
+} from "../../store/types";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import {
   apiError,
@@ -255,10 +260,94 @@ function checkRunJson(
       title: run.output?.title ?? null,
       summary: run.output?.summary ?? null,
     },
-    check_suite: { id: numericId(`${key}:suite`) },
+    check_suite: { id: suiteIdFor(key, run.headSha) },
     app: { slug: run.runner ? "korrekt-runner" : "korrekt" },
     url: apiUrl(deps, `/repos/${key}/check-runs/${run.id}`),
   };
+}
+
+/**
+ * A suite is the set of checks reported for one commit. Every report arrives through the
+ * same writer (D38), so there is one suite per commit rather than one per app — and its id
+ * is derived from the commit, which is how `check-runs` and `check-suites` name the same
+ * suite instead of each inventing one.
+ */
+function suiteIdFor(key: string, headSha: string): number {
+  return numericId(`${key}:${headSha}:suite`);
+}
+
+/** The runs a suite covers: exactly what `check-runs` lists for the same commit. */
+function runsFor(repo: RepoStore, sha: string): CheckRunRecord[] {
+  return repo.checkRuns
+    .list()
+    .filter((run) => run.headSha === sha)
+    .sort((left, right) => (right.startedAt ?? 0) - (left.startedAt ?? 0));
+}
+
+const FAILING_CONCLUSIONS: CheckConclusion[] = [
+  "failure",
+  "timed_out",
+  "cancelled",
+  "action_required",
+];
+
+/** The worst conclusion any run reached, said in that run's own words. */
+function suiteConclusion(runs: CheckRunRecord[]): CheckConclusion {
+  const failing = runs.find(
+    (run) => run.conclusion && FAILING_CONCLUSIONS.includes(run.conclusion),
+  );
+  if (failing?.conclusion) return failing.conclusion;
+  if (runs.every((run) => run.conclusion === "skipped")) return "skipped";
+  if (runs.every((run) => run.conclusion === "success")) return "success";
+  return "neutral";
+}
+
+function checkSuiteJson(
+  deps: ApiDeps,
+  key: string,
+  sha: string,
+  repository: Record<string, unknown>,
+  runs: CheckRunRecord[],
+): Record<string, unknown> {
+  const id = suiteIdFor(key, sha);
+  const running = runs.find((run) => run.status !== "completed");
+  const started = runs.map((run) => run.startedAt ?? deps.now());
+  const finished = runs.map((run) => run.completedAt ?? run.startedAt ?? deps.now());
+
+  return {
+    id,
+    node_id: nodeId("CheckSuite", id),
+    // The projection records a commit, not the branch it arrived on, so the branch is
+    // unknown here rather than guessed from whichever ref happens to point at the commit.
+    head_branch: null,
+    head_sha: sha,
+    status: running ? running.status : "completed",
+    conclusion: running ? null : suiteConclusion(runs),
+    url: apiUrl(deps, `/repos/${key}/check-suites/${id}`),
+    // GitHub's sentinel for "no base was recorded"; Korrekt has no suite record to hold one.
+    before_sha: "0".repeat(/^[0-9a-f]{40}$|^[0-9a-f]{64}$/i.test(sha) ? sha.length : 40),
+    after_sha: sha,
+    pull_requests: [],
+    app: { slug: "korrekt" },
+    repository,
+    created_at: iso(Math.min(...started)),
+    updated_at: iso(Math.max(...finished)),
+    latest_check_runs_count: runs.length,
+    check_runs_url: apiUrl(deps, `/repos/${key}/check-suites/${id}/check-runs`),
+  };
+}
+
+/** The suite a numeric id names, found the same way `check-suites` builds it. */
+function suiteByProviderId(
+  repo: RepoStore,
+  key: string,
+  id: string,
+): { sha: string; runs: CheckRunRecord[] } | undefined {
+  const runs = repo.checkRuns.list();
+  const sha = [...new Set(runs.map((run) => run.headSha))].find(
+    (candidate) => String(suiteIdFor(key, candidate)) === id,
+  );
+  return sha ? { sha, runs: runsFor(repo, sha) } : undefined;
 }
 
 function statusJson(
@@ -464,9 +553,65 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, json);
   });
 
+  // ── forks and contributors ─────────────────────────────────────────────
+  // Both URLs are advertised by `repositoryJson`, so both must answer. An empty list is an
+  // answer; a 404 teaches a client that the repository is broken.
+  /**
+   * There is no fork model — the registry holds keys, and nothing records a parent — so
+   * the only true list is empty (docs/0005 records `gh repo fork` as missing for the same
+   * reason). Building forks is a recorded decision away, not something to fake here.
+   */
+  api.get("/repos/:owner/:repo/forks", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const page = pagination(c);
+    setLink(c, 0, page);
+    return sendJson(c, []);
+  });
+
+  /**
+   * The authors the commit log proves, and nothing else. There is no user table (D3), so a
+   * commit author is matched to a login by the local part of the email — the same rule
+   * `commitJson` uses for `author`, so the two views agree. A commit whose author email has
+   * no local part contributes no contributor rather than being invented.
+   *
+   * The scan is bounded (D27): `contributions` counts commits in the scanned history, not a
+   * lifetime total, which is what keeps an unindexed forge answering instead of hanging.
+   */
+  const CONTRIBUTOR_SCAN = 100;
+  api.get("/repos/:owner/:repo/contributors", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const counts = new Map<string, number>();
+    const resolved = await resolveRef(deps, loaded.key);
+    if (resolved) {
+      const { commits } = await deps.enroute.listCommits(loaded.key, resolved.sha, {
+        limit: CONTRIBUTOR_SCAN,
+      });
+      for (const commit of commits) {
+        const login = loginFromEmail(commit.author.email);
+        if (login) counts.set(login, (counts.get(login) ?? 0) + 1);
+      }
+    }
+
+    const items = [...counts.entries()]
+      .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+      .map(([login, contributions]) => ({
+        ...userJson(deps, login),
+        contributions,
+      }));
+
+    const page = pagination(c);
+    setLink(c, items.length, page);
+    return sendJson(c, paginate(items, page));
+  });
+
   // ── checks and statuses ────────────────────────────────────────────────
-  // Korrekt does not run CI. The shapes are present so `gh pr checks` and
-  // editor status views get an empty answer instead of a 404.
+  // These report the check runs a pipeline's jobs produced (D41); a commit nobody built
+  // answers an empty list, never a 404, so `gh pr checks` and editor status views work on
+  // a repository that has no CI configured.
   /** The commit a `/commits/:ref/...` route is about: a sha, a branch or a tag. */
   const commitShaFor = async (c: Parameters<typeof loadRepo>[0], key: string) => {
     const requested = c.req.param("ref") ?? "";
@@ -479,11 +624,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const sha = await commitShaFor(c, loaded.key);
-    const repo = deps.store.repo(loaded.key);
-    const runs = repo.checkRuns
-      .list()
-      .filter((run) => run.headSha === sha)
-      .sort((left, right) => (right.startedAt ?? 0) - (left.startedAt ?? 0));
+    const runs = runsFor(deps.store.repo(loaded.key), sha);
 
     const filter = c.req.query("check_name");
     const matching = filter ? runs.filter((run) => run.name === filter) : runs;
@@ -493,10 +634,72 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     });
   });
 
+  /**
+   * The suites that exist for a commit, built from the same runs `check-runs` lists. A
+   * commit nobody reported on has no suite, which is an empty list rather than a fabricated
+   * one; `total_count` is the length of what is returned, always.
+   */
   api.get("/repos/:owner/:repo/commits/:ref/check-suites", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
-    return sendJson(c, { total_count: 0, check_suites: [] });
+
+    const sha = await commitShaFor(c, loaded.key);
+    const runs = runsFor(deps.store.repo(loaded.key), sha);
+    const suites =
+      runs.length === 0
+        ? []
+        : [
+            checkSuiteJson(
+              deps,
+              loaded.key,
+              sha,
+              repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
+              runs,
+            ),
+          ];
+    return sendJson(c, { total_count: suites.length, check_suites: suites });
+  });
+
+  // The two URLs a suite document advertises. Without them the suite would point at
+  // itself and 404, which is exactly the kind of advertised lie this module avoids.
+  api.get("/repos/:owner/:repo/check-suites/:suite_id", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const found = suiteByProviderId(
+      deps.store.repo(loaded.key),
+      loaded.key,
+      c.req.param("suite_id") ?? "",
+    );
+    if (!found) return c.json({ message: "Not Found" }, 404);
+
+    return sendJson(
+      c,
+      checkSuiteJson(
+        deps,
+        loaded.key,
+        found.sha,
+        repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
+        found.runs,
+      ),
+    );
+  });
+
+  api.get("/repos/:owner/:repo/check-suites/:suite_id/check-runs", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const found = suiteByProviderId(
+      deps.store.repo(loaded.key),
+      loaded.key,
+      c.req.param("suite_id") ?? "",
+    );
+    if (!found) return c.json({ message: "Not Found" }, 404);
+
+    return sendJson(c, {
+      total_count: found.runs.length,
+      check_runs: found.runs.map((run) => checkRunJson(deps, loaded.key, run)),
+    });
   });
 
   api.get("/repos/:owner/:repo/commits/:ref/status", async (c) => {

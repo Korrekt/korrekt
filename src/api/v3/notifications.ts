@@ -19,6 +19,15 @@ import {
   type ApiContext,
 } from "./helpers";
 
+/**
+ * A thread's repository visibility. The record is the only source; a notification can
+ * outlive its repository's deletion, and an unknown repository is not evidence of privacy —
+ * claiming `private: true` is what makes clients hide a thread the caller already holds.
+ */
+function repositoryPrivate(deps: ApiDeps, key: string): boolean {
+  return deps.store.repositories.get(key)?.private ?? false;
+}
+
 function threadJson(
   deps: ApiDeps,
   notification: NotificationRecord,
@@ -48,7 +57,7 @@ function threadJson(
       name: name ?? notification.repo,
       full_name: notification.repo,
       owner: userJson(deps, owner ?? notification.repo),
-      private: true,
+      private: repositoryPrivate(deps, notification.repo),
       html_url: htmlUrl(deps, `/${notification.repo}`),
       url: apiUrl(deps, `/repos/${notification.repo}`),
     },
