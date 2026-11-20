@@ -79,6 +79,9 @@ Everything is containerized. Nothing is installed on the host.
 docker compose up -d --build
 ```
 
+That is the whole command. It brings up the app, Enroute, the proxy, a
+development IdP on `127.0.0.1:8899` and a mail sink on `127.0.0.1:8025`.
+
 The app image copies `src/` at build time, so re-run that command after pulling
 or editing code — otherwise `http://github.localhost` keeps serving the build it
 was created from.
@@ -102,10 +105,9 @@ client, `KORREKT_OIDC_CLIENT_SECRET`. Groups come from
 Development sign-in is refused while an issuer is configured, unless it is
 explicitly enabled too — then the page offers both.
 
-To try SSO without an identity provider, start the one that ships here:
+To try SSO, point the app at the development IdP the stack already runs:
 
 ```sh
-docker compose --profile idp up -d
 # in .env:
 #   KORREKT_OIDC_ISSUER=http://idp.localhost:8899
 #   KORREKT_OIDC_CLIENT_ID=korrekt
@@ -113,7 +115,7 @@ docker compose --profile idp up -d
 docker compose up -d --build app
 ```
 
-It serves discovery, the authorize form, the token endpoint, JWKS, userinfo and
+The IdP serves discovery, the authorize form, the token endpoint, JWKS, userinfo and
 `/logout`, with four identities: `octocat` (admin), `dana`, `nobody` (sends no
 groups) and `unverified` (an address the provider says is unverified, which
 sign-in refuses). `KORREKT_OIDC_INTERNAL_URL` is the split-horizon case: the app
@@ -276,8 +278,9 @@ These exist because getting them wrong is silent, not because they are style.
   GitHub-style qualifiers; code search is bounded and permission-checked.
 - Pipelines from `.korrekt/ci.yml`, started by a push or a merge: runs and jobs, a worker
   that leases one job at a time (Docker, `--ephemeral` for autoscaling), live logs, and a
-  check run per job so required checks block the merge. `bun run runner` is the worker; `docker compose --profile runner
-  up -d runner` runs it beside the stack. See [docs/0006-ci.md](docs/0006-ci.md).
+  check run per job so required checks block the merge. `bun run runner` is the worker,
+  and `docker compose up -d runner` runs it beside the stack. See
+  [docs/0006-ci.md](docs/0006-ci.md).
 - Releases with notes and binary assets, stored on the data volume.
 - Webhooks on a repository **or on a group** — one signed delivery log, a redelivery button
   and a ping that proves the endpoint and the secret work. A group hook receives the events

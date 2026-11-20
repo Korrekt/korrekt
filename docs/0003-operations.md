@@ -171,8 +171,8 @@ envelope sender defaults to the URL's user part; append `?from=` to override it.
 - A 4xx or a connection failure is retried with backoff to an hour, five attempts. A 5xx
   is recorded as failed and not retried. `/api/v3/admin/mail` lists both, and the admin UI
   links to it.
-- **Development:** `docker compose --profile mail up -d` starts a sink on SMTP 2525 and a
-  viewer at <http://localhost:8025>; set `KORREKT_SMTP_URL=smtp://mail:2525`. Outside
+- **Development:** the stack includes a sink on SMTP 2525 and a viewer at
+  <http://localhost:8025>; set `KORREKT_SMTP_URL=smtp://mail:2525`. Outside
   compose, `bun run mail` does the same on loopback and writes `.mail/*.eml`. Port 25 is
   deliberately unused — it needs root, and a workstation's own MTA would swallow the
   message first.
@@ -247,7 +247,7 @@ for CI to work — if workers are unreachable, runs stay queued and the checks t
 report stay missing, which **blocks** a required check rather than passing it.
 
 ```sh
-docker compose --profile runner up -d runner    # one long-lived worker
+docker compose up -d runner    # one long-lived worker
 KORREKT_URL=… KORREKT_TOKEN=… KORREKT_RUNNER_REPO=owner/repo bun run runner --ephemeral
 ```
 

@@ -97,7 +97,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 |---|---|
 | Pipeline format | ✅ `.korrekt/ci.yml` read from the commit under test; unknown keys refused by name (D39) |
 | Runs, jobs, leases | ✅ lease with heartbeat, re-queue on expiry up to three attempts, roll-up per run (D41) |
-| Runner | ✅ `bun run runner` (Docker, `--ephemeral` for one job per machine), `docker compose --profile runner` |
+| Runner | ✅ `bun run runner` (Docker, `--ephemeral` for one job per machine), `docker compose up -d runner` |
 | Triggers | ✅ a branch push and a merge start a run; manual runs, and `gh run rerun` |
 | Checks | ✅ one check run per finished job, so required checks gate the merge (D38) |
 | Artifacts | ✅ a successful job zips what `artifacts:` names and uploads it; 30-day retention, downloadable from the run page and with `gh run download` |

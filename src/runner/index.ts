@@ -17,27 +17,55 @@
  * The token needs write access to the repositories the worker serves. That is the same
  * credential a person would use; scoped runner registration is the next step and is noted
  * in docs/0006-ci.md rather than pretended here.
+ *
+ * `KORREKT_RUNNER_REPO` is optional: empty means every repository the token can write to,
+ * discovered through `/api/v3/user/repos` on each poll and tried in turn until one leases.
  */
 
 export {};
 
 import { createZip } from "../ci/zip";
+import { mintToken } from "../enroute/hooks/token";
 
 const url = (process.env.KORREKT_URL ?? "http://github.localhost").replace(/\/+$/, "");
-const token = process.env.KORREKT_TOKEN ?? "";
-const repo = process.env.KORREKT_RUNNER_REPO ?? "";
 const runnerName = process.env.KORREKT_RUNNER_NAME ?? `runner-${osHostname()}-${process.pid}`;
+/** Empty means "every repository this token can write to"; set it to serve exactly one. */
+const configuredRepo = (process.env.KORREKT_RUNNER_REPO ?? "").trim();
 const ephemeral = process.argv.includes("--ephemeral");
 const pollSeconds = Number(process.env.KORREKT_RUNNER_POLL ?? "5");
 const keepWorkspaces = process.env.KORREKT_RUNNER_KEEP === "1";
 
+/** GitHub's maximum page size, and the cap on how many repositories one poll will try. */
+const DISCOVERY_LIMIT = 100;
+/** Only a convenience for a worker that minted its own token; it restarts long before this. */
+const MINTED_TOKEN_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
+
+let token = process.env.KORREKT_TOKEN ?? "";
+
 if (!token) {
-  console.error("KORREKT_TOKEN is required; the runner authenticates like any other client.");
-  process.exit(2);
-}
-if (!repo) {
-  console.error("KORREKT_RUNNER_REPO is required, e.g. octocat/korrekt.");
-  process.exit(2);
+  const secret = process.env.KORREKT_TOKEN_SECRET ?? "";
+  if (!secret) {
+    console.error("KORREKT_TOKEN is required; the runner authenticates like any other client.");
+    process.exit(2);
+  }
+  // A dev stack has no way to hand a worker a token before it starts, so the worker mints
+  // its own when it is given the signing secret. That secret can mint *any* token, which is
+  // why production sets KORREKT_TOKEN instead — see docs/0006-ci.md.
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  token = mintToken(
+    {
+      sub: "runner",
+      login: "runner",
+      groups: ["korrekt:admin"],
+      exp: nowSeconds + MINTED_TOKEN_LIFETIME_SECONDS,
+      iat: nowSeconds,
+      jti: crypto.randomUUID(),
+    },
+    secret,
+  );
+  console.log(
+    "no KORREKT_TOKEN: minted a worker token from KORREKT_TOKEN_SECRET (development only)",
+  );
 }
 
 function osHostname(): string {
@@ -66,8 +94,12 @@ interface LeaseResponse {
   checkout: { url: string; sha: string; ref: string };
 }
 
-async function api(path: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(`${url}/api/v3/repos/${repo}${path}`, {
+async function api(
+  repoKey: string,
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  return fetch(`${url}/api/v3/repos/${repoKey}${path}`, {
     ...init,
     headers: {
       authorization: `Bearer ${token}`,
@@ -77,8 +109,8 @@ async function api(path: string, init: RequestInit = {}): Promise<Response> {
   });
 }
 
-async function lease(): Promise<LeaseResponse | undefined> {
-  const response = await api("/runner/lease", {
+async function lease(repoKey: string): Promise<LeaseResponse | undefined> {
+  const response = await api(repoKey, "/runner/lease", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ runner: runnerName }),
@@ -90,9 +122,66 @@ async function lease(): Promise<LeaseResponse | undefined> {
   return (await response.json()) as LeaseResponse;
 }
 
-async function sendLog(jobId: string, chunk: string): Promise<void> {
+/**
+ * Every repository this token can write to, in the order the API lists them.
+ *
+ * A lease needs write access, so repositories the caller can only read are dropped here
+ * rather than discovered as a 403 on the next call.
+ */
+async function visibleRepositories(): Promise<string[]> {
+  const response = await fetch(`${url}/api/v3/user/repos?per_page=${DISCOVERY_LIMIT}`, {
+    headers: {
+      authorization: `Bearer ${token}`,
+      "user-agent": `korrekt-runner/1 ${runnerName}`,
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`could not list repositories: ${response.status} ${await response.text()}`);
+  }
+  const listed = (await response.json()) as Array<{
+    full_name?: unknown;
+    permissions?: { push?: unknown };
+  }>;
+  return listed
+    .filter((entry) => typeof entry.full_name === "string" && entry.permissions?.push !== false)
+    .map((entry) => entry.full_name as string)
+    .slice(0, DISCOVERY_LIMIT);
+}
+
+/** Repositories already reported as unreadable, so a broken one is mentioned once. */
+const skipped = new Set<string>();
+
+/**
+ * One poll: the configured repository, or every visible repository in turn. Discovery stops
+ * at the first job, so a worker serving many repositories still runs one job at a time.
+ */
+async function nextLease(): Promise<{ repo: string; lease: LeaseResponse } | undefined> {
+  if (configuredRepo) {
+    const leased = await lease(configuredRepo);
+    return leased ? { repo: configuredRepo, lease: leased } : undefined;
+  }
+
+  for (const candidate of await visibleRepositories()) {
+    let leased: LeaseResponse | undefined;
+    try {
+      leased = await lease(candidate);
+    } catch (error) {
+      // One repository this worker cannot lease from must not stall the others.
+      if (!skipped.has(candidate)) {
+        skipped.add(candidate);
+        console.error(`skipping ${candidate}: ${(error as Error).message}`);
+      }
+      continue;
+    }
+    skipped.delete(candidate);
+    if (leased) return { repo: candidate, lease: leased };
+  }
+  return undefined;
+}
+
+async function sendLog(repoKey: string, jobId: string, chunk: string): Promise<void> {
   if (!chunk) return;
-  await api(`/runner/jobs/${jobId}/logs`, {
+  await api(repoKey, `/runner/jobs/${jobId}/logs`, {
     method: "POST",
     headers: { "content-type": "text/plain; charset=utf-8" },
     body: chunk,
@@ -104,10 +193,11 @@ async function sendLog(jobId: string, chunk: string): Promise<void> {
  * "succeeded" locally while the server never heard it is worse than one that fails loudly.
  */
 async function complete(
+  repoKey: string,
   jobId: string,
   body: { conclusion: string; exit_code?: number; error?: string },
 ): Promise<void> {
-  const response = await api(`/runner/jobs/${jobId}/complete`, {
+  const response = await api(repoKey, `/runner/jobs/${jobId}/complete`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -118,9 +208,9 @@ async function complete(
 }
 
 /** Keeps the lease alive while a slow step runs; the server reclaims the job otherwise. */
-function startHeartbeat(jobId: string): () => void {
+function startHeartbeat(repoKey: string, jobId: string): () => void {
   const timer = setInterval(() => {
-    void api(`/runner/jobs/${jobId}/heartbeat`, { method: "POST" }).catch(() => undefined);
+    void api(repoKey, `/runner/jobs/${jobId}/heartbeat`, { method: "POST" }).catch(() => undefined);
   }, 30_000);
   timer.unref?.();
   return () => clearInterval(timer);
@@ -155,6 +245,7 @@ async function prepareWorkspace(leaseResponse: LeaseResponse): Promise<string> {
  * free from the shell rather than from us.
  */
 async function runStep(
+  repoKey: string,
   job: LeasedJob,
   step: { run: string; name?: string },
   workspace: string,
@@ -168,7 +259,7 @@ async function runStep(
     "-e",
     `KORREKT_REF=${job.ref}`,
     "-e",
-    `KORREKT_REPO=${repo}`,
+    `KORREKT_REPO=${repoKey}`,
     // Tools behave better when they know they are in CI; every other forge sets this.
     "-e",
     "CI=true",
@@ -205,6 +296,7 @@ async function runStep(
  * repository, not a build output.
  */
 async function uploadArtifacts(
+  repoKey: string,
   job: LeasedJob,
   workspace: string,
   onOutput: (chunk: string) => void,
@@ -241,7 +333,7 @@ async function uploadArtifacts(
     }
 
     const zip = createZip(entries);
-    const response = await api(`/runner/jobs/${job.id}/artifacts?name=${encodeURIComponent(declared)}`, {
+    const response = await api(repoKey, `/runner/jobs/${job.id}/artifacts?name=${encodeURIComponent(declared)}`, {
       method: "POST",
       headers: { "content-type": "application/zip" },
       body: zip.buffer as ArrayBuffer,
@@ -256,10 +348,10 @@ async function uploadArtifacts(
   }
 }
 
-async function runJob(leaseResponse: LeaseResponse): Promise<boolean> {
+async function runJob(repoKey: string, leaseResponse: LeaseResponse): Promise<boolean> {
   let reported = false;
   const { job } = leaseResponse;
-  const stopHeartbeat = startHeartbeat(job.id);
+  const stopHeartbeat = startHeartbeat(repoKey, job.id);
   let workspace: string | undefined;
   let buffered = "";
 
@@ -270,7 +362,7 @@ async function runJob(leaseResponse: LeaseResponse): Promise<boolean> {
     if (!buffered) return pending;
     const chunk = buffered;
     buffered = "";
-    pending = pending.then(() => sendLog(job.id, chunk).catch(() => undefined));
+    pending = pending.then(() => sendLog(repoKey, job.id, chunk).catch(() => undefined));
     return pending;
   };
 
@@ -292,11 +384,11 @@ async function runJob(leaseResponse: LeaseResponse): Promise<boolean> {
         throw new Error(`timed out after ${job.timeout_seconds}s`);
       }
       onOutput(`\n$ ${step.name ?? `step ${index + 1}`}\n`);
-      const exitCode = await runStep(job, step, workspace, onOutput);
+      const exitCode = await runStep(repoKey, job, step, workspace, onOutput);
       if (exitCode !== 0) {
         await flush();
         reported = true;
-        await complete(job.id, {
+        await complete(repoKey, job.id, {
           conclusion: "failure",
           exit_code: exitCode,
           error: `step ${index + 1} exited ${exitCode}`,
@@ -307,7 +399,7 @@ async function runJob(leaseResponse: LeaseResponse): Promise<boolean> {
 
     if (job.artifacts.length > 0) {
       onOutput("\n$ collect artifacts\n");
-      await uploadArtifacts(job, workspace, onOutput).catch((error: unknown) => {
+      await uploadArtifacts(repoKey, job, workspace, onOutput).catch((error: unknown) => {
         // A failed upload must not turn a passing build into a failing one.
         onOutput(`artifact upload failed: ${(error as Error).message}\n`);
       });
@@ -315,7 +407,7 @@ async function runJob(leaseResponse: LeaseResponse): Promise<boolean> {
 
     await flush();
     reported = true;
-    await complete(job.id, { conclusion: "success", exit_code: 0 });
+    await complete(repoKey, job.id, { conclusion: "success", exit_code: 0 });
     return true;
   } catch (error) {
     const message = (error as Error).message;
@@ -323,7 +415,7 @@ async function runJob(leaseResponse: LeaseResponse): Promise<boolean> {
     if (!reported) {
       onOutput(`\nrunner error: ${message}\n`);
       await flush();
-      await complete(job.id, { conclusion: "failure", error: message.slice(0, 500) }).catch(
+      await complete(repoKey, job.id, { conclusion: "failure", error: message.slice(0, 500) }).catch(
         (reportError: unknown) =>
           console.error(`could not report the failure: ${(reportError as Error).message}`),
       );
@@ -337,23 +429,26 @@ async function runJob(leaseResponse: LeaseResponse): Promise<boolean> {
   }
 }
 
-console.log(`runner ${runnerName} → ${url} (${repo})${ephemeral ? " · ephemeral" : ""}`);
+console.log(
+  `runner ${runnerName} → ${url} (${configuredRepo || "every visible repository"})${ephemeral ? " · ephemeral" : ""}`,
+);
 
 if (ephemeral) {
-  const leased = await lease();
-  if (!leased) {
+  // One attempt, however many repositories discovery walks.
+  const next = await nextLease();
+  if (!next) {
     console.log("nothing queued");
     process.exit(0);
   }
   // The exit code is the signal an autoscaler or a cron wrapper needs (D41).
-  process.exit((await runJob(leased)) ? 0 : 1);
+  process.exit((await runJob(next.repo, next.lease)) ? 0 : 1);
 }
 
 for (;;) {
   try {
-    const leased = await lease();
-    if (leased) {
-      await runJob(leased);
+    const next = await nextLease();
+    if (next) {
+      await runJob(next.repo, next.lease);
       continue;
     }
   } catch (error) {

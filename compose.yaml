@@ -73,7 +73,8 @@ services:
       - enroute
 
   # A worker for `.korrekt/ci.yml` (D39): leases one job, runs each step in a container on
-  # this socket, reports back. Started only with `--profile runner`.
+  # this socket, reports back. Part of the default stack — a CI feature that needs a profile
+  # flag is a CI feature nobody sees working.
   #
   # Mounting the Docker socket hands this container root-equivalent access to the host. That
   # is the same trust a build needs, and it is why the runner is its own service: Korrekt's
@@ -84,30 +85,33 @@ services:
       # The worker stage adds `git`; the app image does not carry it, because a forge
       # that ships its own Git is the thing this project exists not to be (D1).
       target: runner
-    profiles: ["runner"]
     environment:
       KORREKT_URL: http://app:3000
       # The lease names the public URL, and `*.localhost` resolves to loopback inside a
       # container, so a worker in this network is told where Git actually listens.
       KORREKT_RUNNER_GIT_URL: http://enroute:8080
+      # With no token, the worker mints one from the secret — a convenience for development
+      # only. The secret can mint any token, so a deployment sets KORREKT_TOKEN instead.
       KORREKT_TOKEN: ${KORREKT_RUNNER_TOKEN:-}
+      KORREKT_TOKEN_SECRET: ${KORREKT_TOKEN_SECRET:-}
+      # Empty serves every repository the token can write to.
       KORREKT_RUNNER_REPO: ${KORREKT_RUNNER_REPO:-}
       KORREKT_RUNNER_NAME: docker-runner
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       - app
+      - enroute
 
   # A development identity provider (D3): discovery, authorize, token, jwks, userinfo and
-  # end-session on one port, with identities you can switch between. Started only with
-  # `--profile idp`; point the app at it with
-  #   KORREKT_OIDC_ISSUER=http://idp.localhost:8899
-  #   KORREKT_OIDC_CLIENT_ID=korrekt
-  # and leave KORREKT_DEV_LOGIN=0.
+  # end-session on one port, with identities you can switch between.
+  #
+  # Part of the default stack: a dev environment where SSO is a 500 until someone remembers
+  # a profile flag is a dev environment nobody trusts. The port is bound to loopback, so a
+  # host that runs this by accident still exposes nothing.
   idp:
     build: .
     command: ["bun", "dev/idp/index.ts"]
-    profiles: ["idp"]
     environment:
       IDP_PORT: "8899"
       IDP_ISSUER: http://idp.localhost:8899
@@ -121,15 +125,14 @@ services:
         aliases:
           - idp.localhost
     ports:
-      - "0.0.0.0:8899:8899"
+      - "127.0.0.1:8899:8899"
 
-  # A development mail sink (D37): SMTP on 2525, a viewer on 8025. Started only with
-  # `--profile mail`, so a normal stack has no extra container. Point the app at it with
-  # KORREKT_SMTP_URL=smtp://mail:2525.
+  # A development mail sink (D37): SMTP on 2525, a viewer on 8025, also part of the
+  # default stack — registration mail and notification tests are part of the product, not
+  # an add-on. Point the app at it with KORREKT_SMTP_URL=smtp://mail:2525.
   mail:
     build: .
     command: ["bun", "scripts/mail-sink.ts"]
-    profiles: ["mail"]
     environment:
       MAIL_SINK_SMTP_PORT: "2525"
       MAIL_SINK_HTTP_PORT: "8025"

@@ -250,7 +250,7 @@ describe("the runner protocol", () => {
     const deps: ApiDeps = {
       enroute,
       store,
-      registry: { has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
+      registry: { keys: () => ["acme/widgets"], has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
       publicUrl: "http://github.localhost",
       apiBaseUrl: "http://github.localhost/api/v3",
       ghesVersion: "3.13.0",
@@ -328,6 +328,18 @@ describe("the runner protocol", () => {
     expect(view.jobs.map((job) => job.conclusion)).toEqual(["failure", "success"]);
   });
 
+  // A worker with no KORREKT_RUNNER_REPO discovers its repositories this way, so the
+  // listing must contain the repository it is expected to lease from.
+  test("the repository listing a discovering worker walks names what it may write to", async () => {
+    const { api } = app();
+
+    const listed = await api.request(auth("/user/repos?per_page=100"));
+    expect(listed.status).toBe(200);
+    const repos = (await listed.json()) as Array<{ full_name: string; permissions: { push: boolean } }>;
+    expect(repos.map((repo) => repo.full_name)).toContain("acme/widgets");
+    expect(repos.find((repo) => repo.full_name === "acme/widgets")?.permissions.push).toBe(true);
+  });
+
   test("a run refuses a commit with no pipeline", async () => {
     const { api } = app();
     const response = await api.request(auth("/repos/acme/widgets/runs", {}));
@@ -381,7 +393,7 @@ describe("the push trigger", () => {
       deps: {
         enroute,
         store,
-        registry: { has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
+        registry: { keys: () => ["acme/widgets"], has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
         publicUrl: "http://github.localhost",
         apiBaseUrl: "http://github.localhost/api/v3",
         ghesVersion: "3.13.0",
@@ -475,7 +487,7 @@ describe("run logs for gh", () => {
     const deps: ApiDeps = {
       enroute,
       store,
-      registry: { has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
+      registry: { keys: () => ["acme/widgets"], has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
       publicUrl: "http://github.localhost",
       apiBaseUrl: "http://github.localhost/api/v3",
       ghesVersion: "3.13.0",
@@ -613,7 +625,7 @@ describe("artifacts", () => {
     const deps: ApiDeps = {
       enroute,
       store,
-      registry: { has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
+      registry: { keys: () => ["acme/widgets"], has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
       publicUrl: "http://github.localhost",
       apiBaseUrl: "http://github.localhost/api/v3",
       ghesVersion: "3.13.0",
