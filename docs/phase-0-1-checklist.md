@@ -43,7 +43,7 @@ Prod: one hostname, e.g. `git.korrekt.example`. `gh` will derive `/api/v3/` and
 ```yaml
 services:
   enroute:
-    image: ghcr.io/enroute-sh/enroute:0.4.0
+    image: ghcr.io/enroute-sh/enroute:0.4.1
     command: >
       dev --dir /data --host 0.0.0.0 ${ENROUTE_HOOKS_FLAGS:-}
     volumes: ["enroute-data:/data"]
@@ -58,7 +58,7 @@ ENROUTE_HOOKS_FLAGS="--hooks http://app:3000/api/enroute/hooks --enable authoriz
 
 A failing hook fails *every* Git request, so debugging hooks and Git together wastes a day.
 
-- [ ] Image tag is `0.4.0`, not `latest`, not `curl | sh`.
+- [ ] Image tag is the current pin (`0.4.1`), not `latest`, not `curl | sh`.
 - [ ] `--host 0.0.0.0` present.
 - [ ] No `ports:` for 8080 or 50051 on the enroute service. Nothing outside compose reaches
       either port; the proxy is the only public entry.

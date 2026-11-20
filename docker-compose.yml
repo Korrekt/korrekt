@@ -5,7 +5,7 @@ services:
   # terminate TLS and does not authenticate API callers, so 8080 and 50051 must
   # never be reachable from outside this network (D2).
   enroute:
-    image: ghcr.io/enroute-sh/enroute:0.4.0
+    image: ghcr.io/enroute-sh/enroute:0.4.1
     # Hooks stay off until Phase 0.5 is green. Enable with ENROUTE_HOOKS_FLAGS,
     # see .env.example and docs/phase-0-1-checklist.md.
     command: >

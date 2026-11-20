@@ -53,7 +53,7 @@ After restoring:
 
 ## Upgrade
 
-Enroute is pinned to exactly `0.4.0` and has no rolling upgrade. Treat a
+Enroute is pinned to exactly `0.4.1` and has no rolling upgrade. Treat a
 Korrekt upgrade as a short maintenance window, not a rolling deployment.
 
 1. Read the changelog and the architecture decisions that changed. The
@@ -75,6 +75,29 @@ Korrekt upgrade as a short maintenance window, not a rolling deployment.
 JSONL records are append-only and readers tolerate unknown fields, so a
 forward migration is usually unnecessary. A schema change that cannot be
 read by the old process is a one-way upgrade; say so in the release notes.
+
+### What has actually been done to this stack
+
+| Step | Storage | Contract |
+|---|---|---|
+| `0.4.0` → `0.4.1` | In place. 0.4.1 reads what 0.4.0 wrote; no migration, no new volume | Protos identical, no configuration key added or removed |
+
+The 0.4.1 notes promise three things and change nothing we bind to: ledger
+membership changes while a replica is down, durability of ledger and object
+store file metadata across a crash, and idle CPU that no longer scales with the
+number of repositories. The only visible difference is `engine.pending_logs`
+on Enroute's own `/status`, which Korrekt does not read.
+
+The hook docs were clarified in the same release without changing behaviour:
+`pushOptions` is spelled in camel case in the field table, `force` is computed
+only when `pre_receive` is enabled (so `post_receive` alone always sees
+`false`), and `post_receive` now documents that it sends its `messages` back to
+the client. Korrekt enables all three hooks, so `force` is populated and the
+clarification costs nothing.
+
+**The pin moves deliberately, with the protos.** `proto/` is vendored from the
+same tag as the image and the two are bumped in one commit; a version skew
+between them is a silent decode failure, not an error.
 
 ## Logs and probes
 

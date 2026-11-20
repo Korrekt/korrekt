@@ -51,7 +51,7 @@ and that is a documented divergence rather than an oversight.
 
 ### D2 — Everything containerized, image versions pinned
 
-Enroute runs from `ghcr.io/enroute-sh/enroute:0.4.0`, never `latest` and never
+Enroute runs from `ghcr.io/enroute-sh/enroute:0.4.1`, never `latest` and never
 `curl | sh`. Compose from the first commit, not at deployment time.
 
 *Why:* The operator will not install Enroute on the host. Separately, Enroute documents
@@ -876,7 +876,7 @@ repository and group, one delivery path (D42).
 
 Checked against primary sources on 2026-11-12 rather than assumed:
 
-- Enroute ships `ghcr.io/enroute-sh/enroute:0.4.0`; `--host 0.0.0.0` is required in a
+- Enroute ships `ghcr.io/enroute-sh/enroute:0.4.1`; `--host 0.0.0.0` is required in a
   container; hooks reach a host app through `host.docker.internal` with `--add-host`.
 - Enroute supports Git smart HTTP only; SSH and `git://` are roadmap. It does not
   terminate TLS or authenticate API callers. `UpdateRefs` does not run `pre_receive`.
