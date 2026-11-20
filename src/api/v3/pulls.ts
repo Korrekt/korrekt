@@ -19,6 +19,7 @@ import type {
   ReviewRecord,
 } from "../../store/types";
 import { commitJson } from "./git-data";
+import { labelJson, normaliseLabels, stringList } from "./issues";
 import { log } from "../../lib/logger";
 import { recordAudit } from "../../lib/audit";
 import {
@@ -78,11 +79,29 @@ function pullJson(
   deps: ApiDeps,
   key: string,
   pull: PullRecord,
+  repo: RepoStore,
 ): Record<string, unknown> {
   const owner = key.split("/")[0] ?? "";
   const name = key.split("/")[1] ?? key;
   const headLabel = `${owner}:${pull.headRef}`;
   const url = apiUrl(deps, `/repos/${key}/pulls/${pull.number}`);
+
+  // Labels are joined through the repository's label bucket and shaped by the same
+  // helper the issue endpoints use, so `gh pr list --json labels` and `gh issue view`
+  // see one shape for one label (GitHub gives the two the same semantics).
+  const labels = (pull.labels ?? []).map((labelName) =>
+    labelJson(
+      deps,
+      key,
+      repo.labels.get(labelName) ?? {
+        id: labelName,
+        name: labelName,
+        color: "ededed",
+        description: "",
+        version: 1,
+      },
+    ),
+  );
 
   return {
     url,
@@ -103,8 +122,10 @@ function pullJson(
     closed_at: pull.closedAt ? iso(pull.closedAt) : null,
     merged_at: pull.mergedAt ? iso(pull.mergedAt) : null,
     merge_commit_sha: pull.mergeCommit ?? null,
-    assignee: null,
-    assignees: [],
+    assignee: pull.assignees?.[0]
+      ? userJson(deps, pull.assignees[0])
+      : null,
+    assignees: (pull.assignees ?? []).map((login) => userJson(deps, login)),
     requested_reviewers: (pull.requestedReviewers ?? []).map((login) => userJson(deps, login)),
     requested_teams: (pull.requestedTeams ?? []).map((id) => {
       const slash = id.indexOf("/");
@@ -122,7 +143,7 @@ function pullJson(
         parent: null,
       };
     }),
-    labels: [],
+    labels,
     milestone: null,
     draft: pull.draft,
     commits_url: `${url}/commits`,
@@ -502,7 +523,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     setLink(c, items.length, page);
     return sendJson(
       c,
-      paginate(items, page).map((pull) => pullJson(deps, loaded.key, pull)),
+      paginate(items, page).map((pull) => pullJson(deps, loaded.key, pull, repo)),
     );
   });
 
@@ -579,7 +600,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       url: htmlUrl(deps, `/${loaded.key}/pull/${number}`),
     });
 
-    return sendJson(c, pullJson(deps, loaded.key, pull), 201);
+    return sendJson(c, pullJson(deps, loaded.key, pull, repo), 201);
   });
 
   api.get("/repos/:owner/:repo/pulls/:number", async (c) => {
@@ -619,7 +640,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       );
     }
 
-    const json = pullJson(deps, loaded.key, pull);
+    const json = pullJson(deps, loaded.key, pull, repo);
     const status = await mergeability(deps, loaded.key, repo, pull);
     json.mergeable = status.mergeable;
     json.mergeable_state = status.state;
@@ -646,11 +667,23 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!baseSha) return unprocessable(c, "The base branch does not exist.");
 
     const now = deps.now();
+    // Normalised before the compare-and-set loop: `normaliseLabels` creates a label that
+    // does not exist yet, and a retry would then collide with the record it just created.
+    const labels =
+      body.labels !== undefined
+        ? normaliseLabels(deps, repo, loaded.key, stringList(body.labels))
+        : undefined;
+    const assignees = body.assignees !== undefined ? stringList(body.assignees) : undefined;
+
     const updated = mutatePull(repo, number, (pull) => {
       const next = { ...pull };
       if (typeof body.title === "string") next.title = body.title;
       if (typeof body.body === "string") next.body = body.body;
       if (typeof body.draft === "boolean") next.draft = body.draft;
+      // `gh pr edit --add-label` / `--add-assignee` can land here instead of on the
+      // `issues/:number` routes, so both fields are mutable on this route too.
+      if (labels !== undefined) next.labels = labels;
+      if (assignees !== undefined) next.assignees = assignees;
       if (typeof body.base === "string") {
         next.baseRef = newBase;
         next.baseSha = baseSha;
@@ -676,7 +709,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       actor: actorFromClaims(loaded.claims, deps.publicUrl),
       data: { pull_request: pullPayload(updated) },
     });
-    return sendJson(c, pullJson(deps, loaded.key, updated));
+    return sendJson(c, pullJson(deps, loaded.key, updated, repo));
   });
 
   api.get("/repos/:owner/:repo/pulls/:number/files", async (c) => {
@@ -895,7 +928,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       updatedAt: deps.now(),
     };
     repo.pulls.put(updated, pull.version);
-    return sendJson(c, pullJson(deps, loaded.key, updated));
+    return sendJson(c, pullJson(deps, loaded.key, updated, repo));
   };
 
   api.post("/repos/:owner/:repo/pulls/:number/requested_reviewers", requestedReviewers(true));

@@ -75,6 +75,13 @@ export interface PullRecord extends Versioned {
   mergedBy?: Actor;
   mergedAt?: number;
   mergeCommit?: string;
+  /**
+   * GitHub gives a pull request the same label and assignee semantics as an issue, and the
+   * `issues/:number` label routes serve both. Optional so a record written before these
+   * fields existed still loads: the projection is append-only and has no migration (D7).
+   */
+  labels?: string[];
+  assignees?: string[];
   /** Logins asked to review, shown until they review (D32 routing). */
   requestedReviewers?: string[];
   /** Team ids asked to review, e.g. `acme/security`. */
@@ -557,7 +564,10 @@ export interface RepoStore {
   /** Directory for job logs and artifacts, created on demand. */
   runDir(runId: string): string;
   readonly counters: Collection<CounterRecord>;
-  /** Allocate the next issue or pull number. Safe with one writer (D7). */
+  /**
+   * Allocate the next issue or pull number — one shared sequence, as GitHub's is. Safe with
+   * one writer (D7).
+   */
   allocate(kind: "issue" | "pull" | "milestone" | "run"): number;
   /** Directory for release assets, created on demand. */
   assetsDir(releaseId: string): string;

@@ -256,12 +256,17 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       counters,
 
       allocate(kind) {
-        const current = counters.get(kind);
+        // Issues and pull requests share one sequence, as GitHub's do: a client holds a
+        // number and expects `/issues/N` and `/pulls/N` to be the same object's two views.
+        // Separate counters let the same number exist twice, and a lookup cannot tell them
+        // apart (the issue bucket wins), so a label write could land on the wrong record.
+        const id = kind === "pull" ? "issue" : kind;
+        const current = counters.get(id);
         const next = current?.next ?? 1;
 
         counters.put(
           {
-            id: kind,
+            id,
             next: next + 1,
             version: (current?.version ?? 0) + 1,
           },

@@ -98,11 +98,13 @@ describe("jsonl store", () => {
     const repo = first.repo("acme/widgets");
     expect(repo.allocate("issue")).toBe(1);
     expect(repo.allocate("issue")).toBe(2);
-    expect(repo.allocate("pull")).toBe(1);
+    // Issues and pull requests share one sequence, so `/issues/3` and `/pulls/3` cannot be
+    // two different objects that a lookup has to guess between.
+    expect(repo.allocate("pull")).toBe(3);
     first.close();
 
     const second = createJsonlStore({ dataDir: dir, lock: false });
-    expect(second.repo("acme/widgets").allocate("issue")).toBe(3);
+    expect(second.repo("acme/widgets").allocate("issue")).toBe(4);
     second.close();
   });
 

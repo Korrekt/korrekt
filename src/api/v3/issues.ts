@@ -4,10 +4,12 @@ import { notify } from "../../policy/notifications";
 import { commentPayload, issuePayload } from "../../webhooks/payloads";
 import { ConflictError } from "../../store/jsonl";
 import type {
+  Actor,
   CommentRecord,
   IssueRecord,
   LabelRecord,
   MilestoneRecord,
+  PullRecord,
   RepoStore,
 } from "../../store/types";
 import {
@@ -52,7 +54,11 @@ function labelColour(value: unknown): string {
   return /^[0-9a-fA-F]{6}$/.test(raw) ? raw.toLowerCase() : "ededed";
 }
 
-function labelJson(deps: ApiDeps, key: string, label: LabelRecord): Record<string, unknown> {
+export function labelJson(
+  deps: ApiDeps,
+  key: string,
+  label: LabelRecord,
+): Record<string, unknown> {
   return {
     id: numericId(`label:${key}:${label.name}`),
     node_id: nodeId("Label", `${key}#${label.name}`),
@@ -95,10 +101,32 @@ function milestoneJson(
   };
 }
 
-function issueJson(
+/**
+ * The fields an issue view needs, which an issue and a pull request both carry. GitHub
+ * numbers the two in one sequence and serves a pull request from `issues/:number` as
+ * well, so the two records have to produce the same document.
+ */
+interface IssueSubject {
+  /** Which bucket the comments belong to; a pull's are filed as `pull`. */
+  subjectType: "issue" | "pull";
+  number: number;
+  title: string;
+  body: string;
+  state: "open" | "closed";
+  locked: boolean;
+  author: Actor;
+  assignees: string[];
+  labels: string[];
+  milestone?: number;
+  createdAt: number;
+  updatedAt: number;
+  closedAt?: number;
+}
+
+function issueSubjectJson(
   deps: ApiDeps,
   key: string,
-  issue: IssueRecord,
+  issue: IssueSubject,
   repo: RepoStore,
 ): Record<string, unknown> {
   const labels = issue.labels.map((name) => {
@@ -118,11 +146,14 @@ function issueJson(
     ? repo.milestones.get(String(issue.milestone))
     : undefined;
 
+  // Scoped by subject kind: the two counters are separate in the store, so an issue and a
+  // pull can hold the same number and their comments must not be added together.
   const comments = repo.comments
     .list()
     .filter(
       (comment) =>
-        comment.subjectType === "issue" && comment.subjectNumber === issue.number,
+        comment.subjectType === issue.subjectType &&
+        comment.subjectNumber === issue.number,
     ).length;
 
   const url = apiUrl(deps, `/repos/${key}/issues/${issue.number}`);
@@ -164,6 +195,58 @@ function issueJson(
     body: issue.body,
     performed_via_github_app: null,
     timeline_url: `${url}/timeline`,
+  };
+}
+
+function issueJson(
+  deps: ApiDeps,
+  key: string,
+  issue: IssueRecord,
+  repo: RepoStore,
+): Record<string, unknown> {
+  return issueSubjectJson(deps, key, { ...issue, subjectType: "issue" }, repo);
+}
+
+/**
+ * The issue view of a pull request. A merged pull reads as a closed issue, and the
+ * `pull_request` link is what tells a client the number is a pull rather than an issue.
+ */
+function pullIssueJson(
+  deps: ApiDeps,
+  key: string,
+  pull: PullRecord,
+  repo: RepoStore,
+): Record<string, unknown> {
+  const pullUrl = apiUrl(deps, `/repos/${key}/pulls/${pull.number}`);
+
+  return {
+    ...issueSubjectJson(
+      deps,
+      key,
+      {
+        subjectType: "pull",
+        number: pull.number,
+        title: pull.title,
+        body: pull.body,
+        state: pull.state === "open" ? "open" : "closed",
+        locked: pull.locked ?? false,
+        author: pull.author,
+        assignees: pull.assignees ?? [],
+        labels: pull.labels ?? [],
+        createdAt: pull.createdAt,
+        updatedAt: pull.updatedAt,
+        ...(pull.closedAt !== undefined ? { closedAt: pull.closedAt } : {}),
+      },
+      repo,
+    ),
+    html_url: htmlUrl(deps, `/${key}/pull/${pull.number}`),
+    pull_request: {
+      url: pullUrl,
+      html_url: htmlUrl(deps, `/${key}/pull/${pull.number}`),
+      diff_url: `${pullUrl}.diff`,
+      patch_url: `${pullUrl}.patch`,
+      merged_at: pull.mergedAt ? iso(pull.mergedAt) : null,
+    },
   };
 }
 
@@ -226,7 +309,79 @@ function mutateIssue(
   throw new ConflictError(`issue ${number} kept changing`);
 }
 
-function stringList(value: unknown): string[] {
+function findPullByNumber(repo: RepoStore, number: number): PullRecord | undefined {
+  return repo.pulls.list().find((pull) => pull.number === number);
+}
+
+/**
+ * `mutateIssue` for the pull bucket, with the same compare-and-set guard (D7). The loop is
+ * repeated rather than imported from `pulls.ts` because that module imports the label
+ * helpers below; importing back would make the pair cyclic.
+ */
+function mutatePull(
+  repo: RepoStore,
+  number: number,
+  change: (pull: PullRecord) => PullRecord,
+): PullRecord | undefined {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = findPullByNumber(repo, number);
+    if (!current) return undefined;
+
+    const next = { ...change(current), version: current.version + 1 };
+    try {
+      return repo.pulls.put(next, current.version);
+    } catch (error) {
+      if (error instanceof ConflictError) continue;
+      throw error;
+    }
+  }
+
+  throw new ConflictError(`pull ${number} kept changing`);
+}
+
+/** Whichever bucket holds a number, tagged so the caller can pick the shape to answer in. */
+type IssueOrPull =
+  | { kind: "issue"; issue: IssueRecord }
+  | { kind: "pull"; pull: PullRecord };
+
+/**
+ * Applies `change` to the issue holding the number, or to the pull when no issue does.
+ * GitHub numbers issues and pull requests in one sequence and documents the label and
+ * assignee routes under `/issues` as the ones a pull request uses too, so a 404 here
+ * would break `gh pr edit --add-label` and `gh pr edit --add-assignee`.
+ */
+function onIssueOrPull(
+  repo: RepoStore,
+  number: number,
+  change: {
+    issue: (issue: IssueRecord) => IssueRecord;
+    pull: (pull: PullRecord) => PullRecord;
+  },
+): IssueOrPull | undefined {
+  const issue = mutateIssue(repo, number, change.issue);
+  if (issue) return { kind: "issue", issue };
+
+  const pull = mutatePull(repo, number, change.pull);
+  if (pull) return { kind: "pull", pull };
+  return undefined;
+}
+
+function labelsOf(record: IssueOrPull): string[] {
+  return record.kind === "issue" ? record.issue.labels : (record.pull.labels ?? []);
+}
+
+function issueOrPullJson(
+  deps: ApiDeps,
+  key: string,
+  record: IssueOrPull,
+  repo: RepoStore,
+): Record<string, unknown> {
+  return record.kind === "issue"
+    ? issueJson(deps, key, record.issue, repo)
+    : pullIssueJson(deps, key, record.pull, repo);
+}
+
+export function stringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value
     .map((item) => {
@@ -241,7 +396,7 @@ function stringList(value: unknown): string[] {
     .filter(Boolean);
 }
 
-function normaliseLabels(
+export function normaliseLabels(
   deps: ApiDeps,
   repo: RepoStore,
   key: string,
@@ -412,8 +567,14 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!number) return c.json({ message: "Not Found" }, 404);
     const repo = deps.store.repo(loaded.key);
     const issue = findIssueByKey(repo, String(number));
-    if (!issue) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, issueJson(deps, loaded.key, issue, repo));
+    if (issue) return sendJson(c, issueJson(deps, loaded.key, issue, repo));
+
+    // A pull request answered from the issue path, as GitHub does it: the two share one
+    // number sequence as far as a client is concerned, and the issue view is the shape
+    // `gh` and the web UI already know how to read.
+    const pull = findPullByNumber(repo, number);
+    if (!pull) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, pullIssueJson(deps, loaded.key, pull, repo));
   });
 
   api.patch("/repos/:owner/:repo/issues/:number", async (c) => {
@@ -802,6 +963,15 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return c.body(null, 204);
   });
 
+  const storedLabel = (repo: RepoStore, name: string): LabelRecord =>
+    repo.labels.get(name) ?? {
+      id: name,
+      name,
+      color: "ededed",
+      description: "",
+      version: 1,
+    };
+
   api.post("/repos/:owner/:repo/issues/:number/labels", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
@@ -812,24 +982,22 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const repo = deps.store.repo(loaded.key);
     const names = normaliseLabels(deps, repo, loaded.key, stringList(body.labels));
-    const updated = mutateIssue(repo, number, (issue) => ({
-      ...issue,
-      labels: [...new Set([...issue.labels, ...names])],
-      updatedAt: deps.now(),
-    }));
+    const updated = onIssueOrPull(repo, number, {
+      issue: (issue) => ({
+        ...issue,
+        labels: [...new Set([...issue.labels, ...names])],
+        updatedAt: deps.now(),
+      }),
+      pull: (pull) => ({
+        ...pull,
+        labels: [...new Set([...(pull.labels ?? []), ...names])],
+        updatedAt: deps.now(),
+      }),
+    });
     if (!updated) return c.json({ message: "Not Found" }, 404);
     return sendJson(
       c,
-      updated.labels.map((name) => {
-        const label = repo.labels.get(name) ?? {
-          id: name,
-          name,
-          color: "ededed",
-          description: "",
-          version: 1,
-        };
-        return labelJson(deps, loaded.key, label);
-      }),
+      labelsOf(updated).map((name) => labelJson(deps, loaded.key, storedLabel(repo, name))),
     );
   });
 
@@ -843,24 +1011,14 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const repo = deps.store.repo(loaded.key);
     const labels = normaliseLabels(deps, repo, loaded.key, stringList(body.labels));
-    const updated = mutateIssue(repo, number, (issue) => ({
-      ...issue,
-      labels,
-      updatedAt: deps.now(),
-    }));
+    const updated = onIssueOrPull(repo, number, {
+      issue: (issue) => ({ ...issue, labels, updatedAt: deps.now() }),
+      pull: (pull) => ({ ...pull, labels, updatedAt: deps.now() }),
+    });
     if (!updated) return c.json({ message: "Not Found" }, 404);
     return sendJson(
       c,
-      labels.map((name) => {
-        const label = repo.labels.get(name) ?? {
-          id: name,
-          name,
-          color: "ededed",
-          description: "",
-          version: 1,
-        };
-        return labelJson(deps, loaded.key, label);
-      }),
+      labels.map((name) => labelJson(deps, loaded.key, storedLabel(repo, name))),
     );
   });
 
@@ -874,11 +1032,11 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const name = index === -1 ? "" : decodeURIComponent(c.req.path.slice(index + marker.length));
 
     const repo = deps.store.repo(loaded.key);
-    const updated = mutateIssue(repo, number, (issue) => ({
-      ...issue,
-      labels: issue.labels.filter((label) => label !== name),
-      updatedAt: deps.now(),
-    }));
+    const without = (labels: string[]) => labels.filter((label) => label !== name);
+    const updated = onIssueOrPull(repo, number, {
+      issue: (issue) => ({ ...issue, labels: without(issue.labels), updatedAt: deps.now() }),
+      pull: (pull) => ({ ...pull, labels: without(pull.labels ?? []), updatedAt: deps.now() }),
+    });
     if (!updated) return c.json({ message: "Not Found" }, 404);
     return c.body(null, 204);
   });
@@ -907,13 +1065,20 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const body = await readJson(c);
     const assignees = body ? stringList(body.assignees) : [];
     const repo = deps.store.repo(loaded.key);
-    const updated = mutateIssue(repo, number, (issue) => ({
-      ...issue,
-      assignees: [...new Set([...issue.assignees, ...assignees])],
-      updatedAt: deps.now(),
-    }));
+    const updated = onIssueOrPull(repo, number, {
+      issue: (issue) => ({
+        ...issue,
+        assignees: [...new Set([...issue.assignees, ...assignees])],
+        updatedAt: deps.now(),
+      }),
+      pull: (pull) => ({
+        ...pull,
+        assignees: [...new Set([...(pull.assignees ?? []), ...assignees])],
+        updatedAt: deps.now(),
+      }),
+    });
     if (!updated) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, issueJson(deps, loaded.key, updated, repo));
+    return sendJson(c, issueOrPullJson(deps, loaded.key, updated, repo));
   });
 
   api.delete("/repos/:owner/:repo/issues/:number/assignees", async (c) => {
@@ -924,13 +1089,14 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const body = await readJson(c);
     const remove = body ? stringList(body.assignees) : [];
     const repo = deps.store.repo(loaded.key);
-    const updated = mutateIssue(repo, number, (issue) => ({
-      ...issue,
-      assignees: issue.assignees.filter((login) => !remove.includes(login)),
-      updatedAt: deps.now(),
-    }));
+    const kept = (assignees: string[]) =>
+      assignees.filter((login) => !remove.includes(login));
+    const updated = onIssueOrPull(repo, number, {
+      issue: (issue) => ({ ...issue, assignees: kept(issue.assignees), updatedAt: deps.now() }),
+      pull: (pull) => ({ ...pull, assignees: kept(pull.assignees ?? []), updatedAt: deps.now() }),
+    });
     if (!updated) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, issueJson(deps, loaded.key, updated, repo));
+    return sendJson(c, issueOrPullJson(deps, loaded.key, updated, repo));
   });
 
   // ── milestones ──────────────────────────────────────────────────────────
