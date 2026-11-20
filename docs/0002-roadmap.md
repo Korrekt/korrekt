@@ -117,7 +117,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Feature | Status |
 |---|---|
 | REST `/api/v3` (tier 1) | ✅ |
-| GraphQL `/api/graphql` (tier 2) | 🔨 repositories, issues, pull requests and `gh pr status`/`checks`; status checks and teams are empty but shaped |
+| GraphQL `/api/graphql` (tier 2) | ✅ repositories, issues, pull requests, releases, labels, organisations, search and mutations, with `gh`'s own captured queries as the tests; `statusCheckRollup` reports the real check runs, `teams` remains shaped-and-empty because team review requests are not modelled |
 | `gh` authentication and repo commands | ✅ auth status, repo list, repo view, topics and homepage; issue delete and lock and commit search verified live against the reference `gh` ([0005](./0005-gh-cli-compatibility.md)) |
 | `gh run` | ✅ list, view, view --job, rerun, `--log` and `--log-failed` |
 | `gh pr` / `gh issue`, VS Code PR extension | 🔨 the core `gh` commands work; the per-command matrix and the gaps are in [0005-gh-cli-compatibility.md](./0005-gh-cli-compatibility.md); VS Code extension not yet verified |
