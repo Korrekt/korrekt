@@ -169,8 +169,8 @@ export function createWeb(deps: WebDeps): Hono {
         url = await deps.oidc.authorizationUrl({ state, nonce, verifier });
       } catch {
         return c.render(
-          <LoginPage devLogin={false} error="The identity provider is unavailable." />,
-          { title: "Sign in", viewer: null },
+          <LoginPage oidc devLogin={false} error="The identity provider is unavailable." />,
+          { title: "Sign in", viewer: null, bare: true },
         );
       }
 
@@ -178,9 +178,10 @@ export function createWeb(deps: WebDeps): Hono {
       return c.redirect(url, 302);
     }
 
-    return c.render(<LoginPage devLogin={deps.devLogin} />, {
+    return c.render(<LoginPage oidc={Boolean(deps.oidc?.enabled)} devLogin={deps.devLogin} />, {
       title: "Sign in",
       viewer: null,
+      bare: true,
     });
   });
 
@@ -190,9 +191,10 @@ export function createWeb(deps: WebDeps): Hono {
     const fail = (message: string, status = 400) => {
       c.status(status as 400);
       c.header("Set-Cookie", stateCookie("", 0));
-      return c.render(<LoginPage devLogin={false} error={message} />, {
+      return c.render(<LoginPage oidc devLogin={false} error={message} />, {
         title: "Sign in",
         viewer: null,
+        bare: true,
       });
     };
 
@@ -253,6 +255,7 @@ export function createWeb(deps: WebDeps): Hono {
       return c.render(<LoginPage devLogin error="A login is required." />, {
         title: "Sign in",
         viewer: null,
+        bare: true,
       });
     }
 

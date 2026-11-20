@@ -86,7 +86,7 @@ export function HomePage(props: { repos: RepoSummary[]; viewer: string | null })
     <div class="home">
       <div class="home-heading">
         <h1>Repositories</h1>
-        {props.viewer ? <a class="button" href="/new">New repository</a> : null}
+        {props.viewer ? <a class="button primary" href="/new">New repository</a> : null}
       </div>
 
       {props.repos.length === 0 ? (
@@ -119,49 +119,128 @@ export function HomePage(props: { repos: RepoSummary[]; viewer: string | null })
   );
 }
 
-export function LoginPage(props: { devLogin: boolean; error?: string }) {
+export function LoginPage(props: {
+  devLogin: boolean;
+  oidc?: boolean;
+  error?: string;
+}) {
+  const devForm = () => (
+    <form method="post" action="/login" class="stack">
+      <p class="muted">
+        Local development only. Never enable this on a host other people can reach.
+      </p>
+      <label>
+        Login
+        <input name="login" required autocomplete="username" placeholder="octocat" />
+      </label>
+      <div class="field-row">
+        <label>
+          Subject
+          <input name="sub" placeholder="user-1" />
+        </label>
+        <label>
+          Name
+          <input name="name" placeholder="Octo Cat" />
+        </label>
+      </div>
+      <div class="field-row">
+        <label>
+          Email
+          <input name="email" type="email" placeholder="octo@example.com" />
+        </label>
+        <label>
+          Groups
+          <input name="groups" placeholder="korrekt:acme:write, korrekt:acme:read" />
+        </label>
+      </div>
+      <button class="button primary" type="submit">
+        Sign in
+      </button>
+    </form>
+  );
+
   return (
-    <div class="auth-card">
-      <h1>Sign in to Korrekt</h1>
-      {props.error ? <div class="flash error">{props.error}</div> : null}
-      {props.devLogin ? (
-        <form method="post" action="/login" class="stack">
-          <p class="muted">
-            Development sign-in. It makes a session from whatever identity you type; never
-            enable it on a host other people can reach.
-          </p>
-          <label>
-            Login
-            <input name="login" required autocomplete="username" placeholder="octocat" />
-          </label>
-          <label>
-            Subject
-            <input name="sub" placeholder="user-1" />
-          </label>
-          <label>
-            Name
-            <input name="name" placeholder="Octo Cat" />
-          </label>
-          <label>
-            Email
-            <input name="email" type="email" placeholder="octo@example.com" />
-          </label>
-          <label>
-            Groups
-            <input name="groups" placeholder="korrekt:acme:write, korrekt:acme:read" />
-          </label>
-          <button class="button primary" type="submit">
-            Sign in
-          </button>
-        </form>
-      ) : (
-        <p class="muted">
-          Browser sign-in needs an OIDC issuer. Until one is configured, use an access
-          token with <code>git</code> and <code>gh</code>, or set
-          <code> KORREKT_DEV_LOGIN=1</code> for local work.
-        </p>
-      )}
-    </div>
+    <>
+      <div class="auth-screen">
+        <section class="auth-brand">
+          <div class="brand">
+            <span class="brand-mark">K</span>
+            <span class="brand-name">Korrekt</span>
+            <span class="brand-beta">SELF-HOSTED</span>
+          </div>
+          <div class="auth-hero">
+            <div class="huge-k" aria-hidden="true">K</div>
+            <h2 aria-label="Correct, we build.">
+              Correct,<br />we <em class="rotor" id="slogan-rotor">build</em>
+            </h2>
+            <p>A self-hosted forge for work that has to hold up.</p>
+          </div>
+        </section>
+
+        <section class="auth-panel">
+          <div class="auth-card">
+            <div class="tile-kicker">Sign in</div>
+            <h1>Sign in to Korrekt</h1>
+            <p class="lead">
+              {props.oidc
+                ? "SSO for people. Tokens for automation."
+                : props.devLogin
+                  ? "Local development sign-in."
+                  : "Browser sign-in needs an OIDC issuer."}
+            </p>
+
+            {props.error ? <div class="flash error">{props.error}</div> : null}
+
+            {props.oidc ? (
+              <a class="auth-method primary" href="/login">
+                Continue with SSO <span class="arrow" aria-hidden="true">→</span>
+              </a>
+            ) : null}
+
+            {props.oidc && props.devLogin ? <div class="divider">or</div> : null}
+
+            {props.devLogin && !props.oidc ? devForm() : null}
+
+            {props.devLogin && props.oidc ? (
+              <details class="dev-login">
+                <summary>Development sign-in</summary>
+                {devForm()}
+              </details>
+            ) : null}
+
+            {!props.oidc && !props.devLogin ? (
+              <p class="muted">
+                Use an access token with <code>git</code> and <code>gh</code>, or set{" "}
+                <code>KORREKT_DEV_LOGIN=1</code> for local work.
+              </p>
+            ) : null}
+
+            <p class="auth-legal">
+              Self-hosted. Your administrator controls access.
+            </p>
+          </div>
+        </section>
+      </div>
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `(() => {
+  const words = ["build", "create", "hack", "break", "invent", "ship", "fix", "maintain"];
+  const rotor = document.getElementById("slogan-rotor");
+  if (!rotor) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  let index = 0;
+  setInterval(() => {
+    rotor.classList.add("swap");
+    setTimeout(() => {
+      index = (index + 1) % words.length;
+      rotor.textContent = words[index];
+      rotor.classList.remove("swap");
+    }, 180);
+  }, 2200);
+})();`,
+        }}
+      />
+    </>
   );
 }
 

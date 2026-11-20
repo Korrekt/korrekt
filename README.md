@@ -196,7 +196,9 @@ These exist because getting them wrong is silent, not because they are style.
 - A GraphQL endpoint at `/graphql` and `/api/graphql` with the viewer,
   repository and repository-owner queries `gh` uses for those commands.
 - A browser UI for the repository list, README, tree, file, commit list, commit
-  page, branches, tags, issues, pull requests, reviews and access tokens.
+  page, branches, tags, issues, pull requests, reviews and access tokens. It uses
+  a custom monochrome design system with 16px body type, 2px rules and a
+  yellow signal color; no CSS framework.
 - Issues with comments, labels, milestones and assignees; pull requests with
   reviews, review comments and a squash merge.
 - Branch protection enforced in `pre_receive`: a direct push to the default
