@@ -8,6 +8,14 @@ services:
     image: ghcr.io/enroute-sh/enroute:0.4.1
     # Hooks stay off until Phase 0.5 is green. Enable with ENROUTE_HOOKS_FLAGS,
     # see .env.example and docs/phase-0-1-checklist.md.
+    #
+    # A fork is filled by fetching the parent from this listener (D46), which is an
+    # http fetch to a private address on this network, so Enroute must permit private
+    # remotes. `enroute dev` writes `git.allow_private_remotes = true` into the
+    # configuration it generates — there is no flag or environment variable for it, and
+    # `dev` ignores ENROUTE_CONFIG — which is why this stack needs no extra key. A
+    # `serve` deployment must set it in its own [git] table; without it every fork
+    # answers 502 and says the repository is empty (docs/0003-operations.md).
     command: >
       dev --dir /data --host 0.0.0.0 ${ENROUTE_HOOKS_FLAGS:-}
     volumes:
@@ -32,6 +40,11 @@ services:
       KORREKT_DATA_DIR: /data
       KORREKT_PUBLIC_URL: ${KORREKT_PUBLIC_URL:-http://github.localhost}
       KORREKT_API_HOST: ${KORREKT_API_HOST:-api.github.localhost}
+      # Enroute's Git listener as this process reaches it (D46). A fork is filled by
+      # fetching the parent from here, not through the proxy: `*.localhost` resolves to
+      # loopback inside a container, so the public URL is not an address this process can
+      # use for an internal fetch.
+      KORREKT_GIT_URL: ${KORREKT_GIT_URL:-http://enroute:8080}
       # Sessions need a secret; without one browser sign-in is unavailable.
       KORREKT_SESSION_SECRET: ${KORREKT_SESSION_SECRET:-}
       KORREKT_OIDC_ISSUER: ${KORREKT_OIDC_ISSUER:-}

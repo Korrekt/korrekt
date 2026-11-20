@@ -141,6 +141,16 @@ async function fixture() {
     async updateRefs(_key: string, updates: Array<{ refname: string }>) {
       return updates.map((update) => ({ refname: update.refname }));
     },
+    async fetchFromRemote(input: { key: string; upstream: string; prefixes: string[] }) {
+      // The fork is filled by fetching the parent (D46). This fake models no objects, so it
+      // reports the refs Enroute would have landed for `acme/widgets` and nothing else; what
+      // a copy does with them is what tests/fork-content.test.ts pins.
+      if (!input.upstream.includes("acme/widgets")) return [];
+      return [
+        { ref: "refs/heads/main", status: "STATUS_UPDATED" as const },
+        { ref: "refs/heads/topic", status: "STATUS_UPDATED" as const },
+      ];
+    },
     async isAncestor(_key: string, ancestor: string, descendant: string) {
       return ancestor === descendant;
     },

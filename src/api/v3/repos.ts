@@ -32,15 +32,18 @@ import {
   type ApiEnv,
 } from "./helpers";
 import { canFork } from "../../policy/access";
-import type { RepositoryMeta } from "../../store/types";
+import type { MirrorRefChange, MirrorRefRejection, RepositoryMeta } from "../../store/types";
 import { removeRepositoryDirectory } from "../../store/store";
 import {
+  fetchInto,
   mirrorJson,
   mirrorOf,
   parseMirrorInput,
   runMirror,
   type MirrorDeps,
 } from "./mirror";
+import { FORK_COPY_PREFIXES, forkCopyUrl, mintForkCopyCredential } from "../../auth/copy-token";
+import { config } from "../../config";
 import { log } from "../../lib/logger";
 
 async function readJson(c: Parameters<typeof apiError>[0]): Promise<Record<string, unknown> | undefined> {
@@ -286,8 +289,8 @@ function forkFields(deps: ApiDeps, meta: RepositoryMeta): Record<string, unknown
   const parent = meta.forkOf ? parentJson(deps, meta.forkOf) : null;
   return {
     fork: meta.forkOf !== undefined,
-    // Forking exists now, so the advertised capability is true. Nothing is copied when it
-    // happens (Enroute has no repository-copy call), which is why the fork starts empty.
+    // Forking exists, and a fork is created with the parent's branches and tags already in
+    // it (D46). Only refs: issues, labels and review state stay with the parent.
     allow_forking: true,
     forks_count: forks.length,
     forks: forks.length,
@@ -305,6 +308,138 @@ function forkJson(
   claims: Parameters<typeof repositoryJson>[3],
 ): Record<string, unknown> {
   return { ...repositoryJson(deps, meta, repo, claims), ...forkFields(deps, meta) };
+}
+
+/** What a copy did, or why it could not. The two halves share the upstream they name. */
+export type ForkCopyResult =
+  | {
+      ok: true;
+      upstream: string;
+      changes: MirrorRefChange[];
+      rejected: MirrorRefRejection[];
+      defaultBranch?: string;
+    }
+  | { ok: false; upstream: string; error: string; message: string };
+
+/**
+ * Fill a fork from its parent (D46).
+ *
+ * Enroute has no repository-copy call, so the copy is a fetch: the fork asks Enroute to
+ * make its refs match the parent, and the parent answers from this deployment's own Git
+ * listener. That is the same `FetchFromRemote` the mirror uses (`fetchInto`), which is
+ * what makes a retry the same call — a second fetch brings only what is still missing.
+ *
+ * The fetch arrives at the `authorize` hook like any other clone, so it needs a credential
+ * that may read the parent and nothing else: D43's runner claim, minted here for one call
+ * and never stored. Without a token secret there is no credential, and then there is no
+ * attempt: an unauthenticated fetch would only work while the parent happened to be public,
+ * and a fork that relies on that is a fork that breaks when the parent goes private.
+ *
+ * `gitUrl` is injectable so a test can name the listener; a deployment uses the setting.
+ */
+export async function copyParentInto(
+  deps: ApiDeps,
+  forkKey: string,
+  parentKey: string,
+  options: { gitUrl?: string } = {},
+): Promise<ForkCopyResult> {
+  const upstream = forkCopyUrl(options.gitUrl ?? config.gitUrl, parentKey);
+
+  if (!deps.tokenSecret) {
+    const error = "this deployment has no token secret, so no credential can be minted";
+    return { ok: false, upstream, error, message: copyFailure(forkKey, parentKey, error, deps) };
+  }
+
+  const credential = mintForkCopyCredential({
+    secret: deps.tokenSecret,
+    parent: parentKey,
+    now: deps.now(),
+  });
+
+  try {
+    const copied = await fetchInto(
+      { enroute: deps.enroute, store: deps.store, now: deps.now },
+      {
+        key: forkKey,
+        upstream,
+        prefixes: FORK_COPY_PREFIXES,
+        credentials: { kind: "bearer", token: credential.token },
+      },
+    );
+    return { ok: true, upstream, ...copied };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    // Logged without the credential, which is the one thing that must not be in a log
+    // line: the message from Enroute names the upstream and the remote's refusal.
+    log.warn("fork copy failed", { repo: forkKey, parent: parentKey, error: reason });
+    return {
+      ok: false,
+      upstream,
+      error: reason,
+      message: copyFailure(forkKey, parentKey, reason, deps),
+    };
+  }
+}
+
+/**
+ * What a caller is told when the copy did not happen.
+ *
+ * It names the repository that now exists and is empty, because the alternative — a 201
+ * with a warning field — is a fork that reads as done: `gh` ignores fields it does not
+ * know, and the clone that follows then finds no history, which is the bug D46 removes.
+ * Repeating the request is the retry, and it is safe because the copy only runs into a fork
+ * with no refs (see the route).
+ */
+function copyFailure(
+  forkKey: string,
+  parentKey: string,
+  error: string,
+  deps: ApiDeps,
+): string {
+  // Enroute refuses a private remote by naming the address and nothing else, and the switch
+  // that would allow it is the operator's: name it, or the message reads as a broken
+  // deployment with no fix (docs/0003-operations.md).
+  const hint = /not on the public internet/i.test(error)
+    ? " Enroute allows that address only with git.allow_private_remotes " +
+      "(docs/0003-operations.md)."
+    : "";
+  return (
+    `${forkKey} was created, but its branches and tags could not be copied from ` +
+    `${parentKey}: ${error}.${hint} The repository is empty. Send the same request again ` +
+    `(POST ${apiUrl(deps, `/repos/${parentKey}/forks`)}) to retry the copy.`
+  );
+}
+
+/**
+ * How many refs a repository has, or `undefined` when Enroute cannot say.
+ *
+ * `undefined` is not zero: the copy must not run when it cannot be proven that the fork is
+ * empty, because a fetch would then match — and so rewind — refs that belong to the fork.
+ */
+async function countRefs(deps: ApiDeps, key: string): Promise<number | undefined> {
+  try {
+    const listed = await deps.enroute.listRefs(key);
+    return listed.refs.length;
+  } catch {
+    return undefined;
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** The copy, as a response field. Rejections are the actionable part; the rest is a count. */
+function copyJson(copied: Extract<ForkCopyResult, { ok: true }>): Record<string, unknown> {
+  return {
+    status: "copied",
+    changed: copied.changes.length,
+    rejected: copied.rejected.map((rejection) => ({
+      ref: rejection.ref,
+      message: rejection.message,
+    })),
+    ...(copied.defaultBranch ? { default_branch: copied.defaultBranch } : {}),
+  };
 }
 
 /** `null` means the request is not a set of topics; an empty array is legitimate. */
@@ -337,17 +472,19 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
   );
 
   /**
-   * Forking (docs/0005, item 1).
+   * Forking (docs/0005, item 1; D46).
    *
    * The fork is an ordinary repository in the caller's namespace — or in the organisation
-   * they name, as GitHub does with `organization` — plus one recorded edge saying what it was
-   * forked from. That edge is the whole model: Enroute has no repository-copy call, so the
-   * fork starts empty and its first push carries whatever history the client sends. Nothing
-   * here copies objects, refs or settings from the parent, and nothing here reads untrusted
-   * input from it.
+   * they name, as GitHub does with `organization` — plus one recorded edge saying what it
+   * was forked from. Enroute has no repository-copy call, so the refs are copied by asking
+   * Enroute to fetch the parent from this deployment's own Git listener before this request
+   * answers; `gh repo fork --clone` therefore finds history.
    *
-   * `default_branch_only`, which GitHub accepts, has nothing to act on for the same reason:
-   * there are no branches to copy yet.
+   * Only refs are copied. Issues, labels, milestones and review state stay with the parent:
+   * a fork that carried them would be a second copy of review history that nothing can ever
+   * reconcile with the parent's. `default_branch_only`, which GitHub accepts, is not honoured
+   * — the fetch takes every branch and tag, and a client that then clones gets what a fork is
+   * supposed to be.
    */
   api.post("/repos/:owner/:repo/forks", async (c) => {
     const claims = c.get("claims");
@@ -378,55 +515,111 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       // say the repository is gone, and it is not.
       return forbidden(c, `You do not have write access to ${owner}.`);
     }
-    if (deps.registry.has(key)) {
+    // A fork that is still empty finishes its copy here instead of answering "name taken":
+    // the copy is one idempotent fetch, so a client that got a 502 can simply ask again
+    // (D46). Anything else already holding the name is the caller's to resolve.
+    const existingFork = deps.store.repositories.get(key);
+    if (existingFork ? existingFork.forkOf !== parent.key : deps.registry.has(key)) {
       return unprocessable(c, `The name ${key} is already taken.`);
     }
 
-    let created;
-    try {
-      created = await deps.enroute.createRepository({
-        key,
-        defaultBranch: `refs/heads/${parent.meta.defaultBranch}`,
-      });
-    } catch (error) {
-      if (error instanceof EnrouteError) {
-        // ALREADY_EXISTS is a name taken between the registry check and this call; anything
-        // else is Enroute refusing the write. Both are the caller's to fix, so neither is a
-        // 500 — and code 6 keeps the same 422 the registry check would have answered.
-        return error.code === 6
-          ? unprocessable(c, `The name ${key} is already taken.`)
-          : apiError(c, 422, `Enroute refused the fork: ${error.message}`);
+    // A fetch makes the refs *match* the parent, so it can rewind or delete them. It runs
+    // only into a fork with no refs of its own: those are the owner's work, and a retry
+    // must never overwrite them.
+    if (existingFork) {
+      const refs = await countRefs(deps, key);
+      if (refs === undefined) {
+        return apiError(
+          c,
+          UPSTREAM_UNAVAILABLE,
+          `Enroute could not list the refs of ${key}, so whether it is empty is unknown.`,
+        );
       }
-      throw error;
+      if (refs > 0) return unprocessable(c, `The name ${key} is already taken.`);
     }
 
-    // Visibility is inherited, as GitHub does: a fork of a public repository is public, and
-    // one of a private repository stays private.
-    const meta: RepositoryMeta = {
-      ...newRepositoryMeta({
-        key,
-        defaultBranch: parent.meta.defaultBranch,
-        actor,
-        now: deps.now(),
-        description: parent.meta.description,
-        private: parent.meta.private,
-      }),
-      forkOf: parent.key,
-    };
-    deps.store.repositories.put(meta, 0);
-    bootstrapDefaultProtection(deps, key, meta.defaultBranch);
+    let meta: RepositoryMeta;
+    let repo: Parameters<typeof repositoryJson>[2];
 
-    deps.registry.noteCreated(key);
-    deps.webhooks?.emit({ repo: key, event: "repository", action: "created", actor });
+    if (existingFork) {
+      meta = existingFork;
+      try {
+        repo = await deps.enroute.getRepository(key);
+      } catch (error) {
+        return apiError(
+          c,
+          UPSTREAM_UNAVAILABLE,
+          `Enroute could not read ${key}: ${messageOf(error)}`,
+        );
+      }
+    } else {
+      try {
+        repo = await deps.enroute.createRepository({
+          key,
+          defaultBranch: `refs/heads/${parent.meta.defaultBranch}`,
+        });
+      } catch (error) {
+        if (error instanceof EnrouteError) {
+          // ALREADY_EXISTS is a name taken between the registry check and this call;
+          // anything else is Enroute refusing the write. Both are the caller's to fix, so
+          // neither is a 500 — and code 6 keeps the same 422 the registry check would have
+          // answered.
+          return error.code === 6
+            ? unprocessable(c, `The name ${key} is already taken.`)
+            : apiError(c, 422, `Enroute refused the fork: ${error.message}`);
+        }
+        throw error;
+      }
+
+      // Visibility is inherited, as GitHub does: a fork of a public repository is public,
+      // and one of a private repository stays private.
+      meta = {
+        ...newRepositoryMeta({
+          key,
+          defaultBranch: parent.meta.defaultBranch,
+          actor,
+          now: deps.now(),
+          description: parent.meta.description,
+          private: parent.meta.private,
+        }),
+        forkOf: parent.key,
+      };
+      deps.store.repositories.put(meta, 0);
+      bootstrapDefaultProtection(deps, key, meta.defaultBranch);
+
+      deps.registry.noteCreated(key);
+      deps.webhooks?.emit({ repo: key, event: "repository", action: "created", actor });
+    }
+
+    const copied = await copyParentInto(deps, key, parent.key);
+
     auditRequest(c, deps, {
       action: "repo.create",
       claims,
       scope: key,
       target: key,
-      detail: { forked_from: parent.key, private: meta.private },
+      detail: {
+        forked_from: parent.key,
+        private: meta.private,
+        ...(existingFork ? { retry: true } : {}),
+        // Never the credential: the audit log is not a place to keep one.
+        copy: copied.ok
+          ? { status: "ok", changed: copied.changes.length, rejected: copied.rejected.length }
+          : { status: "failed", error: copied.error },
+      },
     });
 
-    return sendJson(c, forkJson(deps, meta, created, claims), 201);
+    // A 201 here would be a claim about history the fork does not have, and `gh` discards
+    // fields it does not know — so a warning field would reach nobody, and the clone that
+    // followed would find nothing, which is the failure D46 exists to remove. The request
+    // fails instead, and its message names the empty repository and how to finish the copy.
+    if (!copied.ok) return apiError(c, UPSTREAM_UNAVAILABLE, copied.message);
+
+    return sendJson(
+      c,
+      { ...forkJson(deps, meta, repo, claims), copy: copyJson(copied) },
+      201,
+    );
   });
 
   /**

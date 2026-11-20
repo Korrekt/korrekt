@@ -273,6 +273,69 @@ function parseCredentials(value: unknown): Parsed<MirrorCredentials> {
   };
 }
 
+export interface FetchIntoInput {
+  /** The repository the refs land in. */
+  key: string;
+  upstream: string;
+  prefixes: string[];
+  credentials?: MirrorCredentials;
+}
+
+export interface FetchIntoResult {
+  changes: MirrorRefChange[];
+  rejected: MirrorRefRejection[];
+  /** The default branch adopted, when the repository's own does not exist here. */
+  defaultBranch?: string;
+}
+
+/**
+ * One `SyncService.FetchFromRemote`, with Enroute's outcomes classified.
+ *
+ * Shared by the mirror's timer and the fork's copy (D46), because both are the same
+ * operation — "make these refs match that upstream" — and because it makes a retry the same
+ * call: Enroute's fetch is idempotent and a second one brings only what is still missing.
+ * It throws when the call itself fails or when this client cannot make it; the caller
+ * decides what that means (a recorded mirror failure, or a fork that must say it is empty).
+ */
+export async function fetchInto(
+  deps: MirrorDeps,
+  input: FetchIntoInput,
+): Promise<FetchIntoResult> {
+  const fetchFromRemote = deps.enroute.fetchFromRemote;
+  if (!fetchFromRemote) throw new Error("this Enroute client cannot fetch from a remote");
+
+  const outcomes = await fetchFromRemote.call(deps.enroute, {
+    key: input.key,
+    upstream: input.upstream,
+    prefixes: input.prefixes,
+    ...(input.credentials ? { credentials: credentialsForCall(input.credentials) } : {}),
+  });
+
+  const changes: MirrorRefChange[] = [];
+  const rejected: MirrorRefRejection[] = [];
+
+  for (const outcome of outcomes) {
+    if (outcome.status === "STATUS_UPDATED") {
+      changes.push({ ref: outcome.ref, change: "updated" });
+    } else if (outcome.status === "STATUS_DELETED") {
+      changes.push({ ref: outcome.ref, change: "deleted" });
+    } else if (outcome.status === "STATUS_REJECTED") {
+      // D44: one refused ref must not fail the fetch. Enroute has already landed the
+      // rest; reporting this one is what stops it going unnoticed forever.
+      rejected.push({ ref: outcome.ref, message: outcome.message ?? "refused" });
+    }
+  }
+
+  // Enroute's fetch does not change the default branch, and a repository created as
+  // `main` mirroring an upstream that has only `master` would otherwise be unusable: the
+  // clone finds HEAD pointing at a ref that does not exist. Checked against the refs
+  // rather than this pass's changes, because a second fetch changes nothing and the
+  // problem would still be there.
+  const adopted = await adoptDefaultBranch(deps, input.key);
+
+  return { changes, rejected, ...(adopted ? { defaultBranch: adopted } : {}) };
+}
+
 /**
  * One fetch, from wherever it was asked for — the timer or the route (D44: the same code
  * path, so a manual run is never a different kind of run).
@@ -318,34 +381,14 @@ export async function runMirror(deps: MirrorDeps, key: string): Promise<MirrorOu
   const startedAt = deps.now();
 
   try {
-    const outcomes = await fetchFromRemote.call(deps.enroute, {
+    const fetched = await fetchInto(deps, {
       key,
       upstream: mirror.upstream,
       prefixes: mirror.prefixes,
-      ...(mirror.credentials ? { credentials: credentialsForCall(mirror.credentials) } : {}),
+      ...(mirror.credentials ? { credentials: mirror.credentials } : {}),
     });
 
-    const changes: MirrorRefChange[] = [];
-    const rejected: MirrorRefRejection[] = [];
-
-    for (const outcome of outcomes) {
-      if (outcome.status === "STATUS_UPDATED") {
-        changes.push({ ref: outcome.ref, change: "updated" });
-      } else if (outcome.status === "STATUS_DELETED") {
-        changes.push({ ref: outcome.ref, change: "deleted" });
-      } else if (outcome.status === "STATUS_REJECTED") {
-        // D44: one refused ref must not fail the mirror. Enroute has already landed the
-        // rest; reporting this one is what stops it going unnoticed forever.
-        rejected.push({ ref: outcome.ref, message: outcome.message ?? "refused" });
-      }
-    }
-
-    // Enroute's fetch does not change the default branch, and a repository created as
-    // `main` mirroring an upstream that has only `master` would otherwise be unusable: the
-    // clone finds HEAD pointing at a ref that does not exist. Checked against the refs
-    // rather than this pass's changes, because a second fetch changes nothing and the
-    // problem would still be there.
-    const adopted = await adoptDefaultBranch(deps, key);
+    const { changes, rejected, defaultBranch } = fetched;
 
     const finishedAt = deps.now();
     const oversized = changes.length > MAX_RECORDED_REFS || rejected.length > MAX_RECORDED_REFS;
@@ -372,7 +415,7 @@ export async function runMirror(deps: MirrorDeps, key: string): Promise<MirrorOu
       rejected,
       startedAt,
       finishedAt,
-      ...(adopted ? { defaultBranch: adopted } : {}),
+      ...(defaultBranch ? { defaultBranch } : {}),
     };
   } catch (error) {
     const finishedAt = deps.now();
@@ -461,7 +504,7 @@ async function adoptDefaultBranch(deps: MirrorDeps, key: string): Promise<string
 
   try {
     store.repositories.put({ ...meta, defaultBranch: candidate, version: meta.version + 1 }, meta.version);
-    log.info("mirror adopted the upstream's default branch", { repo: key, branch: candidate });
+    log.info("adopted the fetched default branch", { repo: key, branch: candidate });
     return candidate;
   } catch (error) {
     log.warn("could not adopt the upstream's default branch", { repo: key, error });

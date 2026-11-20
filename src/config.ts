@@ -24,6 +24,15 @@ export const config = {
   /** Enroute's gRPC listener. Never published, never authenticated (D2, D16). */
   grpcAddress: process.env.ENROUTE_GRPC ?? "enroute:50051",
 
+  /**
+   * Enroute's Git listener as this process reaches it, on the private network (D46).
+   *
+   * A fork is filled by fetching the parent from here, so the value has to be an address
+   * Enroute can dial and this process can name: not `publicUrl`, which is the proxy the
+   * browser uses and which `*.localhost` resolves to loopback from inside a container.
+   */
+  gitUrl: process.env.KORREKT_GIT_URL ?? "http://enroute:8080",
+
   /** Where review state and assets live (D7, D28). */
   dataDir: process.env.KORREKT_DATA_DIR ?? "data",
 
