@@ -1,7 +1,7 @@
 import type { Child } from "hono/jsx";
 
 import { Icon } from "./icons";
-import { Avatar, SiteFooter } from "./pages";
+import { Avatar, SiteFooter, StatusMessage } from "./pages";
 
 declare module "hono" {
   interface ContextRenderer {
@@ -79,7 +79,7 @@ export function Layout(props: {
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#000000" />
         <title>{title}</title>
-        <link rel="stylesheet" href="/assets/app.css?v=71" />
+        <link rel="stylesheet" href="/assets/app.css?v=72" />
       </head>
       <body class={props.bare ? "auth-body" : undefined}>
         {props.bare ? (
@@ -185,15 +185,13 @@ export function Layout(props: {
               </nav>
             </header>
 
-            {props.flash ? (
-              <div class="status-message" role="status">
-                {props.flash}
-              </div>
-            ) : null}
-
             {/* tabindex -1 lets the skip link move focus here, not just the scroll. */}
             <main class="page" id="content" tabindex={-1}>
               {props.children}
+              {/* Inside the page column so it shares the content ruler. Placed after the
+                  content: `role="status"` is announced wherever it sits, and the page's
+                  h1 stays the first heading in `<main>`. */}
+              {props.flash ? <StatusMessage>{props.flash}</StatusMessage> : null}
             </main>
 
             <SiteFooter docsUrl={props.docsUrl} contactUrl={props.contactUrl} />

@@ -949,6 +949,37 @@ to replace it rather than fork it: plain `git` behind `git-http-backend` is the 
 that needs no protocol work at all and would give us `symbolic-ref`, a local copy and
 `git gc` for free, at the cost of operating disks instead of a bucket.
 
+### D48 — The interface is one ruler, one scale, one set of colour roles
+
+Every page is built from a 4px spacing scale, a seven-step type ladder and colour tokens with
+one job each. A measurement that separates two things is a token, not a number. The stylesheet
+carried 31 spacing sizes, 25 font sizes and 48 colour literals outside `:root`; that is what
+made the padding look arbitrary, because it was.
+
+*Why:* the numbers were not individually wrong, they were unreconciled. `.site-header` and
+`.site-footer` each invented their own inline padding while `.page` centred an 80rem column,
+so at 1440px the logo sat at x=24 and the content at x=104. Two rails disagreed by 3rem, so
+switching Code to Issues moved the content edge by 48px. One yellow did six jobs — primary
+action, current selection, focus, warning, decoration, identity — and in dark mode
+`--warning` was literally `--brand`. None of these are visible in a diff; all of them are
+visible on the page.
+
+*Consequences:* `app.css` opens with the tokens and nothing in it should hard-code a colour,
+a font size or a gap. The spacing scale is 2/4/8/12/16/20/24/32/48; a value off the scale is
+an offset, not a gap (the `:target` scroll margin is the one exception and says so). The type
+ladder is 40/28/22/17/15/13/12 with mono as a family, not a rank: `code` keeps its 14px
+optical size instead of following the UI ladder down. A fill token ships with its foreground
+(`--info-fill` with `--on-fill`) so a fill is never reused as ink; `--accent` is an ink and
+must clear 4.5:1 on `--bg`, `--surface` and `--surface-2`. `--brand` means primary action and
+current selection, never decoration and never warning. The masthead is dark in both schemes
+and uses its own `--chrome-*` scale for that reason.
+
+The measured seed of this decision is the review in the session record: three left edges on
+one screen, 112px of dead space above the footer, a 4px rule under every tab bar, and six
+contrast pairs below WCAG in use. Phases that follow from it (rows over cards, the file tree
+on the repository landing page, sub-tabs on a pull request) are layout work under this rule,
+not new decisions.
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
