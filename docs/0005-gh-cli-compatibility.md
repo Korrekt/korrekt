@@ -117,6 +117,11 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh org list` | ✅ | `GET /user/orgs` — stored groups plus the namespaces your claims name. |
 | `gh status` | 🟡 | Composed from issue and PR searches; mentions and review-requested are empty. |
 | `gh api <path>` | ✅ | Any implemented route; anything below 404s. |
+| `gh run list` | ✅ | `GET /repos/:o/:r/actions/runs`, with workflow ids resolved through `/actions/workflows`. |
+| `gh run view` | ✅ | The run, its jobs and their steps; numeric ids are the run number and `<run><nn>` for a job, because `gh` decodes them as integers. |
+| `gh run view --log` / `--log-failed` | ✅ | The logs endpoint answers with a zip of `<job>/<step>_<name>.txt`, which is the shape `gh` matches. Note `gh` caches the zip under `$TMPDIR/gh-cli-cache`; a stale cache is a stale log. |
+| `gh run rerun` | ✅ | Queues a new run of the same commit and pipeline; the old run is left as it was. |
+| `gh workflow list` | ✅ | One pipeline file, so one workflow, id `1`. |
 
 ## Out of scope, and why
 
@@ -124,7 +129,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 |---|---|
 | `gh gist` | No gist model, and not a forge feature. |
 | `gh project` | Projects are not modelled. |
-| `gh run`, `workflow`, `cache`, `secret`, `variable` | No CI runner; Korrekt is a *target* for external CI (D20, D27 notes). |
+| `gh cache`, `secret`, `variable` | No cache and no repository secrets: a pipeline reads `env` from `.korrekt/ci.yml` (D39). |
 | `gh ruleset` | Branch protection lives in protection rules, not rulesets. |
 | `gh ssh-key`, `gpg-key` | No SSH (D20); commit signing is not modelled. |
 | `gh codespace` | GitHub-hosted feature. |

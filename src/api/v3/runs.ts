@@ -3,6 +3,7 @@ import type { Hono } from "hono";
 import {
   accessOf,
   apiError,
+  apiUrl,
   auditRequest,
   canWrite,
   iso,
@@ -14,6 +15,7 @@ import {
   type ApiEnv,
 } from "./helpers";
 import { loadPipelineAt } from "../../ci/source";
+import { createZip } from "../../ci/zip";
 import {
   completeJob,
   createRun,
@@ -50,6 +52,89 @@ function runJson(deps: ApiDeps, run: Run): Record<string, unknown> {
     created_by: run.createdBy,
     job_count: run.jobCount,
     html_url: `${deps.publicUrl}/${run.repo}/runs/${run.number}`,
+  };
+}
+
+/** GitHub's run status is two fields: a coarse state and a conclusion. */
+function ghStatus(run: Run): { status: string; conclusion: string | null } {
+  if (run.status === "queued") return { status: "queued", conclusion: null };
+  if (run.status === "running") return { status: "in_progress", conclusion: null };
+  return { status: "completed", conclusion: run.status };
+}
+
+/**
+ * The Actions API that `gh run` reads. It mirrors GitHub's field names because `gh` maps
+ * them, and `workflow_id` is stable per repository: there is one pipeline file, so one
+ * workflow.
+ */
+function workflowRunJson(deps: ApiDeps, run: Run): Record<string, unknown> {
+  const { status, conclusion } = ghStatus(run);
+  const base = apiUrl(deps, `/repos/${run.repo}/actions/runs/${run.number}`);
+  return {
+    // `gh` decodes these as integers, so the id is the run number — unique per
+    // repository, which is all a URL needs — rather than the store's UUID.
+    id: run.number,
+    node_id: run.id,
+    name: "CI",
+    display_title: `${run.ref.replace("refs/heads/", "")} · ${run.sha.slice(0, 7)}`,
+    path: ".korrekt/ci.yml",
+    event: run.event,
+    workflow_id: 1,
+    run_number: run.number,
+    run_attempt: 1,
+    head_branch: run.ref.replace("refs/heads/", ""),
+    head_sha: run.sha,
+    status,
+    conclusion,
+    created_at: iso(run.createdAt),
+    updated_at: iso(run.completedAt ?? run.startedAt ?? run.createdAt),
+    run_started_at: run.startedAt ? iso(run.startedAt) : null,
+    completed_at: run.completedAt ? iso(run.completedAt) : null,
+    html_url: `${deps.publicUrl}/${run.repo}/runs/${run.number}`,
+    jobs_url: `${base}/jobs`,
+    logs_url: `${base}/logs`,
+    check_suite_url: `${deps.publicUrl}/${run.repo}/runs/${run.number}`,
+    head_commit: {
+      id: run.sha,
+      message: "",
+      author: { name: run.createdBy, email: "" },
+    },
+    repository: {
+      id: 0,
+      name: run.repo.split("/")[1],
+      full_name: run.repo,
+      owner: { login: run.repo.split("/")[0] },
+    },
+    head_repository: {
+      id: 0,
+      name: run.repo.split("/")[1],
+      full_name: run.repo,
+      owner: { login: run.repo.split("/")[0] },
+    },
+  };
+}
+
+function workflowJobJson(deps: ApiDeps, job: Job, index: number): Record<string, unknown> {
+  const done = job.status === "success" || job.status === "failure" || job.status === "cancelled";
+  return {
+    id: job.runNumber * 100 + index,
+    node_id: job.id,
+    run_id: job.runNumber,
+    run_attempt: 1,
+    name: job.name,
+    status: done ? "completed" : job.status === "running" ? "in_progress" : "queued",
+    conclusion: done ? job.status : null,
+    started_at: job.startedAt ? iso(job.startedAt) : null,
+    completed_at: job.completedAt ? iso(job.completedAt) : null,
+    html_url: `${deps.publicUrl}/${job.repo}/runs/${job.runNumber}`,
+    labels: [job.image],
+    runner_name: job.runner ?? null,
+    steps: job.steps.map((step, index) => ({
+      name: step.name ?? `Run ${step.run.slice(0, 40)}`,
+      number: index + 1,
+      status: done ? "completed" : job.status === "running" ? "in_progress" : "queued",
+      conclusion: done ? job.status : null,
+    })),
   };
 }
 
@@ -168,6 +253,219 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       ...runJson(deps, run),
       jobs: jobs.map((job) => jobJson(deps, job, true)),
     });
+  });
+
+  // ── the Actions API, as `gh run` reads it ────────────────────────────────
+
+  api.get("/repos/:owner/:repo/actions/runs", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const perPage = Math.min(Number(c.req.query("per_page") ?? "30") || 30, 100);
+    const runs = repoStore(loaded.key)
+      .runs.list()
+      .sort((left, right) => right.number - left.number);
+    return sendJson(c, {
+      total_count: runs.length,
+      workflow_runs: runs.slice(0, perPage).map((run) => workflowRunJson(deps, run)),
+    });
+  });
+
+  /** `gh run view <number|id>` accepts either, so this does too. */
+  /**
+   * One pipeline file, one workflow. `gh run list` resolves workflow ids to names, so this
+   * shape is required even though the answer never varies.
+   */
+  const WORKFLOW = { id: 1, name: "CI", path: ".korrekt/ci.yml" };
+  const workflowJson = (deps: ApiDeps, key: string) => ({
+    ...WORKFLOW,
+    node_id: `${key}/ci`,
+    state: "active",
+    created_at: iso(deps.now()),
+    updated_at: iso(deps.now()),
+    url: apiUrl(deps, `/repos/${key}/actions/workflows/1`),
+    html_url: `${deps.publicUrl}/${key}/runs`,
+    badge_url: `${deps.publicUrl}/${key}/runs`,
+  });
+
+  api.get("/repos/:owner/:repo/actions/workflows", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    return sendJson(c, {
+      total_count: 1,
+      workflows: [workflowJson(deps, loaded.key)],
+    });
+  });
+
+  api.get("/repos/:owner/:repo/actions/workflows/:id", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    const wanted = c.req.param("id") ?? "";
+    if (wanted !== "1" && wanted !== WORKFLOW.path) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, workflowJson(deps, loaded.key));
+  });
+
+  api.get("/repos/:owner/:repo/actions/runs/:id", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const wanted = c.req.param("id") ?? "";
+    const store = repoStore(loaded.key);
+    const run = store.runs
+      .list()
+      .find((candidate) => candidate.id === wanted || String(candidate.number) === wanted);
+    if (!run) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, workflowRunJson(deps, run));
+  });
+
+  api.get("/repos/:owner/:repo/actions/runs/:id/jobs", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const wanted = c.req.param("id") ?? "";
+    const store = repoStore(loaded.key);
+    const run = store.runs
+      .list()
+      .find((candidate) => candidate.id === wanted || String(candidate.number) === wanted);
+    if (!run) return c.json({ message: "Not Found" }, 404);
+
+    const jobs = store.jobs.list().filter((job) => job.runId === run.id);
+    return sendJson(c, {
+      total_count: jobs.length,
+      jobs: jobs.map((job, index) => workflowJobJson(deps, job, index)),
+    });
+  });
+
+  /** `gh run view --job=<id>`: the numeric id is the one the jobs list handed out. */
+  api.get("/repos/:owner/:repo/actions/jobs/:id", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const wanted = Number(c.req.param("id"));
+    const store = repoStore(loaded.key);
+    const run = store.runs
+      .list()
+      .find((candidate) => candidate.number === Math.floor(wanted / 100));
+    if (!run) return c.json({ message: "Not Found" }, 404);
+
+    // The id in the jobs list is the run number and the job's position in that run, so the
+    // reverse lookup has to count the same way.
+    const jobs = store.jobs.list().filter((candidate) => candidate.runId === run.id);
+    const index = wanted % 100;
+    const job = jobs[index];
+    if (!job) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, { ...workflowJobJson(deps, job, index), run_id: run.number });
+  });
+
+  /**
+   * `gh run view --log` reads a zip of one text file per job. GitHub redirects to object
+   * storage here; answering with the bytes directly is the same thing without the hop.
+   */
+  api.get("/repos/:owner/:repo/actions/runs/:id/logs", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const wanted = c.req.param("id") ?? "";
+    const store = repoStore(loaded.key);
+    const run = store.runs
+      .list()
+      .find((candidate) => candidate.id === wanted || String(candidate.number) === wanted);
+    if (!run) return c.json({ message: "Not Found" }, 404);
+
+    const entries: Array<{ name: string; data: Uint8Array }> = [];
+    const encoder = new TextEncoder();
+    for (const job of store.jobs.list().filter((candidate) => candidate.runId === run.id)) {
+      const file = Bun.file(`${store.runDir(run.id)}/${job.id}.log`);
+      const body = (await file.exists()) ? await file.text() : "";
+
+      // `gh run view --log` looks for `<job>/<step number>_<step name>.txt`, one file per
+      // step, so the job's log is split on the `$ <command>` headers the worker writes.
+      // The worker's own `$ checkout …` section is not a pipeline step, so it joins the
+      // preamble and lands in the first step's file.
+      const preamble: string[] = [];
+      const sections: string[][] = [];
+      let firstHeader: string | undefined;
+      for (const line of body.split("\n")) {
+        // The header itself is the step name, which the file name already carries.
+        if (line.startsWith("$ ")) {
+          firstHeader ??= line.slice(2);
+          sections.push([]);
+        }
+        else if (sections.length === 0) preamble.push(line);
+        else sections[sections.length - 1]!.push(line);
+      }
+      const checkout = firstHeader?.startsWith("checkout ") ? sections.shift() : undefined;
+      // The checkout line is worth keeping (it names the commit), so it survives as text.
+      const head = checkout
+        ? [...preamble, `$ ${firstHeader}`, ...checkout]
+        : preamble;
+
+      const steps = job.steps.length > 0 ? job.steps : [{ run: "run" }];
+      const name = `${job.name.replace(/\//g, "")}`;
+
+      steps.forEach((step, index) => {
+        const lines = sections[index] ?? [];
+        const content = index === 0 ? [...head, ...lines] : lines;
+        const label = (step.name ?? step.run).slice(0, 80).replace(/[\n\r]/g, " ");
+        entries.push({
+          name: `${name}/${index + 1}_${label}.txt`,
+          data: encoder.encode(content.join("\n")),
+        });
+      });
+    }
+
+    const zip = createZip(entries, new Date(deps.now() * 1000));
+    return c.body(zip.buffer as ArrayBuffer, 200, {
+      "content-type": "application/zip",
+      "content-disposition": `attachment; filename="${loaded.key.replace("/", "-")}-${run.number}.zip"`,
+    });
+  });
+
+  /** Artifacts are declared in the pipeline but not uploaded yet; the answer is empty. */
+  /**
+   * `gh run rerun` on an existing run: a new run of the same commit and pipeline, which is
+   * what a rerun is. The old run stays as it was — history is not rewritten.
+   */
+  api.post("/repos/:owner/:repo/actions/runs/:id/rerun", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const wanted = c.req.param("id") ?? "";
+    const store = repoStore(loaded.key);
+    const previous = store.runs
+      .list()
+      .find((candidate) => candidate.id === wanted || String(candidate.number) === wanted);
+    if (!previous) return c.json({ message: "Not Found" }, 404);
+
+    const found = await loadPipelineAt(deps, loaded.key, previous.sha);
+    if (found.kind !== "parsed") {
+      return unprocessable(c, "The pipeline at this commit can no longer be read.");
+    }
+
+    const run = createRun(store, {
+      repo: loaded.key,
+      sha: previous.sha,
+      ref: previous.ref,
+      event: "workflow_dispatch",
+      pipeline: found.pipeline,
+      createdBy: loaded.claims.login,
+      now: deps.now(),
+    });
+    auditRequest(c, deps, {
+      action: "run.create",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: `${loaded.key}#${run.number}`,
+      detail: { sha: run.sha, rerun_of: previous.number },
+    });
+    // `gh` parses the body even though GitHub sends an empty one.
+    return sendJson(c, { id: run.number, run_number: run.number, status: "queued" }, 201);
+  });
+
+  api.get("/repos/:owner/:repo/actions/runs/:id/artifacts", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    return sendJson(c, { total_count: 0, artifacts: [] });
   });
 
   // ── the runner protocol (D41) ────────────────────────────────────────────

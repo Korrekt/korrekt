@@ -194,17 +194,21 @@ async function runJob(leaseResponse: LeaseResponse): Promise<boolean> {
   let workspace: string | undefined;
   let buffered = "";
 
-  const flush = () => {
-    if (!buffered) return;
+  // Chunks are queued in order and awaited before the result is reported: a worker that
+  // exits with its last chunk in flight loses the part of the log a person most wants.
+  let pending: Promise<void> = Promise.resolve();
+  const flush = (): Promise<void> => {
+    if (!buffered) return pending;
     const chunk = buffered;
     buffered = "";
-    void sendLog(job.id, chunk).catch(() => undefined);
+    pending = pending.then(() => sendLog(job.id, chunk).catch(() => undefined));
+    return pending;
   };
 
   const onOutput = (text: string) => {
     buffered += text;
     // Chunked rather than per line: one request per hundred lines, not per line.
-    if (buffered.length >= 4096) flush();
+    if (buffered.length >= 4096) void flush();
   };
 
   console.log(`job ${job.name} (${job.id.slice(0, 8)}) on ${job.image}`);
@@ -221,7 +225,7 @@ async function runJob(leaseResponse: LeaseResponse): Promise<boolean> {
       onOutput(`\n$ ${step.name ?? `step ${index + 1}`}\n`);
       const exitCode = await runStep(job, step, workspace, onOutput);
       if (exitCode !== 0) {
-        flush();
+        await flush();
         reported = true;
         await complete(job.id, {
           conclusion: "failure",
@@ -232,7 +236,7 @@ async function runJob(leaseResponse: LeaseResponse): Promise<boolean> {
       }
     }
 
-    flush();
+    await flush();
     reported = true;
     await complete(job.id, { conclusion: "success", exit_code: 0 });
     return true;
@@ -241,7 +245,7 @@ async function runJob(leaseResponse: LeaseResponse): Promise<boolean> {
     console.error(`job ${job.name} did not finish: ${message}`);
     if (!reported) {
       onOutput(`\nrunner error: ${message}\n`);
-      flush();
+      await flush();
       await complete(job.id, { conclusion: "failure", error: message.slice(0, 500) }).catch(
         (reportError: unknown) =>
           console.error(`could not report the failure: ${(reportError as Error).message}`),
