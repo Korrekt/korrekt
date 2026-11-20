@@ -3204,7 +3204,8 @@ export interface PullSummary {
   state: string;
   draft: boolean;
   user?: { login: string } | null;
-  head: { ref: string; sha: string };
+  /** `label` is `owner:branch` for a head in another repository, `branch` otherwise. */
+  head: { ref: string; sha: string; label?: string; repo?: { full_name: string } | null };
   base: { ref: string; sha: string };
   mergeable?: boolean | null;
   mergeable_state?: string;
@@ -3400,7 +3401,15 @@ export function PullPage(props: {
       </div>
       <p class="muted">
         {props.pull.user?.login ?? "unknown"} wants to merge{" "}
-        <code>{props.pull.head.ref}</code> into <code>{props.pull.base.ref}</code>
+        <code>{props.pull.head.label ?? props.pull.head.ref}</code> into{" "}
+        <code>{props.pull.base.ref}</code>
+        {props.pull.head.repo && props.pull.head.repo.full_name !== props.repo.full_name ? (
+          // A head in another repository is the fact a reviewer needs before anything else:
+          // the branch they are reading does not exist in this repository.
+          <>
+            {" "}from <a href={`/${props.pull.head.repo.full_name}`}>{props.pull.head.repo.full_name}</a>
+          </>
+        ) : null}
       </p>
 
       <div class="issue-layout">
