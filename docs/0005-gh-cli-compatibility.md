@@ -124,6 +124,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh run download` | ✅ | List + `archive_download_url` + `/actions/artifacts/:id/zip`; extracts into `./<artifact>/`. |
 | `gh run rerun` | ✅ | Queues a new run of the same commit and pipeline; the old run is left as it was. |
 | `gh workflow list` | ✅ | One pipeline file, so one workflow, id `1`. |
+| `gh workflow run` | ✅ | `POST /repos/:o/:r/actions/workflows/:id/dispatches`; the ref is resolved to a commit and the pipeline is read from it. |
 
 ## Out of scope, and why
 

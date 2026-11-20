@@ -492,6 +492,41 @@ describe("run logs for gh", () => {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
+  test("gh workflow run queues the pipeline at the ref it names", async () => {
+    const { api } = app();
+
+    const dispatched = await api.request(
+      auth("/repos/acme/widgets/actions/workflows/1/dispatches", { ref: "main" }),
+    );
+    expect(dispatched.status).toBe(201);
+    const created = (await dispatched.json()) as { number: number; status: string };
+    expect(created.status).toBe("queued");
+
+    const listed = (await (
+      await api.request(auth("/repos/acme/widgets/actions/runs"))
+    ).json()) as { workflow_runs: Array<{ id: number; event: string }> };
+    expect(listed.workflow_runs[0]?.id).toBe(created.number);
+    expect(listed.workflow_runs[0]?.event).toBe("workflow_dispatch");
+
+    // `gh workflow run ci.yml` names the pipeline by its file name, and by its display
+    // name; an unknown workflow is a 404 rather than a run of whatever exists.
+    for (const id of ["ci.yml", "CI"]) {
+      const byName = await api.request(
+        auth(`/repos/acme/widgets/actions/workflows/${id}/dispatches`, { ref: "main" }),
+      );
+      expect({ id, status: byName.status }).toEqual({ id, status: 201 });
+    }
+    const unknown = await api.request(
+      auth("/repos/acme/widgets/actions/workflows/9/dispatches", { ref: "main" }),
+    );
+    expect(unknown.status).toBe(404);
+
+    const nowhere = await api.request(
+      auth("/repos/acme/widgets/actions/workflows/1/dispatches", { ref: "no-such-branch" }),
+    );
+    expect(nowhere.status).toBe(422);
+  });
+
   test("the zip has one file per step, which is the shape gh looks for", async () => {
     const unzip = Bun.which("unzip");
     const { api, store } = app();

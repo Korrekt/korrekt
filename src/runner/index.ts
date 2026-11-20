@@ -126,16 +126,24 @@ function startHeartbeat(jobId: string): () => void {
   return () => clearInterval(timer);
 }
 
+/**
+ * Where this worker clones from, when the lease's URL is not reachable from inside its
+ * own network. The lease names the public URL because that is what a person uses; a
+ * worker in a container cannot resolve `*.localhost` (glibc answers `::1` for every such
+ * name), so it is told the internal address instead. Unset means "use the lease".
+ */
+const cloneBase = process.env.KORREKT_RUNNER_GIT_URL?.replace(/\/+$/, "");
+
 /** The workspace is a fresh checkout per job, so a step cannot see another job's files. */
 async function prepareWorkspace(leaseResponse: LeaseResponse): Promise<string> {
   const dir = await Bun.$`mktemp -d`.text();
   const workspace = dir.trim();
 
+  const target = cloneBase
+    ? leaseResponse.checkout.url.replace(/^[a-z]+:\/\/[^/]+/i, cloneBase)
+    : leaseResponse.checkout.url;
   // Basic credentials with a token as the password: the same shape a person uses.
-  const checkoutUrl = leaseResponse.checkout.url.replace(
-    "://",
-    `://x-access-token:${token}@`,
-  );
+  const checkoutUrl = target.replace("://", `://x-access-token:${token}@`);
   await Bun.$`git clone --quiet --no-checkout ${checkoutUrl} ${workspace}`.quiet();
   await Bun.$`git -C ${workspace} checkout --quiet ${leaseResponse.checkout.sha}`.quiet();
   return workspace;

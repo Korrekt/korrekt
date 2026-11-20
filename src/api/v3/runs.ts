@@ -13,6 +13,7 @@ import {
   type ApiContext,
   type ApiDeps,
   type ApiEnv,
+  type LoadedRepo,
 } from "./helpers";
 import { loadPipelineAt } from "../../ci/source";
 import { createZip } from "../../ci/zip";
@@ -175,20 +176,22 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   const repoStore = (key: string) => deps.store.repo(key);
 
   /**
-   * Triggers a run at a ref. `.korrekt/ci.yml` is read from that commit, so a run always
-   * describes the pipeline that was committed with the code it tests.
+   * Queues a run of the pipeline committed at `ref`. `.korrekt/ci.yml` is read from that
+   * commit, so a run always describes the pipeline that arrived with the code it tests.
+   * Both entry points — the API's manual run and `gh workflow run` — land here.
    */
-  api.post("/repos/:owner/:repo/runs", async (c) => {
-    const loaded = await loadRepo(c, deps, "write");
-    if (loaded instanceof Response) return loaded;
-
-    const body = (await readJson(c)) ?? {};
-    const ref = typeof body.ref === "string" && body.ref ? body.ref : `refs/heads/${loaded.meta.defaultBranch}`;
-
+  async function queueRun(
+    c: ApiContext,
+    loaded: LoadedRepo,
+    ref: string,
+    event: "push" | "pull_request" | "workflow_dispatch",
+  ): Promise<Response> {
     const refs = await deps.enroute.listRefs(loaded.key);
     const sha =
       refs.refs.find((candidate) => candidate.name === ref)?.objectId ??
-      refs.refs.find((candidate) => candidate.name === refs.defaultBranch)?.objectId;
+      (ref === loaded.meta.defaultBranch || ref === `refs/heads/${loaded.meta.defaultBranch}`
+        ? refs.refs.find((candidate) => candidate.name === refs.defaultBranch)?.objectId
+        : undefined);
     if (!sha) return unprocessable(c, `No ref ${ref} in this repository.`);
 
     const found = await loadPipelineAt(deps, loaded.key, sha);
@@ -209,7 +212,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       repo: loaded.key,
       sha,
       ref,
-      event: body.event === "pull_request" || body.event === "workflow_dispatch" ? body.event : "push",
+      event,
       pipeline: found.pipeline,
       createdBy: loaded.claims.login,
       now: deps.now(),
@@ -220,9 +223,21 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       claims: loaded.claims,
       scope: loaded.key,
       target: `${loaded.key}#${run.number}`,
-      detail: { sha, jobs: run.jobCount },
+      detail: { sha, jobs: run.jobCount, event },
     });
     return sendJson(c, runJson(deps, run), 201);
+  }
+
+  api.post("/repos/:owner/:repo/runs", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const body = (await readJson(c)) ?? {};
+    const ref =
+      typeof body.ref === "string" && body.ref ? body.ref : `refs/heads/${loaded.meta.defaultBranch}`;
+    const event =
+      body.event === "pull_request" || body.event === "workflow_dispatch" ? body.event : "push";
+    return queueRun(c, loaded, ref, event);
   });
 
   api.get("/repos/:owner/:repo/runs", async (c) => {
@@ -281,6 +296,17 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
    * shape is required even though the answer never varies.
    */
   const WORKFLOW = { id: 1, name: "CI", path: ".korrekt/ci.yml" };
+
+  /**
+   * `gh workflow run` accepts an id, a file name or a workflow name, and the file name is
+   * the base name — `ci.yml`, not `.korrekt/ci.yml` — because the API path segment cannot
+   * carry a slash. All four forms name the one pipeline.
+   */
+  const isThisWorkflow = (wanted: string): boolean =>
+    wanted === String(WORKFLOW.id) ||
+    wanted === WORKFLOW.name ||
+    wanted === WORKFLOW.path ||
+    wanted === WORKFLOW.path.split("/").pop();
   const workflowJson = (deps: ApiDeps, key: string) => ({
     ...WORKFLOW,
     node_id: `${key}/ci`,
@@ -305,7 +331,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
     const wanted = c.req.param("id") ?? "";
-    if (wanted !== "1" && wanted !== WORKFLOW.path) return c.json({ message: "Not Found" }, 404);
+    if (!isThisWorkflow(wanted)) return c.json({ message: "Not Found" }, 404);
     return sendJson(c, workflowJson(deps, loaded.key));
   });
 
@@ -423,6 +449,26 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       "content-type": "application/zip",
       "content-disposition": `attachment; filename="${loaded.key.replace("/", "-")}-${run.number}.zip"`,
     });
+  });
+
+  /**
+   * `gh workflow run`: a run of the pipeline at a ref, started by a person rather than by a
+   * push. The ref is resolved to its commit first, because a run names a commit and the
+   * pipeline that commit carries — not whatever `main` says by the time a worker leases it.
+   */
+  api.post("/repos/:owner/:repo/actions/workflows/:id/dispatches", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const wanted = c.req.param("id") ?? "";
+    if (!isThisWorkflow(wanted)) return c.json({ message: "Not Found" }, 404);
+
+    const body = (await readJson(c)) ?? {};
+    const branch =
+      typeof body.ref === "string" && body.ref ? body.ref : loaded.meta.defaultBranch;
+    // GitHub answers 204 with no body; an id is additive, and `gh` ignores what it does
+    // not need, so the created run is named here rather than left for a second request.
+    return queueRun(c, loaded, `refs/heads/${branch}`, "workflow_dispatch");
   });
 
   /**

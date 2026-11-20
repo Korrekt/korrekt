@@ -14,7 +14,11 @@ services:
       - enroute-data:/data
 
   app:
-    build: .
+    build:
+      context: .
+      # The last stage is the worker, which carries git and the docker CLI; naming the
+      # app stage keeps those out of the process that answers requests.
+      target: app
     depends_on:
       - enroute
     environment:
@@ -75,11 +79,17 @@ services:
   # is the same trust a build needs, and it is why the runner is its own service: Korrekt's
   # app container never sees this socket.
   runner:
-    build: .
-    command: ["bun", "src/runner/index.ts"]
+    build:
+      context: .
+      # The worker stage adds `git`; the app image does not carry it, because a forge
+      # that ships its own Git is the thing this project exists not to be (D1).
+      target: runner
     profiles: ["runner"]
     environment:
       KORREKT_URL: http://app:3000
+      # The lease names the public URL, and `*.localhost` resolves to loopback inside a
+      # container, so a worker in this network is told where Git actually listens.
+      KORREKT_RUNNER_GIT_URL: http://enroute:8080
       KORREKT_TOKEN: ${KORREKT_RUNNER_TOKEN:-}
       KORREKT_RUNNER_REPO: ${KORREKT_RUNNER_REPO:-}
       KORREKT_RUNNER_NAME: docker-runner
