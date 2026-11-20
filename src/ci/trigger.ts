@@ -202,6 +202,25 @@ function moveHead(store: RepoStore, pullId: string, headSha: string, now: number
   log.warn("could not record the new head of a pull request", { pull: pullId });
 }
 
+/**
+ * Update the pull requests in other repositories whose head is this repository's branch.
+ *
+ * A cross-repository head is not run here: the pipeline and the commit belong to this
+ * repository, the checks a pull's gate reads belong to that one, and a run started in the
+ * wrong place reports under a check name nobody merges on. Moving the head is still
+ * required, or the pull points at a commit that no longer exists on the branch.
+ */
+function moveForkedHeads(deps: ApiDeps, repoKey: string, branch: string, headSha: string): void {
+  for (const meta of deps.store.repositories.list()) {
+    if (meta.key === repoKey) continue;
+    const other = deps.store.repo(meta.key);
+    for (const pull of other.pulls.list()) {
+      if (pull.state !== "open" || pull.headRepo !== repoKey || pull.headRef !== branch) continue;
+      moveHead(other, pull.id, headSha, deps.now());
+    }
+  }
+}
+
 export function createPushTrigger(deps: ApiDeps): (input: PushTriggerInput) => Promise<void> {
   return async (input) => {
     if (!input.after || !input.ref.startsWith("refs/heads/")) return;
@@ -221,6 +240,12 @@ export function createPushTrigger(deps: ApiDeps): (input: PushTriggerInput) => P
 
       const store = deps.store.repo(input.repoKey);
       const branch = input.ref.replace(/^refs\/heads\//, "");
+
+      // A pull request in another repository can name this one's branch as its head, which
+      // is what a fork is for. Those heads move here, and the pull lives over there, so the
+      // scan is across repositories rather than inside this one.
+      moveForkedHeads(deps, input.repoKey, branch, input.after);
+
       const pull = store.pulls
         .list()
         .find((candidate) => candidate.state === "open" && candidate.headRef === branch);

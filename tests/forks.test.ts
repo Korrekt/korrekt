@@ -10,6 +10,7 @@ import { nodeId, type ApiDeps } from "../src/api/v3/helpers";
 import type { EnrouteClient } from "../src/enroute/api/client";
 import { createRepositoryRegistry } from "../src/enroute/api/registry";
 import { EnrouteError } from "../src/enroute/grpc/status";
+import { createPushTrigger } from "../src/ci/trigger";
 import { mintToken } from "../src/enroute/hooks/token";
 import { createSessionService } from "../src/auth/session";
 import { createJsonlStore } from "../src/store/store";
@@ -358,6 +359,36 @@ describe("forks", () => {
     const view = await json(read);
     expect(view.mergeable).toBe(false);
     expect(view.message ?? view.mergeable_state).toBeTruthy();
+  });
+
+  // A push lands in the fork, but the pull lives in the parent: without this the parent's
+  // pull keeps pointing at the commit the branch no longer has.
+  test("a push to a fork's head branch moves the parent's pull request", async () => {
+    const { request, store, forkWidgets, deps } = await fixture();
+    const hubot = tokenFor("hubot", ["korrekt:hubot:write"]);
+    const octocat = tokenFor("octocat", ["korrekt:acme:write"]);
+    expect((await forkWidgets(hubot)).status).toBe(201);
+
+    const response = await request(
+      "/api/v3/repos/acme/widgets/pulls",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: "From a fork", head: "hubot:feature", base: "main" }),
+      },
+      hubot,
+    );
+    expect(response.status).toBe(201);
+
+    const moved = "4".repeat(40);
+    await createPushTrigger(deps)({ repoKey: "hubot/widgets", ref: "refs/heads/feature", after: moved });
+
+    const pull = store.repo("acme/widgets").pulls.list()[0]!;
+    expect(pull.headSha).toBe(moved);
+    // Still no run in the parent: a cross-repository head is refused, not run in the wrong
+    // repository (docs/0006).
+    expect(store.repo("acme/widgets").runs.list()).toHaveLength(0);
+    expect(octocat).toBeDefined();
   });
 
   test("a fork grants no access on either side of the relationship", async () => {

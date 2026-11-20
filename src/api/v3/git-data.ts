@@ -615,19 +615,8 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   // ── forks and contributors ─────────────────────────────────────────────
   // Both URLs are advertised by `repositoryJson`, so both must answer. An empty list is an
   // answer; a 404 teaches a client that the repository is broken.
-  /**
-   * There is no fork model — the registry holds keys, and nothing records a parent — so
-   * the only true list is empty (docs/0005 records `gh repo fork` as missing for the same
-   * reason). Building forks is a recorded decision away, not something to fake here.
-   */
-  api.get("/repos/:owner/:repo/forks", async (c) => {
-    const loaded = await loadRepo(c, deps, "read");
-    if (loaded instanceof Response) return loaded;
-
-    const page = pagination(c);
-    setLink(c, 0, page);
-    return sendJson(c, []);
-  });
+  // `GET /forks` is registered in `repos.ts`, where forks are created: a fork records its
+  // parent, so the list is read from the projection rather than answered empty here.
 
   /**
    * The authors the commit log proves, and nothing else. There is no user table (D3), so a
