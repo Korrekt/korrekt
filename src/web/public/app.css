@@ -1838,3 +1838,31 @@ button.small {
   font-weight: 700;
 }
 .auth-exit a:hover { color: var(--text); }
+
+/* Operator console: one page of tables, counts and drift. */
+
+/* A console puts more columns on one page than a phone can hold; the least urgent ones
+   step out first, in the order the issue board already uses. */
+@media (max-width: 860px) {
+  .issue-board .drop-md { display: none; }
+}
+@media (max-width: 520px) {
+  .issue-board .drop-sm { display: none; }
+}
+.issue-board .col-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A quiet warning: the sentence carries the meaning, the rule only points at it. */
+.console-warning {
+  margin: 0.75rem 0 0;
+  padding: 0.4rem 0 0.4rem 0.75rem;
+  border-left: 4px solid var(--warning);
+  font-weight: 600;
+}
+.console-warning code { border: 0; background: none; padding: 0; }
+
+/* Drift an operator has to act on: the words say which, the colour repeats it. */
+.console-alert { color: var(--danger); font-weight: 700; }

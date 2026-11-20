@@ -3983,83 +3983,655 @@ export function NewReleasePage(props: {
   );
 }
 
-export function AdminPage(props: {
-  status: {
-    repositories: number;
-    revocations: number;
-    notifications: number;
+/**
+ * The shape of `GET /admin/overview`. The console is the one page that reads every
+ * collection at once, so its report is one document rather than five round trips.
+ */
+export interface AdminOverview {
+  version: string;
+  application: { uptime_seconds: number; started_at: string; bun: string; pid: number };
+  store: {
+    data_dir: string;
     corruption: string | null;
-    registry: { ready: boolean; repositories: number; error: string | null };
-    version: string;
+    bytes: number;
+    /** Largest first, in the order the API returns them. */
+    records: Array<{ name: string; count: number; bytes: number }>;
   };
-  repositories: Array<{
-    key: string;
-    description: string;
-    private: boolean;
-    created_by: string;
-    default_branch: string;
-  }>;
-  revocations: Array<{
-    jti: string;
-    sub: string;
-    exp: number;
-    revoked_at: number;
-    reason: string | null;
-  }>;
+  registry: {
+    ready: boolean;
+    repositories: number;
+    error: string | null;
+    missing_from_git: string[];
+    missing_from_store: string[];
+  };
+  enroute: {
+    endpoint: string;
+    reachable: boolean;
+    latency_ms: number | null;
+    error: string | null;
+  };
+  counts: {
+    users: number;
+    groups: number;
+    teams: number;
+    repositories: number;
+    issues: number;
+    pulls: number;
+    runs: { total: number; queued: number; running: number; failed: number };
+    jobs: { total: number; queued: number; running: number; failed: number };
+    notifications: number;
+    webhooks: number;
+    revocations: number;
+    sessions: number;
+    artifacts: { count: number; bytes: number };
+    audit: number;
+  };
+  queue: {
+    queued: number;
+    running: number;
+    stalled: number;
+    oldest_queued_at: string | number | null;
+    /** `owner/name#number`, or null when nothing is waiting for a worker. */
+    oldest_queued_run: string | null;
+  };
+}
+
+export interface AdminUser {
+  login: string;
+  name: string | null;
+  /** How many addresses the account has; the addresses themselves are not published here. */
+  emails: number;
+  primary_email: string | null;
+  verified: boolean;
+  groups: string[];
+  teams: string[];
+  repositories: number;
+  sessions: number;
+  /** Null when nothing this login did carried a timestamp. */
+  created_at: string | null;
+  url: string;
+}
+
+export interface AdminUsers {
+  total_count: number;
+  users: AdminUser[];
+}
+
+export interface AdminGroup {
+  key: string;
+  name: string;
+  description: string;
+  /** `idp` or `korrekt` — the same answer the access policy uses (D36). */
+  membership_source: string;
+  members: number;
+  admins: number;
+  teams: number;
+  repositories: number;
+  url: string;
+}
+
+export interface AdminGroups {
+  total_count: number;
+  groups: AdminGroup[];
+}
+
+export interface AdminRepository {
+  key: string;
+  description: string;
+  private: boolean;
+  archived: boolean;
+  default_branch: string;
+  /** Epoch seconds, like every timestamp the store writes. */
+  created_at: string | number;
+  updated_at: string | number;
+  created_by: string;
+  url: string;
+  /** Whether Git has the repository, and whether the store has a record of it. */
+  git_present: boolean;
+  store_present: boolean;
+}
+
+export interface AdminRevocation {
+  jti: string;
+  sub: string;
+  exp: number;
+  revoked_at: number;
+  reason: string | null;
+}
+
+/** D7's two triggers to reconsider a database, in the units the panel shows them. */
+const RECORDS_WARNING = 100_000;
+const DATA_DIR_WARNING = 1024 ** 3;
+
+/** `1 234`, grouped by a narrow no-break space so a count cannot wrap between groups. */
+function grouped(value: number): string {
+  if (!Number.isFinite(value)) return "—";
+  return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202F");
+}
+
+/** `1.4 GiB`, not `1503238553`. */
+function sizeLabel(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes < 1024) return `${grouped(bytes)} B`;
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const shown = value >= 10 ? Math.round(value) : Math.round(value * 10) / 10;
+  return `${shown} ${units[unit] ?? "B"}`;
+}
+
+/** Uptime in the coarsest unit that still says something: `3d 4h`, `12m`. */
+function uptimeLabel(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "—";
+  if (seconds < 60) return `${Math.round(seconds)}s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  const hours = Math.floor(seconds / 3600);
+  const days = Math.floor(hours / 24);
+  return days > 0
+    ? `${days}d ${hours % 24}h`
+    : `${hours}h ${Math.floor((seconds % 3600) / 60)}m`;
+}
+
+/**
+ * `RelativeTime` reads milliseconds and the store writes seconds; a string is already a
+ * date. Guessing the unit wrong turns a timestamp into 1970, so it is decided once.
+ */
+function stampValue(value: string | number | null | undefined): string | number | undefined {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value === "number") return value < 1e12 ? value * 1000 : value;
+  return value;
+}
+
+/** Three names and a count: a table cell is not the place to unfold a whole roster. */
+function someNames(names: string[]): string {
+  if (names.length === 0) return "—";
+  if (names.length <= 3) return names.join(", ");
+  return `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
+}
+
+/** "1 repository", "2 repositories" — a sentence an operator reads is not a template. */
+function plural(count: number, one: string, many: string): string {
+  return `${grouped(count)} ${count === 1 ? one : many}`;
+}
+
+/**
+ * The operator console: every panel on one page, in the order an operator reads them.
+ *
+ * Tabs would hide the panel that matters at the moment it matters — drift between the
+ * store and the registry is only legible next to the counts it disagrees with. Each
+ * table loads on its own, so one endpoint that cannot answer leaves the rest readable
+ * instead of turning the page into an error.
+ */
+export function AdminPage(props: {
+  overview: AdminOverview;
+  users?: AdminUsers;
+  groups?: AdminGroups;
+  repositories?: AdminRepository[];
+  revocations?: AdminRevocation[];
 }) {
+  const overview = props.overview;
+  const counts = overview.counts;
+  const queue = overview.queue;
+
+  // `owner/name#number` is the only thing the queue reports about the waiting run, so
+  // the link is built from it rather than guessed from an id.
+  const [, runRepo, runNumber] =
+    (queue.oldest_queued_run ? /^(.+)#(\d+)$/.exec(queue.oldest_queued_run) : null) ?? [];
+  const queuedRunHref = runRepo && runNumber ? `/${runRepo}/runs/${runNumber}` : undefined;
+  const queuedRunLabel = runRepo && runNumber ? `${runRepo} #${runNumber}` : queue.oldest_queued_run;
+
+  const unavailable = (what: string) => (
+    <p class="status-message">
+      Unavailable — the admin API did not answer for {what}. Every other panel still shows
+      what it could read.
+    </p>
+  );
+
+  // Drift said in words: "3 versus 4" leaves an operator to work out which side is short
+  // and what that costs them.
+  const drift: string[] = [];
+  if (overview.registry.repositories !== counts.repositories) {
+    drift.push(
+      `The store holds ${grouped(counts.repositories)} repositories and the registry lists ${grouped(overview.registry.repositories)}.`,
+    );
+  }
+  if (overview.registry.missing_from_git.length > 0) {
+    drift.push(
+      `The store knows ${plural(overview.registry.missing_from_git.length, "repository", "repositories")} the registry does not list (${someNames(overview.registry.missing_from_git)}): a push to any of them is refused until the registry catches up.`,
+    );
+  }
+  if (overview.registry.missing_from_store.length > 0) {
+    drift.push(
+      `The registry lists ${plural(overview.registry.missing_from_store.length, "repository", "repositories")} the store has no record of (${someNames(overview.registry.missing_from_store)}): pushes are refused, because a push may not create a repository (D11).`,
+    );
+  }
+
   return (
-    <div class="settings">
+    <div class="settings wide">
       <PageHeader
         title="Admin"
-        description="The health of this installation, its repositories and its tokens."
+        description="What this installation is doing, how much disk it is using, and who can reach it."
         actions={
           <a class="button" href="/admin/audit">
             Audit log
           </a>
         }
       />
-      <div class="stat-grid">
-        <div class="stat"><strong>{props.status.repositories}</strong><span>repositories</span></div>
-        <div class="stat"><strong>{props.status.registry.repositories}</strong><span>in the registry</span></div>
-        <div class="stat"><strong>{props.status.revocations}</strong><span>revoked tokens</span></div>
-        <div class="stat"><strong>{props.status.notifications}</strong><span>notifications</span></div>
-        <div class="stat"><strong>{props.status.registry.ready ? "yes" : "no"}</strong><span>registry ready</span></div>
-        <div class="stat"><strong>{props.status.corruption ? "yes" : "no"}</strong><span>store corruption</span></div>
-      </div>
-      {props.status.corruption ? (
-        <div class="flash error">{props.status.corruption}</div>
-      ) : null}
-      {props.status.registry.error ? (
-        <div class="flash error">{props.status.registry.error}</div>
-      ) : null}
+
+      <section class="settings-section">
+        <h2>Overview</h2>
+        <div class="stat-grid">
+          <div class="stat">
+            <strong>{uptimeLabel(overview.application.uptime_seconds)}</strong>
+            <span>up · version {overview.version}</span>
+          </div>
+          <div class="stat">
+            <strong>{overview.store.corruption ? "yes" : "none"}</strong>
+            <span>store corruption</span>
+          </div>
+          <div class="stat">
+            <strong>{overview.registry.ready ? "yes" : "no"}</strong>
+            <span>registry ready</span>
+          </div>
+          <div class="stat">
+            <strong>{overview.enroute.reachable ? "yes" : "no"}</strong>
+            <span>
+              Enroute reachable
+              {overview.enroute.reachable && overview.enroute.latency_ms !== null
+                ? ` · ${overview.enroute.latency_ms} ms`
+                : ""}
+            </span>
+          </div>
+          <div class="stat">
+            <strong>{grouped(counts.repositories)}</strong>
+            <span>
+              repositories · {grouped(overview.registry.repositories)} in the registry
+            </span>
+          </div>
+          <div class="stat">
+            <strong>{grouped(queue.queued)}</strong>
+            <span>
+              queued · {grouped(queue.running)} running · {grouped(queue.stalled)} stalled
+            </span>
+          </div>
+        </div>
+
+        <p class="muted">
+          Started <RelativeTime value={stampValue(overview.application.started_at)} /> · Bun{" "}
+          {overview.application.bun} · pid {overview.application.pid}
+        </p>
+
+        {drift.length > 0 ? (
+          drift.map((line) => <p class="console-warning">{line}</p>)
+        ) : (
+          <p class="muted">
+            The store and the registry agree on the repository list (
+            {grouped(counts.repositories)} either way).
+          </p>
+        )}
+
+        <p class="muted">
+          {queue.oldest_queued_run ? (
+            <>
+              Oldest queued run:{" "}
+              {queuedRunHref ? <a href={queuedRunHref}>{queuedRunLabel}</a> : queuedRunLabel} ·
+              waiting since <RelativeTime value={stampValue(queue.oldest_queued_at)} />
+            </>
+          ) : (
+            "No run is waiting for a runner."
+          )}
+        </p>
+
+        {overview.store.corruption ? (
+          <div class="flash error">Store corruption: {overview.store.corruption}</div>
+        ) : null}
+        {overview.registry.error ? (
+          <div class="flash error">Registry: {overview.registry.error}</div>
+        ) : null}
+
+        <h3>Recorded</h3>
+        <dl class="fact-list">
+          <dt>Users</dt>
+          <dd>{grouped(counts.users)}</dd>
+          <dt>Groups</dt>
+          <dd>{grouped(counts.groups)}</dd>
+          <dt>Teams</dt>
+          <dd>{grouped(counts.teams)}</dd>
+          <dt>Issues</dt>
+          <dd>{grouped(counts.issues)}</dd>
+          <dt>Pull requests</dt>
+          <dd>{grouped(counts.pulls)}</dd>
+          <dt>Runs</dt>
+          <dd>
+            {grouped(counts.runs.total)} — {grouped(counts.runs.queued)} queued,{" "}
+            {grouped(counts.runs.running)} running, {grouped(counts.runs.failed)} failed
+          </dd>
+          <dt>Jobs</dt>
+          <dd>{grouped(counts.jobs.total)}</dd>
+          <dt>Sessions</dt>
+          <dd>{grouped(counts.sessions)}</dd>
+          <dt>Notifications</dt>
+          <dd>{grouped(counts.notifications)}</dd>
+          <dt>Webhooks</dt>
+          <dd>{grouped(counts.webhooks)}</dd>
+          <dt>Artifacts</dt>
+          <dd>
+            {grouped(counts.artifacts.count)} · {sizeLabel(counts.artifacts.bytes)}
+          </dd>
+          <dt>Audit records</dt>
+          <dd>{grouped(counts.audit)}</dd>
+          <dt>Revoked tokens</dt>
+          <dd>{grouped(counts.revocations)}</dd>
+        </dl>
+      </section>
+
+      <section class="settings-section">
+        <h2>Storage</h2>
+        <dl class="fact-list">
+          <dt>Data directory</dt>
+          <dd>
+            <code>{overview.store.data_dir}</code>
+          </dd>
+          <dt>Total size</dt>
+          <dd>{sizeLabel(overview.store.bytes)}</dd>
+          <dt>Corruption</dt>
+          <dd>{overview.store.corruption ?? "none"}</dd>
+        </dl>
+
+        {overview.store.records.length === 0 ? (
+          <p class="muted">No collection has written a record yet.</p>
+        ) : (
+          <table class="issue-board admin-table">
+            <caption class="visually-hidden">
+              Record collections in the data directory, largest first
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Collection</th>
+                <th scope="col" class="col-number">Records</th>
+                <th scope="col" class="col-number">Size</th>
+              </tr>
+            </thead>
+            <tbody>
+              {overview.store.records.map((record) => (
+                <tr>
+                  <td>
+                    <code>{record.name}</code>
+                  </td>
+                  <td class="col-number">{grouped(record.count)}</td>
+                  <td class="col-number">{sizeLabel(record.bytes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        {overview.store.records
+          .filter((record) => record.count > RECORDS_WARNING)
+          .map((record) => (
+            <p class="console-warning">
+              {record.name} holds {grouped(record.count)} records. D7 names 100 000 in one
+              collection as the point to reconsider a database, and this one is past it.
+            </p>
+          ))}
+        {overview.store.bytes > DATA_DIR_WARNING ? (
+          <p class="console-warning">
+            The data directory is {sizeLabel(overview.store.bytes)}. D7 names 1 GiB as the
+            other point to reconsider a database: the projection holds every record in
+            memory.
+          </p>
+        ) : null}
+      </section>
+
+      <section class="settings-section">
+        <h2>Enroute</h2>
+        <dl class="fact-list">
+          <dt>Endpoint</dt>
+          <dd>
+            <code>{overview.enroute.endpoint}</code>
+          </dd>
+          <dt>Reachable</dt>
+          <dd>{overview.enroute.reachable ? "yes" : "no"}</dd>
+          <dt>Latency</dt>
+          <dd>
+            {overview.enroute.latency_ms === null
+              ? "—"
+              : `${overview.enroute.latency_ms} ms`}
+          </dd>
+          <dt>Last error</dt>
+          <dd>{overview.enroute.error ?? "none"}</dd>
+        </dl>
+        <p class="muted">
+          Enroute serves Git and holds the refs; this panel only asks whether it answers,
+          because the registry's own cache can be older than that answer.
+        </p>
+      </section>
+
+      <section class="settings-section">
+        <h2>Queue and runs</h2>
+        <div class="stat-grid">
+          <div class="stat">
+            <strong>{grouped(queue.queued)}</strong>
+            <span>jobs queued</span>
+          </div>
+          <div class="stat">
+            <strong>{grouped(queue.running)}</strong>
+            <span>jobs running</span>
+          </div>
+          <div class="stat">
+            <strong>{grouped(counts.runs.failed)}</strong>
+            <span>runs failed</span>
+          </div>
+          <div class="stat">
+            <strong>{grouped(queue.stalled)}</strong>
+            <span>stalled</span>
+          </div>
+        </div>
+        <p class="muted">
+          {grouped(counts.runs.total)} runs and {grouped(counts.jobs.total)} jobs recorded;{" "}
+          {grouped(counts.runs.queued)} runs still queued and {grouped(counts.runs.running)}{" "}
+          running.
+        </p>
+        {queue.stalled > 0 ? (
+          <p class="console-warning">
+            {grouped(queue.stalled)} {queue.stalled === 1 ? "job is" : "jobs are"} stalled:
+            the lease expired and no worker renewed it. The next worker that asks for work
+            re-queues {queue.stalled === 1 ? "it" : "them"} (three attempts, then the run
+            fails), so a count that does not fall means no worker is asking — start one with{" "}
+            <code>docker compose up -d runner</code>.
+          </p>
+        ) : (
+          <p class="muted">
+            Nothing is stalled: every running job holds a lease a worker is renewing.
+          </p>
+        )}
+      </section>
+
+      <section class="settings-section">
+        <h2>Users</h2>
+        {props.users === undefined ? (
+          unavailable("the user list")
+        ) : props.users.users.length === 0 ? (
+          <p class="muted">
+            Nobody recorded yet. A login appears here as soon as it owns something — a
+            repository, an issue, a session.
+          </p>
+        ) : (
+          <table class="issue-board admin-table">
+            <caption class="visually-hidden">
+              {plural(props.users.total_count, "user", "users")}, with the groups and teams
+              that grant them access
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Login</th>
+                <th scope="col">Name</th>
+                <th scope="col">Email</th>
+                <th scope="col" class="drop-md">Groups</th>
+                <th scope="col" class="drop-md">Teams</th>
+                <th scope="col" class="col-number">Repositories</th>
+                <th scope="col" class="drop-sm col-number">Sessions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {props.users.users.map((user) => (
+                <tr>
+                  <td>
+                    <a href={`/users/${encodeURIComponent(user.login)}`}>{user.login}</a>
+                  </td>
+                  <td>{user.name ?? "—"}</td>
+                  <td>
+                    {user.primary_email ?? <span class="muted">no address</span>}
+                    {user.primary_email ? (
+                      <div class="muted">
+                        {user.verified ? "verified" : "not verified"}
+                        {user.emails > 1 ? ` · ${grouped(user.emails)} addresses` : ""}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td class="drop-md">{someNames(user.groups)}</td>
+                  <td class="drop-md">{someNames(user.teams)}</td>
+                  <td class="col-number">{grouped(user.repositories)}</td>
+                  <td class="drop-sm col-number">{grouped(user.sessions)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section class="settings-section">
+        <h2>Groups</h2>
+        {props.groups === undefined ? (
+          unavailable("the group list")
+        ) : props.groups.groups.length === 0 ? (
+          <p class="muted">No group has been created yet.</p>
+        ) : (
+          <table class="issue-board admin-table">
+            <caption class="visually-hidden">
+              Groups, where their membership comes from, and what each one holds
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Key</th>
+                <th scope="col">Name</th>
+                <th scope="col" class="drop-md">Membership</th>
+                <th scope="col" class="col-number">Members</th>
+                <th scope="col" class="col-number">Admins</th>
+                <th scope="col" class="drop-sm col-number">Teams</th>
+                <th scope="col" class="drop-sm col-number">Repositories</th>
+              </tr>
+            </thead>
+            <tbody>
+              {props.groups.groups.map((group) => (
+                <tr>
+                  <td>
+                    <a href={`/groups/${encodeURIComponent(group.key)}`}>{group.key}</a>
+                  </td>
+                  <td>{group.name}</td>
+                  <td class="drop-md">
+                    <span class="pill">{group.membership_source}</span>
+                  </td>
+                  <td class="col-number">{grouped(group.members)}</td>
+                  <td class="col-number">{grouped(group.admins)}</td>
+                  <td class="drop-sm col-number">{grouped(group.teams)}</td>
+                  <td class="drop-sm col-number">{grouped(group.repositories)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
 
       <section class="settings-section">
         <h2>Repositories</h2>
-        <ul class="simple-list">
-          {props.repositories.map((repository) => (
-            <li>
-              <div>
-                <a href={`/${repository.key}`}>{repository.key}</a>
-                <div class="muted">
-                  {repository.private ? "private" : "public"} · default{" "}
-                  {repository.default_branch} · {repository.created_by}
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+        {props.repositories === undefined ? (
+          unavailable("the repository list")
+        ) : props.repositories.length === 0 ? (
+          <p class="muted">No repository exists yet.</p>
+        ) : (
+          <table class="issue-board admin-table">
+            <caption class="visually-hidden">
+              Repositories, their visibility, and whether Git and the store both hold them
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Repository</th>
+                <th scope="col">Visibility</th>
+                <th scope="col">In Git</th>
+                <th scope="col" class="drop-md">Created by</th>
+                <th scope="col" class="drop-md">Updated</th>
+              </tr>
+            </thead>
+            <tbody>
+              {props.repositories.map((repository) => (
+                <tr>
+                  <td>
+                    <a href={`/${repository.key}`}>{repository.key}</a>
+                    {repository.description ? (
+                      <div class="muted">{repository.description}</div>
+                    ) : null}
+                  </td>
+                  <td>
+                    <span class={`pill ${repository.private ? "private" : "public"}`}>
+                      {repository.private ? "Private" : "Public"}
+                    </span>{" "}
+                    {repository.archived ? <span class="pill archived">Archived</span> : null}
+                  </td>
+                  <td>
+                    {repository.git_present ? (
+                      <span class="muted">present</span>
+                    ) : (
+                      // A repository the registry does not list answers every push with a
+                      // refusal, so the row has to say so rather than show a dash.
+                      <span class="console-alert">missing from Git</span>
+                    )}
+                    {repository.store_present ? null : (
+                      <div class="console-alert">no store record</div>
+                    )}
+                  </td>
+                  <td class="drop-md">
+                    <a href={`/users/${encodeURIComponent(repository.created_by)}`}>
+                      {repository.created_by}
+                    </a>
+                  </td>
+                  <td class="drop-md">
+                    <RelativeTime value={stampValue(repository.updated_at)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
 
       <section class="settings-section">
         <h2>Revoked tokens</h2>
-        {props.revocations.length === 0 ? (
-          <p class="muted">None.</p>
+        <p class="muted">
+          A revoked token is refused even if it has not expired. Un-revoking puts it back in
+          use until its own expiry.
+        </p>
+        {props.revocations === undefined ? (
+          unavailable("the revocation list")
+        ) : props.revocations.length === 0 ? (
+          <p class="muted">No token is revoked.</p>
         ) : (
           <ul class="simple-list">
             {props.revocations.map((revocation) => (
               <li>
-                <code>{revocation.jti}</code>
-                <span class="muted">{revocation.sub || "unknown"}</span>
+                <div>
+                  <code>{revocation.jti}</code>
+                  <div class="muted">
+                    {revocation.sub || "unknown subject"} · revoked{" "}
+                    <RelativeTime value={stampValue(revocation.revoked_at)} /> · expires{" "}
+                    <RelativeTime value={stampValue(revocation.exp)} />
+                    {revocation.reason ? ` · ${revocation.reason}` : ""}
+                  </div>
+                </div>
                 <form method="post" action="/admin/revocations/delete">
                   <input type="hidden" name="jti" value={revocation.jti} />
                   <button class="button" type="submit">Un-revoke</button>
@@ -4068,6 +4640,8 @@ export function AdminPage(props: {
             ))}
           </ul>
         )}
+
+        <h3>Revoke a token</h3>
         <form method="post" action="/admin/revocations" class="stack">
           <label>
             jti

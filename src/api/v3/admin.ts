@@ -1,11 +1,19 @@
+import { readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+
 import type { Hono } from "hono";
 
+import { config } from "../../config";
 import { auditCsv, selectAudit, type AuditQuery } from "../../lib/audit";
+import { membershipSource } from "../../policy/access";
+import type { RepoStore } from "../../store/types";
 import {
   accessOf,
   apiUrl,
   auditRequest,
   isAdmin,
+  iso,
+  ownerOf,
   sendJson,
   unprocessable,
   type ApiDeps,
@@ -53,6 +61,197 @@ async function readJson(c: ApiContext): Promise<Record<string, any> | undefined>
   }
 }
 
+/** Size of one file, or zero when nobody has written to that collection yet. */
+function fileBytes(path: string): number {
+  try {
+    const stat = statSync(path);
+    return stat.isFile() ? stat.size : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Bytes under a directory, counted by walking it and never following a symlink: a link
+ * out of the data volume would count bytes that are not this deployment's, and a link
+ * back into it would count them twice.
+ */
+function treeBytes(dir: string): number {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+
+  let total = 0;
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue;
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) total += treeBytes(path);
+    else if (entry.isFile()) total += fileBytes(path);
+  }
+  return total;
+}
+
+/**
+ * The store's directory. It does not expose the path it was built with, so this is the
+ * parent of the one directory it does expose — the same value production passes as
+ * `KORREKT_DATA_DIR`, and the only one that stays correct when a test uses a temporary
+ * directory.
+ */
+function storeDir(deps: ApiDeps): string {
+  try {
+    return dirname(deps.store.avatarDir());
+  } catch {
+    return config.dataDir;
+  }
+}
+
+/** `owner/name` is exactly two safe segments; anything else has no directory to size. */
+function repoFileBytes(dir: string, key: string, file: string): number {
+  const segments = key.split("/");
+  if (
+    segments.length !== 2 ||
+    segments.some(
+      (segment) => segment === "" || segment === "." || segment === ".." || segment.includes("\\"),
+    )
+  ) {
+    return 0;
+  }
+  return fileBytes(join(dir, ...segments, file));
+}
+
+interface SizeRow {
+  name: string;
+  count: number;
+  bytes: number;
+}
+
+/**
+ * One file per collection, so an operator can see which log is growing. The store reads
+ * these names from `src/store/store.ts`; a rename there must move here too.
+ */
+function globalRows(deps: ApiDeps, dir: string): SizeRow[] {
+  const store = deps.store;
+  return [
+    { name: "repositories", file: "repositories.jsonl", count: store.repositories.list().length },
+    { name: "revocations", file: "revocations.jsonl", count: store.revocations.list().length },
+    { name: "notifications", file: "notifications.jsonl", count: store.notifications.list().length },
+    { name: "users", file: "users.jsonl", count: store.users.list().length },
+    { name: "groups", file: "groups.jsonl", count: store.groups.list().length },
+    { name: "teams", file: "teams.jsonl", count: store.teams.list().length },
+    { name: "deviceCodes", file: "device-codes.jsonl", count: store.deviceCodes.list().length },
+    { name: "audit", file: "audit.jsonl", count: store.audit.list().length },
+    { name: "outbox", file: "outbox.jsonl", count: store.outbox.list().length },
+    { name: "avatars", file: "avatars.jsonl", count: store.avatars.list().length },
+    { name: "sessions", file: "sessions.jsonl", count: store.sessions.list().length },
+    { name: "follows", file: "follows.jsonl", count: store.follows.list().length },
+    {
+      name: "groupWebhooks",
+      file: "group-webhooks.jsonl",
+      count: store.groupWebhooks.list().length,
+    },
+    {
+      name: "groupWebhookDeliveries",
+      file: "group-webhook-deliveries.jsonl",
+      count: store.groupWebhookDeliveries.list().length,
+    },
+  ].map(({ name, file, count }) => ({ name, count, bytes: fileBytes(join(dir, file)) }));
+}
+
+/** The per-repository buckets `store.repo(key)` holds, aggregated across repositories. */
+const REPO_BUCKETS: Array<{ name: string; file: string; count: (repo: RepoStore) => number }> = [
+  { name: "issues", file: "issues.jsonl", count: (repo) => repo.issues.list().length },
+  { name: "comments", file: "comments.jsonl", count: (repo) => repo.comments.list().length },
+  { name: "pulls", file: "pulls.jsonl", count: (repo) => repo.pulls.list().length },
+  { name: "reviews", file: "reviews.jsonl", count: (repo) => repo.reviews.list().length },
+  {
+    name: "reviewComments",
+    file: "review-comments.jsonl",
+    count: (repo) => repo.reviewComments.list().length,
+  },
+  { name: "labels", file: "labels.jsonl", count: (repo) => repo.labels.list().length },
+  { name: "milestones", file: "milestones.jsonl", count: (repo) => repo.milestones.list().length },
+  {
+    name: "protections",
+    file: "protections.jsonl",
+    count: (repo) => repo.protections.list().length,
+  },
+  { name: "stars", file: "stars.jsonl", count: (repo) => repo.stars.list().length },
+  { name: "watches", file: "watches.jsonl", count: (repo) => repo.watches.list().length },
+  { name: "releases", file: "releases.jsonl", count: (repo) => repo.releases.list().length },
+  { name: "webhooks", file: "webhooks.jsonl", count: (repo) => repo.webhooks.list().length },
+  {
+    name: "webhookDeliveries",
+    file: "webhook-deliveries.jsonl",
+    count: (repo) => repo.webhookDeliveries.list().length,
+  },
+  { name: "mergeQueue", file: "merge-queue.jsonl", count: (repo) => repo.mergeQueue.list().length },
+  { name: "checkRuns", file: "check-runs.jsonl", count: (repo) => repo.checkRuns.list().length },
+  { name: "statuses", file: "statuses.jsonl", count: (repo) => repo.statuses.list().length },
+  { name: "runs", file: "runs.jsonl", count: (repo) => repo.runs.list().length },
+  { name: "jobs", file: "jobs.jsonl", count: (repo) => repo.jobs.list().length },
+  { name: "artifacts", file: "artifacts.jsonl", count: (repo) => repo.artifacts.list().length },
+  { name: "counters", file: "counters.jsonl", count: (repo) => repo.counters.list().length },
+];
+
+function repoRows(dir: string, repos: RepoStore[]): SizeRow[] {
+  return REPO_BUCKETS.map((bucket) => ({
+    name: `repository.${bucket.name}`,
+    count: repos.reduce((total, repo) => total + bucket.count(repo), 0),
+    bytes: repos.reduce((total, repo) => total + repoFileBytes(dir, repo.key, bucket.file), 0),
+  }));
+}
+
+/** Every repository the store knows, opened for reading. One that cannot be opened is
+ * skipped rather than failing the whole report over a bad key. */
+function repoStores(deps: ApiDeps): RepoStore[] {
+  const stores: RepoStore[] = [];
+  for (const meta of deps.store.repositories.list()) {
+    try {
+      stores.push(deps.store.repo(meta.key));
+    } catch {
+      // A key that is not a safe path cannot have a directory.
+    }
+  }
+  return stores;
+}
+
+/**
+ * Whether Enroute answers, measured here rather than inferred from the registry: the
+ * registry keeps its last good answer through an outage (D10), so a ready registry can
+ * be an old one, and "is it reachable right now" is the question this panel asks.
+ *
+ * One bounded page, not `registry.refresh()`: the point is a round trip, and listing
+ * every repository would make the probe cost grow with the deployment.
+ */
+async function probeEnroute(deps: ApiDeps): Promise<{
+  endpoint: string;
+  reachable: boolean;
+  latency_ms: number | null;
+  error: string | null;
+}> {
+  const endpoint = config.grpcAddress;
+  const started = performance.now();
+  try {
+    await deps.enroute.listRepositories({ limit: 1 });
+    return {
+      endpoint,
+      reachable: true,
+      latency_ms: Math.round(performance.now() - started),
+      error: null,
+    };
+  } catch (failure) {
+    return {
+      endpoint,
+      reachable: false,
+      latency_ms: Math.round(performance.now() - started),
+      error: (failure as Error).message,
+    };
+  }
+}
+
 export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.use("/admin/*", async (c, next) => {
     if (!isAdmin(accessOf(c))) {
@@ -89,10 +288,247 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         created_at: repository.createdAt,
         updated_at: repository.updatedAt,
         created_by: repository.createdBy.login,
+        // Both flags are reported even though the store copy always exists: the point of
+        // the pair is the row where they disagree, which is drift an operator has to see.
+        git_present: deps.registry.has(repository.key),
+        store_present: true,
         url: apiUrl(deps, `/repos/${repository.key}`),
       })),
     ),
   );
+
+  /**
+   * The read-only instance report: what is here, how much disk it takes, and whether the
+   * two places that hold the repository list still agree. Every section degrades on its
+   * own — an unreachable Enroute or an unreadable file is an `error` string, never a
+   * failed request, because a status page that 500s is a status page nobody trusts.
+   */
+  api.get("/admin/overview", async (c) => {
+    const now = deps.now();
+    const dir = storeDir(deps);
+    const repos = repoStores(deps);
+
+    const records = [...globalRows(deps, dir), ...repoRows(dir, repos)].sort(
+      (left, right) => right.bytes - left.bytes || left.name.localeCompare(right.name),
+    );
+
+    const runs = repos.flatMap((repo) => repo.runs.list());
+    const jobs = repos.flatMap((repo) => repo.jobs.list());
+    const artifacts = repos.flatMap((repo) => repo.artifacts.list());
+    const withStatus = (items: Array<{ status: string }>, status: string) =>
+      items.filter((item) => item.status === status).length;
+
+    // The cache, not Enroute itself: a registry that has never loaded reports every
+    // stored repository as missing from Git, which is exactly the uncertainty the panel
+    // should show rather than hide.
+    const storeKeys = new Set(deps.store.repositories.list().map((meta) => meta.key));
+    const registryKeys = new Set(deps.registry.keys());
+    const missingFromGit = [...storeKeys].filter((key) => !registryKeys.has(key)).sort();
+    const missingFromStore = [...registryKeys].filter((key) => !storeKeys.has(key)).sort();
+
+    const oldestQueued = runs
+      .filter((run) => run.status === "queued")
+      .sort((left, right) => left.createdAt - right.createdAt)[0];
+
+    return sendJson(c, {
+      version: deps.ghesVersion,
+      application: {
+        uptime_seconds: Math.floor(process.uptime()),
+        started_at: new Date(Date.now() - process.uptime() * 1000).toISOString(),
+        bun: Bun.version,
+        pid: process.pid,
+      },
+      store: {
+        data_dir: dir,
+        corruption: deps.store.corruption() ?? null,
+        bytes: treeBytes(dir),
+        records,
+      },
+      registry: {
+        ready: deps.registry.ready(),
+        repositories: registryKeys.size,
+        error: deps.registry.lastError() ?? null,
+        missing_from_git: missingFromGit,
+        missing_from_store: missingFromStore,
+      },
+      enroute: await probeEnroute(deps),
+      counts: {
+        users: deps.store.users.list().length,
+        groups: deps.store.groups.list().length,
+        teams: deps.store.teams.list().length,
+        repositories: storeKeys.size,
+        issues: repos.reduce((total, repo) => total + repo.issues.list().length, 0),
+        pulls: repos.reduce((total, repo) => total + repo.pulls.list().length, 0),
+        runs: {
+          total: runs.length,
+          queued: withStatus(runs, "queued"),
+          running: withStatus(runs, "running"),
+          failed: withStatus(runs, "failure"),
+        },
+        jobs: {
+          total: jobs.length,
+          queued: withStatus(jobs, "queued"),
+          running: withStatus(jobs, "running"),
+          failed: withStatus(jobs, "failure"),
+        },
+        notifications: deps.store.notifications.list().length,
+        // Group webhooks fire for every repository the group owns, so an operator
+        // counting "webhooks" means both kinds.
+        webhooks:
+          repos.reduce((total, repo) => total + repo.webhooks.list().length, 0) +
+          deps.store.groupWebhooks.list().length,
+        revocations: deps.store.revocations.list().length,
+        sessions: deps.store.sessions.list().length,
+        artifacts: {
+          count: artifacts.length,
+          bytes: artifacts.reduce((total, artifact) => total + artifact.sizeBytes, 0),
+        },
+        audit: deps.store.audit.list().length,
+      },
+      queue: {
+        queued: withStatus(jobs, "queued"),
+        running: withStatus(jobs, "running"),
+        // A job holding a lease that expired is the case the reaper will pick up; a
+        // running job with no lease at all is one no worker will ever report, so both
+        // are stalled from an operator's point of view.
+        stalled: jobs.filter(
+          (job) => job.status === "running" && (job.leaseExpiresAt ?? 0) <= now,
+        ).length,
+        oldest_queued_at: oldestQueued?.createdAt ?? null,
+        oldest_queued_run: oldestQueued ? `${oldestQueued.repo}#${oldestQueued.number}` : null,
+      },
+    });
+  });
+
+  /**
+   * Everyone this deployment has ever seen, not only everyone with a profile record: a
+   * login that exists solely as an issue author still owns content, and an admin asking
+   * who is here should not have to cross-reference two pages.
+   */
+  api.get("/admin/users", (c) => {
+    const store = deps.store;
+    const repos = repoStores(deps);
+
+    const seen = new Map<string, { name?: string; firstSeen: number }>();
+    const note = (login: string | undefined, name?: string, at?: number): void => {
+      if (!login) return;
+      const current = seen.get(login);
+      if (!current) {
+        seen.set(login, {
+          ...(name ? { name } : {}),
+          firstSeen: at ?? Number.POSITIVE_INFINITY,
+        });
+        return;
+      }
+      if (!current.name && name) current.name = name;
+      if (at !== undefined && at < current.firstSeen) current.firstSeen = at;
+    };
+
+    for (const record of store.users.list()) note(record.login, record.displayName);
+    for (const meta of store.repositories.list()) {
+      note(meta.createdBy.login, meta.createdBy.name, meta.createdAt);
+    }
+    for (const repo of repos) {
+      for (const issue of repo.issues.list()) {
+        note(issue.author.login, issue.author.name, issue.createdAt);
+      }
+      for (const pull of repo.pulls.list()) {
+        note(pull.author.login, pull.author.name, pull.createdAt);
+      }
+    }
+    for (const group of store.groups.list()) {
+      for (const login of group.members ?? []) note(login);
+      for (const login of group.admins ?? []) note(login);
+    }
+
+    const sessions = new Map<string, number>();
+    for (const session of store.sessions.list()) {
+      sessions.set(session.login, (sessions.get(session.login) ?? 0) + 1);
+      note(session.login, undefined, session.createdAt);
+    }
+
+    const owned = new Map<string, number>();
+    for (const meta of store.repositories.list()) {
+      const owner = ownerOf(meta.key);
+      owned.set(owner, (owned.get(owner) ?? 0) + 1);
+    }
+
+    const groupsByLogin = new Map<string, string[]>();
+    for (const group of store.groups.list()) {
+      for (const login of new Set([...(group.members ?? []), ...(group.admins ?? [])])) {
+        groupsByLogin.set(login, [...(groupsByLogin.get(login) ?? []), group.key]);
+      }
+    }
+
+    const teamsByLogin = new Map<string, string[]>();
+    for (const team of store.teams.list()) {
+      for (const login of new Set([...team.members, ...team.maintainers])) {
+        teamsByLogin.set(login, [
+          ...(teamsByLogin.get(login) ?? []),
+          `${team.group}/${team.slug}`,
+        ]);
+      }
+    }
+
+    const users = [...seen.entries()]
+      .map(([login, evidence]) => {
+        const profile = store.users.get(login);
+        const addresses = profile?.emails ?? [];
+        const accountEmailIsListed =
+          profile?.email !== undefined &&
+          addresses.some((address) => address.address === profile.email);
+        // The account-level address is the one the IdP asserted, which is why it counts
+        // as an address even when nobody has verified it through the mail flow.
+        const primary =
+          addresses.find((address) => address.primary) ??
+          (profile?.email && !accountEmailIsListed
+            ? { address: profile.email, verified: false }
+            : undefined);
+
+        return {
+          login,
+          name: profile?.displayName || evidence.name || null,
+          emails: addresses.length + (accountEmailIsListed || !profile?.email ? 0 : 1),
+          primary_email: primary?.address ?? null,
+          verified: primary?.verified ?? false,
+          groups: (groupsByLogin.get(login) ?? []).sort(),
+          teams: (teamsByLogin.get(login) ?? []).sort(),
+          repositories: owned.get(login) ?? 0,
+          sessions: sessions.get(login) ?? 0,
+          // The store keeps no join date. The earliest thing it saw this login do is the
+          // closest honest answer, and null when nothing about them carried a timestamp.
+          created_at: Number.isFinite(evidence.firstSeen) ? iso(evidence.firstSeen) : null,
+          url: apiUrl(deps, `/users/${login}`),
+        };
+      })
+      .sort((left, right) => left.login.localeCompare(right.login));
+
+    return sendJson(c, { total_count: users.length, users });
+  });
+
+  api.get("/admin/groups", (c) => {
+    const teams = deps.store.teams.list();
+    const repositories = deps.store.repositories.list();
+
+    const groups = deps.store.groups
+      .list()
+      .map((group) => ({
+        key: group.key,
+        name: group.name,
+        description: group.description,
+        // The same helper the teams routes use (D36): a record written before the switch
+        // existed reads as `idp`, so this panel cannot disagree with the access decisions.
+        membership_source: membershipSource(group),
+        members: group.members?.length ?? 0,
+        admins: group.admins?.length ?? 0,
+        teams: teams.filter((team) => team.group === group.key).length,
+        repositories: repositories.filter((meta) => ownerOf(meta.key) === group.key).length,
+        url: apiUrl(deps, `/orgs/${group.key}`),
+      }))
+      .sort((left, right) => left.key.localeCompare(right.key));
+
+    return sendJson(c, { total_count: groups.length, groups });
+  });
 
   api.get("/admin/revocations", (c) =>
     sendJson(

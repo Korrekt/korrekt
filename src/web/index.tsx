@@ -27,6 +27,11 @@ import { Layout } from "./layout";
 import { log } from "../lib/logger";
 import {
   AdminPage,
+  type AdminGroups,
+  type AdminOverview,
+  type AdminRepository,
+  type AdminRevocation,
+  type AdminUsers,
   AuditLogPage,
   EmailSettingsPage,
   DashboardPage,
@@ -1846,39 +1851,34 @@ export function createWeb(deps: WebDeps): Hono {
   web.get("/admin", async (c) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
-    const status = await apiJson<{
-      repositories: number;
-      revocations: number;
-      notifications: number;
-      corruption: string | null;
-      registry: { ready: boolean; repositories: number; error: string | null };
-      version: string;
-    }>(c, "/admin/status");
-    if (!status) {
+
+    // The overview doubles as the guard: the admin namespace answers a non-administrator
+    // with a 404, so no report here means "not you" before it means "not now".
+    const overview = await apiJson<AdminOverview>(c, "/admin/overview");
+    if (!overview) {
       return fail(c, 403, "Admin access is required.", {
         title: "Admin",
         viewer: { login },
       });
     }
-    const repositories =
-      (await apiJson<Array<{
-        key: string;
-        description: string;
-        private: boolean;
-        created_by: string;
-        default_branch: string;
-      }>>(c, "/admin/repositories")) ?? [];
-    const revocations =
-      (await apiJson<Array<{
-        jti: string;
-        sub: string;
-        exp: number;
-        revoked_at: number;
-        reason: string | null;
-      }>>(c, "/admin/revocations")) ?? [];
+
+    // The tables load alongside each other and each may be missing: a console whose
+    // user list timed out is still more use than no console at all.
+    const [users, groups, repositories, revocations] = await Promise.all([
+      apiJson<AdminUsers>(c, "/admin/users"),
+      apiJson<AdminGroups>(c, "/admin/groups"),
+      apiJson<AdminRepository[]>(c, "/admin/repositories"),
+      apiJson<AdminRevocation[]>(c, "/admin/revocations"),
+    ]);
 
     return c.render(
-      <AdminPage status={status} repositories={repositories} revocations={revocations} />,
+      <AdminPage
+        overview={overview}
+        users={users}
+        groups={groups}
+        repositories={repositories}
+        revocations={revocations}
+      />,
       { title: "Admin", viewer: { login } },
     );
   });

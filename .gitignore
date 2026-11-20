@@ -8,3 +8,6 @@ data/
 
 # Shallow clone of enroute-sh/enroute at the pinned tag, for docs and protos.
 .reference/
+
+# Scratch space for agent runs; never committed.
+.scratch/
