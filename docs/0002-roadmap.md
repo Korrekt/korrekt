@@ -58,7 +58,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Visibility (public / private) | ✅ |
 | Tree and file browsing | ✅ |
 | Commit history and diffs | ✅ history, changed files, unified diff, `.diff`/`.patch` |
-| Branches and tags | ✅ |
+| Branches and tags | ✅ create, delete (with a confirmation page that names the protection rules), a default/protected mark, and a compare view with "Compare & pull request" |
 | Releases | ✅ notes and binary assets |
 | Git LFS | ⚠️ excluded by decision (D20) |
 | Mirroring (pull/push) | ⬜ Enroute can do it; unexposed |
@@ -104,7 +104,8 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Retention | ✅ one hourly pass prunes runs, job records, artifacts, read notifications and a deleted repository's directory (docs/0003) |
 | Cancelling a run | ✅ `gh run cancel` and a Cancel button stop a queued or running run; a cancelled job accepts the worker's late report without resurrecting the run |
 | A queue nobody polls | ✅ a reaper timer fails a job no worker leased within an hour, so a required check gets a definite answer instead of hanging |
-| Scoped runner registration | ⬜ workers use an ordinary write token today |
+| Scoped runner credential | ✅ a worker holds a token naming one repository; it reads that repository and leases its jobs, cannot push, and is refused everywhere else (D43) |
+| Runner self-registration | ⬜ a credential is minted by an administrator and handed over; there is no enrolment handshake |
 | `pull_request` runs | ✅ a pipeline declaring `on: [pull_request]` builds the proposed head on open and on every push to it; the previous run is cancelled first, so the older check cannot overwrite the newer |
 | Caching, concurrency groups | ⬜ |
 | `.github/workflows` | ⚠️ not executed by the forge; a client may translate them (D39) |
@@ -225,7 +226,7 @@ create` (REST path).
 - `.korrekt/ci.yml`, runs and jobs, leases with heartbeats and a reaper, a Docker worker
   with `--ephemeral`, and a check run per job so required checks gate the merge.
 - Runs start on a push and on a merge; a job writes its check when it finishes.
-- Still open: scoped runner registration, caching, `pull_request` runs, and
+- Still open: caching, concurrency groups, a runner registration handshake, and
   `.github/workflows` execution by a client (D39).
 
 ## Known divergences from Forgejo

@@ -807,10 +807,9 @@ take a job with it.
 
 *Consequences:* `bun run runner` is a Docker executor with `--ephemeral`, which claims one
 job and exits — that is the unit an autoscaler scales, so Korrekt does not need a cloud
-driver, only a machine image. A worker's token is currently an ordinary write-scoped
-token; scoped runner registration is the next step and is not pretended here. Lease
-ownership is checked against the **account** that leased the job, not the name the worker
-chose for itself, because a self-assigned name is not a credential.
+driver, only a machine image. A worker's credential is scoped to one repository and cannot
+push (D43). Lease ownership is checked against the **account** that leased the job, not the
+name the worker chose for itself, because a self-assigned name is not a credential.
 
 ### D42 — A group hook is the repository hook, fanned out by owner
 

@@ -5,7 +5,7 @@
 
 ## How this was assessed
 
-Three passes, in this order:
+Four passes, in this order:
 
 1. **Route inventory.** Every REST route in `src/api/v3` and every GraphQL root field in
    `src/api/graphql/schema.ts`, compared against what the reference `gh` sends for each
@@ -18,6 +18,11 @@ Three passes, in this order:
    which is what turned three rows from "probably" into "no, and here is why": `gh issue
    lock` and `gh issue delete` speak **GraphQL**, not the REST routes that existed for them,
    and `gh repo edit --add-topic` **reads** the topic list before writing it. Marked ✔︎.
+
+4. **Captured queries.** `GH_DEBUG=api` on the reference client, for the shapes that had to
+   be grown rather than guessed: `gh repo view --json
+   latestRelease,languages,licenseInfo,primaryLanguage` sends one query carrying all four,
+   and `tests/graphql-gh.test.ts` pins that shape.
 
 Legend: ✅ works · 🟡 partial · ⬜ missing · ⚠️ out of scope by decision.
 
@@ -47,7 +52,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | Command | Status | Notes |
 |---|---|---|
 | `gh repo list` | ✅ | GraphQL `repositoryOwner.repositories` for users and groups; `--visibility`, `--source`, `--fork` map to its arguments. |
-| `gh repo view` ✔︎ | 🟡 | GraphQL `repository` covers the default view and `--json homepageUrl`; `--json` with `latestRelease`, `licenseInfo`, `languages` or `primaryLanguage` still will not resolve. |
+| `gh repo view` ✔︎ | 🟡 | GraphQL `repository` covers the default view and every `--json` field this file used to list as missing: `homepageUrl`, `latestRelease`, `licenseInfo`, `languages` and `primaryLanguage` all resolve (both heuristics are described under "GraphQL gaps"). Still absent: `milestones`, `mentionableUsers`, `watchers`, `isMirror`, `isTemplate`, `securityPolicyUrl`, `collaborators` and `branchProtectionRules`. |
 | `gh repo create` | ✅ | `POST /user/repos`, `POST /orgs/:org/repos`; `--source` pushes, which Git does. |
 | `gh repo clone` ✔︎ | ✅ | Git over HTTPS, anonymous for public repositories (D31). |
 | `gh repo delete` | ✅ | `DELETE /repos/:owner/:repo`. |
@@ -169,16 +174,47 @@ with D36's roster — writes only on a Korrekt-managed group). What remains:
 1. `POST /repos/:o/:r/forks` — `gh repo fork`; needs a fork model in the registry first.
    The read side answers now: `GET /forks` and `GET /contributors` are implemented, so the
    advertised `forks_url` and `contributors_url` resolve instead of 404.
-2. `latestRelease`, `licenseInfo`, `languages`, `primaryLanguage`, `collaborators` and
-   `branchProtectionRules` in GraphQL, for `gh repo view --json` and `gh pr list --json`.
+2. `collaborators` and `branchProtectionRules` in GraphQL, for `gh pr list --json` and
+   `gh repo view --json`. The release, licence and language fields left this list: see
+   "GraphQL gaps" for what they answer and what remains heuristic.
 3. `gh issue transfer` — no cross-repository move in the substrate.
 4. A user activity feed (`/users/:login/events`), which `gh status` loads before it
    composes its sections. Korrekt keeps no timeline, so the endpoint answers an empty page.
 
 ## GraphQL gaps that show up in `--json` output
 
-The schema covers the repository, issue, pull request, review and search operations `gh`
-sends for the commands above. It does not cover the fields item 2 of the previous list
-names, nor `teams`, `statusCheckRollup` content, or the project and discussion types.
-`gh <cmd> --json <field>` asking for one of those will fail with a schema error rather than
-return null, which is the correct failure mode: the field genuinely does not exist here.
+`gh repo view --json latestRelease,languages,licenseInfo,primaryLanguage` now answers in
+full. The query `gh` 2.45.0 sends for it was captured with `GH_DEBUG=api`, and
+`tests/graphql-gh.test.ts` exercises that shape.
+
+`latestRelease` is the newest release in the projection by `createdAt`, with drafts left out
+because a draft has not been published; `null` means the repository has no releases.
+
+The other two are read from the default branch's file tree, and both are heuristics with a
+stated limit:
+
+- **Languages.** `languages` and `primaryLanguage` classify the default branch's files by
+  extension. `LanguageEdge.size` counts **files, not bytes** — a byte count would cost a
+  read of every blob — so the percentages `gh repo view` derives from it are shares of the
+  language-bearing files, not of the repository's size. The walk is bounded twice: Enroute's
+  `ListTree` truncates at its own limit and the resolver caps the listing at 20 000 blobs.
+  A truncated or unreadable tree answers an empty list and a `null` `primaryLanguage`
+  rather than a percentage list computed over part of a repository, and a repository whose
+  files have no known extension reports nothing at all.
+- **Licence.** `licenseInfo` reads a **root-level** `LICENSE`, `LICENCE`, `COPYING` or
+  `UNLICENSE` (with or without an extension) and names the licence only when the opening
+  text carries the phrases that identify it: MIT, Apache-2.0, BSD-3-Clause, GPL-3.0, ISC.
+  Everything else — BSD-2-Clause, LGPL, AGPL, a `LICENSE` that is a paragraph of prose —
+  answers `null`. So does a repository with no licence file, and so does one whose licence
+  lives in a subdirectory, since that licence governs the directory rather than the
+  repository. Naming a licence by its file name alone would put a guess in front of the
+  reader as fact. The REST `license` field is still `null` everywhere: detection means a tree
+  walk and a blob read per repository, which is a fair price once and a poor one for a
+  hundred entries in a list. `gh` asks over GraphQL, so the field it reads answers.
+
+What still does not resolve: `teams`, `statusCheckRollup` content, the project and
+discussion types, and the `gh repo view --json` fields `milestones`, `mentionableUsers`,
+`watchers`, `isMirror`, `isTemplate`, `securityPolicyUrl`, `collaborators` and
+`branchProtectionRules`. `gh <cmd> --json <field>` asking for one of those fails with a
+schema error rather than returning null, which is the correct failure mode: the field
+genuinely does not exist here.
