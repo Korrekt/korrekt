@@ -250,6 +250,35 @@ the only signal that one is stored, and an empty credential field in the setting
 leaves the stored one alone. A repository whose upstream cannot be reached keeps its last
 good refs and records the error, so a stale mirror says so instead of looking current.
 
+## Forks (D46)
+
+`gh repo fork` creates a repository under the caller and fills it before the request answers:
+Korrekt asks Enroute to fetch the parent from this deployment's own Git listener,
+`http://enroute:8080/<parent>.git`, using a credential minted for that one copy — D43's
+runner claim for the parent, valid for fifteen minutes, refused on every write and every REST
+route, never stored and never logged. The clone that follows `gh repo fork --clone` therefore
+has history.
+
+Two settings make it work and both are visible when it does not:
+
+- `KORREKT_GIT_URL` is where Enroute's Git listener answers for the app (`http://enroute:8080`
+  in compose). The public URL is not usable — it is the proxy, and `*.localhost` resolves to
+  loopback inside a container.
+- Enroute must allow the fetch, because it dials a private address over plain HTTP:
+  `git.allow_private_remotes = true`. `enroute dev` — what `compose.yaml` runs — writes that
+  key into the configuration it generates, and there is no flag or environment variable that
+  sets it separately. A `serve` deployment must set it in its own `[git]` table, exactly as
+  it must for mirroring a private upstream (D44).
+
+Without either, the fork is created and the copy fails: the request answers 502, names the
+fork as empty, and repeats the cause Enroute gave. Nothing is left behind that claims
+history — the refs are unchanged, so the fork stays empty until the copy succeeds. Asking for
+the fork again finishes it, and that retry is allowed only while the fork has no refs: the
+fetch makes refs *match* the parent, so it must never run over a branch its owner has pushed.
+
+A fork copies refs only. Issues, labels, milestones, hooks and review state stay with the
+parent; a fork starts with none of them.
+
 ## Pipelines and runners (D38, D39, D41)
 
 Runs, jobs and log chunks live under the repository's data directory

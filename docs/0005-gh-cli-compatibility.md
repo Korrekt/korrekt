@@ -29,9 +29,10 @@ Legend: ✅ works · 🟡 partial · ⬜ missing · ⚠️ out of scope by decis
 ## Verdict
 
 The core loop — authenticate with the CLI's own sign-in, clone, browse, file an issue, open
-a pull request, review it, merge it, delete a label, publish a release — works. What is missing is adjacent: things
-that need a feature the substrate does not have (forks, mirroring, Actions) or small
-endpoints nobody has needed yet (issue delete, lock, transfer).
+a pull request, review it, merge it, delete a label, publish a release — works, and a fork
+carries the parent's branches and tags, so `gh repo fork --clone` is a working copy (D46).
+What is missing is adjacent: things that need a feature the substrate does not have
+(Actions) or small endpoints nobody has needed yet (issue delete, lock, transfer).
 
 One real bug was found while writing this: GraphQL `search(type: ISSUE)` returned only
 pull requests, so `gh issue list` could never list an issue. Fixed in `schema.ts`; search
@@ -58,7 +59,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh repo delete` | ✅ | `DELETE /repos/:owner/:repo`. |
 | `gh repo edit` ✔︎ | ✅ | `PATCH /repos/:owner/:repo` for description, visibility, archive and homepage; `GET`…/topics` then `PUT …/topics` for `--add-topic`/`--remove-topic` (the GET is not optional — its absence is a 404 that reads like "no topics here"). |
 | `gh repo archive` / `unarchive` | ✅ | Archive flag on the same PATCH. |
-| `gh repo fork` | 🟡 | `POST /repos/:o/:r/forks` records the parent and the fork appears under the caller; a fork starts **empty**, because Enroute has no repository-copy call, so the clone that follows finds no history. `gh repo fork --clone` therefore produces an empty working copy. |
+| `gh repo fork` | ✅ | `POST /repos/:o/:r/forks` records the parent and copies the parent's branches and tags into the fork **before it answers** (D46): the fork asks Enroute to fetch `http://enroute:8080/<parent>.git` with a credential Korrekt mints for that one call, so `gh repo fork --clone` gets a working copy. A copy that fails answers 502 naming the empty repository, and repeating the request finishes it while the fork has no refs. Refs only: issues, labels, milestones and review state stay with the parent. Needs Enroute's `git.allow_private_remotes` for the internal http fetch — `enroute dev` sets it; a `serve` deployment must (docs/0003-operations.md). |
 | `gh repo rename` | ⚠️ | Enroute keys a repository by its path; moving a key breaks every clone URL (documented in settings). |
 | `gh repo sync` | ⚠️ | Mirroring is unexposed; Enroute can do it. |
 | `gh repo deploy-key` | ⚠️ | No SSH (D20). |
@@ -88,7 +89,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh pr list` ✔︎ | ✅ | GraphQL search with `is:pr`; REST `/pulls` with `state`. |
 | `gh pr view` ✔︎ | ✅ | GraphQL pull request, REST `/pulls/:number`. |
 | `gh pr create` ✔︎ | ✅ | `POST /pulls` from an existing head branch; cross-repository heads are refused. |
-| `gh pr checkout` | 🟡 | Works for branches in the same repository; forks do not exist. |
+| `gh pr checkout` | 🟡 | Works for branches in the same repository, and for a fork's branch now that a fork carries the parent's history (D46). |
 | `gh pr diff` ✔︎ | ✅ | `GET /pulls/:number` with `.diff` / `.patch`. |
 | `gh pr review` ✔︎ | ✅ | `POST /pulls/:number/reviews`; approve, request changes, comment. |
 | `gh pr merge` ✔︎ | ✅ | `PUT /pulls/:number/merge`, **squash only** (D21); honours protection and team rules (D33). |

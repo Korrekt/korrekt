@@ -106,7 +106,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | A queue nobody polls | ✅ a reaper timer fails a job no worker leased within an hour, so a required check gets a definite answer instead of hanging |
 | Scoped runner credential | ✅ a worker holds a token naming one repository; it reads that repository and leases its jobs, cannot push, and is refused everywhere else (D43) |
 | Runner self-registration | ⬜ a credential is minted by an administrator and handed over; there is no enrolment handshake |
-| Forks | ✅ `gh repo fork` records the parent, a pull request may have a head in another repository, and a push to that head moves the pull; a fork starts empty (Enroute has no repository copy), which docs/0005 says |
+| Forks | ✅ `gh repo fork` records the parent and fills the fork with the parent's branches and tags before it answers, by fetching from this deployment's own Git listener with a credential minted for that copy (D46); a pull request may have a head in another repository, and a push to that head moves the pull. Issues, labels and review state stay with the parent |
 | Cross-repository checks | ⬜ a `pull_request` run for a cross-repository head is refused rather than run in the wrong repository (docs/0006) |
 | `pull_request` runs | ✅ a pipeline declaring `on: [pull_request]` builds the proposed head on open and on every push to it; the previous run is cancelled first, so the older check cannot overwrite the newer |
 | Caching, concurrency groups | ⬜ |

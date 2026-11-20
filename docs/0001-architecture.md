@@ -873,8 +873,9 @@ repository and never two concurrently. A ref Enroute rejects is reported with it
 rather than failing the whole mirror, because a mirror that stops on one bad ref stays
 stale forever. Upstream credentials are stored in the record and never returned by the API
 — `has_credentials: true` is the only signal. `git.allow_private_remotes` stays `false`, so
-pointing at a private address is an operator's explicit configuration. Push mirroring and
-per-branch direction are a second decision, not a flag.
+pointing at a private address is an operator's explicit configuration; a fork's copy (D46)
+needs the same switch, and for the same reason. Push mirroring and per-branch direction are a
+second decision, not a flag.
 
 ### D45 — No wiki, no package registry
 
@@ -890,6 +891,38 @@ obligation to fill every cell.
 *Consequences:* the UI does not link them and the parity matrix records the omission with
 this decision, so nobody re-litigates it by accident. A project that needs a wiki runs one
 beside Korrekt and links it. Reversing this is a new decision with its own storage story.
+
+### D46 — A fork is filled by fetching from this deployment's own Git listener
+
+Enroute has no repository-copy call, so a fork is created empty and then filled the only way
+the substrate allows: Korrekt asks Enroute to `FetchFromRemote` the parent from this
+deployment's own Git endpoint — `http://enroute:8080/<key>.git`, the address the app already
+knows — with a credential Korrekt mints for that one copy and discards. The request answers
+only after the copy, so `gh repo fork --clone` produces a working copy rather than an empty
+working tree.
+
+*Why:* a fork that starts empty puts the parent's whole history through a laptop when the
+contributor pushes, which is the work a fork exists to avoid, and `gh repo fork --clone`
+then reports success on a clone with nothing in it. The substrate can already do the copy:
+it is the fetch a mirror performs (D44), and the only thing missing is a credential, which
+Korrekt is the only party that can mint.
+
+*Consequences:* the copy needs Enroute's `git.allow_private_remotes`, because the fetch dials
+a private address over plain HTTP. That is an operator's switch and not Korrekt's: it is the
+same switch mirroring a private upstream needs, `enroute dev` writes it into the
+configuration it generates, and a deployment that leaves it off gets a legible failure
+instead of a silently empty fork. The credential is D43's runner claim for the parent — one
+repository, read-only, refused on every write and on every REST route — minted per copy, used
+once, and never written to the repository record or the log. A copy that fails fails the
+request: the repository exists and is empty, and a 201 with a warning field would reach
+nobody, because `gh` discards fields it does not know. Repeating the fork request finishes
+the copy, and it is allowed only while the fork holds no refs, because the fetch makes refs
+*match* the parent and would otherwise rewind a branch its owner had pushed.
+
+A fork copies **refs, and only refs**. The parent's issues, labels, milestones, hooks and
+review state stay with the parent: a fork that carried them would be a second copy of a
+review history that can never be reconciled with the parent's, and the first pull request
+from the fork would cite issues the parent does not have.
 
 ## Rejected alternatives
 
@@ -953,7 +986,8 @@ jobs; Korrekt ships a Docker runner, and `.github/workflows` execution is a clie
 (D39, D41). ~~GitLab compatibility~~ — none, permanently (D40). ~~Webhook scope~~ —
 repository and group, one delivery path (D42). ~~Runner credentials~~ — scoped to one
 repository, read-only (D43). ~~Mirroring~~ — pull-only, policy checked before the fetch
-(D44). ~~Wiki and packages~~ — none, permanently (D45).
+(D44). ~~Wiki and packages~~ — none, permanently (D45). ~~Fork content~~ — a fork is filled
+by a fetch from this deployment's own Git listener, refs only (D46).
 
 ## Verification log
 
