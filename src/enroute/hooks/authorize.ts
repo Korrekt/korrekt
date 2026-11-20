@@ -1,3 +1,4 @@
+import { mirrorPushRefusal } from "../../api/v3/mirror";
 import {
   encodeAuthorizeDenied,
   encodeAuthorizeGranted,
@@ -136,12 +137,11 @@ export function decideAuthorize(
 
   const upstream = call.access === "ACCESS_WRITE" ? deps.mirrorUpstream?.(repoKey) : undefined;
   if (upstream) {
+    // The copy lives with the mirror, so the hook and the API cannot explain the same
+    // refusal two different ways (D44).
     return encodeAuthorizeDenied({
       denial: "DENIAL_FORBIDDEN",
-      help:
-        `This repository is a read-only mirror of ${upstream}.\n` +
-        "Push there and the next fetch brings the commit back, or clear the mirror " +
-        "in the repository settings to make this the source of truth.\n",
+      help: mirrorPushRefusal(upstream),
     });
   }
 
