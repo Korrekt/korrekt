@@ -246,6 +246,46 @@ describe("pull mirroring (D44)", () => {
     expect(mirror()?.lastRun?.rejected).toHaveLength(1);
   });
 
+  // An upstream that calls its default branch `master`, mirrored into a repository created
+  // as `main`: without adopting it, HEAD points at a ref that does not exist and a clone
+  // checks out nothing.
+  test("a fetch adopts the upstream's default branch when this repository's is absent", async () => {
+    const { request, setFetch, store } = harness();
+
+    await request("/api/v3/repos/acme/widgets/mirror", {
+      method: "PUT",
+      body: JSON.stringify(CONFIGURE),
+    });
+
+    setFetch(async () => [
+      { ref: "refs/heads/master", status: "STATUS_UPDATED", newObjectId: "c".repeat(40) },
+    ]);
+
+    const response = await request("/api/v3/repos/acme/widgets/mirror/fetch", {
+      method: "POST",
+    });
+    expect(response.status).toBe(200);
+    expect((await json(response)).outcome.default_branch).toBe("master");
+    expect(store.repositories.get("acme/widgets")?.defaultBranch).toBe("master");
+  });
+
+  test("a fetch leaves the default branch alone when this repository's exists", async () => {
+    const { request, setFetch, store } = harness();
+
+    await request("/api/v3/repos/acme/widgets/mirror", {
+      method: "PUT",
+      body: JSON.stringify(CONFIGURE),
+    });
+
+    setFetch(async () => [
+      { ref: "refs/heads/main", status: "STATUS_UPDATED", newObjectId: "d".repeat(40) },
+      { ref: "refs/heads/master", status: "STATUS_UPDATED", newObjectId: "e".repeat(40) },
+    ]);
+
+    await request("/api/v3/repos/acme/widgets/mirror/fetch", { method: "POST" });
+    expect(store.repositories.get("acme/widgets")?.defaultBranch).toBe("main");
+  });
+
   test("a second fetch for the same repository while one is in flight is refused, not queued", async () => {
     const { request, setFetch } = harness();
     await request("/api/v3/repos/acme/widgets/mirror", {

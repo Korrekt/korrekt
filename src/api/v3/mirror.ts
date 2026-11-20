@@ -48,6 +48,8 @@ export interface MirrorOutcome {
   rejected: MirrorRefRejection[];
   /** Set for `failed`: the reason the call itself did not finish. */
   error?: string;
+  /** The default branch the fetch adopted, when the repository's own did not exist. */
+  defaultBranch?: string;
   startedAt?: number;
   finishedAt?: number;
 }
@@ -338,6 +340,12 @@ export async function runMirror(deps: MirrorDeps, key: string): Promise<MirrorOu
       }
     }
 
+    // Enroute's fetch does not change the default branch, and a repository created as
+    // `main` mirroring an upstream that has only `master` would otherwise be unusable: the
+    // clone finds HEAD pointing at a ref that does not exist. Adopting the branch the fetch
+    // actually brought is the difference between a mirror and an empty page.
+    const adopted = adoptDefaultBranch(deps.store, key, changes);
+
     const finishedAt = deps.now();
     const oversized = changes.length > MAX_RECORDED_REFS || rejected.length > MAX_RECORDED_REFS;
     recordRun(deps.store, key, mirror.upstream, {
@@ -356,7 +364,15 @@ export async function runMirror(deps: MirrorDeps, key: string): Promise<MirrorOu
       });
     }
 
-    return { key, status: "ok", changes, rejected, startedAt, finishedAt };
+    return {
+      key,
+      status: "ok",
+      changes,
+      rejected,
+      startedAt,
+      finishedAt,
+      ...(adopted ? { defaultBranch: adopted } : {}),
+    };
   } catch (error) {
     const finishedAt = deps.now();
     const message = error instanceof Error ? error.message : String(error);
@@ -417,6 +433,34 @@ export async function runDueMirrors(deps: MirrorDeps): Promise<MirrorOutcome[]> 
  */
 export function isDue(mirror: MirrorRecord, now: number): boolean {
   return now >= (mirror.lastRun?.startedAt ?? 0) + mirror.intervalSeconds;
+}
+
+/**
+ * Point the repository at the branch the fetch brought, when its default branch does not
+ * exist here. Only `main` and `master` are candidates: guessing louder than that would
+ * rename a repository's default branch because an upstream happened to have a `develop`.
+ */
+function adoptDefaultBranch(
+  store: Store,
+  key: string,
+  changes: MirrorRefChange[],
+): string | undefined {
+  const meta = store.repositories.get(key);
+  if (!meta) return undefined;
+  const brought = new Set(changes.map((change) => change.ref));
+  if (brought.has(`refs/heads/${meta.defaultBranch}`)) return undefined;
+
+  const candidate = ["main", "master"].find((branch) => brought.has(`refs/heads/${branch}`));
+  if (!candidate || candidate === meta.defaultBranch) return undefined;
+
+  try {
+    store.repositories.put({ ...meta, defaultBranch: candidate, version: meta.version + 1 }, meta.version);
+    log.info("mirror adopted the upstream's default branch", { repo: key, branch: candidate });
+    return candidate;
+  } catch (error) {
+    log.warn("could not adopt the upstream's default branch", { repo: key, error });
+    return undefined;
+  }
 }
 
 function recordRun(

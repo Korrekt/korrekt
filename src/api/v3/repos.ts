@@ -519,6 +519,9 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
         status: outcome.status,
         changed: outcome.changes,
         rejected: outcome.rejected,
+        // Present only when the fetch had to point the repository at the upstream's
+        // default branch; a client watching a new mirror wants to know (D44).
+        ...(outcome.defaultBranch ? { default_branch: outcome.defaultBranch } : {}),
       },
     });
   });
