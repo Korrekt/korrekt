@@ -17,11 +17,10 @@ import {
 import type { AuditAction, DeviceCodeRecord } from "../store/types";
 import { clientIp, clientUserAgent, recordAudit, selectAudit, auditCsv } from "../lib/audit";
 import { enqueueMail } from "../mail/outbox";
-import type { SessionClaims } from "../auth/session";
+import type { SessionClaims, SessionService } from "../auth/session";
 import type { OidcService } from "../auth/oidc";
 import { randomUrlSafe } from "../auth/oidc";
 import { createSealedStore } from "../auth/sealed";
-import type { SessionService } from "../auth/session";
 import { mintToken, verifyToken } from "../enroute/hooks/token";
 import { Layout } from "./layout";
 import { log } from "../lib/logger";
@@ -342,6 +341,86 @@ export function createWeb(deps: WebDeps): Hono {
       }
     }
     await next();
+  });
+
+  /**
+   * A sliding session, still without a refresh token (D3): the cookie is the session, so
+   * renewal replaces it rather than pairing it with a second credential.
+   *
+   * Past half its life the response carries a fresh token with a new `jti`, and the old
+   * `jti` is revoked — a copy of the old cookie stops working on the very next request.
+   * The token carries the first sign-in time, so renewal never extends the absolute
+   * ceiling (`ABSOLUTE_MAX_AGE`); at that point the session ends instead.
+   *
+   * The rotation happens *after* the route runs: a page proxied to the API still sends the
+   * cookie it arrived with, and that cookie must still verify. A route that already set or
+   * cleared the session cookie itself (sign-in, sign-out, sign-out-everywhere) owns the
+   * outcome and is left alone.
+   */
+  web.use("*", async (c, next) => {
+    const now = deps.now();
+    const claims = await deps.session.fromRequest(c.req.raw.headers, now);
+    const rotate = claims ? deps.session.shouldRenew(claims, now) : false;
+
+    await next();
+    if (!claims || !rotate) return;
+
+    const store = deps.deps.store;
+    if (!store) return;
+
+    const cookies = c.res.headers.getSetCookie?.() ?? [];
+    if (cookies.some((cookie) => cookie.startsWith("korrekt_session="))) return;
+
+    const renewed = await deps.session.renew(claims, now);
+    if (!renewed) return;
+
+    try {
+      const previous = store.sessions.get(claims.jti);
+      if (previous) {
+        store.sessions.put(
+          { ...previous, endedAt: now, version: previous.version + 1 },
+          previous.version,
+        );
+      }
+      store.sessions.put(
+        {
+          id: renewed.claims.jti,
+          version: 1,
+          login: claims.login,
+          createdAt: renewed.claims.signedInAt,
+          lastSeenAt: now,
+          ...(previous?.userAgent ? { userAgent: previous.userAgent } : {}),
+          ...(previous?.ip ? { ip: previous.ip } : {}),
+        },
+        0,
+      );
+      if (!store.revocations.has(claims.jti)) {
+        store.revocations.put(
+          {
+            id: claims.jti,
+            sub: claims.sub,
+            // The old token cannot verify past its own expiry, so the record need not
+            // outlive it.
+            exp: claims.exp,
+            revokedAt: now,
+            reason: "session renewed",
+            version: 1,
+          },
+          0,
+        );
+      }
+    } catch (error) {
+      // Without the record the new `jti` is invisible to sign-out-everywhere, so the old
+      // cookie stays in place rather than handing out a session that cannot be revoked.
+      log.warn("could not rotate the session", { error });
+      return;
+    }
+
+    c.header(
+      "Set-Cookie",
+      deps.session.cookie(renewed.token, renewed.claims.exp - now),
+      { append: true },
+    );
   });
 
   async function apiCall(
@@ -874,6 +953,37 @@ export function createWeb(deps: WebDeps): Hono {
       });
     }
     c.header("Set-Cookie", deps.session.clearCookie());
+
+    // Clearing the browser's cookie is not revocation: a copy of it stays a valid session
+    // until it expires. Sign-out writes the `jti` into the same list as "sign out
+    // everywhere" (D24), so a copied or rotated cookie stops working on the next request.
+    if (claims && deps.deps.store) {
+      try {
+        const store = deps.deps.store;
+        const record = store.sessions.get(claims.jti);
+        if (record && record.endedAt === undefined) {
+          store.sessions.put(
+            { ...record, endedAt: deps.now(), version: record.version + 1 },
+            record.version,
+          );
+        }
+        if (!store.revocations.has(claims.jti)) {
+          store.revocations.put(
+            {
+              id: claims.jti,
+              sub: claims.sub,
+              exp: claims.exp,
+              revokedAt: deps.now(),
+              reason: "signed out",
+              version: 1,
+            },
+            0,
+          );
+        }
+      } catch (error) {
+        log.warn("could not revoke the session on sign-out", { error });
+      }
+    }
 
     // Signing out of Korrekt while the provider still holds a session means the next
     // visit silently signs back in, which nobody expects from "sign out".
