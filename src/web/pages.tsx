@@ -557,28 +557,28 @@ export function GroupPage(props: {
         }
       />
       <div class="group-identity">
-        <Avatar login={props.group.login} size={56} version={props.group.avatar} />
+        <Avatar login={props.group.login} size={72} version={props.group.avatar} />
         <div>
           {props.group.description ? (
             <p class="page-description">{props.group.description}</p>
           ) : null}
+          {props.membershipSource ? (
+            <p class="muted group-membership">
+              {props.membershipSource === "korrekt" ? (
+                <>
+                  Membership is managed in Korrekt
+                  {props.memberCount !== undefined
+                    ? ` — ${props.memberCount} ${props.memberCount === 1 ? "person" : "people"}`
+                    : ""}
+                  .
+                </>
+              ) : (
+                <>Membership comes from the identity provider.</>
+              )}
+            </p>
+          ) : null}
         </div>
       </div>
-      {props.membershipSource ? (
-        <p class="muted group-membership">
-          {props.membershipSource === "korrekt" ? (
-            <>
-              Membership is managed in Korrekt
-              {props.memberCount !== undefined
-                ? ` — ${props.memberCount} ${props.memberCount === 1 ? "person" : "people"}`
-                : ""}
-              .
-            </>
-          ) : (
-            <>Membership comes from the identity provider.</>
-          )}
-        </p>
-      ) : null}
 
       <h2 class="section-heading">Teams</h2>
       {props.teams.length === 0 ? (
@@ -735,7 +735,7 @@ export function TeamPage(props: {
                 <form method="post" action={`${base}/members`}>
                   <input type="hidden" name="login" value={login} />
                   <input type="hidden" name="action" value="remove" />
-                  <button class="button danger" type="submit">
+                  <button class="button danger small" type="submit">
                     Remove
                   </button>
                 </form>
@@ -765,7 +765,7 @@ export function TeamPage(props: {
                 <form method="post" action={`${base}/repositories`}>
                   <input type="hidden" name="repo" value={grant.repo} />
                   <input type="hidden" name="action" value="remove" />
-                  <button class="button danger" type="submit">
+                  <button class="button danger small" type="submit">
                     Remove
                   </button>
                 </form>
@@ -1074,7 +1074,7 @@ export function GroupSettingsPage(props: {
                       </button>
                     </form>
                     <form method="post" action={`/groups/${props.group.login}/settings/hooks/${hook.id}/delete`}>
-                      <button class="button danger" type="submit">
+                      <button class="button danger small" type="submit">
                         Delete
                       </button>
                     </form>
@@ -2467,7 +2467,7 @@ export function LabelsPage(props: {
                   </details>
                   <form method="post" action={`${base}/labels/delete`}>
                     <input type="hidden" name="name" value={label.name} />
-                    <button class="button danger" type="submit">
+                    <button class="button danger small" type="submit">
                       Delete
                     </button>
                   </form>

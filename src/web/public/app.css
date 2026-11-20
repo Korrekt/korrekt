@@ -1598,8 +1598,9 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .repo-homepage { margin: 0.35rem 0 0; overflow-wrap: anywhere; }
 .avatar-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .group-name { display: inline-flex; align-items: center; gap: 0.5rem; }
-.group-identity { display: flex; align-items: center; gap: 1rem; margin: 0.5rem 0 1rem; }
+.group-identity { display: flex; align-items: flex-start; gap: 1rem; margin: 0.5rem 0 1.25rem; }
 .group-identity .page-description { margin: 0; }
+.group-identity .group-membership { margin: 0.35rem 0 0; font-size: 0.9375rem; }
 .hook-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .check-group { border: 2px solid var(--border); padding: 0.75rem 1rem; display: grid; gap: 0.35rem; }
 .check-group legend { padding: 0 0.35rem; font-weight: 700; }
@@ -1694,3 +1695,11 @@ input[type="number"] { max-width: 8rem; }
 /* Session list: the user agent is evidence under the row, not the row's title. */
 .session-agent { margin-top: 0.2rem; font-size: 0.8125rem; line-height: 1.4; overflow-wrap: anywhere; }
 .simple-list li > div > .pill { margin-left: 0.5rem; }
+
+/* A quiet destructive action: still outlined and still red, but row-sized. */
+.button.small,
+button.small {
+  min-height: 2rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.875rem;
+}
