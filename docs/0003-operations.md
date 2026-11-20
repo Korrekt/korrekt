@@ -235,6 +235,21 @@ Exactly one Korrekt process may run (D7). Two processes would have two queues
 and two JSONL writers, and the store's writer lock is a deliberate refusal,
 not a cluster coordinator.
 
+## Mirrors (D44)
+
+A repository can pull-mirror an upstream from the repository settings. The fetch runs on
+the writer's clock, once per configured interval, one at a time; a ref Enroute rejects is
+recorded with its message and the other refs still land. While a mirror is set the
+repository is **read-only for clients** — a push is refused and the refusal names the
+upstream, because the next fetch would otherwise rewind the branch and delete the commit
+with no record of where it went.
+
+Upstream credentials live on the repository record, which lives in the data directory and
+is therefore inside the backup. They are never returned by the API: `has_credentials` is
+the only signal that one is stored, and an empty credential field in the settings form
+leaves the stored one alone. A repository whose upstream cannot be reached keeps its last
+good refs and records the error, so a stale mirror says so instead of looking current.
+
 ## Pipelines and runners (D38, D39, D41)
 
 Runs, jobs and log chunks live under the repository's data directory

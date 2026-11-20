@@ -5,6 +5,7 @@ import {
   accessOf,
   actorFromClaims,
   apiError,
+  UPSTREAM_UNAVAILABLE,
   auditRequest,
   canRead,
   canWrite,
@@ -12,6 +13,7 @@ import {
   loadRepo,
   metaFor,
   newRepositoryMeta,
+  notFound,
   ownerOf,
   paginate,
   pagination,
@@ -24,6 +26,13 @@ import {
 } from "./helpers";
 import type { RepositoryMeta } from "../../store/types";
 import { removeRepositoryDirectory } from "../../store/store";
+import {
+  mirrorJson,
+  mirrorOf,
+  parseMirrorInput,
+  runMirror,
+  type MirrorDeps,
+} from "./mirror";
 import { log } from "../../lib/logger";
 
 async function readJson(c: Parameters<typeof apiError>[0]): Promise<Record<string, unknown> | undefined> {
@@ -360,6 +369,158 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       detail: { topics: topics.length },
     });
     return sendJson(c, { names: topics });
+  });
+
+  /**
+   * Pull mirroring (D44).
+   *
+   * Setting a mirror is a repository setting like branch protection, so it takes the same
+   * write check; the fetch itself is an administrative action Korrekt performs, which is why
+   * it is audited here and refused at the hook for clients — never something a push triggers.
+   */
+  const mirrorDeps: MirrorDeps = {
+    enroute: deps.enroute,
+    store: deps.store,
+    now: deps.now,
+  };
+
+  api.get("/repos/:owner/:repo/mirror", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const mirror = loaded.meta.mirror;
+    if (!mirror) return notFound(c, "This repository is not mirrored.");
+    return sendJson(c, mirrorJson(loaded.key, mirror));
+  });
+
+  api.put("/repos/:owner/:repo/mirror", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const existing = loaded.meta.mirror;
+    const parsed = parseMirrorInput(
+      body,
+      existing,
+      actorFromClaims(loaded.claims, deps.publicUrl),
+      deps.now(),
+    );
+    if ("message" in parsed) return unprocessable(c, parsed.message);
+
+    // Run facts describe one upstream, so pointing at a different one drops them: a
+    // "last run" against somewhere else would read as current when it is not.
+    const keepRun = existing?.upstream === parsed.mirror.upstream ? existing : undefined;
+    const stored = deps.store.repositories.has(loaded.key);
+    const meta: RepositoryMeta = {
+      ...loaded.meta,
+      mirror: {
+        ...parsed.mirror,
+        ...(keepRun?.lastRun ? { lastRun: keepRun.lastRun } : {}),
+        ...(keepRun?.consecutiveFailures !== undefined
+          ? { consecutiveFailures: keepRun.consecutiveFailures }
+          : {}),
+      },
+      // Not `updatedAt`: an admin changing where a repository mirrors from is not the
+      // repository changing as a project, and it must not reorder "recently updated".
+      version: loaded.meta.version + 1,
+    };
+    deps.store.repositories.put(meta, stored ? loaded.meta.version : 0);
+
+    auditRequest(c, deps, {
+      action: "mirror.update",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: loaded.key,
+      // Never the credential itself: the audit log is not a place to keep one.
+      detail: {
+        upstream: meta.mirror!.upstream,
+        prefixes: meta.mirror!.prefixes.length,
+        interval_seconds: meta.mirror!.intervalSeconds,
+        credentials: meta.mirror!.credentials !== undefined,
+      },
+    });
+    return sendJson(c, mirrorJson(loaded.key, meta.mirror!));
+  });
+
+  api.delete("/repos/:owner/:repo/mirror", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const existing = loaded.meta.mirror;
+    if (!existing) return notFound(c, "This repository is not mirrored.");
+
+    // Destructured away rather than set to undefined: the projection round-trips through
+    // JSONL, and an explicit null would come back as a mirror with no upstream.
+    const { mirror: _cleared, ...rest } = loaded.meta;
+    const stored = deps.store.repositories.has(loaded.key);
+    deps.store.repositories.put(
+      { ...rest, version: loaded.meta.version + 1 },
+      stored ? loaded.meta.version : 0,
+    );
+
+    auditRequest(c, deps, {
+      action: "mirror.update",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: loaded.key,
+      detail: { upstream: existing.upstream, cleared: true },
+    });
+    return c.body(null, 204);
+  });
+
+  api.post("/repos/:owner/:repo/mirror/fetch", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const mirror = loaded.meta.mirror;
+    if (!mirror) {
+      return apiError(c, 409, "This repository is not mirrored, so there is nothing to fetch.");
+    }
+
+    const outcome = await runMirror(mirrorDeps, loaded.key);
+
+    auditRequest(c, deps, {
+      action: "mirror.fetch",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: loaded.key,
+      detail: {
+        upstream: mirror.upstream,
+        status: outcome.status,
+        changed: outcome.changes.length,
+        rejected: outcome.rejected.length,
+      },
+    });
+
+    if (outcome.status === "busy") {
+      return apiError(
+        c,
+        409,
+        `A fetch from ${mirror.upstream} is already running for this repository.`,
+      );
+    }
+    if (outcome.status === "failed") {
+      // The failure is on the record too; the status is so a client that ran this on purpose
+      // does not have to parse the body to learn it failed.
+      return apiError(
+        c,
+        UPSTREAM_UNAVAILABLE,
+        `The fetch from ${mirror.upstream} failed: ${outcome.error ?? "unknown reason"}`,
+        { mirror: mirrorJson(loaded.key, mirrorOf(deps.store, loaded.key) ?? mirror) },
+      );
+    }
+
+    const state = mirrorOf(deps.store, loaded.key) ?? mirror;
+    return sendJson(c, {
+      ...mirrorJson(loaded.key, state),
+      outcome: {
+        status: outcome.status,
+        changed: outcome.changes,
+        rejected: outcome.rejected,
+      },
+    });
   });
 
   api.delete("/repos/:owner/:repo", async (c) => {

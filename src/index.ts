@@ -9,6 +9,7 @@ import { createPublicKeyLoader } from "./enroute/hooks/keys";
 import { createJsonlStore } from "./store/store";
 import { createMergeQueue } from "./policy/merge-queue";
 import { reapAll, retentionFromEnv, runRetention } from "./ci/queue";
+import { MIRROR_TICK_SECONDS, runDueMirrors } from "./api/v3/mirror";
 import { createPushTrigger } from "./ci/trigger";
 import { accessFromClaims } from "./policy/access";
 import { parseSmtpUrl } from "./mail/smtp";
@@ -93,6 +94,7 @@ export const app = createApp({
     registryReady: () => registry.ready(),
     isRevoked,
     isPublic: (repoKey) => store.repositories.get(repoKey)?.private === false,
+    mirrorUpstream: (repoKey) => store.repositories.get(repoKey)?.mirror?.upstream,
     accessFor: (claims) => accessFromClaims(store, claims),
   },
   policy: {
@@ -156,6 +158,25 @@ const reaperTimer = setInterval(
 reaperTimer.unref?.();
 
 /**
+ * Pull mirroring (D44). The writer's timer, one pass at a time: a fetch is a network call
+ * that can outlast the interval, and two of them against one repository would race over the
+ * same refs.
+ */
+let mirroring = false;
+const mirrorTimer = setInterval(() => {
+  if (mirroring) return;
+  mirroring = true;
+  runDueMirrors({ enroute, store, now })
+    .catch((error: unknown) => {
+      log.warn("mirror pass failed", { error });
+    })
+    .finally(() => {
+      mirroring = false;
+    });
+}, MIRROR_TICK_SECONDS * 1000);
+mirrorTimer.unref?.();
+
+/**
  * The mail drain (D37). A timer, not a request path: a route must never wait for a relay.
  * Overlapping drains would send the same queued record twice, so the guard is explicit —
  * there is one writer (D7), but a drain is asynchronous and can outlast the interval.
@@ -182,6 +203,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     if (mailTimer) clearInterval(mailTimer);
     clearInterval(retentionTimer);
     clearInterval(reaperTimer);
+    clearInterval(mirrorTimer);
     mergeQueue.stop();
     registry.stop();
     enroute.close();

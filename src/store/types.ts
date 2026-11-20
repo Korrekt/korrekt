@@ -19,6 +19,69 @@ export interface Versioned {
   version: number;
 }
 
+/**
+ * How to authenticate to a mirror's upstream (D44).
+ *
+ * Kept on the record because Enroute stores no remote: every fetch carries the credentials
+ * again. Nothing in this shape may reach an API response — `has_credentials` is the only
+ * signal a client gets.
+ */
+export type MirrorCredentials =
+  | { kind: "basic"; username: string; password: string }
+  | { kind: "bearer"; token: string };
+
+export interface MirrorRefChange {
+  ref: string;
+  change: "updated" | "deleted";
+}
+
+/** A ref Enroute refused during a fetch, with its own words (D44: one bad ref is not the whole mirror). */
+export interface MirrorRefRejection {
+  ref: string;
+  message: string;
+}
+
+/** One fetch attempt, successful or not. `error` is set only when the call itself failed. */
+export interface MirrorRunRecord {
+  /** When the attempt started; this is what the interval is measured from. */
+  startedAt: number;
+  finishedAt: number;
+  changes: MirrorRefChange[];
+  rejected: MirrorRefRejection[];
+  /**
+   * Set when the lists below were clipped for the record's size. The fetch answers, and the
+   * API's `outcome`, still carry every ref; the JSONL record is rewritten on every run and
+   * must not grow with a repository's whole branch list.
+   */
+  truncated?: boolean;
+  /**
+   * Why the call failed: unreachable upstream, refused credentials, a refused pack. Recorded
+   * rather than swallowed, because a mirror that cannot reach its upstream must look broken
+   * and not merely old (D44).
+   */
+  error?: string;
+}
+
+/**
+ * A pull mirror (D44): the upstream is the source of truth for the prefixes it names, and
+ * clients may not push here. Absent means the repository is an ordinary one.
+ */
+export interface MirrorRecord {
+  /** Smart HTTP git URL, e.g. `https://github.com/acme/widgets.git`. */
+  upstream: string;
+  /** Ref name prefixes to mirror, each starting with `refs/`. Never empty. */
+  prefixes: string[];
+  /** Seconds between attempts, measured from the last attempt's start. */
+  intervalSeconds: number;
+  credentials?: MirrorCredentials;
+  createdBy: Actor;
+  createdAt: number;
+  updatedAt: number;
+  lastRun?: MirrorRunRecord;
+  /** Consecutive failed attempts; reset by a success. Legible staleness, not a counter for its own sake. */
+  consecutiveFailures?: number;
+}
+
 export interface RepositoryMeta extends Versioned {
   key: string;
   description: string;
@@ -32,6 +95,8 @@ export interface RepositoryMeta extends Versioned {
   createdAt: number;
   updatedAt: number;
   createdBy: Actor;
+  /** Pull mirror configuration (D44). It rides on the repository record, so there is one place a mirror can be. */
+  mirror?: MirrorRecord;
 }
 
 export interface IssueRecord extends Versioned {
@@ -604,6 +669,8 @@ export type AuditAction =
   | "repo.delete"
   | "protection.update"
   | "protection.delete"
+  | "mirror.update"
+  | "mirror.fetch"
   | "pull.merge"
   | "review.submit"
   | "issue.delete"

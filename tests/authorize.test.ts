@@ -234,6 +234,22 @@ describe("decideAuthorize", () => {
     expect(answer(decideAuthorize(call({ access: "ACCESS_READ", headers: write }), deps(), NOW)).kind).toBe("granted");
   });
 
+  // D44: the next fetch would rewind a branch a push had moved, so the refusal has to
+  // happen here — accepting the push and discarding the commit later deletes work quietly.
+  test("a push to a mirrored repository is refused and names the upstream", () => {
+    const write = basic(token({ groups: ["korrekt:acme:write"] }));
+    const mirrored = deps({ mirrorUpstream: (key) => (key === "acme/widgets" ? "https://example.com/acme/widgets.git" : undefined) });
+
+    const result = answer(decideAuthorize(call({ access: "ACCESS_WRITE", headers: write }), mirrored, NOW));
+    expect(result.kind).toBe("denied");
+    if (result.kind !== "denied") return;
+    expect(result.denial).toBe(FORBIDDEN);
+    expect(result.help).toContain("read-only mirror of https://example.com/acme/widgets.git");
+
+    // Reading a mirror is what a client does with one, so it is untouched.
+    expect(answer(decideAuthorize(call({ access: "ACCESS_READ", headers: write }), mirrored, NOW)).kind).toBe("granted");
+  });
+
   test("another owner's group grants nothing", () => {
     const result = answer(
       decideAuthorize(

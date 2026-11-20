@@ -61,7 +61,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Branches and tags | ✅ create, delete (with a confirmation page that names the protection rules), a default/protected mark, and a compare view with "Compare & pull request" |
 | Releases | ✅ notes and binary assets |
 | Git LFS | ⚠️ excluded by decision (D20) |
-| Mirroring (pull/push) | ⬜ Enroute can do it; unexposed |
+| Mirroring | ✅ pull mirror on a timer from the repository settings, read-only for clients so a push is refused with the upstream named (D44); push mirroring is a separate decision |
 | Webhooks | ✅ signed deliveries, delivery log and redelivery; on a repository or on a group, so a group with many repositories needs one hook (D42) |
 
 ### Collaboration

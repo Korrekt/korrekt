@@ -46,6 +46,15 @@ export interface AuthorizeDeps {
   /** Whether the repository is public, which makes reads anonymous (D31). */
   isPublic?: (repoKey: string) => boolean;
   /**
+   * The upstream a repository mirrors, when it mirrors one (D44).
+   *
+   * A mirrored repository is read-only for clients: the upstream is the source of truth,
+   * and the next fetch would rewind a branch a push had moved. Answering here rather than
+   * letting the push land is the difference between a refusal and a silently deleted
+   * commit.
+   */
+  mirrorUpstream?: (repoKey: string) => string | undefined;
+  /**
    * Resolves a token's claims into group roles (D36). Without it this falls back to the
    * claims alone, which is what a hook-only test wants and what a Korrekt-managed group
    * must not rely on: its roster lives in the store.
@@ -123,6 +132,17 @@ export function decideAuthorize(
       return encodeAuthorizeDenied({ denial: "DENIAL_FORBIDDEN" });
     }
     return encodeAuthorizeGranted({ repoKey, actor: result.claims.sub });
+  }
+
+  const upstream = call.access === "ACCESS_WRITE" ? deps.mirrorUpstream?.(repoKey) : undefined;
+  if (upstream) {
+    return encodeAuthorizeDenied({
+      denial: "DENIAL_FORBIDDEN",
+      help:
+        `This repository is a read-only mirror of ${upstream}.\n` +
+        "Push there and the next fetch brings the commit back, or clear the mirror " +
+        "in the repository settings to make this the source of truth.\n",
+    });
   }
 
   if (!mayAccess(result.claims.groups, repoKey, call.access, deps.accessFor?.(result.claims))) {

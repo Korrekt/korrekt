@@ -3715,6 +3715,153 @@ export interface WebhookDeliverySummary {
   error?: string;
 }
 
+/** The mirror state the settings card renders; mirrors the API's `mirror` object (D44). */
+export interface MirrorSummary {
+  upstream: string;
+  prefixes: string[];
+  interval_seconds: number;
+  has_credentials: boolean;
+  consecutive_failures: number;
+  last_run: {
+    started_at: number;
+    finished_at: number;
+    changes: Array<{ ref: string; change: string }>;
+    rejected: Array<{ ref: string; message: string }>;
+    error: string | null;
+  } | null;
+}
+
+/**
+ * The pull-mirror card (D44).
+ *
+ * It says out loud that a mirrored repository is read-only for clients, because the push
+ * refusal is the surprising part: without that sentence, "why can I not push here" has no
+ * answer on the page that made it true.
+ */
+export function MirrorCard(props: { repository: string; mirror?: MirrorSummary | null }) {
+  const base = `/${props.repository}`;
+  const mirror = props.mirror ?? null;
+  const run = mirror?.last_run ?? null;
+  const defaults = ["refs/heads/", "refs/tags/"];
+
+  return (
+    <section class="settings-section" aria-labelledby="mirror-heading">
+      <h2 id="mirror-heading">Mirror</h2>
+      <p class="muted">
+        A pull mirror copies an upstream repository into this one on a timer, and runs no
+        hooks: the fetch is Korrekt acting as an administrator, not a client pushing. While a
+        mirror is set this repository is read-only for clients — a push is refused and names
+        the upstream, rather than being accepted and then rewound by the next fetch.
+      </p>
+
+      {mirror ? (
+        <>
+          <dl class="fact-list">
+            <dt>Upstream</dt>
+            <dd>
+              <code>{mirror.upstream}</code>
+            </dd>
+            <dt>Prefixes</dt>
+            <dd>
+              <code>{mirror.prefixes.join(" ")}</code>
+            </dd>
+            <dt>Every</dt>
+            <dd>{Math.round(mirror.interval_seconds / 60)} minutes</dd>
+            <dt>Credentials</dt>
+            <dd>{mirror.has_credentials ? "configured, never shown again" : "none — anonymous fetch"}</dd>
+            <dt>Last fetch</dt>
+            <dd>
+              {run === null ? (
+                "never — the next tick fetches"
+              ) : run.error ? (
+                <>
+                  Failed <RelativeTime value={new Date(run.finished_at * 1000).toISOString()} />
+                  {mirror.consecutive_failures > 1
+                    ? ` (${mirror.consecutive_failures} attempts in a row)`
+                    : ""}
+                  : {run.error}
+                </>
+              ) : (
+                <>
+                  <RelativeTime value={new Date(run.finished_at * 1000).toISOString()} /> ·{" "}
+                  {run.changes.length} ref(s) changed · {run.rejected.length} rejected
+                </>
+              )}
+            </dd>
+          </dl>
+
+          {run && run.rejected.length > 0 ? (
+            <ul class="simple-list">
+              {run.rejected.map((rejection) => (
+                <li>
+                  <div>
+                    <code>{rejection.ref}</code>
+                    <div class="muted">{rejection.message}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          <div class="row-actions">
+            <form method="post" action={`${base}/settings/mirror/fetch`}>
+              <button class="button primary" type="submit">Fetch now</button>
+            </form>
+            <form method="post" action={`${base}/settings/mirror/delete`}>
+              <button class="button danger" type="submit">Stop mirroring</button>
+            </form>
+          </div>
+        </>
+      ) : (
+        <p class="muted">This repository is not mirrored.</p>
+      )}
+
+      <form method="post" action={`${base}/settings/mirror`} class="stack">
+        <label>
+          Upstream URL
+          <input
+            name="upstream"
+            type="url"
+            required
+            value={mirror?.upstream ?? ""}
+            placeholder="https://github.com/acme/widgets.git"
+          />
+        </label>
+        <label>
+          Prefixes
+          <input name="prefixes" value={(mirror?.prefixes ?? defaults).join(", ")} />
+        </label>
+        <label>
+          Interval (seconds)
+          <input
+            name="interval_seconds"
+            type="number"
+            min="60"
+            value={mirror?.interval_seconds ?? 900}
+          />
+        </label>
+        <label>
+          Username
+          <input name="username" autocomplete="off" placeholder="any, for a token" />
+        </label>
+        <label>
+          Password or token
+          <input name="password" type="password" autocomplete="new-password" aria-describedby="mirror-credentials-hint" />
+        </label>
+        <span class="hint" id="mirror-credentials-hint">
+          {mirror?.has_credentials
+            ? "Leave both empty to keep the stored credentials."
+            : "Optional: a public upstream needs none."}{" "}
+          Stored on the data volume and never returned by the API.
+        </span>
+        <button class="button primary" type="submit">
+          {mirror ? "Save mirror" : "Start mirroring"}
+        </button>
+      </form>
+    </section>
+  );
+}
+
 export function RepoSettingsPage(props: {
   repo: RepoSummary & {
     full_name: string;
@@ -3729,6 +3876,8 @@ export function RepoSettingsPage(props: {
   webhooks: WebhookSummary[];
   teams: Array<{ id: string; name: string }>;
   approvalRules: Array<{ teams: string[]; min_approvals: number }>;
+  /** Absent means "not mirrored"; the API is the source of truth for the rest of it (D44). */
+  mirror?: MirrorSummary | null;
   section: "general" | "branches" | "webhooks" | "danger";
 }) {
   const base = `/${props.repo.full_name}`;
@@ -3803,6 +3952,8 @@ export function RepoSettingsPage(props: {
           would break every clone URL. Create a new repository and push to it if the name
           mattered.
         </p>
+
+        <MirrorCard repository={props.repo.full_name} mirror={props.mirror ?? null} />
       </section>
 
         ) : null}

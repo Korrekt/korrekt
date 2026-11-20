@@ -90,6 +90,7 @@ import {
   SearchPage,
   TokensPage,
   TreePage,
+  type MirrorSummary,
   type WebhookDeliverySummary,
   type WebhookSummary,
 } from "./pages";
@@ -3934,6 +3935,58 @@ export function createWeb(deps: WebDeps): Hono {
     c.redirect(`/${c.req.param("owner")}/${c.req.param("repo")}/settings/general`, 303),
   );
 
+  /**
+   * The mirror card's three actions (D44). Each one is a plain form post that goes through
+   * the API and comes back to the settings page, so the page needs no JavaScript and the
+   * API stays the only writer.
+   */
+  const mirrorAction =
+    (method: "PUT" | "DELETE" | "POST", suffix: string) => async (c: WebContext) => {
+      const login = await viewer(c);
+      if (!login) return c.redirect("/login", 303);
+      const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+
+      const form: Record<string, unknown> | undefined =
+        method === "PUT" ? await c.req.parseBody() : undefined;
+      const prefixes = String(form?.prefixes ?? "")
+        .split(",")
+        .map((prefix) => prefix.trim())
+        .filter(Boolean);
+      const password = String(form?.password ?? "");
+      const token = String(form?.token ?? "");
+
+      const answer = await apiAnswer(c, `/repos/${key}/mirror${suffix}`, {
+        method,
+        ...(form
+          ? {
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                upstream: String(form.upstream ?? ""),
+                prefixes,
+                interval_seconds: Number(form.interval_seconds ?? 0),
+                // An empty field means "leave the credential alone"; only a typed one
+                // replaces it, because the API never returns the stored value (D44).
+                ...(token ? { credentials: { token } } : {}),
+                ...(password
+                  ? { credentials: { username: String(form.username ?? ""), password } }
+                  : {}),
+              }),
+            }
+          : {}),
+      });
+      if (!answer.ok) {
+        return fail(c, answer.status, answer.message ?? "The mirror could not be changed.", {
+          title: "Settings",
+          viewer: { login },
+        });
+      }
+      return c.redirect(`/${key}/settings/general`, 303);
+    };
+
+  web.post("/:owner/:repo/settings/mirror", mirrorAction("PUT", ""));
+  web.post("/:owner/:repo/settings/mirror/delete", mirrorAction("DELETE", ""));
+  web.post("/:owner/:repo/settings/mirror/fetch", mirrorAction("POST", "/fetch"));
+
   web.get("/:owner/:repo/settings/:section", async (c) => {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
@@ -3962,6 +4015,9 @@ export function createWeb(deps: WebDeps): Hono {
         `/orgs/${owner}/teams`,
       )) ?? [];
 
+    // A 404 is the API saying "not mirrored", which is a state and not a failure (D44).
+    const mirror = await apiJson<MirrorSummary>(c, `/repos/${key}/mirror`);
+
     return c.render(
       <RepoSettingsPage
         repo={repo}
@@ -3972,6 +4028,7 @@ export function createWeb(deps: WebDeps): Hono {
           protections.find((rule) => rule.pattern === `refs/heads/${repo.default_branch}`)
             ?.approval_rules ?? []
         }
+        mirror={mirror ?? null}
         section={section as "general" | "branches" | "webhooks" | "danger"}
       />,
       {

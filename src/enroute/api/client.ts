@@ -1,5 +1,7 @@
 import { createGrpcChannel, type GrpcCallOptions } from "../grpc/client";
 import { EnrouteError } from "../grpc/status";
+import { expectWire, Reader, Writer } from "../hooks/wire";
+import { decodeObjectId, encodeRepoKey } from "./common";
 import { decodeCreateCommitResponse, encodeCreateCommitRequest, type CreateCommitInput, type CreateCommitResult } from "./commits";
 import {
   decodeGetObjectResponse,
@@ -44,6 +46,131 @@ import {
 export interface GetObjectResult {
   header: ObjectHeader;
   data: Uint8Array;
+}
+
+/** `RefFetchOutcome.Status` in `sync.proto`. */
+export type RefFetchStatus =
+  | "STATUS_UNSPECIFIED"
+  | "STATUS_UPDATED"
+  | "STATUS_DELETED"
+  | "STATUS_REJECTED";
+
+const FETCH_STATUSES: Record<number, RefFetchStatus> = {
+  0: "STATUS_UNSPECIFIED",
+  1: "STATUS_UPDATED",
+  2: "STATUS_DELETED",
+  3: "STATUS_REJECTED",
+};
+
+/**
+ * What one ref did, or why it did nothing. A rejected ref is an outcome of a successful
+ * call, not a failure of it: the other refs still land (D44).
+ */
+export interface RefFetchOutcome {
+  ref: string;
+  oldObjectId?: string;
+  newObjectId?: string;
+  status: RefFetchStatus;
+  /** The refusing check's own words, for `STATUS_REJECTED`. */
+  message?: string;
+}
+
+export interface FetchFromRemoteInput {
+  key: string;
+  /** Smart HTTP URL of the upstream, e.g. `https://github.com/acme/widgets.git`. */
+  upstream: string;
+  /** Omitted for an anonymous fetch; a public upstream needs none. */
+  credentials?: { username: string; password: string } | { token: string };
+  /** `refs/heads/` and friends. Enroute refuses an empty list, so this must not be empty. */
+  prefixes: string[];
+}
+
+/**
+ * `FetchFromRemoteRequest` = repo 1, remote 2, prefixes 3
+ * `Remote` = url 1, basic 2 (username 1, password 2), bearer_token 3
+ */
+function encodeFetchFromRemoteRequest(input: FetchFromRemoteInput): Uint8Array {
+  const remote = new Writer().string(1, input.upstream);
+
+  if (input.credentials) {
+    if ("token" in input.credentials) {
+      remote.string(3, input.credentials.token);
+    } else {
+      remote.message(
+        2,
+        new Writer()
+          .string(1, input.credentials.username)
+          .string(2, input.credentials.password),
+      );
+    }
+  }
+
+  const writer = new Writer().message(1, encodeRepoKey(input.key)).message(2, remote);
+  for (const prefix of input.prefixes) writer.string(3, prefix);
+  return writer.finish();
+}
+
+function decodeFetchFromRemoteResponse(bytes: Uint8Array): RefFetchOutcome[] {
+  const reader = new Reader(bytes);
+  const outcomes: RefFetchOutcome[] = [];
+
+  while (!reader.done) {
+    const { field, wire } = reader.tag();
+    if (field === 1) {
+      expectWire(wire, 2, "FetchFromRemoteResponse.outcomes");
+      outcomes.push(decodeRefFetchOutcome(reader.bytes()));
+    } else {
+      reader.skip(wire);
+    }
+  }
+
+  return outcomes;
+}
+
+function decodeRefFetchOutcome(bytes: Uint8Array): RefFetchOutcome {
+  const reader = new Reader(bytes);
+  let ref = "";
+  let oldObjectId: string | undefined;
+  let newObjectId: string | undefined;
+  let status: RefFetchStatus = "STATUS_UNSPECIFIED";
+  let message: string | undefined;
+
+  while (!reader.done) {
+    const { field, wire } = reader.tag();
+
+    switch (field) {
+      case 1:
+        expectWire(wire, 2, "RefFetchOutcome.name");
+        ref = reader.string();
+        break;
+      case 2:
+        expectWire(wire, 2, "RefFetchOutcome.old_object_id");
+        oldObjectId = decodeObjectId(reader.bytes());
+        break;
+      case 3:
+        expectWire(wire, 2, "RefFetchOutcome.new_object_id");
+        newObjectId = decodeObjectId(reader.bytes());
+        break;
+      case 4:
+        expectWire(wire, 0, "RefFetchOutcome.status");
+        status = FETCH_STATUSES[reader.varint()] ?? "STATUS_UNSPECIFIED";
+        break;
+      case 5:
+        expectWire(wire, 2, "RefFetchOutcome.message");
+        message = reader.string();
+        break;
+      default:
+        reader.skip(wire);
+    }
+  }
+
+  return {
+    ref,
+    status,
+    ...(oldObjectId !== undefined ? { oldObjectId } : {}),
+    ...(newObjectId !== undefined ? { newObjectId } : {}),
+    ...(message !== undefined ? { message } : {}),
+  };
 }
 
 /** The object is larger than the caller agreed to buffer. */
@@ -103,6 +230,15 @@ export interface EnrouteClient {
   ): Promise<{ baseCommitIds: string[]; exhausted: boolean }>;
 
   createCommit(input: CreateCommitInput): Promise<CreateCommitResult>;
+
+  /**
+   * `SyncService.FetchFromRemote` (D44): make the refs under `prefixes` match the upstream.
+   *
+   * Optional because a client fake in a test that never mirrors need not speak it; a
+   * deployment's client always does, and `src/api/v3/mirror.ts` treats an absent
+   * implementation as a recorded failure rather than pretending a fetch happened.
+   */
+  fetchFromRemote?(input: FetchFromRemoteInput): Promise<RefFetchOutcome[]>;
 
   close(): void;
 }
@@ -332,6 +468,18 @@ export function createEnrouteClient(options: {
         { ...call, timeoutMs: options.timeoutMs ?? 30_000 },
       );
       return decodeCreateCommitResponse(answer);
+    },
+
+    async fetchFromRemote(input) {
+      // Enroute allows an hour for a fetch and a minute of silence. A deadline much shorter
+      // would fail a large first mirror at the client instead of letting the server finish;
+      // this is the call that is allowed to be slow.
+      const answer = await channel.unary(
+        `${PREFIX}.SyncService/FetchFromRemote`,
+        encodeFetchFromRemoteRequest(input),
+        { ...call, timeoutMs: 30 * 60_000 },
+      );
+      return decodeFetchFromRemoteResponse(answer);
     },
 
     close() {
