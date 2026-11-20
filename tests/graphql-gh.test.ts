@@ -422,12 +422,12 @@ describe("gh graphql coverage", () => {
 
     const data = await run(
       `{ repository(owner: "acme", name: "widgets") {
-        repositoryTopics(first: 10) { nodes { name } totalCount }
+        repositoryTopics(first: 10) { nodes { topic { name } } totalCount }
       } }`,
       context,
     );
     expect(data.repository.repositoryTopics).toEqual({
-      nodes: [{ name: "forge" }, { name: "git" }],
+      nodes: [{ topic: { name: "forge" } }, { topic: { name: "git" } }],
       totalCount: 2,
     });
   });

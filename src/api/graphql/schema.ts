@@ -333,6 +333,11 @@ const SDL = /* GraphQL */ `
   }
 
   type RepositoryTopic {
+    topic: Topic!
+  }
+
+  type Topic {
+    id: ID!
     name: String!
   }
 
@@ -2137,7 +2142,11 @@ export function createGraphQLSchema(): GraphQLSchema {
     const repo = source as RepoObject;
     const topics = (context as GraphQLContext).deps.store.repositories.get(repo.key)?.topics ?? [];
     return {
-      nodes: topics.map((name) => ({ __typename: "RepositoryTopic", name })),
+      // `gh --json repositoryTopics` asks for `nodes { topic { name } }`, not a bare name.
+      nodes: topics.map((name) => ({
+        __typename: "RepositoryTopic",
+        topic: { __typename: "Topic", id: nodeId("Topic", name), name },
+      })),
       totalCount: topics.length,
     };
   };
