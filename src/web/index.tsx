@@ -2285,6 +2285,20 @@ export function createWeb(deps: WebDeps): Hono {
       apiJson<AdminRevocation[]>(c, "/admin/revocations"),
     ]);
 
+    // The on-demand pass redirects here with what it did, so the console reports an action
+    // rather than starting one and going quiet.
+    const pass = c.req.query("pass");
+    const maintenance = pass
+      ? {
+          runs: Number(c.req.query("runs") ?? 0),
+          jobs: Number(c.req.query("jobs") ?? 0),
+          artifacts: Number(c.req.query("artifacts") ?? 0),
+          notifications: Number(c.req.query("notifications") ?? 0),
+          requeued: Number(c.req.query("requeued") ?? 0),
+          failed: Number(c.req.query("failed") ?? 0),
+        }
+      : undefined;
+
     return c.render(
       <AdminPage
         overview={overview}
@@ -2292,9 +2306,35 @@ export function createWeb(deps: WebDeps): Hono {
         groups={groups}
         repositories={repositories}
         revocations={revocations}
+        {...(maintenance ? { maintenance } : {})}
       />,
       { title: "Admin", viewer: { login } },
     );
+  });
+
+  web.post("/admin/maintenance", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+
+    const answer = await apiAnswer<{
+      retention: { runs: number; jobs: number; artifacts: number; notifications: number };
+      reap: { requeued: number; failed: number };
+    }>(c, "/admin/maintenance", { method: "POST" });
+    if (!answer.ok) {
+      return fail(c, 403, "Admin access is required.", { title: "Admin", viewer: { login } });
+    }
+    const result = answer.data;
+
+    const query = new URLSearchParams({
+      pass: "1",
+      runs: String(result.retention.runs),
+      jobs: String(result.retention.jobs),
+      artifacts: String(result.retention.artifacts),
+      notifications: String(result.retention.notifications),
+      requeued: String(result.reap.requeued),
+      failed: String(result.reap.failed),
+    });
+    return c.redirect(`/admin?${query.toString()}`, 303);
   });
 
   // Every action the recorder knows, so the filter is a list rather than a guess.

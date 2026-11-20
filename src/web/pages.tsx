@@ -4471,6 +4471,15 @@ export function AdminPage(props: {
   groups?: AdminGroups;
   repositories?: AdminRepository[];
   revocations?: AdminRevocation[];
+  /** What the last on-demand pass did, when the request carried its counts. */
+  maintenance?: {
+    runs: number;
+    jobs: number;
+    artifacts: number;
+    notifications: number;
+    requeued: number;
+    failed: number;
+  };
 }) {
   const overview = props.overview;
   const counts = overview.counts;
@@ -4584,6 +4593,26 @@ export function AdminPage(props: {
             "No run is waiting for a runner."
           )}
         </p>
+
+        {props.maintenance ? (
+          <div class="flash">
+            Maintenance pass: {grouped(props.maintenance.runs)} runs, {grouped(props.maintenance.jobs)}{" "}
+            jobs, {grouped(props.maintenance.artifacts)} artifacts and{" "}
+            {grouped(props.maintenance.notifications)} notifications pruned;{" "}
+            {grouped(props.maintenance.requeued)} jobs re-queued and{" "}
+            {grouped(props.maintenance.failed)} failed.
+          </div>
+        ) : null}
+
+        <form method="post" action="/admin/maintenance" class="inline-form">
+          <button class="button" type="submit">
+            Run maintenance now
+          </button>
+          <span class="muted">
+            The retention pass and the job reaper run hourly on their own; this runs them
+            immediately and reports what they did.
+          </span>
+        </form>
 
         {overview.store.corruption ? (
           <div class="flash error">Store corruption: {overview.store.corruption}</div>
