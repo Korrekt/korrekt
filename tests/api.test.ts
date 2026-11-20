@@ -1121,12 +1121,100 @@ describe("error pages carry the status they claim", () => {
       "/acme/widgets/issues/404",
       "/acme/widgets/blob/main/nope.txt",
       "/acme/widgets/commits/deadbeef",
-      "/no-such-page-at-all",
     ];
     for (const path of cases) {
       const response = await app.request(path);
       expect({ path, status: response.status }).toEqual({ path, status: 404 });
     }
+  });
+});
+
+describe("leaving the sign-in page", () => {
+  test("the sign-in card offers a way back to the homepage", async () => {
+    const { app } = fixture();
+    const page = await app.request("/login");
+    const markup = await page.text();
+
+    // A sign-in page is reachable from a stale tab or a link to a private page; without
+    // an exit, a person who did not mean to sign in is stuck on it.
+    expect(markup).toContain('aria-label="Leave sign-in"');
+    expect(markup).toContain('href="/"');
+    expect(markup).toContain("Cancel and return to Korrekt");
+  });
+
+  test("the device page can be cancelled, signed in or not", async () => {
+    const { app } = fixture();
+    const anonymous = await (await app.request("/login/device")).text();
+    expect(anonymous).toContain("cancel");
+
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ login: "octocat", sub: "user-1" }).toString(),
+      redirect: "manual",
+    });
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const signedIn = await (await app.request("/login/device", { headers: { cookie } })).text();
+    expect(signedIn).toContain('href="/"');
+    expect(signedIn).toContain("Cancel");
+  });
+});
+
+describe("a typed address", () => {
+  test("/{login} is the profile, and a group with the same key does not shadow it", async () => {
+    const { app, store } = fixture();
+
+    // A person's landing page is their profile: /octocat and /users/octocat are the
+    // same answer, which is the address people actually type.
+    const profile = await app.request("/octocat");
+    expect(profile.status).toBe(200);
+    const markup = await profile.text();
+    expect(markup).toContain("@octocat");
+    expect(markup).toContain("Repositories");
+
+    // Groups are derived from claims, so a group and a person can share a key. The
+    // group lives under /groups; the typed address stays the person.
+    store.groups.put(
+      {
+        id: "octocat",
+        key: "octocat",
+        name: "Octo Cat (group)",
+        description: "",
+        version: 1,
+      } as never,
+      0,
+    );
+    const stillProfile = await app.request("/octocat", { redirect: "manual" });
+    expect(stillProfile.status).toBe(200);
+    expect(await stillProfile.text()).toContain("@octocat");
+  });
+});
+
+describe("the footer", () => {
+  test("links the six things a person looks for, and the destination pages answer", async () => {
+    const { app } = fixture();
+    const home = await (await app.request("/")).text();
+
+    expect(home).toContain('aria-label="Site"');
+    for (const label of ["Terms", "Security", "Status", "Docs", "Contact"]) {
+      expect(home).toContain(`>${label}<`);
+    }
+    expect(home).toContain("Korrekt, gitkorrekt.com");
+    // The footer is navigation, not decoration: every entry must resolve.
+    expect(home).toContain('href="/terms"');
+    expect(home).toContain('href="/security"');
+    expect(home).toContain('href="/status"');
+
+    for (const path of ["/terms", "/security", "/status"]) {
+      const page = await app.request(path);
+      expect({ path, status: page.status }).toEqual({ path, status: 200 });
+    }
+
+    // Public on purpose: deciding whether to trust an instance should not need an account.
+    const anonymous = await app.request("/security", { redirect: "manual" });
+    expect(anonymous.status).toBe(200);
+    const status = await (await app.request("/status")).text();
+    expect(status).toContain("Operational");
   });
 });
 

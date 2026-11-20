@@ -325,18 +325,63 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
   margin: 2rem auto;
   padding: 0 1.5rem 4rem;
 }
+/* Centred and quiet, like GitHub's: a footer that looks like navigation is a footer
+   people click by mistake. */
 .site-footer {
   width: 100%;
   max-width: 80rem;
   margin: 3rem auto 2rem;
-  padding: 1rem 1.5rem 0;
+  padding: 1.25rem 1.5rem 0;
   border-top: 2px solid var(--border);
-  color: var(--faint);
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  font-size: 0.75rem;
 }
+.footer-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.35rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.footer-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.75rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.footer-nav a:hover { color: var(--text); }
+.footer-nav .footer-mark {
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 2px solid var(--border-strong);
+  color: var(--text);
+  font: 900 0.75rem/1 var(--font-sans);
+}
+.footer-nav .footer-brand { color: var(--muted); font-weight: 700; }
+.footer-nav .footer-brand:hover { color: var(--text); }
+
+/* The public pages the footer links to. */
+.prose-page { max-width: 62ch; padding: 0; }
+.prose-page p { color: var(--text); }
+.status-list { display: grid; gap: 0.5rem; margin: 0 0 1rem; padding: 0; list-style: none; max-width: 40rem; }
+.status-list li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 2px solid var(--border);
+  background: var(--surface);
+}
+.status-mark { font-size: 0.75rem; }
+.status-mark.ok { color: var(--success); }
+.status-mark.down { color: var(--danger); }
+.status-note { width: 100%; font-family: var(--font-mono); font-size: 0.8125rem; }
 
 /* Actions and forms */
 
@@ -1780,3 +1825,16 @@ button.small {
   padding: 0.25rem 0.6rem;
   font-size: 0.875rem;
 }
+
+/* Leaving the sign-in page: a quiet exit under the card, separated from the legal line
+   so it reads as an action rather than a footnote. */
+.auth-exit {
+  margin-top: 1.25rem;
+  padding-top: 0.9rem;
+  border-top: 2px solid var(--border);
+}
+.auth-exit a {
+  color: var(--muted);
+  font-weight: 700;
+}
+.auth-exit a:hover { color: var(--text); }

@@ -1,7 +1,7 @@
 import type { Child } from "hono/jsx";
 
 import { Icon } from "./icons";
-import { Avatar } from "./pages";
+import { Avatar, SiteFooter } from "./pages";
 
 declare module "hono" {
   interface ContextRenderer {
@@ -61,6 +61,9 @@ export function Layout(props: {
   next?: string;
   /** Content hash of the viewer's avatar; absent falls back to the generated tile. */
   viewerAvatar?: string;
+  /** Where the footer's Docs and Contact go, when an operator has their own. */
+  docsUrl?: string;
+  contactUrl?: string;
   children?: Child;
 }) {
   const title = props.title ? `${props.title} · Korrekt` : "Korrekt";
@@ -76,7 +79,7 @@ export function Layout(props: {
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#000000" />
         <title>{title}</title>
-        <link rel="stylesheet" href="/assets/app.css?v=64" />
+        <link rel="stylesheet" href="/assets/app.css?v=66" />
       </head>
       <body class={props.bare ? "auth-body" : undefined}>
         {props.bare ? (
@@ -193,10 +196,7 @@ export function Layout(props: {
               {props.children}
             </main>
 
-            <footer class="site-footer">
-              <span>Korrekt</span>
-              <span>Correct, we build.</span>
-            </footer>
+            <SiteFooter docsUrl={props.docsUrl} contactUrl={props.contactUrl} />
           </>
         )}
         {props.bare ? null : <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />}

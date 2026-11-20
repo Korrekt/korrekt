@@ -73,7 +73,10 @@ import {
   PullPage,
   RepoPage,
   RepoSettingsPage,
+  SecurityPage,
   SettingsProfilePage,
+  StatusPage,
+  TermsPage,
   SearchPage,
   TokensPage,
   TreePage,
@@ -101,6 +104,9 @@ export interface WebDeps {
   tokenSecret: string | undefined;
   publicUrl: string;
   now: () => number;
+  /** Footer destinations an operator may override; the defaults are the product's own. */
+  docsUrl?: string;
+  contactUrl?: string;
 }
 
 const OIDC_STATE_COOKIE = "korrekt_oidc_state";
@@ -307,6 +313,8 @@ export function createWeb(deps: WebDeps): Hono {
             theme={theme === "light" || theme === "dark" ? theme : undefined}
             next={`${url.pathname}${url.search}`}
             viewerAvatar={avatar?.hash}
+            docsUrl={deps.docsUrl}
+            contactUrl={deps.contactUrl}
           />
         );
       },
@@ -541,7 +549,11 @@ export function createWeb(deps: WebDeps): Hono {
       });
     };
 
+    // `access_denied` is what an identity provider sends when the person pressed Cancel
+    // on its own consent screen; saying "refused" would blame them for a decision they
+    // made, and "cancelled" is what actually happened.
     const providerError = c.req.query("error");
+    if (providerError === "access_denied") return fail("Sign-in was cancelled.");
     if (providerError) return fail("The identity provider refused sign-in.");
 
     const presented = c.req.query("state");
@@ -1801,6 +1813,36 @@ export function createWeb(deps: WebDeps): Hono {
   });
 
 
+  // The three pages the footer links to. They are public on purpose: a person deciding
+  // whether to trust an instance should not have to sign in to read them.
+  web.get("/terms", (c) => c.render(<TermsPage />, { title: "Terms", viewer: null }));
+
+  web.get("/security", (c) =>
+    c.render(
+      <SecurityPage
+        contactUrl={
+          deps.contactUrl ?? "https://github.com/Korrekt/korrekt/security/advisories/new"
+        }
+      />,
+      { title: "Security", viewer: null },
+    ),
+  );
+
+  web.get("/status", async (c) => {
+    const ready = deps.deps.registry.ready();
+    const error = deps.deps.registry.lastError?.() ?? null;
+    return c.render(
+      <StatusPage
+        ready={ready}
+        gitReady={ready}
+        // The registry's own words, when it has any; a repository count is an operator's
+        // business, not a visitor's.
+        detail={error ? error.slice(0, 120) : null}
+      />,
+      { title: "Status", viewer: null },
+    );
+  });
+
   web.get("/admin", async (c) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
@@ -2539,9 +2581,8 @@ export function createWeb(deps: WebDeps): Hono {
     );
   });
 
-  web.get("/users/:login", async (c) => {
+  const profilePage = async (c: WebContext, target: string) => {
     const viewerLogin = await viewer(c);
-    const target = c.req.param("login");
     const claims = (await sessionClaims(c)) ?? ANONYMOUS_CLAIMS;
     const user = await apiJson<{
       login: string;
@@ -2607,29 +2648,19 @@ export function createWeb(deps: WebDeps): Hono {
       />,
       { title: user.name || target, viewer: viewerLogin ? { login: viewerLogin } : null },
     );
-  });
+  };
 
-  web.get("/:login", async (c) => {
-    const login = await viewer(c);
-    const target = c.req.param("login");
-    const repos = (await apiJson<RepoJson[]>(c, `/users/${target}/repos?per_page=100`)) ?? [];
+  web.get("/users/:login", (c) => profilePage(c, c.req.param("login")));
 
-    // `/users/:login` answers for anybody — identity arrives in token claims, so a login
-    // is not a row to look up. The landing page for an owner is different: with no
-    // repositories and no group behind the name there is nothing here, and saying
-    // "no repositories yet" would claim the account exists.
-    if (repos.length === 0 && !(await apiJson<{ login?: string }>(c, `/orgs/${target}`))) {
-      return fail(c, 404, "No such user or group.", {
-        title: "Not found",
-        viewer: login ? { login } : null,
-      });
-    }
-
-    return c.render(<HomePage repos={repos} viewer={login} />, {
-      title: target,
-      viewer: login ? { login } : null,
-    });
-  });
+  /**
+   * `/{login}` is the address people type, and for a person it is their profile.
+   *
+   * A group is not answered here even when the key matches: groups are derived from
+   * `korrekt:<key>:*` claims, so an identity and a group can share a name, and a group
+   * record would then shadow the person it is named after. Groups live under `/groups`,
+   * where every link in the UI already points.
+   */
+  web.get("/:login", (c) => profilePage(c, c.req.param("login")));
 
 
   const issueRepo = async (c: WebContext, key: string) =>

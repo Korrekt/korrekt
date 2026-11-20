@@ -278,6 +278,29 @@ describe("oidc browser flow", () => {
     expect(callback.status).toBe(400);
     expect(await callback.text()).toContain("state did not match");
   });
+
+  test("a cancelled round trip says so, and still offers a way home", async () => {
+    const session = createSessionService({ secret: "s", publicUrl: "http://github.localhost" });
+    const web = createWeb({
+      api: new Hono<ApiEnv>(),
+      deps: {} as ApiDeps,
+      session,
+      sessionSecret: "s",
+      devLogin: false,
+      oidc: oidc(),
+      tokenSecret: "t",
+      publicUrl: "http://github.localhost",
+      now: () => NOW,
+    });
+
+    const callback = await web.request("/login/callback?error=access_denied");
+    expect(callback.status).toBe(400);
+    const body = await callback.text();
+    // Cancel on the provider's consent screen is the person's decision, not a refusal.
+    expect(body).toContain("Sign-in was cancelled");
+    expect(body).not.toContain("refused sign-in");
+    expect(body).toContain('aria-label="Leave sign-in"');
+  });
 });
 
 describe("sealed state", () => {

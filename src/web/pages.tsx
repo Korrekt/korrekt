@@ -3,6 +3,151 @@ import type { Child } from "hono/jsx";
 import { renderMarkdown } from "../lib/markdown";
 import { Icon } from "./icons";
 
+/**
+ * The footer is the one place a person looks for the things that are not part of the
+ * product: what this instance is, and where to complain about it. Centred and quiet, in
+ * the shape GitHub uses, because a footer that looks like navigation is a footer people
+ * click by mistake.
+ */
+export function SiteFooter(props: { docsUrl?: string; contactUrl?: string }) {
+  const links: Array<{ label: string; href: string; external?: boolean }> = [
+    { label: "Terms", href: "/terms" },
+    { label: "Security", href: "/security" },
+    { label: "Status", href: "/status" },
+    {
+      label: "Docs",
+      href: props.docsUrl ?? "https://github.com/Korrekt/korrekt/tree/main/docs",
+      external: true,
+    },
+    {
+      label: "Contact",
+      href: props.contactUrl ?? "https://github.com/Korrekt/korrekt/issues",
+      external: true,
+    },
+  ];
+
+  return (
+    <footer class="site-footer">
+      <nav class="footer-nav" aria-label="Site">
+        <ul>
+          <li>
+            <a class="footer-brand" href="/">
+              <span class="footer-mark" aria-hidden="true">
+                K
+              </span>
+              <span>Korrekt, gitkorrekt.com</span>
+            </a>
+          </li>
+          {links.map((link) => (
+            <li>
+              <a href={link.href} {...(link.external ? { rel: "noreferrer" } : {})}>
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </footer>
+  );
+}
+
+/** What an operator is obliged to publish, said plainly and kept short. */
+export function TermsPage() {
+  return (
+    <>
+      <PageHeader
+        title="Terms"
+        description="What running this instance means, in plain words."
+      />
+      <div class="markdown-body prose-page">
+        <p>
+          Korrekt is free software, provided as it is. There is no warranty, and no promise
+          that a repository, an issue or a build survives anything. Keep your own backups:
+          the operations runbook describes how.
+        </p>
+        <p>
+          The person who runs this instance decides who may read what, and may remove
+          content or accounts. That operator's terms apply to this instance; this page only
+          describes the software.
+        </p>
+        <p>
+          Content you create stays yours. The software claims no licence over it, and the
+          data stays on the operator's own storage.
+        </p>
+      </div>
+    </>
+  );
+}
+
+/** How to report a vulnerability, and what is in scope. */
+export function SecurityPage(props: { contactUrl: string }) {
+  return (
+    <>
+      <PageHeader
+        title="Security"
+        description="How to report a problem, and what Korrekt does about it."
+      />
+      <div class="markdown-body prose-page">
+        <p>
+          Report a vulnerability privately rather than in a public issue —{" "}
+          <a href={props.contactUrl}>this is where reports go</a>. Include the version, the
+          request that reproduces it, and what you expected instead.
+        </p>
+        <p>In scope, because these are the paths that decide who may do what:</p>
+        <ul>
+          <li>Hook signature verification and the authorization decision it feeds.</li>
+          <li>Token minting, session cookies and the revocation list.</li>
+          <li>Access evaluation for repositories, teams and groups.</li>
+          <li>Rendered user content: markdown, avatars, and uploaded files.</li>
+        </ul>
+        <p>
+          Out of scope: a Git implementation of our own (there is none — Enroute serves
+          Git), and anything that requires an already-compromised host.
+        </p>
+      </div>
+    </>
+  );
+}
+
+/**
+ * A public status page. It answers the two questions a visitor has — is the app up, can
+ * it reach the Git storage — and nothing else: no versions, no counts, no internals.
+ */
+export function StatusPage(props: {
+  ready: boolean;
+  gitReady: boolean;
+  detail: string | null;
+}) {
+  const row = (label: string, ok: boolean, note?: string | null) => (
+    <li>
+      <span class={`status-mark ${ok ? "ok" : "down"}`} aria-hidden="true">
+        {ok ? "●" : "○"}
+      </span>
+      <strong>{label}</strong>
+      <span class="muted">{ok ? "Operational" : "Degraded"}</span>
+      {note ? <span class="status-note muted">{note}</span> : null}
+    </li>
+  );
+
+  return (
+    <>
+      <PageHeader
+        title="Status"
+        description="Whether this instance can serve pages and reach the Git storage."
+      />
+      <ul class="status-list">
+        {row("Web application", true)}
+        {row("Git storage", props.gitReady, props.detail)}
+      </ul>
+      <p class="muted">
+        {props.ready
+          ? "Everything this instance depends on answers."
+          : "Something this instance depends on is not answering; an operator should look at /readyz."}
+      </p>
+    </>
+  );
+}
+
 export interface RepoSummary {
   full_name: string;
   name: string;
@@ -1311,9 +1456,14 @@ export function DevicePage(props: {
                 {props.error}
               </p>
             ) : null}
-            <button class="button primary" type="submit">
-              Approve this device
-            </button>
+            <div class="button-row">
+              <button class="button primary" type="submit">
+                Approve this device
+              </button>
+              <a class="button" href="/">
+                Cancel
+              </a>
+            </div>
             <script
               dangerouslySetInnerHTML={{
                 __html: `(() => {
@@ -1373,7 +1523,7 @@ export function DevicePage(props: {
             <a href={`/login?next=${encodeURIComponent(props.next ?? "/login/device")}`}>
               Sign in
             </a>{" "}
-            to approve this device.
+            to approve this device, or <a href="/">cancel</a>.
           </p>
         )}
 
@@ -1561,13 +1711,11 @@ export function LoginPage(props: {
           <div class="auth-card">
             <div class="tile-kicker">Sign in</div>
             <h1>Sign in to Korrekt</h1>
-            <p class="lead">
-              {props.oidc
-                ? "SSO for people. Tokens for automation."
-                : props.devLogin
-                  ? "Local development sign-in."
-                  : "Browser sign-in needs an OIDC issuer."}
-            </p>
+            {/* Only a page with nothing to click has to explain itself; the rest says
+                the same thing the buttons do. */}
+            {!props.oidc && !props.devLogin ? (
+              <p class="lead">Browser sign-in needs an OIDC issuer.</p>
+            ) : null}
 
             {props.error ? <div class="flash error">{props.error}</div> : null}
 
@@ -1595,9 +1743,12 @@ export function LoginPage(props: {
               </p>
             ) : null}
 
-            <p class="auth-legal">
-              Self-hosted. Your administrator controls access.
-            </p>
+            {/* A sign-in page is a place people arrive at by accident — a link to a
+                private page, a stale tab, a cancelled round trip to the identity
+                provider. Without this there is no way out of it. */}
+            <nav class="auth-exit" aria-label="Leave sign-in">
+              <a href="/">Cancel and return to Korrekt</a>
+            </nav>
           </div>
         </section>
       </div>
