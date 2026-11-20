@@ -67,7 +67,8 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 
 | Feature | Status |
 |---|---|
-| Issues | ✅ |
+| Issues | ✅ conversation, labels, assignees, milestones |
+| Issue board | ✅ dense list with reporter, assignee, milestone, comments and bookmarkable filters by reporter, assignee, label and milestone |
 | Groups and teams | ✅ one-level groups; teams with members, maintainers and settings (D32) |
 | Labels, milestones, assignees | ✅ labels and assignees on issues; milestones with per-milestone progress, close and reopen |
 | Pull requests | ✅ |

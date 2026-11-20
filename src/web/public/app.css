@@ -1277,3 +1277,52 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 }
 .member-list form { margin-left: auto; }
 .narrow-form { max-width: 28rem; }
+
+/* Issue board */
+
+.board-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  border: 2px solid var(--border);
+  background: var(--surface);
+}
+.board-filters label { display: grid; gap: 0.3rem; font-size: 0.9375rem; font-weight: 700; }
+.board-filter-actions { display: flex; gap: 0.5rem; }
+
+.issue-board { width: 100%; margin-top: 0.75rem; border-collapse: collapse; }
+.issue-board caption { text-align: left; }
+.issue-board th {
+  padding: 0.5rem 0.6rem;
+  border-bottom: 2px solid var(--border-strong);
+  color: var(--muted);
+  font: 800 0.75rem/1.2 var(--font-mono);
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-transform: uppercase;
+}
+.issue-board td { padding: 0.7rem 0.6rem; border-bottom: 2px solid var(--border); vertical-align: top; }
+.issue-board .col-state { width: 2rem; }
+.issue-board .issue-title { font-weight: 800; }
+.issue-number { margin-left: 0.4rem; }
+.board-mobile-meta { display: none; }
+.issue-board .col-reporter,
+.issue-board .col-assignee,
+.issue-board .col-comments,
+.issue-board .col-updated { white-space: nowrap; }
+
+@media (max-width: 860px) {
+  .issue-board .col-reporter,
+  .issue-board .col-milestone,
+  .issue-board .col-comments { display: none; }
+  .board-mobile-meta { display: block; margin-top: 0.35rem; }
+  .issue-board th, .issue-board td { padding: 0.6rem 0.4rem; }
+}
+
+@media (max-width: 520px) {
+  .issue-board .col-assignee,
+  .issue-board .col-updated { display: none; }
+}

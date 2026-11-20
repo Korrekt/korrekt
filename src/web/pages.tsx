@@ -1228,6 +1228,8 @@ export interface IssueSummary {
   state: string;
   user?: { login: string } | null;
   labels: Array<{ name: string; color: string }>;
+  assignees?: Array<{ login: string }>;
+  milestone?: { title: string } | null;
   comments: number;
   updated_at: string;
   pull_request?: unknown;
@@ -1259,66 +1261,207 @@ export function IssueNav(props: {
   );
 }
 
+export interface IssueFilters {
+  label?: string;
+  assignee?: string;
+  creator?: string;
+  milestone?: string;
+  sort?: string;
+}
+
 export function IssueListPage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
   issues: IssueSummary[];
   state: string;
-  milestone?: number;
+  filters?: IssueFilters;
+  labels?: Array<{ name: string }>;
+  milestones?: Array<{ number: number; title: string }>;
+  canWrite?: boolean;
 }) {
   const base = `/${props.repo.full_name}`;
-  const scope = props.milestone ? `&milestone=${props.milestone}` : "";
+  const filters = props.filters ?? {};
+  const scope = new URLSearchParams();
+  if (props.state !== "open") scope.set("state", props.state);
+  if (filters.label) scope.set("labels", filters.label);
+  if (filters.assignee) scope.set("assignee", filters.assignee);
+  if (filters.creator) scope.set("creator", filters.creator);
+  if (filters.milestone) scope.set("milestone", filters.milestone);
+  if (filters.sort && filters.sort !== "created") scope.set("sort", filters.sort);
+  const query = scope.toString();
+  const href = (state: string) =>
+    `${base}/issues${state === "open" ? (query ? `?${query}` : "") : `?state=closed${query ? `&${query}` : ""}`}`;
+
   return (
     <>
       <RepoHeader repo={props.repo} active="issues" />
       <IssueNav base={base} active="issues" />
-      <div class="list-heading">
-        <div class="state-tabs">
-          <a
-            class={props.state === "open" ? "state-tab active" : "state-tab"}
-            href={`${base}/issues?state=open${scope}`}
-          >
-            Open
-          </a>
-          <a
-            class={props.state === "closed" ? "state-tab active" : "state-tab"}
-            href={`${base}/issues?state=closed${scope}`}
-          >
-            Closed
+      <PageHeader
+        title="Issues"
+        description="Everything open in this repository, with who reported it and who owns it."
+        actions={
+          props.canWrite ? (
+            <a class="button primary" href={`${base}/issues/new`}>
+              New issue
+            </a>
+          ) : null
+        }
+      />
+
+      <form class="board-filters" method="get" action={`${base}/issues`}>
+        <input type="hidden" name="state" value={props.state} />
+        <label>
+          Reporter
+          <input name="creator" value={filters.creator ?? ""} placeholder="anyone" />
+        </label>
+        <label>
+          Assignee
+          <input
+            name="assignee"
+            value={filters.assignee ?? ""}
+            placeholder="anyone, or none"
+          />
+        </label>
+        <label>
+          Label
+          <select name="labels">
+            <option value="">any label</option>
+            {(props.labels ?? []).map((label) => (
+              <option value={label.name} selected={filters.label === label.name}>
+                {label.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Milestone
+          <select name="milestone">
+            <option value="">any milestone</option>
+            <option value="none" selected={filters.milestone === "none"}>
+              no milestone
+            </option>
+            {(props.milestones ?? []).map((milestone) => (
+              <option
+                value={String(milestone.number)}
+                selected={filters.milestone === String(milestone.number)}
+              >
+                {milestone.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Sort
+          <select name="sort">
+            <option value="created" selected={!filters.sort || filters.sort === "created"}>
+              Newest
+            </option>
+            <option value="updated" selected={filters.sort === "updated"}>
+              Recently updated
+            </option>
+            <option value="comments" selected={filters.sort === "comments"}>
+              Most comments
+            </option>
+          </select>
+        </label>
+        <div class="board-filter-actions">
+          <button class="button" type="submit">
+            Apply
+          </button>
+          <a class="button" href={`${base}/issues`}>
+            Clear
           </a>
         </div>
-        <a class="button primary" href={`${base}/issues/new`}>
-          New issue
+      </form>
+
+      <div class="state-tabs">
+        <a
+          class={props.state === "open" ? "state-tab active" : "state-tab"}
+          href={href("open")}
+          aria-current={props.state === "open" ? "page" : undefined}
+        >
+          Open
+        </a>
+        <a
+          class={props.state === "closed" ? "state-tab active" : "state-tab"}
+          href={href("closed")}
+          aria-current={props.state === "closed" ? "page" : undefined}
+        >
+          Closed
         </a>
       </div>
+
       {props.issues.length === 0 ? (
         <Empty>No issues match this view.</Empty>
       ) : (
-        <ul class="issue-list">
-          {props.issues.map((issue) => (
-            <li>
-              <span class={`issue-state ${issue.state}`}>{issue.state === "open" ? "◉" : "✓"}</span>
-              <div class="issue-body">
-                <a class="issue-title" href={`${base}/issues/${issue.number}`}>
-                  {issue.title}
-                </a>
-                <div class="issue-labels">
-                  {issue.labels.map((label) => (
-                    <span class="label-chip" style={`--label:#${label.color}`}>
-                      {label.name}
-                    </span>
-                  ))}
-                </div>
-                <div class="muted">
-                  #{issue.number} opened by {issue.user?.login ?? "unknown"} · updated{" "}
+        <table class="issue-board">
+          <caption class="visually-hidden">
+            {props.state === "open" ? "Open" : "Closed"} issues in {props.repo.full_name}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">
+                <span class="visually-hidden">State</span>
+              </th>
+              <th scope="col">Issue</th>
+              <th scope="col" class="col-reporter">Reporter</th>
+              <th scope="col" class="col-assignee">Assignee</th>
+              <th scope="col" class="col-milestone">Milestone</th>
+              <th scope="col" class="col-comments">Comments</th>
+              <th scope="col" class="col-updated">Updated</th>
+            </tr>
+          </thead>
+          <tbody>
+            {props.issues.map((issue) => (
+              <tr>
+                <td class="col-state">
+                  <span class={`issue-state ${issue.state}`}>
+                    <span aria-hidden="true">{issue.state === "open" ? "◉" : "✓"}</span>
+                    <span class="visually-hidden">{issue.state}</span>
+                  </span>
+                </td>
+                <td class="col-issue">
+                  <a class="issue-title" href={`${base}/issues/${issue.number}`}>
+                    {issue.title}
+                  </a>
+                  <span class="issue-number muted">#{issue.number}</span>
+                  <div class="issue-labels">
+                    {issue.labels.map((label) => (
+                      <span class="label-chip" style={`--label:#${label.color}`}>
+                        {label.name}
+                      </span>
+                    ))}
+                  </div>
+                  <div class="board-mobile-meta muted">
+                    {issue.user?.login ?? "unknown"} ·{" "}
+                    {(issue.assignees ?? []).length > 0
+                      ? issue.assignees!.map((assignee) => assignee.login).join(", ")
+                      : "unassigned"}{" "}
+                    · <RelativeTime value={issue.updated_at} />
+                  </div>
+                </td>
+                <td class="col-reporter">
+                  <a href={`/users/${issue.user?.login ?? "unknown"}`}>
+                    {issue.user?.login ?? "unknown"}
+                  </a>
+                </td>
+                <td class="col-assignee">
+                  {(issue.assignees ?? []).length > 0 ? (
+                    issue.assignees!.map((assignee) => assignee.login).join(", ")
+                  ) : (
+                    <span class="muted">unassigned</span>
+                  )}
+                </td>
+                <td class="col-milestone">
+                  {issue.milestone ? issue.milestone.title : <span class="muted">—</span>}
+                </td>
+                <td class="col-comments">{issue.comments}</td>
+                <td class="col-updated">
                   <RelativeTime value={issue.updated_at} />
-                </div>
-              </div>
-              <span class="issue-comments" title="comments">
-                {issue.comments}
-              </span>
-            </li>
-          ))}
-        </ul>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </>
   );
@@ -1416,6 +1559,13 @@ export function IssuePage(props: {
               </button>
             </form>
           ) : null}
+
+          <h2>Reporter</h2>
+          <p>
+            <a href={`/users/${props.issue.user?.login ?? "unknown"}`}>
+              {props.issue.user?.login ?? "unknown"}
+            </a>
+          </p>
 
           <h2>Assignees</h2>
           {props.issue.assignees.length === 0 ? (

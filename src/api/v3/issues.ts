@@ -298,9 +298,18 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       );
     }
 
+    const creator = c.req.query("creator");
+    if (creator) {
+      items = items.filter((issue) => issue.author.login === creator);
+    }
+
     const assignee = c.req.query("assignee");
     if (assignee) {
-      items = items.filter((issue) => issue.assignees.includes(assignee));
+      items = items.filter((issue) =>
+        assignee === "none"
+          ? issue.assignees.length === 0
+          : issue.assignees.includes(assignee),
+      );
     }
 
     const milestone = c.req.query("milestone");

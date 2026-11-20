@@ -199,9 +199,10 @@ These exist because getting them wrong is silent, not because they are style.
   page, branches, tags, issues, pull requests, reviews and access tokens. It uses
   a custom monochrome design system with 16px body type, 2px rules and a
   yellow signal color; no CSS framework.
-- Issues with comments, labels, assignees and milestones, including a milestones
-  page with progress, close and reopen; pull requests with reviews, review
-  comments and a squash merge.
+- Issues with comments, labels, assignees and milestones, including a dense issue
+  board — reporter, assignee, milestone, comments and filters that survive a
+  reload — and a milestones page with progress, close and reopen. Pull requests
+  with reviews, review comments and a squash merge.
 - Public repositories readable and cloneable without an account: `git clone` and the
   read pages work for anonymous visitors, while every write still needs a token and
   private repositories stay claims-only (D31).

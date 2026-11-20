@@ -89,6 +89,18 @@ function cookieValue(header: string | undefined, name: string): string | undefin
 
 type WebContext = Context;
 
+interface IssueSummaryJson {
+  number: number;
+  title: string;
+  state: string;
+  user?: { login: string } | null;
+  labels: Array<{ name: string; color: string }>;
+  assignees?: Array<{ login: string }>;
+  milestone?: { title: string } | null;
+  comments: number;
+  updated_at: string;
+}
+
 interface RepoJson {
   full_name: string;
   name: string;
@@ -948,25 +960,40 @@ export function createWeb(deps: WebDeps): Hono {
     if (!repo) return c.notFound();
 
     const state = c.req.query("state") === "closed" ? "closed" : "open";
-    const milestone = Number(c.req.query("milestone")) || undefined;
+    const filters = {
+      label: c.req.query("labels")?.trim() || undefined,
+      assignee: c.req.query("assignee")?.trim() || undefined,
+      creator: c.req.query("creator")?.trim() || undefined,
+      milestone: c.req.query("milestone")?.trim() || undefined,
+      sort: c.req.query("sort")?.trim() || undefined,
+    };
+    const query = new URLSearchParams({ state, per_page: "100" });
+    if (filters.label) query.set("labels", filters.label);
+    if (filters.assignee) query.set("assignee", filters.assignee);
+    if (filters.creator) query.set("creator", filters.creator);
+    if (filters.milestone) query.set("milestone", filters.milestone);
+    if (filters.sort) query.set("sort", filters.sort);
+
     const issues =
-      (await apiJson<
-        Array<{
-          number: number;
-          title: string;
-          state: string;
-          user?: { login: string } | null;
-          labels: Array<{ name: string; color: string }>;
-          comments: number;
-          updated_at: string;
-        }>
-      >(
+      (await apiJson<IssueSummaryJson[]>(c, `/repos/${key}/issues?${query.toString()}`)) ?? [];
+    const labels =
+      (await apiJson<Array<{ name: string }>>(c, `/repos/${key}/labels?per_page=100`)) ?? [];
+    const milestones =
+      (await apiJson<Array<{ number: number; title: string }>>(
         c,
-        `/repos/${key}/issues?state=${state}&per_page=100${milestone ? `&milestone=${milestone}` : ""}`,
+        `/repos/${key}/milestones?state=all&per_page=100`,
       )) ?? [];
 
     return c.render(
-      <IssueListPage repo={repo} issues={issues} state={state} milestone={milestone} />,
+      <IssueListPage
+        repo={repo}
+        issues={issues}
+        state={state}
+        filters={filters}
+        labels={labels}
+        milestones={milestones}
+        canWrite={repo.permissions?.push === true}
+      />,
       { title: "Issues", viewer: login ? { login } : null },
     );
   });

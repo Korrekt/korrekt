@@ -1159,6 +1159,63 @@ describe("labels and issue editing in the browser", () => {
   });
 });
 
+describe("issue board filters", () => {
+  test("filters by reporter, assignee and no assignee", async () => {
+    const { request } = fixture();
+    const base = "/api/v3/repos/acme/widgets";
+
+    await request(`${base}/issues`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Mine", assignees: ["octocat"] }),
+    });
+    await request(`${base}/issues`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Nobody's" }),
+    });
+
+    const mine = await json(
+      await request(`${base}/issues?creator=octocat&assignee=octocat`),
+    );
+    expect(mine.map((issue: { title: string }) => issue.title)).toEqual(["Mine"]);
+
+    const unassigned = await json(await request(`${base}/issues?assignee=none`));
+    expect(unassigned.map((issue: { title: string }) => issue.title)).toEqual(["Nobody's"]);
+
+    const other = await json(await request(`${base}/issues?creator=hubot`));
+    expect(other).toEqual([]);
+  });
+
+  test("sorts by comments when asked", async () => {
+    const { request } = fixture();
+    const base = "/api/v3/repos/acme/widgets";
+
+    const first = await json<{ number: number }>(
+      await request(`${base}/issues`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: "Busy" }),
+      }),
+    );
+    await request(`${base}/issues`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Quiet" }),
+    });
+    await request(`${base}/issues/${first.number}/comments`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ body: "One" }),
+    });
+
+    const sorted = await json(
+      await request(`${base}/issues?sort=comments&direction=desc`),
+    );
+    expect(sorted[0].title).toBe("Busy");
+  });
+});
+
 describe("milestones in the browser", () => {
   test("creates, lists, filters and closes a milestone", async () => {
     const { app } = fixture();
