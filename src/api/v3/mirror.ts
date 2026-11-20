@@ -299,7 +299,7 @@ export interface FetchIntoResult {
  */
 export async function fetchInto(
   deps: MirrorDeps,
-  input: FetchIntoInput,
+  input: FetchIntoInput & { alignDefaultBranch?: boolean },
 ): Promise<FetchIntoResult> {
   const fetchFromRemote = deps.enroute.fetchFromRemote;
   if (!fetchFromRemote) throw new Error("this Enroute client cannot fetch from a remote");
@@ -328,12 +328,34 @@ export async function fetchInto(
 
   // Enroute's fetch does not change the default branch, and a repository created as
   // `main` mirroring an upstream that has only `master` would otherwise be unusable: the
-  // clone finds HEAD pointing at a ref that does not exist. Checked against the refs
-  // rather than this pass's changes, because a second fetch changes nothing and the
-  // problem would still be there.
-  const adopted = await adoptDefaultBranch(deps, input.key);
+  // clone finds HEAD pointing at a ref that does not exist. Checked against the refs rather
+  // than this pass's changes, because a second fetch changes nothing and the problem would
+  // still be there.
+  if (input.alignDefaultBranch === false) return { changes, rejected };
 
-  return { changes, rejected, ...(adopted ? { defaultBranch: adopted } : {}) };
+  const aligned = await alignDefaultBranch(deps, input.key);
+  if (!aligned.recreate) {
+    return { changes, rejected, ...(aligned.adopted ? { defaultBranch: aligned.adopted } : {}) };
+  }
+
+  // Enroute reads a default branch only when the create that made the repository names it,
+  // and there is no call to change it afterwards, so adopting a branch in Korrekt's record
+  // is not enough: `git clone` still reads Enroute's HEAD, warns "remote HEAD refers to a
+  // nonexistent ref" and checks nothing out. The only way to move HEAD is to create the
+  // repository again. That is safe here and only here: a mirrored repository is read-only
+  // for clients (D44), so everything in it is something the upstream brings back.
+  await deps.enroute.deleteRepository(input.key);
+  await deps.enroute.createRepository({
+    key: input.key,
+    defaultBranch: `refs/heads/${aligned.recreate}`,
+  });
+
+  const refetched = await fetchInto(deps, { ...input, alignDefaultBranch: false });
+  return {
+    changes: refetched.changes,
+    rejected: refetched.rejected,
+    defaultBranch: aligned.recreate,
+  };
 }
 
 /**
@@ -480,36 +502,61 @@ export function isDue(mirror: MirrorRecord, now: number): boolean {
 }
 
 /**
- * Point the repository at the branch the fetch brought, when its default branch does not
- * exist here. Only `main` and `master` are candidates: guessing louder than that would
- * rename a repository's default branch because an upstream happened to have a `develop`.
+ * Make the repository's default branch real, on both sides.
+ *
+ * `adopted` is the branch the record settled on when its own default did not exist after a
+ * fetch; `recreate` is the branch Enroute has to be told, which is set when Enroute's own
+ * HEAD disagrees with the record — adopting in the record alone leaves `git clone` reading
+ * a HEAD that points nowhere.
+ *
+ * Only `main` and `master` are candidates: guessing louder than that would rename a
+ * repository's default branch because an upstream happened to have a `develop`.
  */
-async function adoptDefaultBranch(deps: MirrorDeps, key: string): Promise<string | undefined> {
+async function alignDefaultBranch(
+  deps: MirrorDeps,
+  key: string,
+): Promise<{ adopted?: string; recreate?: string }> {
   const store = deps.store;
-  const meta = store.repositories.get(key);
-  if (!meta) return undefined;
+  let meta = store.repositories.get(key);
+  if (!meta) return {};
 
-  let existing: Set<string>;
+  let heads: Set<string>;
+  let head: string;
   try {
-    const listed = await deps.enroute.listRefs(key, ["refs/heads/"]);
-    existing = new Set(listed.refs.map((ref) => ref.name));
+    const [listed, repository] = await Promise.all([
+      deps.enroute.listRefs(key, ["refs/heads/"]),
+      deps.enroute.getRepository(key),
+    ]);
+    heads = new Set(listed.refs.map((ref) => ref.name));
+    head = repository.defaultBranch;
   } catch {
-    // The refs cannot be read, so nothing is claimed about them.
-    return undefined;
+    // The refs or the repository cannot be read, so nothing is claimed about either.
+    return {};
   }
-  if (existing.has(`refs/heads/${meta.defaultBranch}`)) return undefined;
 
-  const candidate = ["main", "master"].find((branch) => existing.has(`refs/heads/${branch}`));
-  if (!candidate) return undefined;
-
-  try {
-    store.repositories.put({ ...meta, defaultBranch: candidate, version: meta.version + 1 }, meta.version);
-    log.info("adopted the fetched default branch", { repo: key, branch: candidate });
-    return candidate;
-  } catch (error) {
-    log.warn("could not adopt the upstream's default branch", { repo: key, error });
-    return undefined;
+  let adopted: string | undefined;
+  if (!heads.has(`refs/heads/${meta.defaultBranch}`)) {
+    const candidate = ["main", "master"].find((branch) => heads.has(`refs/heads/${branch}`));
+    if (candidate) {
+      try {
+        meta = { ...meta, defaultBranch: candidate, version: meta.version + 1 };
+        store.repositories.put(meta, meta.version - 1);
+        adopted = candidate;
+        log.info("adopted the fetched default branch", { repo: key, branch: candidate });
+      } catch (error) {
+        log.warn("could not adopt the upstream's default branch", { repo: key, error });
+      }
+    }
   }
+
+  const wanted = `refs/heads/${meta.defaultBranch}`;
+  // Recreating for a HEAD that already points at a branch this repository does not have is
+  // the same fix, so the test is "does HEAD name an existing branch", not "does it differ".
+  const stale = head !== wanted && !heads.has(head);
+  return {
+    ...(adopted ? { adopted } : {}),
+    ...(stale && heads.has(wanted) ? { recreate: meta.defaultBranch } : {}),
+  };
 }
 
 function recordRun(

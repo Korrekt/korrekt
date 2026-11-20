@@ -244,6 +244,13 @@ repository is **read-only for clients** — a push is refused and the refusal na
 upstream, because the next fetch would otherwise rewind the branch and delete the commit
 with no record of where it went.
 
+A mirror whose upstream calls its default branch something other than the repository's own
+starts with HEAD pointing at a ref that does not exist, which makes `git clone` warn and
+check nothing out. Korrekt adopts `main` or `master` when the fetch brought one, and — since
+Enroute reads a default branch only when it creates a repository — recreates the repository
+once with that branch and fetches again. That costs one full fetch, and it is safe because a
+mirrored repository has nothing in it a client put there.
+
 Upstream credentials live on the repository record, which lives in the data directory and
 is therefore inside the backup. They are never returned by the API: `has_credentials` is
 the only signal that one is stored, and an empty credential field in the settings form

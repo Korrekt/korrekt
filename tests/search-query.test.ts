@@ -14,6 +14,7 @@ import {
   parseSearchQuery,
   queryValues,
   resolveLogin,
+  type SearchSubject,
 } from "../src/lib/search-query";
 
 const NOW = 1_700_000_000;

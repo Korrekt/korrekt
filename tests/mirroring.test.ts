@@ -35,6 +35,8 @@ interface Harness {
   calls: FetchFromRemoteInput[];
   setFetch: (fn: (input: FetchFromRemoteInput) => Promise<RefFetchOutcome[]>) => void;
   mirror: () => MirrorRecord | undefined;
+  /** The default branch Enroute itself holds, which is what a clone checks out. */
+  enrouteDefaultBranch: () => string;
 }
 
 function harness(): Harness {
@@ -65,14 +67,30 @@ function harness(): Harness {
   // exist because an upstream brought them, which is the case adoption is about.
   const refs = new Set<string>();
 
+  // The default branch Enroute itself holds: read only when a create names it, exactly as
+  // the contract says, and cleared with the repository.
+  let enrouteDefaultBranch = "refs/heads/main";
+
   const enroute = {
     async getRepository(key: string) {
       return {
         key,
-        defaultBranch: "refs/heads/main",
+        defaultBranch: enrouteDefaultBranch,
         lastPush: NOW,
         objectFormat: "sha1" as const,
       };
+    },
+    async createRepository(input: { key: string; defaultBranch?: string }) {
+      if (input.defaultBranch) enrouteDefaultBranch = input.defaultBranch;
+      return {
+        key: input.key,
+        defaultBranch: enrouteDefaultBranch,
+        lastPush: NOW,
+        objectFormat: "sha1" as const,
+      };
+    },
+    async deleteRepository() {
+      refs.clear();
     },
     async listRefs(_key: string, prefixes?: string[]) {
       const matching = [...refs].filter(
@@ -147,6 +165,7 @@ function harness(): Harness {
       }),
     store,
     calls,
+    enrouteDefaultBranch: () => enrouteDefaultBranch,
     setFetch: (fn) => {
       fetchImpl = fn;
     },
@@ -268,7 +287,7 @@ describe("pull mirroring (D44)", () => {
   // as `main`: without adopting it, HEAD points at a ref that does not exist and a clone
   // checks out nothing.
   test("a fetch adopts the upstream's default branch when this repository's is absent", async () => {
-    const { request, setFetch, store } = harness();
+    const { request, setFetch, store, enrouteDefaultBranch } = harness();
 
     await request("/api/v3/repos/acme/widgets/mirror", {
       method: "PUT",
@@ -285,6 +304,11 @@ describe("pull mirroring (D44)", () => {
     expect(response.status).toBe(200);
     expect((await json(response)).outcome.default_branch).toBe("master");
     expect(store.repositories.get("acme/widgets")?.defaultBranch).toBe("master");
+
+    // Adopting is not enough: Enroute's HEAD has to move too, and the only way is to create
+    // the repository again with the branch the fetch brought. Without that, `git clone`
+    // warns that HEAD refers to a nonexistent ref and checks nothing out.
+    expect(enrouteDefaultBranch()).toBe("refs/heads/master");
   });
 
   test("a fetch leaves the default branch alone when this repository's exists", async () => {
