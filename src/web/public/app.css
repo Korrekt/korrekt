@@ -1340,3 +1340,8 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .fact-list dt { font-weight: 800; }
 .fact-list dd { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 .danger-zone { border-color: var(--danger); }
+
+/* Reviewers */
+
+.reviewer-list { display: grid; gap: 0.4rem; margin: 0 0 0.75rem; }
+.reviewer-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }

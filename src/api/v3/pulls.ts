@@ -101,8 +101,23 @@ function pullJson(
     merge_commit_sha: pull.mergeCommit ?? null,
     assignee: null,
     assignees: [],
-    requested_reviewers: [],
-    requested_teams: [],
+    requested_reviewers: (pull.requestedReviewers ?? []).map((login) => userJson(deps, login)),
+    requested_teams: (pull.requestedTeams ?? []).map((id) => {
+      const slash = id.indexOf("/");
+      return {
+        id: 0,
+        node_id: `team:${id}`,
+        name: id,
+        slug: id.slice(slash + 1),
+        description: "",
+        privacy: "closed",
+        url: apiUrl(deps, `/orgs/${id.slice(0, slash)}/teams/${id.slice(slash + 1)}`),
+        html_url: `${deps.publicUrl}/groups/${id}`,
+        members_url: "",
+        repositories_url: "",
+        parent: null,
+      };
+    }),
     labels: [],
     milestone: null,
     draft: pull.draft,
@@ -789,6 +804,53 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, items.map((review) => reviewJson(deps, loaded.key, number, review)));
   });
 
+  const requestedReviewers = (add: boolean) => async (c: ApiContext) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = pullNumber(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const repo = deps.store.repo(loaded.key);
+    const pull = findPull(repo, number);
+    if (!pull) return c.json({ message: "Not Found" }, 404);
+
+    const body = await readJson(c);
+    const reviewers = Array.isArray(body?.reviewers)
+      ? body.reviewers.filter((login): login is string => typeof login === "string")
+      : [];
+    const teams = Array.isArray(body?.team_reviewers)
+      ? body.team_reviewers.filter((id): id is string => typeof id === "string")
+      : [];
+    for (const team of teams) {
+      if (!deps.store.teams.has(team)) {
+        return unprocessable(c, `No team ${team} exists in this installation.`);
+      }
+    }
+
+    const people = new Set(pull.requestedReviewers ?? []);
+    const teamIds = new Set(pull.requestedTeams ?? []);
+    for (const login of reviewers) {
+      if (add) people.add(login);
+      else people.delete(login);
+    }
+    for (const team of teams) {
+      if (add) teamIds.add(team);
+      else teamIds.delete(team);
+    }
+
+    const updated: PullRecord = {
+      ...pull,
+      requestedReviewers: [...people],
+      requestedTeams: [...teamIds],
+      version: pull.version + 1,
+      updatedAt: deps.now(),
+    };
+    repo.pulls.put(updated, pull.version);
+    return sendJson(c, pullJson(deps, loaded.key, updated));
+  };
+
+  api.post("/repos/:owner/:repo/pulls/:number/requested_reviewers", requestedReviewers(true));
+  api.delete("/repos/:owner/:repo/pulls/:number/requested_reviewers", requestedReviewers(false));
+
   api.post("/repos/:owner/:repo/pulls/:number/reviews", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
@@ -822,6 +884,28 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       submittedAt: now,
     };
     repo.reviews.put(review, 0);
+
+    // A review answers the request: the reviewer leaves the waiting list, and so does a
+    // team the reviewer belongs to.
+    const waiting = (pull.requestedReviewers ?? []).filter((login) => login !== actor.login);
+    const waitingTeams = (pull.requestedTeams ?? []).filter(
+      (id) => !deps.store.teams.get(id)?.members.includes(actor.login),
+    );
+    if (
+      waiting.length !== (pull.requestedReviewers ?? []).length ||
+      waitingTeams.length !== (pull.requestedTeams ?? []).length
+    ) {
+      repo.pulls.put(
+        {
+          ...pull,
+          requestedReviewers: waiting,
+          requestedTeams: waitingTeams,
+          version: pull.version + 1,
+          updatedAt: now,
+        },
+        pull.version,
+      );
+    }
 
     if (Array.isArray(body.comments)) {
       for (const comment of body.comments) {

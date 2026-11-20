@@ -2074,6 +2074,9 @@ export function PullPage(props: {
     user?: { login: string } | null;
   }>;
   viewer: string | null;
+  reviewers?: Array<{ login: string }>;
+  reviewerTeams?: Array<{ name: string; html_url: string }>;
+  teams?: Array<{ id: string; name: string }>;
   mergeable: boolean;
   mergeMessage: string;
   requirements?: Array<{ label: string; need: number; have: number; satisfied: boolean }>;
@@ -2170,18 +2173,78 @@ export function PullPage(props: {
                 <button class="button" name="event" value="COMMENT" type="submit">
                   Comment
                 </button>
-                <button class="button primary" name="event" value="APPROVE" type="submit">
-                  Approve
-                </button>
-                <button class="button danger" name="event" value="REQUEST_CHANGES" type="submit">
-                  Request changes
-                </button>
+                {props.viewer !== props.pull.user?.login ? (
+                  <>
+                    <button class="button primary" name="event" value="APPROVE" type="submit">
+                      Approve
+                    </button>
+                    <button
+                      class="button danger"
+                      name="event"
+                      value="REQUEST_CHANGES"
+                      type="submit"
+                    >
+                      Request changes
+                    </button>
+                  </>
+                ) : (
+                  <p class="muted">
+                    You opened this pull request, so your approval would not count.
+                  </p>
+                )}
               </div>
             </form>
           ) : null}
         </div>
 
         <aside class="issue-sidebar">
+          <h2>Reviewers</h2>
+          {(props.reviewers ?? []).length === 0 && (props.reviewerTeams ?? []).length === 0 ? (
+            <p class="muted">No reviews requested yet.</p>
+          ) : (
+            <ul class="plain reviewer-list">
+              {(props.reviewers ?? []).map((reviewer) => (
+                <li>
+                  <Avatar login={reviewer.login} />
+                  <a href={`/users/${reviewer.login}`}>{reviewer.login}</a>
+                  <span class="muted">awaiting review</span>
+                </li>
+              ))}
+              {(props.reviewerTeams ?? []).map((team) => (
+                <li>
+                  <a href={team.html_url}>{team.name}</a>
+                  <span class="muted">team awaiting review</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {props.viewer && open ? (
+            <form
+              method="post"
+              action={`${base}/pull/${props.pull.number}/reviewers`}
+              class="stack compact"
+            >
+              <label>
+                People
+                <input name="reviewers" placeholder="octocat, hubot" />
+              </label>
+              {props.teams && props.teams.length > 0 ? (
+                <label>
+                  Team
+                  <select name="team_reviewer">
+                    <option value="">—</option>
+                    {props.teams.map((team) => (
+                      <option value={team.id}>{team.name}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <button class="button" type="submit">
+                Request review
+              </button>
+            </form>
+          ) : null}
+
           <h2>Merge</h2>
           {merged ? (
             <p class="merged-box">

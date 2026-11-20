@@ -72,7 +72,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Groups and teams | ✅ one-level groups; teams with members, maintainers and settings (D32) |
 | Labels, milestones, assignees | ✅ labels and assignees on issues; milestones with per-milestone progress, close and reopen |
 | Pull requests | ✅ |
-| Reviews and approvals | ✅ |
+| Reviews and approvals | ✅ approve, request changes, comment; reviewers requested by person or team |
 | Merge strategies (merge / squash / rebase) | ⚠️ squash only (D21) |
 | Merge queue | ✅ serialized, revalidates before each merge |
 | Notifications | ✅ in-app list and mark-read; no email |

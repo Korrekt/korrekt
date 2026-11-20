@@ -1421,6 +1421,8 @@ export function createWeb(deps: WebDeps): Hono {
       updated_at: string;
       merge_commit_sha?: string | null;
       merged_by?: { login: string } | null;
+      requested_reviewers?: Array<{ login: string }>;
+      requested_teams?: Array<{ name: string; html_url: string }>;
     }>(c, `/repos/${key}/pulls/${number}`);
 
     if (!repo || !pull) {
@@ -1429,6 +1431,13 @@ export function createWeb(deps: WebDeps): Hono {
         viewer: login ? { login } : null,
       });
     }
+
+    const owner = c.req.param("owner") ?? "";
+    const reviewTeams =
+      (await apiJson<Array<{ slug: string; name: string }>>(
+        c,
+        `/orgs/${owner}/teams`,
+      )) ?? [];
 
     const files =
       (await apiJson<
@@ -1482,6 +1491,9 @@ export function createWeb(deps: WebDeps): Hono {
         reviews={reviews}
         comments={comments}
         viewer={login}
+        reviewers={pull.requested_reviewers}
+        reviewerTeams={pull.requested_teams}
+        teams={reviewTeams.map((team) => ({ id: `${owner}/${team.slug}`, name: team.name }))}
         mergeable={status.mergeable}
         mergeMessage={status.message}
         requirements={status.requirements ?? []}
@@ -1567,6 +1579,27 @@ export function createWeb(deps: WebDeps): Hono {
         title: "Merge",
         viewer: null,
       });
+    }
+    return c.redirect(`/${key}/pull/${number}`, 303);
+  });
+
+  web.post("/:owner/:repo/pull/:number/reviewers", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    const reviewers = String(form.reviewers ?? "")
+      .split(",")
+      .map((login) => login.trim())
+      .filter(Boolean);
+    const team = String(form.team_reviewer ?? "").trim();
+    const response = await apiCall(c, `/repos/${key}/pulls/${number}/requested_reviewers`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ reviewers, team_reviewers: team ? [team] : [] }),
+    });
+    if (!response.ok) {
+      return c.newResponse("Could not request that review\n", response.status as never);
     }
     return c.redirect(`/${key}/pull/${number}`, 303);
   });

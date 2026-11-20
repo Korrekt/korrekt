@@ -704,7 +704,7 @@ describe("issues", () => {
 
 describe("team approval rules", () => {
   test("a merge waits for one approval from each named team", async () => {
-    const { request, store } = fixture();
+    const { app, request, store } = fixture();
     const repo = store.repo("acme/widgets");
 
     for (const [slug, members] of [
@@ -1156,6 +1156,101 @@ describe("labels and issue editing in the browser", () => {
     expect(page.status).toBe(200);
     expect(markup).toContain("No labels yet");
     expect(markup).not.toContain('action="/acme/widgets/labels"');
+  });
+});
+
+describe("requested reviewers", () => {
+  test("a request shows until the reviewer answers it", async () => {
+    const { app, request, store } = fixture();
+    const repo = store.repo("acme/widgets");
+
+    repo.pulls.put(
+      {
+        id: "1",
+        version: 1,
+        number: 1,
+        title: "Change",
+        body: "",
+        state: "open",
+        draft: false,
+        author: { sub: "user-1", login: "octocat" },
+        headRef: "feature",
+        headSha: COMMIT,
+        baseRef: "main",
+        baseSha: COMMIT,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    const requested = await request("/api/v3/repos/acme/widgets/pulls/1/requested_reviewers", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ reviewers: ["hubot"] }),
+    });
+    expect(requested.status).toBe(200);
+    const body = await json(requested);
+    expect(body.requested_reviewers.map((user: { login: string }) => user.login)).toEqual([
+      "hubot",
+    ]);
+
+    // The review must come from the requested reviewer, not from the author.
+    const hubot = mintToken(
+      {
+        sub: "user-hubot",
+        login: "hubot",
+        groups: ["korrekt:acme:write"],
+        exp: NOW + 3600,
+        iat: NOW,
+        jti: "j-hubot",
+      },
+      "test-secret",
+    );
+    await app.request("/api/v3/repos/acme/widgets/pulls/1/reviews", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${hubot}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ event: "APPROVE", body: "Fine" }),
+    });
+
+    const after = await json(await request("/api/v3/repos/acme/widgets/pulls/1"));
+    expect(after.requested_reviewers).toEqual([]);
+  });
+
+  test("a team request must name a real team", async () => {
+    const { request, store } = fixture();
+    store.repo("acme/widgets").pulls.put(
+      {
+        id: "1",
+        version: 1,
+        number: 1,
+        title: "Change",
+        body: "",
+        state: "open",
+        draft: false,
+        author: { sub: "user-1", login: "octocat" },
+        headRef: "feature",
+        headSha: COMMIT,
+        baseRef: "main",
+        baseSha: COMMIT,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    const response = await request(
+      "/api/v3/repos/acme/widgets/pulls/1/requested_reviewers",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ team_reviewers: ["acme/ghosts"] }),
+      },
+    );
+    expect(response.status).toBe(422);
   });
 });
 

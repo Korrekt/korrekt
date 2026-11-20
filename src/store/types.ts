@@ -69,6 +69,10 @@ export interface PullRecord extends Versioned {
   mergedBy?: Actor;
   mergedAt?: number;
   mergeCommit?: string;
+  /** Logins asked to review, shown until they review (D32 routing). */
+  requestedReviewers?: string[];
+  /** Team ids asked to review, e.g. `acme/security`. */
+  requestedTeams?: string[];
   closedAt?: number;
   createdAt: number;
   updatedAt: number;
