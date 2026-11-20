@@ -100,7 +100,9 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Runner | ✅ `bun run runner` (Docker, `--ephemeral` for one job per machine), `docker compose up -d runner` |
 | Triggers | ✅ a branch push and a merge start a run; manual runs, and `gh run rerun` |
 | Checks | ✅ one check run per finished job, so required checks gate the merge (D38) |
-| Artifacts | ✅ a successful job zips what `artifacts:` names and uploads it; 30-day retention, downloadable from the run page and with `gh run download` |
+| Artifacts | ✅ a successful job zips what `artifacts:` names and uploads it; downloadable from the run page and with `gh run download` |
+| Retention | ✅ one hourly pass prunes runs, job records, artifacts, read notifications and a deleted repository's directory (docs/0003) |
+| Cancelling a run | ⬜ `gh run cancel` and a Cancel button (in flight) |
 | Scoped runner registration | ⬜ workers use an ordinary write token today |
 | Caching, `pull_request` runs, concurrency groups | ⬜ |
 | `.github/workflows` | ⚠️ not executed by the forge; a client may translate them (D39) |

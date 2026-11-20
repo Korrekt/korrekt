@@ -252,10 +252,31 @@ KORREKT_URL=… KORREKT_TOKEN=… KORREKT_RUNNER_REPO=owner/repo bun run runner 
 ```
 
 Artifacts live beside the logs, under `<data>/<owner>/<repo>/runs/<run-id>/artifacts/`, so
-they are in the same backup as everything else. They expire after
-`KORREKT_ARTIFACT_RETENTION_DAYS` (30 by default), checked whenever a run is created: the
-bytes go, the record stays with the date it expired. A busy repository therefore prunes
-continuously; a quiet one keeps the last artifacts for as long as it stays quiet.
+they are in the same backup as everything else.
+
+### Retention
+
+One pass an hour, from the writer's timer — never from a request path, because a pruner
+that throws must not fail a push. `KORREKT_RETENTION_INTERVAL` (3600 seconds) sets the
+cadence; the rest are floors:
+
+| Variable | Default | What it keeps |
+|---|---|---|
+| `KORREKT_RUN_RETENTION_COUNT` | 100 | the newest N runs per repository |
+| `KORREKT_RUN_RETENTION_DAYS` | 30 | runs created within this many days |
+| `KORREKT_ARTIFACT_RETENTION_DAYS` | 30 | artifact bytes; the record stays with its expiry date |
+| `KORREKT_NOTIFICATION_RETENTION_DAYS` | 90 | already-read notification threads |
+
+A run survives if it is among the newest N **or** newer than the day floor, so `0` disables
+a floor rather than deleting everything: `KORREKT_RUN_RETENTION_DAYS=0` means "keep only
+the newest N". A `queued` or `running` run, or any run with a live job, is never touched.
+Removing a run also removes its job records, its artifact records and its directory in the
+same pass, so the directory cannot drift from the store, and deleting a repository removes
+its directory after its metadata.
+
+The pass logs one line per run with the counts, so "the data volume stopped growing" has an
+answer in the container log. Artifacts used to be pruned only when a run was created, which
+meant a quiet repository kept them forever; the timer fixes that.
 
 Notes for operating it:
 

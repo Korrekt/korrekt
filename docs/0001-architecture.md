@@ -101,6 +101,15 @@ mechanism):
 - **`prompt=none` is supported** by the flow and answered by the development provider with
   `login_required`, which is the failure a silent renew has to handle. Korrekt does not yet
   renew silently or with refresh tokens; that is the remaining gap in this area.
+- **The session rotates while it is in use.** The cookie lives eight hours, and it is
+  replaced once half of that has passed — on a response that already ran, so the proxied
+  API call still sees a valid cookie. The old record is closed and its `jti` revoked with
+  its own expiry, so a copy of a rotated cookie stops working at once instead of at
+  leisure. `signedInAt` is stamped once and preserved, capping the chain at 30 days: a
+  browser in use stays signed in, a stolen cookie still ages out.
+- **Signing out revokes, it does not merely forget.** `/logout` ends the session record and
+  writes the `jti` into the same revocation list as sign-out-everywhere; rotation leaves
+  exactly one live record per browser, so that list stays small.
 - The development provider in `dev/idp` is a real OpenID Provider — discovery, authorize
   form, token, JWKS, userinfo, end-session, identities including one with no groups and one
   with an unverified address — so the whole round trip is testable in-process and by hand.
