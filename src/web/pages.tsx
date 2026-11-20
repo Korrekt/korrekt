@@ -242,12 +242,23 @@ export function Duration(props: { from?: string | null; to?: string | null }) {
   return <span class="duration">{props.to ? label : `${label} so far`}</span>;
 }
 
-export function Markdown(props: { source: string }) {
+export function Markdown(props: { source: string; demote?: boolean }) {
+  const html = renderMarkdown(props.source);
   return (
     <div
       class="markdown-body"
-      dangerouslySetInnerHTML={{ __html: renderMarkdown(props.source) }}
+      // A README sits under a page heading; its own `#` must not become a second h1
+      // beside the repository's name.
+      dangerouslySetInnerHTML={{ __html: props.demote ? shiftHeadings(html) : html }}
     />
+  );
+}
+
+/** Move every heading in rendered user Markdown down one level, leaving h6 alone. */
+function shiftHeadings(html: string): string {
+  return html.replace(
+    /<(\/?)(h[1-5])\b/g,
+    (_match, close: string, tag: string) => `<${close}h${Number(tag.slice(1)) + 1}`,
   );
 }
 
@@ -1321,39 +1332,41 @@ export function GroupSettingsPage(props: {
           {(props.deliveries ?? []).length > 0 ? (
             <>
               <h3>Recent deliveries</h3>
-              <table class="issue-board webhook-table">
-                <caption class="visually-hidden">The last deliveries of this group's hooks</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Result</th>
-                    <th scope="col">Event</th>
-                    <th scope="col" class="col-assignee">Response</th>
-                    <th scope="col" class="col-updated">When</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(props.deliveries ?? []).map((delivery) => (
+              <div class="table-scroll">
+                <table class="issue-board webhook-table">
+                  <caption class="visually-hidden">The last deliveries of this group's hooks</caption>
+                  <thead>
                     <tr>
-                      <td class="col-state">
-                        <span class={`issue-state ${delivery.ok ? "closed" : "open"}`}>
-                          <span aria-hidden="true">{delivery.ok ? "✓" : "✕"}</span>
-                          <span class="visually-hidden">{delivery.ok ? "delivered" : "failed"}</span>
-                        </span>
-                      </td>
-                      <td>{delivery.event}</td>
-                      <td class="col-assignee">
-                        {/* The raw error is a sentence; a page of it helps nobody. */}
-                        {delivery.status === 0
-                          ? (delivery.error ?? "no response").slice(0, 90)
-                          : delivery.status}
-                      </td>
-                      <td class="col-updated">
-                        <RelativeTime value={delivery.at * 1000} />
-                      </td>
+                      <th scope="col">Result</th>
+                      <th scope="col">Event</th>
+                      <th scope="col" class="col-assignee">Response</th>
+                      <th scope="col" class="col-updated">When</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {(props.deliveries ?? []).map((delivery) => (
+                      <tr>
+                        <td class="col-state">
+                          <span class={`issue-state ${delivery.ok ? "closed" : "open"}`}>
+                            <span aria-hidden="true">{delivery.ok ? "✓" : "✕"}</span>
+                            <span class="visually-hidden">{delivery.ok ? "delivered" : "failed"}</span>
+                          </span>
+                        </td>
+                        <td>{delivery.event}</td>
+                        <td class="col-assignee">
+                          {/* The raw error is a sentence; a page of it helps nobody. */}
+                          {delivery.status === 0
+                            ? (delivery.error ?? "no response").slice(0, 90)
+                            : delivery.status}
+                        </td>
+                        <td class="col-updated">
+                          <RelativeTime value={delivery.at * 1000} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           ) : null}
 
@@ -1539,7 +1552,16 @@ export function DevicePage(props: {
   );
 }
 
-export function RepoHeader(props: { repo: RepoSummary; active: string }) {
+export function RepoHeader(props: {
+  repo: RepoSummary;
+  active: string;
+  /**
+   * The repository overview has no heading of its own, so its name is the document's h1
+   * there. Every other page under this header states its own h1 below, and a second one
+   * here would leave two competing titles.
+   */
+  titleTag?: "h1" | "strong";
+}) {
   const base = `/${props.repo.full_name}`;
   const tab = (name: string, href: string, label: string) => {
     const active = props.active === name;
@@ -1561,7 +1583,11 @@ export function RepoHeader(props: { repo: RepoSummary; active: string }) {
             {props.repo.full_name.split("/")[0]}
           </a>
           <span>/</span>
-          <strong>{props.repo.name}</strong>
+          {props.titleTag === "h1" ? (
+            <h1>{props.repo.name}</h1>
+          ) : (
+            <strong>{props.repo.name}</strong>
+          )}
           <span class={props.repo.private ? "pill private" : "pill public"}>
             {props.repo.private ? "Private" : "Public"}
           </span>
@@ -1844,14 +1870,116 @@ export function TokensPage(props: {
 export function RepoPage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
   readme?: string | null;
+  readmeName?: string | null;
   branches: Array<{ name: string }>;
+  tags?: Array<{ name: string }>;
+  entries?: Array<{ name: string; path: string; type: string }>;
+  head?: { sha: string; commit: { message: string; author: { name: string; date: string } } } | null;
 }) {
+  const base = `/${props.repo.full_name}`;
+  const ref = props.repo.default_branch ?? "main";
+  const tags = props.tags ?? [];
+  const entries = props.entries ?? [];
+  const head = props.head ?? null;
+  const about =
+    props.repo.description || props.repo.homepage || (props.repo.topics ?? []).length > 0;
+
   return (
     <>
-      <RepoHeader repo={props.repo} active="code" />
-      <div class="repo-body">
-        <aside class="repo-sidebar">
-          {props.repo.description || props.repo.homepage || (props.repo.topics ?? []).length > 0 ? (
+      {/* The overview names the repository, so its own name is the document heading. */}
+      <RepoHeader repo={props.repo} active="code" titleTag="h1" />
+
+      <div class="branch-bar">
+        <details class="ref-picker">
+          <summary>
+            <span class="sha">{ref}</span>
+            <span class="chevron" aria-hidden="true">
+              ▾
+            </span>
+          </summary>
+          <div class="ref-menu">
+            {props.branches.map((branch) => (
+              <a
+                href={`${base}/tree/${branch.name}`}
+                aria-current={branch.name === ref ? "true" : undefined}
+              >
+                {branch.name}
+              </a>
+            ))}
+            {tags.length > 0 ? (
+              <>
+                <div class="ref-menu-head">Tags</div>
+                {tags.map((tag) => (
+                  <a href={`${base}/tree/${tag.name}`}>{tag.name}</a>
+                ))}
+              </>
+            ) : null}
+          </div>
+        </details>
+        <span class="branch-stat">
+          <b>{props.branches.length}</b> {props.branches.length === 1 ? "branch" : "branches"}
+        </span>
+        {tags.length > 0 ? (
+          <span class="branch-stat">
+            <b>{tags.length}</b> {tags.length === 1 ? "tag" : "tags"}
+          </span>
+        ) : null}
+        <span class="spacer" />
+        {props.repo.clone_url ? (
+          <details class="ref-picker">
+            <summary>Clone</summary>
+            <div class="ref-menu">
+              <div class="ref-menu-head">Clone this repository</div>
+              <code class="clone-url">git clone {props.repo.clone_url}</code>
+            </div>
+          </details>
+        ) : null}
+      </div>
+
+      {head ? (
+        <div class="commit-strip">
+          <Avatar login={head.commit.author.name} size={20} />
+          <strong>{head.commit.author.name}</strong>
+          <span class="commit-subject">{head.commit.message.split("\n")[0]}</span>
+          <code class="sha">{head.sha.slice(0, 7)}</code>
+          <RelativeTime value={head.commit.author.date} />
+          <a href={`${base}/commits/${ref}`}>Commits</a>
+        </div>
+      ) : null}
+
+      {entries.length > 0 ? (
+        <table class="file-table">
+          <thead>
+            <tr>
+              <th aria-label="Type" />
+              <th>Name</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entries.map((entry) => (
+              <tr>
+                <td class="file-icon" aria-hidden="true">
+                  {entry.type === "dir" ? "▸" : "▤"}
+                </td>
+                <td>
+                  <a href={`${base}/${entry.type === "dir" ? "tree" : "blob"}/${ref}/${entry.path}`}>
+                    {entry.name}
+                    {entry.type === "dir" ? "/" : ""}
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <Empty>
+          This repository is empty. Push a branch and it will appear here.
+        </Empty>
+      )}
+
+      <div class={about ? "repo-body" : "repo-body single"}>
+        {about ? (
+          <aside class="repo-sidebar">
             <section class="repo-about">
               <h2>About</h2>
               {props.repo.description ? (
@@ -1872,26 +2000,17 @@ export function RepoPage(props: {
                 </div>
               ) : null}
             </section>
-          ) : null}
-
-          <h2>Branches</h2>
-          <ul>
-            {props.branches.slice(0, 10).map((branch) => (
-              <li>
-                <a href={`/${props.repo.full_name}/tree/${branch.name}`}>{branch.name}</a>
-              </li>
-            ))}
-          </ul>
-        </aside>
+          </aside>
+        ) : null}
         <section class="repo-main">
           {props.readme ? (
             <div class="readme">
-              <div class="readme-header">README.md</div>
-              <Markdown source={props.readme} />
+              <div class="readme-header">{props.readmeName ?? "README.md"}</div>
+              <Markdown source={props.readme} demote />
             </div>
-          ) : (
+          ) : entries.length > 0 ? (
             <Empty>This repository has no README yet.</Empty>
-          )}
+          ) : null}
         </section>
       </div>
     </>
@@ -1920,23 +2039,25 @@ export function TreePage(props: {
             ))
           : null}
       </div>
-      <table class="file-table">
-        <tbody>
-          {props.entries.map((entry) => (
-            <tr>
-              <td class="file-icon">{entry.type === "dir" ? "▸" : "▤"}</td>
-              <td>
-                <a
-                  href={`/${props.repo.full_name}/${entry.type === "dir" ? "tree" : "blob"}/${props.ref}/${entry.path}`}
-                >
-                  {entry.name}
-                </a>
-              </td>
-              <td class="file-size">{entry.type === "dir" ? "" : entry.size ?? ""}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="file-table">
+          <tbody>
+            {props.entries.map((entry) => (
+              <tr>
+                <td class="file-icon">{entry.type === "dir" ? "▸" : "▤"}</td>
+                <td>
+                  <a
+                    href={`/${props.repo.full_name}/${entry.type === "dir" ? "tree" : "blob"}/${props.ref}/${entry.path}`}
+                  >
+                    {entry.name}
+                  </a>
+                </td>
+                <td class="file-size">{entry.type === "dir" ? "" : entry.size ?? ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
@@ -2348,9 +2469,58 @@ export function ComparePage(props: {
   }>;
   files: Array<{ filename: string; status: string }>;
   canWrite: boolean;
+  /** Bare `/compare` has no head yet; the ref picker is built from these. */
+  branches?: Array<{ name: string }>;
 }) {
   const base = `/${props.repo.full_name}`;
   const same = props.status === "identical";
+
+  // GitHub's empty compare is a picker, not an error: the base defaults to the default
+  // branch and the head is the reader's to choose.
+  if (!props.head) {
+    return (
+      <>
+        <RepoHeader repo={props.repo} active="code" />
+        <div class="list-heading">
+          <h1>Comparing changes</h1>
+          <a class="button" href={`${base}/branches`}>
+            All branches
+          </a>
+        </div>
+        <p class="muted">
+          Choose two branches to see what changed. <code>{props.base}</code> is the base.
+        </p>
+        <form class="board-filters" method="get" action={`${base}/compare`}>
+          <label>
+            Base branch
+            <select name="base">
+              {(props.branches ?? []).map((branch) => (
+                <option value={branch.name} selected={branch.name === props.base}>
+                  {branch.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Compare branch
+            <select name="head">
+              <option value="">Choose a branch</option>
+              {(props.branches ?? [])
+                .filter((branch) => branch.name !== props.base)
+                .map((branch) => (
+                  <option value={branch.name}>{branch.name}</option>
+                ))}
+            </select>
+          </label>
+          <div class="board-filter-actions">
+            <button class="button primary" type="submit">
+              Compare
+            </button>
+          </div>
+        </form>
+      </>
+    );
+  }
 
   return (
     <>
@@ -2527,6 +2697,23 @@ export interface IssueFilters {
   sort?: string;
 }
 
+/**
+ * The list frame both the issue board and the pull request board use. They differ in
+ * their columns, not in their rhythm: one table, one header row, one set of responsive
+ * column classes.
+ */
+function RepoBoard(props: { caption: string; head: Child; children: Child }) {
+  return (
+    <div class="table-scroll">
+        <table class="issue-board">
+          <caption class="visually-hidden">{props.caption}</caption>
+          <thead>{props.head}</thead>
+          <tbody>{props.children}</tbody>
+        </table>
+    </div>
+  );
+}
+
 export function IssueListPage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
   issues: IssueSummary[];
@@ -2651,11 +2838,9 @@ export function IssueListPage(props: {
       {props.issues.length === 0 ? (
         <Empty>No issues match this view.</Empty>
       ) : (
-        <table class="issue-board">
-          <caption class="visually-hidden">
-            {props.state === "open" ? "Open" : "Closed"} issues in {props.repo.full_name}
-          </caption>
-          <thead>
+        <RepoBoard
+          caption={`${props.state === "open" ? "Open" : "Closed"} issues in ${props.repo.full_name}`}
+          head={
             <tr>
               <th scope="col">
                 <span class="visually-hidden">State</span>
@@ -2667,59 +2852,58 @@ export function IssueListPage(props: {
               <th scope="col" class="col-comments">Comments</th>
               <th scope="col" class="col-updated">Updated</th>
             </tr>
-          </thead>
-          <tbody>
-            {props.issues.map((issue) => (
-              <tr>
-                <td class="col-state">
-                  <span class={`issue-state ${issue.state}`}>
-                    <span aria-hidden="true">{issue.state === "open" ? "◉" : "✓"}</span>
-                    <span class="visually-hidden">{issue.state}</span>
-                  </span>
-                </td>
-                <td class="col-issue">
-                  <a class="issue-title" href={`${base}/issues/${issue.number}`}>
-                    {issue.title}
-                  </a>
-                  <span class="issue-number muted">#{issue.number}</span>
-                  <div class="issue-labels">
-                    {issue.labels.map((label) => (
-                      <span class="label-chip" style={`--label:#${label.color}`}>
-                        {label.name}
-                      </span>
-                    ))}
-                  </div>
-                  <div class="board-mobile-meta muted">
-                    {issue.user?.login ?? "unknown"} ·{" "}
-                    {(issue.assignees ?? []).length > 0
-                      ? issue.assignees!.map((assignee) => assignee.login).join(", ")
-                      : "unassigned"}{" "}
-                    · <RelativeTime value={issue.updated_at} />
-                  </div>
-                </td>
-                <td class="col-reporter">
-                  <a href={`/users/${issue.user?.login ?? "unknown"}`}>
-                    {issue.user?.login ?? "unknown"}
-                  </a>
-                </td>
-                <td class="col-assignee">
-                  {(issue.assignees ?? []).length > 0 ? (
-                    issue.assignees!.map((assignee) => assignee.login).join(", ")
-                  ) : (
-                    <span class="muted">unassigned</span>
-                  )}
-                </td>
-                <td class="col-milestone">
-                  {issue.milestone ? issue.milestone.title : <span class="muted">—</span>}
-                </td>
-                <td class="col-comments">{issue.comments}</td>
-                <td class="col-updated">
-                  <RelativeTime value={issue.updated_at} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          }
+        >
+          {props.issues.map((issue) => (
+            <tr>
+              <td class="col-state">
+                <span class={`issue-state ${issue.state}`}>
+                  <span aria-hidden="true">{issue.state === "open" ? "◉" : "✓"}</span>
+                  <span class="visually-hidden">{issue.state}</span>
+                </span>
+              </td>
+              <td class="col-issue">
+                <a class="issue-title" href={`${base}/issues/${issue.number}`}>
+                  {issue.title}
+                </a>
+                <span class="issue-number muted">#{issue.number}</span>
+                <div class="issue-labels">
+                  {issue.labels.map((label) => (
+                    <span class="label-chip" style={`--label:#${label.color}`}>
+                      {label.name}
+                    </span>
+                  ))}
+                </div>
+                <div class="board-mobile-meta muted">
+                  {issue.user?.login ?? "unknown"} ·{" "}
+                  {(issue.assignees ?? []).length > 0
+                    ? issue.assignees!.map((assignee) => assignee.login).join(", ")
+                    : "unassigned"}{" "}
+                  · <RelativeTime value={issue.updated_at} />
+                </div>
+              </td>
+              <td class="col-reporter">
+                <a href={`/users/${issue.user?.login ?? "unknown"}`}>
+                  {issue.user?.login ?? "unknown"}
+                </a>
+              </td>
+              <td class="col-assignee">
+                {(issue.assignees ?? []).length > 0 ? (
+                  issue.assignees!.map((assignee) => assignee.login).join(", ")
+                ) : (
+                  <span class="muted">unassigned</span>
+                )}
+              </td>
+              <td class="col-milestone">
+                {issue.milestone ? issue.milestone.title : <span class="muted">—</span>}
+              </td>
+              <td class="col-comments">{issue.comments}</td>
+              <td class="col-updated">
+                <RelativeTime value={issue.updated_at} />
+              </td>
+            </tr>
+          ))}
+        </RepoBoard>
       )}
     </>
   );
@@ -3212,6 +3396,10 @@ export interface PullSummary {
   merged_at?: string | null;
   created_at: string;
   updated_at: string;
+  labels?: Array<{ name: string; color?: string }>;
+  assignees?: Array<{ login: string }>;
+  requested_reviewers?: Array<{ login: string }>;
+  comments?: number;
 }
 
 export function PullListPage(props: {
@@ -3237,38 +3425,104 @@ export function PullListPage(props: {
           </>
         }
       />
-      <div class="list-heading">
-        <div class="state-tabs">
-          <a class={props.state === "open" ? "state-tab active" : "state-tab"} href={`${base}/pulls`}>
-            Open
-          </a>
-          <a class={props.state === "closed" ? "state-tab active" : "state-tab"} href={`${base}/pulls?state=closed`}>
-            Closed
-          </a>
-        </div>
+      <div class="state-tabs">
+        <a
+          class={props.state === "open" ? "state-tab active" : "state-tab"}
+          href={`${base}/pulls`}
+          aria-current={props.state === "open" ? "page" : undefined}
+        >
+          Open
+        </a>
+        <a
+          class={props.state === "closed" ? "state-tab active" : "state-tab"}
+          href={`${base}/pulls?state=closed`}
+          aria-current={props.state === "closed" ? "page" : undefined}
+        >
+          Closed
+        </a>
       </div>
       {props.pulls.length === 0 ? (
         <Empty>No pull requests match this view.</Empty>
       ) : (
-        <ul class="issue-list">
-          {props.pulls.map((pull) => (
-            <li>
-              <span class={`issue-state ${pull.state === "open" ? "open" : "closed"}`}>
-                {pull.state === "merged" ? "⇥" : pull.state === "open" ? "◉" : "✓"}
-              </span>
-              <div class="issue-body">
-                <a class="issue-title" href={`${base}/pull/${pull.number}`}>
-                  {pull.title}
-                </a>
-                <div class="muted">
-                  #{pull.number} {pull.state} by {pull.user?.login ?? "unknown"} ·{" "}
-                  {pull.head.ref} → {pull.base.ref} · updated{" "}
+        <RepoBoard
+          caption={`${props.state === "open" ? "Open" : "Closed"} pull requests in ${props.repo.full_name}`}
+          head={
+            <tr>
+              <th scope="col">
+                <span class="visually-hidden">State</span>
+              </th>
+              <th scope="col">Pull request</th>
+              <th scope="col" class="col-reporter">Author</th>
+              <th scope="col" class="col-assignee">Assignee</th>
+              <th scope="col" class="col-milestone">Branches</th>
+              <th scope="col" class="col-comments">Reviews</th>
+              <th scope="col" class="col-updated">Updated</th>
+            </tr>
+          }
+        >
+          {props.pulls.map((pull) => {
+            const merged = pull.merged_at != null || pull.state === "merged";
+            const author = pull.user?.login ?? "unknown";
+            const reviewers = pull.requested_reviewers ?? [];
+            return (
+              <tr>
+                <td class="col-state">
+                  <span class={`issue-state ${merged ? "closed" : pull.state}`}>
+                    <span aria-hidden="true">
+                      {merged ? "⇥" : pull.state === "open" ? "◉" : "✓"}
+                    </span>
+                    <span class="visually-hidden">
+                      {merged ? "merged" : pull.state}
+                    </span>
+                  </span>
+                </td>
+                <td class="col-issue">
+                  <a class="issue-title" href={`${base}/pull/${pull.number}`}>
+                    {pull.title}
+                  </a>
+                  <span class="issue-number muted">#{pull.number}</span>
+                  {pull.draft ? <span class="pill">draft</span> : null}
+                  {pull.labels && pull.labels.length > 0 ? (
+                    <div class="issue-labels">
+                      {pull.labels.map((label) => (
+                        <span
+                          class="label-chip"
+                          style={label.color ? `--label:#${label.color}` : undefined}
+                        >
+                          {label.name}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div class="board-mobile-meta muted">
+                    {author} ·{" "}
+                    {reviewers.length > 0
+                      ? reviewers.map((reviewer) => reviewer.login).join(", ")
+                      : "no review requested"}{" "}
+                    · <RelativeTime value={pull.updated_at} />
+                  </div>
+                </td>
+                <td class="col-reporter">
+                  <a href={`/users/${author}`}>{author}</a>
+                </td>
+                <td class="col-assignee">
+                  {(pull.assignees ?? []).length > 0 ? (
+                    pull.assignees!.map((assignee) => assignee.login).join(", ")
+                  ) : (
+                    <span class="muted">unassigned</span>
+                  )}
+                </td>
+                <td class="col-milestone">
+                  <code>{pull.head.ref}</code> → <code>{pull.base.ref}</code>
+                </td>
+                <td class="col-comments">{reviewers.length}</td>
+                <td class="col-updated">
                   <RelativeTime value={pull.updated_at} />
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+                </td>
+              </tr>
+            );
+          })}
+        </RepoBoard>
       )}
     </>
   );
@@ -3423,7 +3677,12 @@ export function PullPage(props: {
             <Markdown source={props.pull.body || "_No description provided._"} />
           </article>
 
-          <h2>Changed files</h2>
+          <div class="list-heading">
+            <h2>Changed files</h2>
+            <a class="button" href={`${base}/pull/${props.pull.number}/files`}>
+              View changed files
+            </a>
+          </div>
           <ul class="changed-files">
             {props.files.map((file) => (
               <li>
@@ -3659,6 +3918,72 @@ export function PullPage(props: {
           <p class="muted">{props.pull.head.sha.slice(0, 7)} → {props.pull.base.sha.slice(0, 7)}</p>
         </aside>
       </div>
+    </>
+  );
+}
+
+export function PullFilesPage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  pull: { number: number; title: string; state: string };
+  files: Array<{
+    filename: string;
+    status: string;
+    additions: number;
+    deletions: number;
+    patch?: string;
+  }>;
+  /** The API refused the read, which is not the same as a diff with no files in it. */
+  refused?: boolean;
+}) {
+  const base = `/${props.repo.full_name}`;
+  const additions = props.files.reduce((sum, file) => sum + file.additions, 0);
+  const deletions = props.files.reduce((sum, file) => sum + file.deletions, 0);
+
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="pulls" />
+      <div class="list-heading">
+        <h1>
+          Changed files <span class="muted">#{props.pull.number}</span>
+        </h1>
+        <a class="button" href={`${base}/pull/${props.pull.number}`}>
+          Back to pull request
+        </a>
+      </div>
+      <p class="muted">
+        {props.pull.title} · {props.files.length}{" "}
+        {props.files.length === 1 ? "file" : "files"} changed · +{additions} −{deletions}
+      </p>
+
+      {props.refused ? (
+        <Empty>
+          This diff cannot be read from {props.repo.full_name}: the head branch is in another
+          repository. Fetch both and run <code>git diff</code>.
+        </Empty>
+      ) : props.files.length === 0 ? (
+        <Empty>This pull request changes no files.</Empty>
+      ) : (
+        props.files.map((file) => (
+          <section class="diff-file">
+            <div class="diff-file-head">
+              <span class={`status ${file.status}`}>{file.status}</span>
+              <code>{file.filename}</code>
+              <span class="muted">
+                +{file.additions} −{file.deletions}
+              </span>
+            </div>
+            {file.patch ? (
+              <pre class="diff-view">{file.patch}</pre>
+            ) : (
+              // The API omits `patch` for binary and oversized files; an empty box would
+              // read as "no change" rather than "nothing to show here".
+              <p class="muted">
+                No text diff: this file is binary, or its patch is too large to show.
+              </p>
+            )}
+          </section>
+        ))
+      )}
     </>
   );
 }
@@ -4885,29 +5210,31 @@ export function AdminPage(props: {
         {overview.store.records.length === 0 ? (
           <p class="muted">No collection has written a record yet.</p>
         ) : (
-          <table class="issue-board admin-table">
-            <caption class="visually-hidden">
-              Record collections in the data directory, largest first
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Collection</th>
-                <th scope="col" class="col-number">Records</th>
-                <th scope="col" class="col-number">Size</th>
-              </tr>
-            </thead>
-            <tbody>
-              {overview.store.records.map((record) => (
+          <div class="table-scroll">
+            <table class="issue-board admin-table">
+              <caption class="visually-hidden">
+                Record collections in the data directory, largest first
+              </caption>
+              <thead>
                 <tr>
-                  <td>
-                    <code>{record.name}</code>
-                  </td>
-                  <td class="col-number">{grouped(record.count)}</td>
-                  <td class="col-number">{sizeLabel(record.bytes)}</td>
+                  <th scope="col">Collection</th>
+                  <th scope="col" class="col-number">Records</th>
+                  <th scope="col" class="col-number">Size</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {overview.store.records.map((record) => (
+                  <tr>
+                    <td>
+                      <code>{record.name}</code>
+                    </td>
+                    <td class="col-number">{grouped(record.count)}</td>
+                    <td class="col-number">{sizeLabel(record.bytes)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
 
         {overview.store.records
@@ -5001,36 +5328,37 @@ export function AdminPage(props: {
             repository, an issue, a session.
           </p>
         ) : (
-          <table class="issue-board admin-table">
-            <caption class="visually-hidden">
-              {plural(props.users.total_count, "user", "users")}, with the groups and teams
-              that grant them access
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Login</th>
-                <th scope="col">Name</th>
-                <th scope="col">Email</th>
-                <th scope="col" class="drop-md">Groups</th>
-                <th scope="col" class="drop-md">Teams</th>
-                <th scope="col" class="col-number">Repositories</th>
-                <th scope="col" class="drop-sm col-number">Sessions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {props.users.users.map((user) => (
+          <div class="table-scroll">
+            <table class="issue-board admin-table">
+              <caption class="visually-hidden">
+                {plural(props.users.total_count, "user", "users")}, with the groups and teams
+                that grant them access
+              </caption>
+              <thead>
                 <tr>
-                  <td>
-                    <a href={`/users/${encodeURIComponent(user.login)}`}>{user.login}</a>
-                  </td>
-                  <td>{user.name ?? "—"}</td>
-                  <td>
-                    {user.primary_email ?? <span class="muted">no address</span>}
-                    {user.primary_email ? (
-                      <div class="muted">
-                        {user.verified ? "verified" : "not verified"}
-                        {user.emails > 1 ? ` · ${grouped(user.emails)} addresses` : ""}
-                      </div>
+                  <th scope="col">Login</th>
+                  <th scope="col">Name</th>
+                  <th scope="col">Email</th>
+                  <th scope="col" class="drop-md">Groups</th>
+                  <th scope="col" class="drop-md">Teams</th>
+                  <th scope="col" class="col-number">Repositories</th>
+                  <th scope="col" class="drop-sm col-number">Sessions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {props.users.users.map((user) => (
+                  <tr>
+                    <td>
+                      <a href={`/users/${encodeURIComponent(user.login)}`}>{user.login}</a>
+                    </td>
+                    <td>{user.name ?? "—"}</td>
+                    <td>
+                      {user.primary_email ?? <span class="muted">no address</span>}
+                      {user.primary_email ? (
+                        <div class="muted">
+                          {user.verified ? "verified" : "not verified"}
+                          {user.emails > 1 ? ` · ${grouped(user.emails)} addresses` : ""}
+          </div>
                     ) : null}
                   </td>
                   <td class="drop-md">{someNames(user.groups)}</td>
@@ -5041,6 +5369,7 @@ export function AdminPage(props: {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </section>
 
@@ -5051,39 +5380,41 @@ export function AdminPage(props: {
         ) : props.groups.groups.length === 0 ? (
           <p class="muted">No group has been created yet.</p>
         ) : (
-          <table class="issue-board admin-table">
-            <caption class="visually-hidden">
-              Groups, where their membership comes from, and what each one holds
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Key</th>
-                <th scope="col">Name</th>
-                <th scope="col" class="drop-md">Membership</th>
-                <th scope="col" class="col-number">Members</th>
-                <th scope="col" class="col-number">Admins</th>
-                <th scope="col" class="drop-sm col-number">Teams</th>
-                <th scope="col" class="drop-sm col-number">Repositories</th>
-              </tr>
-            </thead>
-            <tbody>
-              {props.groups.groups.map((group) => (
+          <div class="table-scroll">
+            <table class="issue-board admin-table">
+              <caption class="visually-hidden">
+                Groups, where their membership comes from, and what each one holds
+              </caption>
+              <thead>
                 <tr>
-                  <td>
-                    <a href={`/groups/${encodeURIComponent(group.key)}`}>{group.key}</a>
-                  </td>
-                  <td>{group.name}</td>
-                  <td class="drop-md">
-                    <span class="pill">{group.membership_source}</span>
-                  </td>
-                  <td class="col-number">{grouped(group.members)}</td>
-                  <td class="col-number">{grouped(group.admins)}</td>
-                  <td class="drop-sm col-number">{grouped(group.teams)}</td>
-                  <td class="drop-sm col-number">{grouped(group.repositories)}</td>
+                  <th scope="col">Key</th>
+                  <th scope="col">Name</th>
+                  <th scope="col" class="drop-md">Membership</th>
+                  <th scope="col" class="col-number">Members</th>
+                  <th scope="col" class="col-number">Admins</th>
+                  <th scope="col" class="drop-sm col-number">Teams</th>
+                  <th scope="col" class="drop-sm col-number">Repositories</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {props.groups.groups.map((group) => (
+                  <tr>
+                    <td>
+                      <a href={`/groups/${encodeURIComponent(group.key)}`}>{group.key}</a>
+                    </td>
+                    <td>{group.name}</td>
+                    <td class="drop-md">
+                      <span class="pill">{group.membership_source}</span>
+                    </td>
+                    <td class="col-number">{grouped(group.members)}</td>
+                    <td class="col-number">{grouped(group.admins)}</td>
+                    <td class="drop-sm col-number">{grouped(group.teams)}</td>
+                    <td class="drop-sm col-number">{grouped(group.repositories)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
@@ -5094,58 +5425,60 @@ export function AdminPage(props: {
         ) : props.repositories.length === 0 ? (
           <p class="muted">No repository exists yet.</p>
         ) : (
-          <table class="issue-board admin-table">
-            <caption class="visually-hidden">
-              Repositories, their visibility, and whether Git and the store both hold them
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Repository</th>
-                <th scope="col">Visibility</th>
-                <th scope="col">In Git</th>
-                <th scope="col" class="drop-md">Created by</th>
-                <th scope="col" class="drop-md">Updated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {props.repositories.map((repository) => (
+          <div class="table-scroll">
+            <table class="issue-board admin-table">
+              <caption class="visually-hidden">
+                Repositories, their visibility, and whether Git and the store both hold them
+              </caption>
+              <thead>
                 <tr>
-                  <td>
-                    <a href={`/${repository.key}`}>{repository.key}</a>
-                    {repository.description ? (
-                      <div class="muted">{repository.description}</div>
-                    ) : null}
-                  </td>
-                  <td>
-                    <span class={`pill ${repository.private ? "private" : "public"}`}>
-                      {repository.private ? "Private" : "Public"}
-                    </span>{" "}
-                    {repository.archived ? <span class="pill archived">Archived</span> : null}
-                  </td>
-                  <td>
-                    {repository.git_present ? (
-                      <span class="muted">present</span>
-                    ) : (
-                      // A repository the registry does not list answers every push with a
-                      // refusal, so the row has to say so rather than show a dash.
-                      <span class="console-alert">missing from Git</span>
-                    )}
-                    {repository.store_present ? null : (
-                      <div class="console-alert">no store record</div>
-                    )}
-                  </td>
-                  <td class="drop-md">
-                    <a href={`/users/${encodeURIComponent(repository.created_by)}`}>
-                      {repository.created_by}
-                    </a>
-                  </td>
-                  <td class="drop-md">
-                    <RelativeTime value={stampValue(repository.updated_at)} />
-                  </td>
+                  <th scope="col">Repository</th>
+                  <th scope="col">Visibility</th>
+                  <th scope="col">In Git</th>
+                  <th scope="col" class="drop-md">Created by</th>
+                  <th scope="col" class="drop-md">Updated</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {props.repositories.map((repository) => (
+                  <tr>
+                    <td>
+                      <a href={`/${repository.key}`}>{repository.key}</a>
+                      {repository.description ? (
+                        <div class="muted">{repository.description}</div>
+                      ) : null}
+                    </td>
+                    <td>
+                      <span class={`pill ${repository.private ? "private" : "public"}`}>
+                        {repository.private ? "Private" : "Public"}
+                      </span>{" "}
+                      {repository.archived ? <span class="pill archived">Archived</span> : null}
+                    </td>
+                    <td>
+                      {repository.git_present ? (
+                        <span class="muted">present</span>
+                      ) : (
+                        // A repository the registry does not list answers every push with a
+                        // refusal, so the row has to say so rather than show a dash.
+                        <span class="console-alert">missing from Git</span>
+                      )}
+                      {repository.store_present ? null : (
+                        <div class="console-alert">no store record</div>
+                      )}
+                    </td>
+                    <td class="drop-md">
+                      <a href={`/users/${encodeURIComponent(repository.created_by)}`}>
+                        {repository.created_by}
+                      </a>
+                    </td>
+                    <td class="drop-md">
+                      <RelativeTime value={stampValue(repository.updated_at)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
@@ -5303,46 +5636,47 @@ export function AuditLogPage(props: {
           </p>
         </Empty>
       ) : (
-        <table class="issue-board audit-board">
-          <caption class="muted" style="text-align:left">
-            {props.total} {props.total === 1 ? "record" : "records"}, newest first
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col" class="col-when">When</th>
-              <th scope="col" class="col-actor">Actor</th>
-              <th scope="col">Action</th>
-              <th scope="col" class="col-scope">Scope</th>
-              <th scope="col" class="col-address">From</th>
-            </tr>
-          </thead>
-          <tbody>
-            {props.entries.map((entry) => (
+        <div class="table-scroll">
+          <table class="issue-board audit-board">
+            <caption class="muted" style="text-align:left">
+              {props.total} {props.total === 1 ? "record" : "records"}, newest first
+            </caption>
+            <thead>
               <tr>
-                <td class="col-when">
-                  <time datetime={new Date(entry.at * 1000).toISOString()}>
-                    {new Date(entry.at * 1000).toISOString().replace("T", " ").slice(0, 16)}
-                  </time>
-                </td>
-                <td class="col-actor">
-                  {entry.actor.login ? (
-                    <a href={`/users/${entry.actor.login}`}>{entry.actor.login}</a>
-                  ) : (
-                    <span class="muted">system</span>
-                  )}
-                </td>
-                <td>
-                  <code>{entry.action}</code>
-                  {entry.target ? (
-                    <div class="audit-target muted">{entry.target}</div>
-                  ) : null}
-                  {entry.detail ? (
-                    <div class="audit-detail muted">
-                      {Object.entries(entry.detail)
-                        .slice(0, 4)
-                        .map(([key, value]) => `${key}=${String(value)}`)
-                        .join(" · ")}
-                    </div>
+                <th scope="col" class="col-when">When</th>
+                <th scope="col" class="col-actor">Actor</th>
+                <th scope="col">Action</th>
+                <th scope="col" class="col-scope">Scope</th>
+                <th scope="col" class="col-address">From</th>
+              </tr>
+            </thead>
+            <tbody>
+              {props.entries.map((entry) => (
+                <tr>
+                  <td class="col-when">
+                    <time datetime={new Date(entry.at * 1000).toISOString()}>
+                      {new Date(entry.at * 1000).toISOString().replace("T", " ").slice(0, 16)}
+                    </time>
+                  </td>
+                  <td class="col-actor">
+                    {entry.actor.login ? (
+                      <a href={`/users/${entry.actor.login}`}>{entry.actor.login}</a>
+                    ) : (
+                      <span class="muted">system</span>
+                    )}
+                  </td>
+                  <td>
+                    <code>{entry.action}</code>
+                    {entry.target ? (
+                      <div class="audit-target muted">{entry.target}</div>
+                    ) : null}
+                    {entry.detail ? (
+                      <div class="audit-detail muted">
+                        {Object.entries(entry.detail)
+                          .slice(0, 4)
+                          .map(([key, value]) => `${key}=${String(value)}`)
+                          .join(" · ")}
+        </div>
                   ) : null}
                 </td>
                 <td class="col-scope">
@@ -5355,6 +5689,7 @@ export function AuditLogPage(props: {
             ))}
           </tbody>
         </table>
+        </div>
       )}
 
       {lastPage > 1 ? (
@@ -5570,43 +5905,44 @@ export function GroupIssuesPage(props: {
           </p>
         </Empty>
       ) : (
-        <table class="issue-board group-board">
-          <caption class="visually-hidden">
-            {props.state} issues across {props.group.name || props.group.login}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">
-                <span class="visually-hidden">State</span>
-              </th>
-              <th scope="col">Issue</th>
-              <th scope="col" class="col-repo">Repository</th>
-              <th scope="col" class="col-assignee">Assignee</th>
-              <th scope="col" class="col-comments">Comments</th>
-              <th scope="col" class="col-updated">Updated</th>
-            </tr>
-          </thead>
-          <tbody>
-            {props.issues.map((issue) => (
+        <div class="table-scroll">
+          <table class="issue-board group-board">
+            <caption class="visually-hidden">
+              {props.state} issues across {props.group.name || props.group.login}
+            </caption>
+            <thead>
               <tr>
-                <td class="col-state">
-                  <span class={`issue-state ${issue.state}`}>
-                    <span aria-hidden="true">{issue.state === "open" ? "◉" : "✓"}</span>
-                    <span class="visually-hidden">{issue.state}</span>
-                  </span>
-                </td>
-                <td class="col-issue">
-                  <a class="issue-title" href={`/${issue.repo}/issues/${issue.number}`}>
-                    {issue.title}
-                  </a>
-                  <span class="issue-number muted">#{issue.number}</span>
-                  <div class="issue-labels">
-                    {issue.labels.map((label) => (
-                      <span class="label-chip" style={`--label:#${label.color}`}>
-                        {label.name}
-                      </span>
-                    ))}
-                  </div>
+                <th scope="col">
+                  <span class="visually-hidden">State</span>
+                </th>
+                <th scope="col">Issue</th>
+                <th scope="col" class="col-repo">Repository</th>
+                <th scope="col" class="col-assignee">Assignee</th>
+                <th scope="col" class="col-comments">Comments</th>
+                <th scope="col" class="col-updated">Updated</th>
+              </tr>
+            </thead>
+            <tbody>
+              {props.issues.map((issue) => (
+                <tr>
+                  <td class="col-state">
+                    <span class={`issue-state ${issue.state}`}>
+                      <span aria-hidden="true">{issue.state === "open" ? "◉" : "✓"}</span>
+                      <span class="visually-hidden">{issue.state}</span>
+                    </span>
+                  </td>
+                  <td class="col-issue">
+                    <a class="issue-title" href={`/${issue.repo}/issues/${issue.number}`}>
+                      {issue.title}
+                    </a>
+                    <span class="issue-number muted">#{issue.number}</span>
+                    <div class="issue-labels">
+                      {issue.labels.map((label) => (
+                        <span class="label-chip" style={`--label:#${label.color}`}>
+                          {label.name}
+                        </span>
+                      ))}
+        </div>
                   <div class="board-mobile-meta muted">
                     {issue.repo} · {issue.user?.login ?? "unknown"} ·{" "}
                     {issue.comments} comments
@@ -5630,6 +5966,7 @@ export function GroupIssuesPage(props: {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   );
@@ -5855,36 +6192,37 @@ export function RunsPage(props: {
           </p>
         </Empty>
       ) : (
-        <table class="issue-board runs-board">
-          <caption class="visually-hidden">Runs, newest first</caption>
-          <thead>
-            <tr>
-              <th scope="col"><span class="visually-hidden">Status</span></th>
-              <th scope="col">Run</th>
-              <th scope="col" class="col-repo">Commit</th>
-              <th scope="col" class="col-assignee">Event</th>
-              <th scope="col" class="col-updated">Started</th>
-            </tr>
-          </thead>
-          <tbody>
-            {props.runs.map((run) => (
+        <div class="table-scroll">
+          <table class="issue-board runs-board">
+            <caption class="visually-hidden">Runs, newest first</caption>
+            <thead>
               <tr>
-                <td class="col-state">
-                  <span class={`issue-state ${run.status === "success" ? "closed" : "open"}`}>
-                    <span aria-hidden="true">
-                      {run.status === "success" ? "✓" : run.status === "failure" ? "✕" : "◉"}
+                <th scope="col"><span class="visually-hidden">Status</span></th>
+                <th scope="col">Run</th>
+                <th scope="col" class="col-repo">Commit</th>
+                <th scope="col" class="col-assignee">Event</th>
+                <th scope="col" class="col-updated">Started</th>
+              </tr>
+            </thead>
+            <tbody>
+              {props.runs.map((run) => (
+                <tr>
+                  <td class="col-state">
+                    <span class={`issue-state ${run.status === "success" ? "closed" : "open"}`}>
+                      <span aria-hidden="true">
+                        {run.status === "success" ? "✓" : run.status === "failure" ? "✕" : "◉"}
+                      </span>
+                      <span class="visually-hidden">{run.status}</span>
                     </span>
-                    <span class="visually-hidden">{run.status}</span>
-                  </span>
-                </td>
-                <td>
-                  <a class="issue-title" href={`${base}/runs/${run.number}`}>
-                    #{run.number}
-                  </a>
-                  <div class="muted">
-                    {run.job_count} {run.job_count === 1 ? "job" : "jobs"} ·{" "}
-                    <Duration from={run.started_at} to={run.completed_at} />
-                  </div>
+                  </td>
+                  <td>
+                    <a class="issue-title" href={`${base}/runs/${run.number}`}>
+                      #{run.number}
+                    </a>
+                    <div class="muted">
+                      {run.job_count} {run.job_count === 1 ? "job" : "jobs"} ·{" "}
+                      <Duration from={run.started_at} to={run.completed_at} />
+        </div>
                 </td>
                 <td class="col-repo">
                   <code>{run.sha.slice(0, 7)}</code> {run.ref.replace("refs/heads/", "")}
@@ -5897,6 +6235,7 @@ export function RunsPage(props: {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </>
   );
@@ -6106,46 +6445,47 @@ export function DashboardPage(props: {
           </p>
         </Empty>
       ) : (
-        <table class="issue-board dashboard-board">
-          <caption class="visually-hidden">
-            {props.state} {noun}s, {props.active}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">
-                <span class="visually-hidden">State</span>
-              </th>
-              <th scope="col">{props.kind === "issues" ? "Issue" : "Pull request"}</th>
-              <th scope="col" class="col-repo">Repository</th>
-              <th scope="col" class="col-updated">Updated</th>
-            </tr>
-          </thead>
-          <tbody>
-            {props.items.map((item) => (
+        <div class="table-scroll">
+          <table class="issue-board dashboard-board">
+            <caption class="visually-hidden">
+              {props.state} {noun}s, {props.active}
+            </caption>
+            <thead>
               <tr>
-                <td class="col-state">
-                  <span class={`issue-state ${item.state === "open" ? "open" : "closed"}`}>
-                    <span aria-hidden="true">
-                      {item.state === "open" ? "◉" : item.state === "merged" ? "⤵" : "✓"}
-                    </span>
-                    <span class="visually-hidden">{item.state}</span>
-                  </span>
-                </td>
-                <td class="col-issue">
-                  <a
-                    class="issue-title"
-                    href={`/${item.repo}/${item.kind === "issue" ? "issues" : "pull"}/${item.number}`}
-                  >
-                    {item.title}
-                  </a>
-                  <span class="issue-number muted">#{item.number}</span>
-                  <div class="issue-labels">
-                    {item.labels.map((label) => (
-                      <span class="label-chip" style={`--label:#${label.color}`}>
-                        {label.name}
+                <th scope="col">
+                  <span class="visually-hidden">State</span>
+                </th>
+                <th scope="col">{props.kind === "issues" ? "Issue" : "Pull request"}</th>
+                <th scope="col" class="col-repo">Repository</th>
+                <th scope="col" class="col-updated">Updated</th>
+              </tr>
+            </thead>
+            <tbody>
+              {props.items.map((item) => (
+                <tr>
+                  <td class="col-state">
+                    <span class={`issue-state ${item.state === "open" ? "open" : "closed"}`}>
+                      <span aria-hidden="true">
+                        {item.state === "open" ? "◉" : item.state === "merged" ? "⤵" : "✓"}
                       </span>
-                    ))}
-                  </div>
+                      <span class="visually-hidden">{item.state}</span>
+                    </span>
+                  </td>
+                  <td class="col-issue">
+                    <a
+                      class="issue-title"
+                      href={`/${item.repo}/${item.kind === "issue" ? "issues" : "pull"}/${item.number}`}
+                    >
+                      {item.title}
+                    </a>
+                    <span class="issue-number muted">#{item.number}</span>
+                    <div class="issue-labels">
+                      {item.labels.map((label) => (
+                        <span class="label-chip" style={`--label:#${label.color}`}>
+                          {label.name}
+                        </span>
+                      ))}
+        </div>
                 </td>
                 <td class="col-repo">{item.repo}</td>
                 <td class="col-updated">
@@ -6156,6 +6496,7 @@ export function DashboardPage(props: {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </>
   );

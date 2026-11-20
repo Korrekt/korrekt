@@ -80,6 +80,7 @@ import {
   ReleasesPage,
   PullListPage,
   PullPage,
+  PullFilesPage,
   RepoPage,
   RepoSettingsPage,
   refPath,
@@ -3710,6 +3711,51 @@ export function createWeb(deps: WebDeps): Hono {
     );
   });
 
+  /**
+   * The page behind the pull request's "Changed files" link. `gh` reads the same
+   * `/pulls/:number/files` resource; this renders the patches it returns.
+   */
+  web.get("/:owner/:repo/pull/:number/files", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    const pull = await apiJson<{ number: number; title: string; state: string }>(
+      c,
+      `/repos/${key}/pulls/${number}`,
+    );
+    if (!repo || !pull) {
+      return fail(c, 404, "Pull request not found.", {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
+    // `undefined` is the API refusing the read (a head in another repository), which is not
+    // an empty diff: the page has to say "cannot read" rather than "no changes".
+    const answer = await apiJson<
+      Array<{
+        filename: string;
+        status: string;
+        additions: number;
+        deletions: number;
+        patch?: string;
+      }>
+    >(c, `/repos/${key}/pulls/${number}/files`);
+
+    return c.render(
+      <PullFilesPage
+        repo={repo}
+        pull={pull}
+        files={answer ?? []}
+        refused={answer === undefined}
+      />,
+      {
+      title: `Files in #${number}`,
+      viewer: login ? { login } : null,
+    });
+  });
+
   web.post("/:owner/:repo/pull/:number/enqueue", async (c) => {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const number = c.req.param("number");
@@ -3745,7 +3791,7 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/${key}/pull/${number}`, 303);
   });
 
-  web.get("/:owner/:repo/runs", async (c) => {
+  const runsList = async (c: WebContext) => {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
@@ -3769,9 +3815,14 @@ export function createWeb(deps: WebDeps): Hono {
       />,
       { title: `${key} runs`, viewer: login ? { login } : null },
     );
-  });
+  };
 
-  web.post("/:owner/:repo/runs", async (c) => {
+  web.get("/:owner/:repo/runs", runsList);
+  // `gh` and editor integrations deep-link `/actions`, and the tab already calls this
+  // "Actions"; both URLs answer so neither vocabulary is a 404.
+  web.get("/:owner/:repo/actions", runsList);
+
+  const startRun = async (c: WebContext) => {
     if (!(await viewer(c))) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const response = await apiCall(c, `/repos/${key}/runs`, {
@@ -3788,9 +3839,12 @@ export function createWeb(deps: WebDeps): Hono {
       return c.text(`${body.message ?? "Could not start the pipeline."}${detail}\n`, response.status as never);
     }
     return c.redirect(`/${key}/runs?status=queued`, 303);
-  });
+  };
 
-  web.get("/:owner/:repo/runs/:number/artifacts/:artifactId", async (c) => {
+  web.post("/:owner/:repo/runs", startRun);
+  web.post("/:owner/:repo/actions", startRun);
+
+  const downloadArtifact = async (c: WebContext) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
@@ -3807,9 +3861,12 @@ export function createWeb(deps: WebDeps): Hono {
       "content-disposition":
         response.headers.get("content-disposition") ?? 'attachment; filename="artifact.zip"',
     });
-  });
+  };
 
-  web.get("/:owner/:repo/runs/:number", async (c) => {
+  web.get("/:owner/:repo/runs/:number/artifacts/:artifactId", downloadArtifact);
+  web.get("/:owner/:repo/actions/:number/artifacts/:artifactId", downloadArtifact);
+
+  const showRun = async (c: WebContext) => {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
@@ -3861,7 +3918,10 @@ export function createWeb(deps: WebDeps): Hono {
       />,
       { title: `Run #${run.number}`, viewer: login ? { login } : null },
     );
-  });
+  };
+
+  web.get("/:owner/:repo/runs/:number", showRun);
+  web.get("/:owner/:repo/actions/:number", showRun);
 
   web.get("/:owner/:repo/merge-queue", async (c) => {
     const login = await viewer(c);
@@ -4237,24 +4297,58 @@ export function createWeb(deps: WebDeps): Hono {
       });
     }
 
-    const branches = (await apiJson<Array<{ name: string }>>(c, `/repos/${key}/branches`)) ?? [];
-    let readme: string | null = null;
+    // The landing page is the repository: refs, the head commit, the tree, then the README.
+    // Reading the root listing first means the README is one request instead of three
+    // guesses, and the tree comes free with it.
+    const [branches, tags, listing] = await Promise.all([
+      apiJson<Array<{ name: string }>>(c, `/repos/${key}/branches`),
+      apiJson<Array<{ name: string }>>(c, `/repos/${key}/tags`),
+      apiJson<Array<{ name: string; path: string; type: string }>>(c, `/repos/${key}/contents`),
+    ]);
 
-    for (const candidate of ["README.md", "readme.md", "README"]) {
+    const ref = repo.default_branch ?? "main";
+    const refs = branches ?? [];
+    const entries = (listing ?? []).sort((left, right) => {
+      const dir = Number(right.type === "dir") - Number(left.type === "dir");
+      return dir !== 0 ? dir : left.name.localeCompare(right.name);
+    });
+
+    const readmeEntry = entries.find(
+      (entry) => entry.type === "file" && /^readme(\.(md|markdown|txt))?$/i.test(entry.name),
+    );
+    let readme: string | null = null;
+    if (readmeEntry) {
       const contents = await apiJson<{ content?: string }>(
         c,
-        `/repos/${key}/contents/${candidate}`,
+        `/repos/${key}/contents/${readmeEntry.path}`,
       );
       if (contents?.content) {
         readme = new TextDecoder().decode(Uint8Array.fromBase64(contents.content));
-        break;
       }
     }
 
-    return c.render(<RepoPage repo={repo} readme={readme} branches={branches} />, {
-      title: repo.full_name,
-      viewer: login ? { login } : null,
-    });
+    // An empty repository has no commit to show, which is different from a failed read:
+    // the API answers 409 there and the page says "empty" rather than "not found".
+    const head =
+      (await apiJson<
+        Array<{ sha: string; commit: { message: string; author: { name: string; date: string } } }>
+      >(c, `/repos/${key}/commits?sha=${encodeURIComponent(ref)}&per_page=1`))?.[0] ?? null;
+
+    return c.render(
+      <RepoPage
+        repo={repo}
+        readme={readme}
+        branches={refs}
+        tags={tags ?? []}
+        entries={entries}
+        head={head}
+        readmeName={readmeEntry?.name ?? null}
+      />,
+      {
+        title: repo.full_name,
+        viewer: login ? { login } : null,
+      },
+    );
   });
 
   // Starring and watching write through the REST routes, so the UI and `gh` cannot
@@ -4854,6 +4948,46 @@ export function createWeb(deps: WebDeps): Hono {
     web.get(`/:owner/:repo/${area}/*`, showDeleteRef(kind));
     web.post(`/:owner/:repo/${area}/*`, deleteRef(kind));
   }
+
+  /**
+   * GitHub's bare `/compare` is a ref picker, not a 404. The base defaults to the default
+   * branch; the picker posts back here and a chosen head redirects to the `base...head`
+   * view, so one URL shape is the one to bookmark.
+   */
+  web.get("/:owner/:repo/compare", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) {
+      return fail(c, 404, "Repository not found.", {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
+    const base = c.req.query("base")?.trim() || repo.default_branch || "main";
+    const head = c.req.query("head")?.trim() ?? "";
+    if (head) {
+      return c.redirect(`/${key}/compare/${refPath(base)}...${refPath(head)}`, 303);
+    }
+
+    const branches =
+      (await apiJson<Array<{ name: string }>>(c, `/repos/${key}/branches`)) ?? [];
+    return c.render(
+      <ComparePage
+        repo={repo}
+        base={base}
+        head=""
+        status="pick"
+        ahead={0}
+        commits={[]}
+        files={[]}
+        canWrite={repo.permissions?.push === true}
+        branches={branches}
+      />,
+      { title: `Compare ${base}`, viewer: login ? { login } : null },
+    );
+  });
 
   /**
    * `base...head`, read through `/repos/:key/compare` — the same resource `gh` uses, so

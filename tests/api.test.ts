@@ -441,6 +441,166 @@ describe("web UI", () => {
   });
 });
 
+describe("repository routes", () => {
+  async function signedIn(app: ReturnType<typeof fixture>["app"]): Promise<string> {
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        login: "octocat",
+        sub: "user-1",
+        groups: "korrekt:acme:write",
+      }).toString(),
+      redirect: "manual",
+    });
+    return (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  }
+
+  test("the repository name is the only h1, and the README heading steps below it", async () => {
+    const { app } = fixture();
+    const cookie = await signedIn(app);
+
+    const page = await (await app.request("/acme/widgets", { headers: { cookie } })).text();
+    // A second h1 in the README made the content outrank the repository it sits in.
+    expect(page.match(/<h1\b/g) ?? []).toHaveLength(1);
+    expect(page).toContain("<h1>widgets</h1>");
+    expect(page).toContain("<h2>widgets</h2>");
+  });
+
+  test("`/actions` answers exactly as `/runs` does", async () => {
+    const { app, store } = fixture();
+    const cookie = await signedIn(app);
+
+    store.repo("acme/widgets").runs.put(
+      {
+        id: "run-1",
+        version: 1,
+        repo: "acme/widgets",
+        number: 1,
+        sha: COMMIT,
+        ref: "refs/heads/main",
+        event: "workflow_dispatch",
+        status: "queued",
+        createdAt: NOW,
+        createdBy: "octocat",
+        jobCount: 0,
+      },
+      0,
+    );
+
+    const list = await app.request("/acme/widgets/actions", { headers: { cookie } });
+    const runs = await app.request("/acme/widgets/runs", { headers: { cookie } });
+    expect(list.status).toBe(200);
+    // The only difference is the header's "back to this page after a theme change".
+    expect((await list.text()).replaceAll("/acme/widgets/actions", "/acme/widgets/runs")).toBe(
+      await runs.text(),
+    );
+
+    const detail = await app.request("/acme/widgets/actions/1", { headers: { cookie } });
+    expect(detail.status).toBe(200);
+    expect(await detail.text()).toContain("Run #1");
+  });
+
+  test("bare `/compare` is a ref picker, and a chosen head redirects to the canonical URL", async () => {
+    const { app } = fixture();
+    const cookie = await signedIn(app);
+
+    const bare = await app.request("/acme/widgets/compare", { headers: { cookie } });
+    expect(bare.status).toBe(200);
+    const page = await bare.text();
+    expect(page).toContain("Comparing changes");
+    expect(page).toContain("Choose a branch");
+    expect(page).toContain('name="head"');
+    // The old behaviour answered a 404 with a sentence about needing two refs.
+    expect(page).not.toContain("A comparison needs two refs");
+
+    const chosen = await app.request("/acme/widgets/compare?base=main&head=feature", {
+      headers: { cookie },
+      redirect: "manual",
+    });
+    expect(chosen.status).toBe(303);
+    expect(chosen.headers.get("location")).toBe("/acme/widgets/compare/main...feature");
+  });
+
+  test("pull requests use the issue board's table, not a second list design", async () => {
+    const { app, store } = fixture();
+    const cookie = await signedIn(app);
+
+    store.repo("acme/widgets").pulls.put(
+      {
+        id: "1",
+        version: 1,
+        number: 1,
+        title: "Change",
+        body: "",
+        state: "open",
+        draft: false,
+        author: { sub: "user-1", login: "octocat" },
+        headRef: "feature",
+        headSha: COMMIT,
+        baseRef: "main",
+        baseSha: COMMIT,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    await app.request("/acme/widgets/issues", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ title: "A bug" }).toString(),
+    });
+
+    const pulls = await (await app.request("/acme/widgets/pulls", { headers: { cookie } })).text();
+    const issues = await (
+      await app.request("/acme/widgets/issues", { headers: { cookie } })
+    ).text();
+
+    expect(pulls).toContain('<table class="issue-board">');
+    expect(issues).toContain('<table class="issue-board">');
+    expect(pulls).not.toContain('class="issue-list"');
+    // The frame and the column classes are shared, so both drop columns at the same widths.
+    expect(pulls).toContain('class="col-reporter"');
+    expect(pulls).toContain('class="board-mobile-meta muted"');
+    expect(pulls).toContain('href="/acme/widgets/pull/1"');
+  });
+
+  test("the pull request files page renders each patch", async () => {
+    const { app, store } = fixture();
+    const cookie = await signedIn(app);
+
+    store.repo("acme/widgets").pulls.put(
+      {
+        id: "1",
+        version: 1,
+        number: 1,
+        title: "Change",
+        body: "",
+        state: "open",
+        draft: false,
+        author: { sub: "user-1", login: "octocat" },
+        headRef: "feature",
+        headSha: COMMIT,
+        baseRef: "main",
+        baseSha: COMMIT,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    const files = await app.request("/acme/widgets/pull/1/files", { headers: { cookie } });
+    expect(files.status).toBe(200);
+    const page = await files.text();
+    expect(page).toContain("Changed files");
+    expect(page).toContain("README.md");
+    expect(page).toContain('class="diff-file"');
+    expect(page).toContain('<pre class="diff-view">');
+    expect(page).toContain("+1");
+  });
+});
+
 describe("anonymous read", () => {
   test("a public repository is readable without a credential", async () => {
     const { app } = fixture();

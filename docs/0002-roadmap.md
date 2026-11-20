@@ -129,11 +129,11 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Feature | Status |
 |---|---|
 | GitHub-like shell: header, tabs, navigation | ✅ |
-| Repository list and landing pages | ✅ |
+| Repository list and landing pages | ✅ the landing page is the repository: a ref picker over branches and tags, the head commit, the file tree, then the README (D48); the list is a ruled ledger, not a stack of cards |
 | File browser, blame | ✅ file browser and bounded blame |
 | Commit list and diff views | ✅ commit list, changed files and inline unified diff |
 | Issue list and issue page | ✅ |
-| Pull request conversation, files, reviews and merge box | ✅ |
+| Pull request conversation, files, reviews and merge box | ✅ the merge rail is sticky so it cannot scroll away; `/pull/:n/files` renders the real diff per file, and says the diff is unreadable rather than empty when the head lives in another repository |
 | Settings pages | ✅ user settings (profile with avatar upload, emails with verification, sessions with sign-out-everywhere, notifications, appearance, tokens); project settings split into General (description, website, topics, visibility), Branches, Webhooks and a Danger zone; group settings with avatar, roster, membership source and deletion |
 | Profile depth | ✅ real follower/following counters with follow/unfollow, a `login/login` profile README, and account export (account deletion refuses while you are a group's last admin) |
 
