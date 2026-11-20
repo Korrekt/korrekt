@@ -77,6 +77,40 @@ Two consequences worth remembering:
   announces "saved" without stealing focus; errors the person must act on stay inline
   next to the field.
 
+## Icons and chrome
+
+- **There is no icon package.** Hono is the only runtime dependency (D22), and an icon
+  library would arrive with a thousand shapes the product will never use.
+  `src/web/icons.tsx` holds the set: sixteen-unit grid, 1.75 stroke, square caps, no
+  rounding — the same language as the 2px rules.
+- **An icon is never the only label.** It is `aria-hidden`; the name comes from the link's
+  text or a `visually hidden` span inside it ("Notifications", "Switch to light theme",
+  "Create new"). The bell is the only textless control in the header, and it keeps the
+  name in the accessibility tree.
+- State marks inside tables (the open circle, the check, the cross) stay as type: they are
+  read as characters, they colour with `currentColor`, and they scale with the row.
+
+## The header
+
+The shell is GitHub's shape, with our own furniture:
+
+| Position | Control | Why |
+|---|---|---|
+| Left | logo, then search | Search is the one thing people reach for first |
+| Right | **Create** menu (`+`), Issues, Pull requests, Groups, bell, account menu, theme | "New" was a link to *new repository*, which is a lie: the menu offers repository, issue and group, and each is a page that can explain itself |
+| End | theme switch | A display preference should be one click from every page |
+
+- The create menu is a `<details>`: it opens with a click or the keyboard, and every entry
+  is a plain link, so it works with scripts blocked.
+- **New issue** is a chooser page (`/new/issue`) because an issue has no meaning outside a
+  repository. It lists only repositories the viewer can push to, and says how many were
+  left out because they are archived.
+- **New group** is a page (`/groups/new`), not a disclosure on the list: the list page
+  keeps a single button, and the page explains the requirement when the viewer has no
+  claim that can create one.
+- The account menu carries "Your repositories" and "Your groups" before the settings
+  entries, because those are destinations, not configuration.
+
 ## Structure
 
 - One `<h1>` per page, set by `PageHeader`; sections use `<h2>`.
@@ -137,7 +171,9 @@ at 1024px, 390px and 320px, in both themes:
 - exactly one `<h1>` per page;
 - no image without an `alt`, no button or link without an accessible name, every visible
   field labelled (the only unlabelled inputs are `type="hidden"`);
-- no horizontal scroll at 320px (which is 400% zoom on a 1280px window);
+- no horizontal scroll at 320px (which is 400% zoom on a 1280px window); rendered
+  markdown scrolls inside the README card, so a wide table or an unbroken command line
+  cannot push the page sideways;
 - measured text contrast: body 17.93:1, headings 19.80:1, links 4.77:1, white on the
   green badge 4.72:1, current tab 15.65:1 in light; 19.26:1, 9.01:1, 4.72:1, 15.65:1 in
   dark;
@@ -148,6 +184,9 @@ at 1024px, 390px and 320px, in both themes:
 
 - The repository tab strip scrolls horizontally at 320px; it is a labelled nav, so a
   keyboard user can still reach every tab.
+- On a phone the header wraps to three rows and stops being sticky, because a wrapped
+  sticky header would cover a fifth of the screen. The account name is hidden below
+  560px; the avatar keeps the menu.
 - The theme is a per-browser cookie, set from the header switch or Settings →
   Appearance, with System as the default. There is no per-account preference, so signing
   in on a new browser starts at System.

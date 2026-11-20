@@ -1,5 +1,7 @@
 import type { Child } from "hono/jsx";
 
+import { Icon } from "./icons";
+
 declare module "hono" {
   interface ContextRenderer {
     (
@@ -71,7 +73,7 @@ export function Layout(props: {
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#000000" />
         <title>{title}</title>
-        <link rel="stylesheet" href="/assets/app.css?v=56" />
+        <link rel="stylesheet" href="/assets/app.css?v=61" />
       </head>
       <body class={props.bare ? "auth-body" : undefined}>
         {props.bare ? (
@@ -101,20 +103,48 @@ export function Layout(props: {
               <nav class="header-nav" aria-label="Account and workspace">
                 {props.viewer ? (
                   <>
-                    <a href="/new">New</a>
+                    {/* "New" is a menu, not a link: the thing you want to create is not
+                        always a repository. */}
+                    <details class="create-menu">
+                      <summary class="create-summary">
+                        <Icon name="plus" />
+                        <span class="visually-hidden">Create new</span>
+                        <Icon name="chevron-down" size={12} class="chevron" />
+                      </summary>
+                      <div class="create-panel">
+                        <a href="/new">
+                          <Icon name="repo" />
+                          <span>New repository</span>
+                        </a>
+                        <a href="/new/issue">
+                          <Icon name="issue" />
+                          <span>New issue</span>
+                        </a>
+                        <a href="/groups/new">
+                          <Icon name="group" />
+                          <span>New group</span>
+                        </a>
+                      </div>
+                    </details>
                     <a href="/issues">Issues</a>
                     <a href="/pulls">Pull requests</a>
                     <a href="/groups">Groups</a>
-                    <a href="/notifications">Notifications</a>
+                    <a class="icon-link" href="/notifications" title="Notifications">
+                      <Icon name="bell" />
+                      <span class="visually-hidden">Notifications</span>
+                    </a>
                     <details class="account-menu">
                       <summary class="account-summary">
                         <span class="avatar" aria-hidden="true">
                           {props.viewer.login.slice(0, 1).toUpperCase()}
                         </span>
-                        <span>{props.viewer.login}</span>
+                        <span class="account-login">{props.viewer.login}</span>
+                        <Icon name="chevron-down" size={12} class="chevron" />
                       </summary>
                       <div class="account-panel">
                         <a href={`/users/${props.viewer.login}`}>Your profile</a>
+                        <a href="/">Your repositories</a>
+                        <a href="/groups">Your groups</a>
                         <a href="/settings/profile">Settings</a>
                         <a href="/settings/tokens">Access tokens</a>
                         <form method="post" action="/logout">
@@ -133,8 +163,8 @@ export function Layout(props: {
                   <input type="hidden" name="theme" value={nextTheme} />
                   <button type="submit" class="theme-button">
                     <span class="theme-icon" aria-hidden="true">
-                      <span class="theme-sun">☀</span>
-                      <span class="theme-moon">☾</span>
+                      <Icon name="sun" class="theme-sun" />
+                      <Icon name="moon" class="theme-moon" />
                     </span>
                     <span class="visually-hidden theme-label">
                       {props.theme ? `Switch to ${nextTheme} theme` : "Switch colour theme"}

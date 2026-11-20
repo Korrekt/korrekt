@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 
 import { renderMarkdown } from "../lib/markdown";
+import { Icon } from "./icons";
 
 export interface RepoSummary {
   full_name: string;
@@ -18,6 +19,7 @@ export interface RepoSummary {
   topics?: string[];
   viewer_starred?: boolean;
   viewer_watching?: boolean;
+  permissions?: { admin?: boolean; push?: boolean; pull?: boolean };
 }
 
 /**
@@ -445,6 +447,106 @@ export function AppearancePage(props: {
   );
 }
 
+/**
+ * "New issue" from anywhere. An issue only exists inside a repository, so the honest thing
+ * to do is ask which one — listed only where the viewer may actually open it.
+ */
+export function PickIssueRepoPage(props: {
+  repos: Array<{ full_name: string; private?: boolean }>;
+  archived: number;
+}) {
+  return (
+    <>
+      <PageHeader
+        title="New issue"
+        description="Pick the repository the issue belongs to. You can open one wherever you can push."
+      />
+      {props.repos.length === 0 ? (
+        <Empty>
+          <p>There is nowhere to open an issue yet.</p>
+          <p class="muted">
+            Create a repository first, or ask a group administrator for write access to one.
+          </p>
+        </Empty>
+      ) : (
+        <ul class="repo-list">
+          {props.repos.map((repo) => (
+            <li>
+              <div>
+                <a class="repo-name" href={`/${repo.full_name}/issues/new`}>
+                  {repo.full_name}
+                </a>
+                <span class={repo.private ? "pill private" : "pill public"}>
+                  {repo.private ? "Private" : "Public"}
+                </span>
+              </div>
+              <div class="repo-meta">
+                <a href={`/${repo.full_name}/issues/new`}>New issue</a>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {props.archived > 0 ? (
+        <p class="muted">
+          {props.archived} archived {props.archived === 1 ? "repository is" : "repositories are"} left
+          out: an archived repository is read-only.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** Creating a group is one form on its own page, reachable from the header menu. */
+export function NewGroupPage(props: { canCreate: boolean; login: string | null }) {
+  return (
+    <>
+      <PageHeader
+        title="New group"
+        description="A group owns repositories and teams. There are no sub-groups: one level, always."
+      />
+      {props.canCreate ? (
+        <form method="post" action="/groups" class="stack">
+          <label>
+            Group key
+            <input
+              name="key"
+              required
+              placeholder="acme"
+              pattern="[a-z0-9][a-z0-9._\-]*"
+              aria-describedby="group-key-hint"
+            />
+          </label>
+          <p class="hint" id="group-key-hint">
+            One path segment, and it becomes the owner in every clone URL: lowercase
+            letters, digits, dots and dashes.
+          </p>
+          <label>
+            Display name
+            <input name="name" placeholder="Acme" />
+          </label>
+          <label>
+            Description
+            <input name="description" placeholder="What this group works on" />
+          </label>
+          <button class="button primary" type="submit">
+            Create group
+          </button>
+        </form>
+      ) : (
+        <Empty>
+          <p>Creating a group needs administrator access on this installation.</p>
+          <p class="muted">
+            {props.login
+              ? "Ask an administrator to create it, or to give you the group's write claim."
+              : "Sign in with an account that has it."}
+          </p>
+        </Empty>
+      )}
+    </>
+  );
+}
+
 export interface GroupSummary {
   login: string;
   name: string;
@@ -467,29 +569,14 @@ export function GroupsPage(props: { groups: GroupSummary[]; canCreate: boolean }
       <PageHeader
         title="Groups"
         description="A group owns repositories and teams. There are no sub-groups: one level, always."
+        actions={
+          props.canCreate ? (
+            <a class="button primary" href="/groups/new">
+              New group
+            </a>
+          ) : null
+        }
       />
-      {props.canCreate ? (
-        <details class="panel">
-          <summary class="button">New group</summary>
-          <form method="post" action="/groups" class="stack">
-            <label>
-              Group key
-              <input name="key" required placeholder="acme" pattern="[a-z0-9][a-z0-9._\-]*" />
-            </label>
-            <label>
-              Display name
-              <input name="name" placeholder="Acme" />
-            </label>
-            <label>
-              Description
-              <input name="description" placeholder="What this group works on" />
-            </label>
-            <button class="button primary" type="submit">
-              Create group
-            </button>
-          </form>
-        </details>
-      ) : null}
       {props.groups.length === 0 ? (
         <Empty>No groups yet. A group appears once it owns a repository.</Empty>
       ) : (
@@ -1316,7 +1403,7 @@ export function RepoHeader(props: { repo: RepoSummary; active: string }) {
       <div class="repo-heading">
         <div class="repo-title">
           <span class="repo-icon" aria-hidden="true">
-            ▦
+            <Icon name="repo" size={20} />
           </span>
           <a href={`/${props.repo.full_name.split("/")[0]}`}>
             {props.repo.full_name.split("/")[0]}
@@ -1332,14 +1419,14 @@ export function RepoHeader(props: { repo: RepoSummary; active: string }) {
           <div class="repo-actions">
             <form method="post" action={`${base}/${props.repo.viewer_starred ? "unstar" : "star"}`}>
               <button type="submit" aria-pressed={props.repo.viewer_starred}>
-                <span aria-hidden="true">{props.repo.viewer_starred ? "★" : "☆"}</span>
+                <Icon name={props.repo.viewer_starred ? "star-solid" : "star"} />
                 {props.repo.viewer_starred ? "Starred" : "Star"}
                 <span class="count">{props.repo.stargazers_count ?? 0}</span>
               </button>
             </form>
             <form method="post" action={`${base}/${props.repo.viewer_watching ? "unwatch" : "watch"}`}>
               <button type="submit" aria-pressed={props.repo.viewer_watching}>
-                <span aria-hidden="true">{props.repo.viewer_watching ? "◉" : "◎"}</span>
+                <Icon name={props.repo.viewer_watching ? "eye-solid" : "eye"} />
                 {props.repo.viewer_watching ? "Watching" : "Watch"}
               </button>
             </form>

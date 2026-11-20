@@ -1089,6 +1089,78 @@ describe("profiles and appearance", () => {
   });
 });
 
+describe("header and creation entry points", () => {
+  async function signIn(app: ReturnType<typeof fixture>["app"], groups = "korrekt:acme:write") {
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ login: "octocat", sub: "user-1", groups }).toString(),
+      redirect: "manual",
+    });
+    return (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  }
+
+  test("the header offers a menu of things to create, not one link", async () => {
+    const { app } = fixture();
+    const cookie = await signIn(app);
+    const markup = await (await app.request("/", { headers: { cookie } })).text();
+
+    expect(markup).toContain('class="create-menu"');
+    expect(markup).toContain('href="/new"');
+    expect(markup).toContain('href="/new/issue"');
+    expect(markup).toContain('href="/groups/new"');
+    // The bell is an icon, so its name has to come from somewhere else.
+    expect(markup).toContain('href="/notifications"');
+    expect(markup).toContain("Notifications");
+  });
+
+  test("new issue lists only repositories the viewer may write to", async () => {
+    const { app, request } = fixture();
+    const cookie = await signIn(app);
+
+    const page = await app.request("/new/issue", { headers: { cookie } });
+    const markup = await page.text();
+    expect(markup).toContain("acme/widgets");
+    expect(markup).toContain("/acme/widgets/issues/new");
+
+    // An archived repository is read-only, so it is listed as left out instead.
+    const patched = await request("/api/v3/repos/acme/widgets", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ archived: true }),
+    });
+    expect(patched.status).toBe(200);
+    const after = await (await app.request("/new/issue", { headers: { cookie } })).text();
+    expect(after).not.toContain("/acme/widgets/issues/new");
+    expect(after).toContain("archived");
+  });
+
+  test("new issue needs a session", async () => {
+    const { app } = fixture();
+    const anonymous = await app.request("/new/issue", { redirect: "manual" });
+    expect(anonymous.status).toBe(303);
+    expect(anonymous.headers.get("location")).toBe("/login");
+  });
+
+  test("new group is a page, and only an administrator gets the form", async () => {
+    const { app } = fixture();
+    const admin = await signIn(app, "korrekt:admin");
+    const form = await (await app.request("/groups/new", { headers: { cookie: admin } })).text();
+    expect(form).toContain("Create group");
+    expect(form).toContain('name="key"');
+
+    const writer = await signIn(app, "korrekt:acme:write");
+    const refused = await (await app.request("/groups/new", { headers: { cookie: writer } })).text();
+    expect(refused).not.toContain("Create group");
+    expect(refused).toContain("administrator");
+
+    // The list page points at the page rather than carrying a second copy of the form.
+    const groups = await (await app.request("/groups", { headers: { cookie: admin } })).text();
+    expect(groups).toContain('href="/groups/new"');
+    expect(groups).not.toContain('name="key"');
+  });
+});
+
 describe("labels and issue editing in the browser", () => {
   test("creates, edits and deletes a label, and edits an issue", async () => {
     const { app } = fixture();

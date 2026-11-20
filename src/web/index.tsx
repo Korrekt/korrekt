@@ -60,8 +60,10 @@ import {
   LoginPage,
   MergeQueuePage,
   MilestonesPage,
+  NewGroupPage,
   NewIssuePage,
   NewPullPage,
+  PickIssueRepoPage,
   NewReleasePage,
   NewRepoPage,
   NotificationsPage,
@@ -1498,6 +1500,36 @@ export function createWeb(deps: WebDeps): Hono {
       "content-type": "image/svg+xml",
       // Same reasoning: the generated tile replaces an uploaded one at the same URL.
       "cache-control": "no-cache",
+    });
+  });
+
+  web.get("/new/issue", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    // One listing, two answers: what can be written to, and how many were left out
+    // because an archived repository is read-only.
+    const writable =
+      (await apiJson<RepoJson[]>(c, "/user/repos?per_page=100"))?.filter(
+        (repo) => repo.permissions?.push,
+      ) ?? [];
+    const repos = writable.filter((repo) => !repo.archived);
+    const archived = writable.length - repos.length;
+    return c.render(
+      <PickIssueRepoPage
+        repos={repos.map((repo) => ({ full_name: repo.full_name, private: repo.private }))}
+        archived={archived}
+      />,
+      { title: "New issue", viewer: { login } },
+    );
+  });
+
+  web.get("/groups/new", async (c) => {
+    const login = await viewer(c);
+    const canCreate = isAdminClaims(accessOf(await groupClaims(c)));
+    if (!login && !canCreate) return c.redirect("/login", 303);
+    return c.render(<NewGroupPage canCreate={canCreate} login={login} />, {
+      title: "New group",
+      viewer: login ? { login } : null,
     });
   });
 

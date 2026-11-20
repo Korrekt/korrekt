@@ -223,6 +223,50 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
   text-decoration: none;
 }
 .header-nav form { display: inline-flex; margin: 0; }
+.header-nav .icon-link {
+  justify-content: center;
+  min-width: 2.25rem;
+  padding: 0.35rem 0.5rem;
+}
+.header-nav .chevron { margin-left: 0.15rem; color: #a3a3a3; }
+.create-menu,
+.account-menu { position: relative; }
+
+.create-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.5rem;
+  color: #ffffff;
+  cursor: pointer;
+  list-style: none;
+}
+.create-summary::-webkit-details-marker { display: none; }
+.create-summary:hover { background: #1a1a1a; }
+.create-menu[open] .create-summary { background: #1a1a1a; }
+.create-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 60;
+  min-width: 15rem;
+  padding: 0.35rem;
+  border: 2px solid var(--border-strong);
+  background: var(--surface);
+  display: grid;
+  gap: 0.1rem;
+}
+.create-panel a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.65rem;
+  color: var(--text);
+  font-weight: 600;
+}
+.create-panel a:hover { background: var(--surface-2); text-decoration: none; }
+.create-panel .icon { color: var(--muted); }
 .theme-button {
   display: inline-flex;
   align-items: center;
@@ -238,9 +282,10 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
 .theme-button:hover { background: #1a1a1a; border-color: #a3a3a3; }
 .theme-button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .theme-icon { display: inline-flex; align-items: center; justify-content: center; }
-/* The icon names the action, so it follows the theme the page is rendered in. */
-.theme-sun { display: none; }
-.theme-moon { display: inline; }
+/* The icon names the action, so it follows the theme the page is rendered in. Scoped to
+   `.theme-icon` so the generic `.icon { display }` rule cannot un-hide both. */
+.theme-icon .theme-sun { display: none; }
+.theme-icon .theme-moon { display: inline; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .theme-sun { display: inline; }
   :root:not([data-theme="light"]) .theme-moon { display: none; }
@@ -264,6 +309,9 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
   height: 2rem !important;
   font-size: 0.75rem !important;
 }
+/* Icons are inline SVG on a 16-unit grid; they take the colour of the text they sit in. */
+.icon { display: inline-block; flex: 0 0 auto; vertical-align: -0.15em; }
+
 .link-button {
   border: 0;
   background: none;
@@ -712,7 +760,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 }
 .repo-title a { color: var(--accent); }
 .repo-title strong { color: var(--ink); }
-.repo-icon { color: var(--brand-deep); font-size: 1.25rem; }
+.repo-icon { display: inline-flex; color: var(--muted); }
 .tabs {
   display: flex;
   gap: 0.125rem;
@@ -758,7 +806,15 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   color: var(--muted);
   font: 0.875rem/1.3 var(--font-mono);
 }
-.markdown-body { padding: 1.25rem 1.5rem; font-size: 1rem; line-height: 1.6; }
+.markdown-body {
+  padding: 1.25rem 1.5rem;
+  font-size: 1rem;
+  line-height: 1.6;
+  /* Rendered markdown can contain anything — a wide table, an unbroken command line.
+     It scrolls inside the README card rather than pushing the whole page sideways. */
+  overflow-x: auto;
+  overflow-wrap: break-word;
+}
 .markdown-body > :first-child { margin-top: 0; }
 .markdown-body > :last-child { margin-bottom: 0; }
 .markdown-body p { max-width: 42em; }
@@ -1170,7 +1226,9 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 }
 
 @media (max-width: 760px) {
-  .site-header { flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem 1rem; }
+  /* On a phone the header wraps to three rows; sticky would keep a fifth of the screen
+     permanently covered. */
+  .site-header { position: static; flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem 1rem; }
   .search { order: 3; flex-basis: 100%; max-width: none; }
   .header-nav { gap: 0; flex-wrap: wrap; margin-left: 0; }
   .logo-text { display: none; }
@@ -1183,6 +1241,15 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   .field-row { grid-template-columns: 1fr; }
   .repo-meta { white-space: normal; }
   .changed-files li, .issue-list li, .repo-list li, .simple-list li { flex-wrap: wrap; }
+}
+
+/* A phone header has one job: leave the page visible. The avatar carries the account
+   name in its menu, so the name itself can go first. */
+@media (max-width: 560px) {
+  .account-login { display: none; }
+  .header-nav a,
+  .header-nav .link-button { padding: 0.35rem 0.45rem; }
+  .site-header { gap: 0.5rem; }
 }
 
 @media (max-width: 520px) {
@@ -1642,9 +1709,10 @@ input[type="file"]:focus-visible { outline: 2px solid var(--focus); outline-offs
 .avatar-row .inline-form { flex: 1 1 22rem; align-items: center; gap: 0.5rem; }
 .avatar-row form { margin: 0; }
 
-/* A settings column is read down, not across; at 80rem the eye loses the next field. */
-.settings-body { max-width: 52rem; }
-.profile-settings form.stack { max-width: 46rem; }
+/* A form is read down a column; at 80rem the eye loses the next field and the Save
+   button ends up three scrolls from the last one. */
+form.stack { max-width: 44rem; }
+.settings-body { max-width: 44rem; }
 /* A stretched primary button is a bar, not a button. */
 .stack > button,
 .stack > .button { justify-self: start; }
