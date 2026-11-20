@@ -1,7 +1,7 @@
 # 0002 — Roadmap
 
 - **Status:** living document. Updated when a phase closes or scope changes.
-- **Depends on:** [0001-architecture.md](./0001-architecture.md). Decisions D1–D42 are
+- **Depends on:** [0001-architecture.md](./0001-architecture.md). Decisions D1–D45 are
   binding; this document only orders the work.
 
 ## What "done" means
@@ -237,6 +237,7 @@ so nobody discovers them by surprise.
 | No Git LFS | By decision (D20): Enroute has no LFS | Documented; reopening needs a new decision |
 | No `.github/workflows` execution | D39: GitHub Actions is an expression language and an action marketplace, not a schema | `.korrekt/ci.yml` is the native format; a client may translate or execute workflows (docs/0006-ci.md) |
 | No GitLab API or `glab` | D40: one compatibility surface | GitHub REST, GraphQL and `gh` are the promise |
+| No wiki, no package registry | D45: each is a separate product with its own storage and clients | Run one beside Korrekt and link it |
 | No rolling upgrade | Enroute requires all nodes on one release | Pin versions; migrate by copying repos |
 | Single writer process | D7's JSONL projection | SQLite escape hatch; no horizontal scaling yet |
 

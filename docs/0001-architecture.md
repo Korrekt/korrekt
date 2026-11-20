@@ -832,6 +832,66 @@ subscribers and the payloads differ by `organization`. Nothing can make a group 
 observe a repository the group does not own, because the fan-out is keyed on the owner
 prefix, not on a list that could drift.
 
+### D43 — A runner credential is scoped to one repository and cannot push
+
+A pipeline worker authenticates with a token that names one repository in a `runner` claim
+and grants nothing else. It may read that repository so it can clone it, and it may lease,
+heartbeat, log and complete that repository's jobs; every other route refuses it and every
+push is refused. An ordinary token is unaffected — this is a separate kind of credential,
+not a weaker one.
+
+*Why:* the lease API needs one repository and a job report, and a worker today holds an
+ordinary write token, so a compromised build machine can rewrite the source it is testing.
+A credential that can do more than its job is a credential that will eventually be stolen
+with more. D41 made workers disposable; this makes them disposable *and* harmless.
+
+*Consequences:* the authorize hook already knows the intent — `receive-pack` pushes,
+`upload-pack` reads — so the rule is "a runner token may `upload-pack` its own repository
+and nothing else". A runner token is not a person: no groups, no notifications, no web
+sign-in, and it appears in no member list. Revocation is the same `jti` list as any token
+(D24). Minting is per machine, not per fleet, so a retired worker's credential dies with
+it, and the development fallback that mints from `KORREKT_TOKEN_SECRET` is development only
+— production sets `KORREKT_RUNNER_TOKEN` (docs/0006-ci.md).
+
+### D44 — Mirroring is pull-only, and policy runs before the fetch
+
+`SyncService.FetchFromRemote` makes local refs match a remote and runs no hooks, exactly
+like `UpdateRefs`. It is therefore not an untrusted write and may not be treated as one: the
+fetch is an administrative action Korrekt performs after checking that the caller may
+administer the repository, and it is recorded like any other.
+
+A mirrored repository is read-only for clients. The remote is the source of truth, and a
+push to a mirrored branch is refused with a message naming the upstream instead of being
+accepted and silently discarded by the next fetch.
+
+*Why:* a mirror that clients can also push to is two writers on one ref, and because a
+remote move need not be a fast-forward, the next fetch would rewind the branch and lose
+those commits with no record of where they went. Refusing the push says what happened; the
+alternative deletes work quietly.
+
+*Consequences:* the fetch runs from the writer's timer (D7, D12), one in-flight fetch per
+repository and never two concurrently. A ref Enroute rejects is reported with its message
+rather than failing the whole mirror, because a mirror that stops on one bad ref stays
+stale forever. Upstream credentials are stored in the record and never returned by the API
+— `has_credentials: true` is the only signal. `git.allow_private_remotes` stays `false`, so
+pointing at a private address is an operator's explicit configuration. Push mirroring and
+per-branch direction are a second decision, not a flag.
+
+### D45 — No wiki, no package registry
+
+Korrekt implements no wiki, no package registry, and no project-scoped tool beyond what
+`git` and `gh` reach: code, review, checks, releases, notifications, hooks, pipeline runs.
+
+*Why:* each of those is a separate product with its own storage, permissions and clients.
+A wiki that `gh` cannot read and no editor opens is a menu entry that costs more than it
+earns, and a package registry is a second storage layer with its own retention and
+authentication story. Forgejo parity is a matrix used to decide what to build, not an
+obligation to fill every cell.
+
+*Consequences:* the UI does not link them and the parity matrix records the omission with
+this decision, so nobody re-litigates it by accident. A project that needs a wiki runs one
+beside Korrekt and links it. Reversing this is a new decision with its own storage story.
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
@@ -892,7 +952,9 @@ requirements~~ — a flat count plus team rules, additive and free (D33). ~~CLI 
 OAuth device flow, as GHES serves it (D34). ~~CI~~ — the forge stores results and leases
 jobs; Korrekt ships a Docker runner, and `.github/workflows` execution is a client concern
 (D39, D41). ~~GitLab compatibility~~ — none, permanently (D40). ~~Webhook scope~~ —
-repository and group, one delivery path (D42).
+repository and group, one delivery path (D42). ~~Runner credentials~~ — scoped to one
+repository, read-only (D43). ~~Mirroring~~ — pull-only, policy checked before the fetch
+(D44). ~~Wiki and packages~~ — none, permanently (D45).
 
 ## Verification log
 
