@@ -23,6 +23,7 @@ import {
   type ApiEnv,
 } from "./helpers";
 import type { RepositoryMeta } from "../../store/types";
+import { removeRepositoryDirectory } from "../../store/store";
 import { log } from "../../lib/logger";
 
 async function readJson(c: Parameters<typeof apiError>[0]): Promise<Record<string, unknown> | undefined> {
@@ -374,6 +375,16 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     await deps.enroute.deleteRepository(loaded.key);
     if (deps.store.repositories.has(loaded.key)) {
       deps.store.repositories.delete(loaded.key, loaded.meta.version);
+    }
+    // Only after the record is gone: a directory removed while its meta still names the
+    // repository would leave a repository that half exists, and the projection would
+    // rebuild from logs that are no longer there.
+    try {
+      removeRepositoryDirectory(deps.store, loaded.key);
+    } catch (error) {
+      // Every client already sees it as deleted; a leftover directory is housekeeping,
+      // and failing the request over it would make `gh repo delete` look broken.
+      log.warn("could not remove repository directory", { repo: loaded.key, error });
     }
     deps.registry.noteDeleted(loaded.key);
     auditRequest(c, deps, {

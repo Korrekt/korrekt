@@ -1,5 +1,5 @@
 import type { ApiDeps } from "../api/v3/helpers";
-import type { NotificationReason } from "../store/types";
+import type { Collection, NotificationReason, NotificationRecord } from "../store/types";
 import { log } from "../lib/logger";
 import { queueNotificationEmail } from "../mail/notify";
 
@@ -79,4 +79,31 @@ export function notify(
       }
     }
   }
+}
+
+/**
+ * Drops read notification threads past the retention window.
+ *
+ * Unread is the inbox; a read thread is state nobody consults again, so it is the part
+ * that grows forever. The window is a policy choice (`KORREKT_NOTIFICATION_RETENTION_DAYS`,
+ * 90 days by default), and `0` keeps everything. Deleting appends to the log like any
+ * other mutation (D7) — a pruned thread is gone, never rewritten to look old.
+ */
+export function pruneReadNotifications(
+  notifications: Collection<NotificationRecord>,
+  now: number,
+  days: number,
+): number {
+  if (days <= 0) return 0;
+  const cutoff = now - days * 24 * 3600;
+  let pruned = 0;
+
+  for (const notification of notifications.list()) {
+    if (notification.unread || notification.updatedAt >= cutoff) continue;
+    if (!notifications.has(notification.id)) continue;
+    notifications.delete(notification.id, notification.version);
+    pruned++;
+  }
+
+  return pruned;
 }

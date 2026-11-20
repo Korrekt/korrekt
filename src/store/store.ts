@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Bucket, CorruptStoreError } from "./jsonl";
@@ -138,6 +138,23 @@ export interface JsonlStoreOptions {
   lock?: boolean;
   allowCorruptTail?: boolean;
   snapshotThreshold?: number;
+}
+
+/**
+ * Directory removers, one per store instance.
+ *
+ * A deleted repository must lose its JSONL directory, and the route must not learn the
+ * data directory merely to clean up — path derivation and key validation belong here.
+ * The map also lets removal drop the in-memory bucket, so a repository recreated under
+ * the same key cannot inherit the projection of the one that was deleted.
+ */
+const removers = new WeakMap<Store, (key: string) => boolean>();
+
+/** Removes a repository's directory. Returns false when there was nothing on disk. */
+export function removeRepositoryDirectory(store: Store, key: string): boolean {
+  const remove = removers.get(store);
+  if (!remove) throw new Error("store was not created by createJsonlStore");
+  return remove(key);
 }
 
 export function createJsonlStore(options: JsonlStoreOptions): Store {
@@ -322,6 +339,16 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       return undefined;
     },
   };
+
+  removers.set(store, (key) => {
+    const dir = repoDir(dataDir, key);
+    // Forget the projection before the bytes: a repository recreated under the same key
+    // would otherwise inherit the in-memory records of the one that was deleted.
+    repos.delete(key);
+    if (!existsSync(dir)) return false;
+    rmSync(dir, { recursive: true, force: true });
+    return true;
+  });
 
   // Surface a corrupt tail at boot rather than at the first write.
   const corruption = global.corruption();
