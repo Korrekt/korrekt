@@ -2171,21 +2171,30 @@ export function createWeb(deps: WebDeps): Hono {
             { id: "mentioned", label: "Mentioned", count: counts.mentioned ?? 0 },
           ];
 
+    const filter = (
+      <form class="search dashboard-search" role="search" method="get" action={`/${kind}`}>
+        <input
+          type="search"
+          name="q"
+          value={query.raw}
+          placeholder={kind === "issues" ? "Search your issues" : "Search your pull requests"}
+          aria-label="Search"
+        />
+        {view !== defaultView ? <input type="hidden" name="view" value={view} /> : null}
+        {state === "closed" ? <input type="hidden" name="state" value="closed" /> : null}
+      </form>
+    );
+
     return c.render(
-      <>
-        <form class="search" role="search" method="get" action={`/${kind}`}>
-          <input
-            type="search"
-            name="q"
-            value={query.raw}
-            placeholder={kind === "issues" ? "Search your issues" : "Search your pull requests"}
-            aria-label="Search"
-          />
-          {view !== defaultView ? <input type="hidden" name="view" value={view} /> : null}
-          {state === "closed" ? <input type="hidden" name="state" value="closed" /> : null}
-        </form>
-        <DashboardPage kind={kind} tabs={tabs} active={view} state={state} items={items} viewer={login} />
-      </>,
+      <DashboardPage
+        kind={kind}
+        tabs={tabs}
+        active={view}
+        state={state}
+        items={items}
+        viewer={login}
+        filter={filter}
+      />,
       { title: kind === "issues" ? "Your issues" : "Your pull requests", viewer: { login } },
     );
   }

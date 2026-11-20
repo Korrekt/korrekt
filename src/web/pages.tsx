@@ -6394,6 +6394,8 @@ export function DashboardPage(props: {
   state: string;
   items: DashboardItem[];
   viewer: string | null;
+  /** The filter form belongs in the title row, not above it. */
+  filter?: Child;
 }) {
   const noun = props.kind === "issues" ? "issue" : "pull request";
   const href = (view: string, state: string) => {
@@ -6407,6 +6409,7 @@ export function DashboardPage(props: {
       <PageHeader
         title={props.kind === "issues" ? "Your issues" : "Your pull requests"}
         description={`${noun[0]!.toUpperCase()}${noun.slice(1)}s across every repository you can read.`}
+        actions={props.filter}
       />
 
       <nav class="dashboard-tabs" aria-label="Views">

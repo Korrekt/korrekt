@@ -240,18 +240,24 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
   font-weight: 900;
 }
 .logo-text { white-space: nowrap; }
+/* The masthead search is a chrome control on a black ground. The class is also used for a
+   page-level filter on "your issues" and "your pull requests", which inherited the black
+   bar and looked like a stray element above the page title: the chrome stays in the header
+   and everywhere else `.search` is an ordinary field. */
 .search { flex: 1; max-width: 25rem; }
-.search input {
+.site-header .search input {
   width: 100%;
   min-height: 2.5rem;
   padding: 0.5rem 0.75rem;
   border: 2px solid var(--chrome-control);
-  background: #141414;
-  color: #ffffff;
+  background: var(--chrome-surface);
+  color: var(--chrome-text);
   font: 0.9375rem/1.3 var(--font-sans);
 }
-.search input::placeholder { color: var(--chrome-faint); }
-.search input:focus-visible { border-color: var(--brand); outline: 2px solid var(--brand); outline-offset: 1px; }
+.site-header .search input::placeholder { color: var(--chrome-faint); }
+.site-header .search input:focus-visible { border-color: var(--brand); outline: 2px solid var(--brand); outline-offset: 1px; }
+/* A filter in the page title row, not a masthead field. */
+.dashboard-search { flex: 0 1 22rem; }
 .header-nav {
   display: flex;
   align-items: center;
@@ -1499,7 +1505,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 
 @media (max-width: 900px) {
   .issue-layout { grid-template-columns: minmax(0, 1fr); }
-  .search { flex: 1 1 8rem; min-width: 0; }
+  .site-header .search { flex: 1 1 8rem; min-width: 0; }
   .site-header { gap: 0.75rem; }
 }
 
@@ -1515,7 +1521,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   /* On a phone the header wraps to three rows; sticky would keep a fifth of the screen
      permanently covered. */
   .site-header { position: static; flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem 1rem; }
-  .search { order: 3; flex-basis: 100%; max-width: none; }
+  .site-header .search { order: 3; flex-basis: 100%; max-width: none; }
   .header-nav { gap: 0; flex-wrap: wrap; margin-left: 0; }
   .logo-text { display: none; }
   .page { margin: 1.25rem auto 0; padding: 0 1rem 2rem; }
