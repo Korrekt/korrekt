@@ -102,7 +102,8 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Checks | ✅ one check run per finished job, so required checks gate the merge (D38) |
 | Artifacts | ✅ a successful job zips what `artifacts:` names and uploads it; downloadable from the run page and with `gh run download` |
 | Retention | ✅ one hourly pass prunes runs, job records, artifacts, read notifications and a deleted repository's directory (docs/0003) |
-| Cancelling a run | ⬜ `gh run cancel` and a Cancel button (in flight) |
+| Cancelling a run | ✅ `gh run cancel` and a Cancel button stop a queued or running run; a cancelled job accepts the worker's late report without resurrecting the run |
+| A queue nobody polls | ✅ a reaper timer fails a job no worker leased within an hour, so a required check gets a definite answer instead of hanging |
 | Scoped runner registration | ⬜ workers use an ordinary write token today |
 | Caching, `pull_request` runs, concurrency groups | ⬜ |
 | `.github/workflows` | ⚠️ not executed by the forge; a client may translate them (D39) |

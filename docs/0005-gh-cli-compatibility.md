@@ -111,12 +111,12 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 
 | Command | Status | Notes |
 |---|---|---|
-| `gh search repos` / `issues` / `prs` | ✅ | `/search/repositories`, `/search/issues` with `repo:`, `state:`, `author:`, `label:`, `type:`, `in:`. |
+| `gh search repos` / `issues` / `prs` | ✅ | `/search/repositories`, `/search/issues` through one parser (`src/lib/search-query.ts`) that REST and the web UI share: `repo:`, `org:`, `state:`, `is:`, `author:`, `assignee:`, `mentions:`, `review-requested:`, `reviewed-by:`, `label:`, `milestone:`, `in:`, `type:`, `sort:`, quoted phrases and `-`/`no:` negation. A pull's labels and assignees are searched since they are stored on the record. |
 | `gh search users` | ✅ | `/search/users`. |
 | `gh search code` | ✅ | `/search/code` — a bounded scan across readable repositories (D27), not an index. |
 | `gh search commits` ✔︎ | ✅ | `GET /search/commits`, a bounded scan of each readable repository's default branch (D27) with `incomplete_results` when the cap is hit. |
 | `gh org list` | ✅ | `GET /user/orgs` — stored groups plus the namespaces your claims name. |
-| `gh status` | 🟡 | Composed from issue and PR searches; mentions and review-requested are empty. |
+| `gh status` | 🟡 | Composed from issue and PR searches; `mentions:` and `review-requested:` are answered for REST, and the GraphQL half still misses them. |
 | `gh api <path>` | ✅ | Any implemented route; anything below 404s. |
 | `gh run list` | ✅ | `GET /repos/:o/:r/actions/runs`, with workflow ids resolved through `/actions/workflows`. |
 | `gh run view` | ✅ | The run, its jobs and their steps; numeric ids are the run number and `<run><nn>` for a job, because `gh` decodes them as integers. |
@@ -167,11 +167,13 @@ dialects), commit search, topics and homepage, and the org member routes (which 
 with D36's roster — writes only on a Korrekt-managed group). What remains:
 
 1. `POST /repos/:o/:r/forks` — `gh repo fork`; needs a fork model in the registry first.
+   The read side answers now: `GET /forks` and `GET /contributors` are implemented, so the
+   advertised `forks_url` and `contributors_url` resolve instead of 404.
 2. `latestRelease`, `licenseInfo`, `languages`, `primaryLanguage`, `collaborators` and
    `branchProtectionRules` in GraphQL, for `gh repo view --json` and `gh pr list --json`.
 3. `gh issue transfer` — no cross-repository move in the substrate.
-4. Mentions in search (`mentions:@me`), so `gh status` and `gh issue status` are complete
-   rather than nearly complete.
+4. Mentions in search over GraphQL, so `gh status` and `gh issue status` are complete
+   rather than nearly complete; the REST routes answer `mentions:@me` today.
 
 ## GraphQL gaps that show up in `--json` output
 

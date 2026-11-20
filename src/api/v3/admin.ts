@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 
 import type { Hono } from "hono";
 
+import { retentionFromEnv } from "../../ci/queue";
 import { config } from "../../config";
 import { auditCsv, selectAudit, type AuditQuery } from "../../lib/audit";
 import { membershipSource } from "../../policy/access";
@@ -397,6 +398,9 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         oldest_queued_at: oldestQueued?.createdAt ?? null,
         oldest_queued_run: oldestQueued ? `${oldestQueued.repo}#${oldestQueued.number}` : null,
       },
+      // The pass itself runs in the writer's timer, so the page can only report what it is
+      // configured to do; reporting it is how an operator confirms the settings arrived.
+      retention: retentionFromEnv(),
     });
   });
 
