@@ -31,7 +31,7 @@ export function Layout(props: {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
-        <link rel="stylesheet" href="/assets/app.css?v=14" />
+        <link rel="stylesheet" href="/assets/app.css?v=15" />
       </head>
       <body class={props.bare ? "auth-body" : undefined}>
         {props.bare ? (
@@ -62,6 +62,7 @@ export function Layout(props: {
                 {props.viewer ? (
                   <>
                     <a href="/new">New</a>
+                    <a href="/groups">Groups</a>
                     <a href="/notifications">Notifications</a>
                     <details class="account-menu">
                       <summary class="account-summary">

@@ -68,6 +68,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Feature | Status |
 |---|---|
 | Issues | ✅ |
+| Groups and teams | ✅ one-level groups; teams with members, maintainers and settings (D32) |
 | Labels, milestones, assignees | ✅ labels and assignees on issues; milestones with per-milestone progress, close and reopen |
 | Pull requests | ✅ |
 | Reviews and approvals | ✅ |
@@ -185,7 +186,8 @@ create` (REST path).
 
 ### Phase 8 — Product surface *(landed; orgs and teams stay claims-only)*
 
-- Orgs and teams, or an explicit decision to stay claims-only (open question 10).
+- ~~Orgs and teams~~: settled by D32 — stored groups and teams, one level, claims still
+  decide access.
 - Notifications, search (including code), releases and webhooks.
 
 ### Phase 9 — Operations *(landed)*

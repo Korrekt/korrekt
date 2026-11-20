@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 
 import type { UserRecord } from "../../store/types";
+import { groupJson, visibleGroup } from "./teams";
 
 import {
   apiError,
@@ -177,42 +178,8 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/orgs/:org", (c) => {
     const org = c.req.param("org");
     const claims = c.get("claims");
-    const canSee =
-      claims.groups.some((group) => group.startsWith(`korrekt:${org}:`)) ||
-      claims.groups.includes("korrekt:admin");
+    if (!visibleGroup(deps, claims, org)) return c.json({ message: "Not Found" }, 404);
 
-    if (!canSee) return c.json({ message: "Not Found" }, 404);
-
-    return sendJson(c, {
-      login: org,
-      id: 0,
-      node_id: "",
-      url: apiUrl(deps, `/orgs/${org}`),
-      repos_url: apiUrl(deps, `/orgs/${org}/repos`),
-      events_url: apiUrl(deps, `/orgs/${org}/events`),
-      hooks_url: apiUrl(deps, `/orgs/${org}/hooks`),
-      issues_url: apiUrl(deps, `/orgs/${org}/issues`),
-      members_url: apiUrl(deps, `/orgs/${org}/members{/member}`),
-      public_members_url: apiUrl(deps, `/orgs/${org}/public_members{/member}`),
-      avatar_url: `${deps.publicUrl}/avatars/${org}`,
-      description: "",
-      name: org,
-      company: null,
-      blog: "",
-      location: null,
-      email: null,
-      twitter_username: null,
-      is_verified: false,
-      has_organization_projects: false,
-      has_repository_projects: false,
-      public_repos: 0,
-      public_gists: 0,
-      followers: 0,
-      following: 0,
-      html_url: `${deps.publicUrl}/${org}`,
-      created_at: iso(deps.now()),
-      updated_at: iso(deps.now()),
-      type: "Organization",
-    });
+    return sendJson(c, groupJson(deps, org, deps.store.groups.get(org)));
   });
 }

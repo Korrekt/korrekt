@@ -569,6 +569,24 @@ stuck: `git` only prompts for a credential when it sees a challenge. We take the
 behaviour GitHub has, and the trade-off with it: a private key answers the same way as a
 missing one, so the challenge discloses nothing either.
 
+### D32 — Groups and teams are stored; claims remain the permission
+
+A group is one top-level namespace — an organisation, and never a sub-group. A team belongs
+to exactly one group and carries a member list and maintainers. Administering a group still
+requires `korrekt:<group>:write` or `korrekt:admin` (D5); team membership routes reviews
+and never grants repository access on its own.
+
+*Why:* "one reviewer from Team A and one from Team B" needs a named set of people, and the
+identity provider should not have to model review routing. Keeping authorization in claims
+means there is still exactly one place that decides access.
+
+*Consequences:* `TeamRecord.members` is a policy input for merge approval (D33), not an
+access-control list; a team with no maintainers still merges nothing. Deleting a team that
+a rule names blocks that merge rather than passing it. `/user/orgs` lists the groups the
+caller's claims name, the groups the caller's teams belong to, and every group that owns a
+public repository. A group key is a single path segment, so sub-groups are impossible by
+construction rather than by convention.
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
@@ -602,14 +620,11 @@ walgit is the better starting point.
 
 ## Open questions
 
-Two are still open. The rest were decided and now live as numbered decisions: token
+One is still open. The rest were decided and now live as numbered decisions: token
 revocation (D24), where JSONL lives and backup (D28), the GHES version (D23), UI rendering
-(D22), search (D27), anonymous read (D31) and notifications (D26).
+(D22), search (D27), anonymous read (D31), notifications (D26) and groups and teams (D32).
 
-1. **Organisations and teams.** D5 derives permissions from IdP group claims. Whether
-   Korrekt also stores orgs and teams of its own is unresolved, and decides how much of
-   the admin surface exists.
-2. **Email notifications.** D26 keeps them in-app for now; sending mail needs an SMTP
+1. **Email notifications.** D26 keeps them in-app for now; sending mail needs an SMTP
    story nobody has scoped.
 
 **Not an open question, but a non-goal:** CI / Actions. Korrekt is a *target* for external
@@ -625,7 +640,8 @@ permanent (D20). ~~Git LFS~~ — excluded, permanent (D20). ~~Merge strategy~~ �
 (D25). ~~Notifications~~ — in-app only (D26). ~~Search~~ — projection scan, FTS5 with the
 D7 trigger (D27). ~~Where JSONL lives~~ — the app data volume (D28). ~~Backup~~ — a CLI and
 a rehearsed restore (D28, Phase 9). ~~Anonymous read~~ — public repositories are readable and
-cloneable without a credential; private ones stay claims-only (D31).
+cloneable without a credential; private ones stay claims-only (D31). ~~Organisations and
+teams~~ — stored groups and teams, one level, claims still decide access (D32).
 
 ## Verification log
 

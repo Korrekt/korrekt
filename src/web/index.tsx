@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { jsxRenderer } from "hono/jsx-renderer";
 
 import { canRead, type ApiDeps, type ApiEnv } from "../api/v3/helpers";
+import { isGroupAdmin as isGroupAdminClaims } from "../api/v3/teams";
 import { ANONYMOUS_CLAIMS } from "../auth/authenticate";
 import type { OidcService } from "../auth/oidc";
 import { randomUrlSafe } from "../auth/oidc";
@@ -18,7 +19,12 @@ import {
   CommitPage,
   CommitsPage,
   ErrorPage,
+  GroupPage,
+  GroupsPage,
+  GroupSettingsPage,
+  GroupTeamsPage,
   HomePage,
+  TeamPage,
   HookDeliveriesPage,
   IssueEditPage,
   IssueListPage,
@@ -684,6 +690,196 @@ export function createWeb(deps: WebDeps): Hono {
       method: "DELETE",
     });
     return c.redirect("/admin", 303);
+  });
+
+  interface OrgJson {
+    login: string;
+    name: string;
+    description: string;
+  }
+
+  interface TeamJson {
+    slug: string;
+    name: string;
+    description: string;
+    members: string[];
+    maintainers: string[];
+  }
+
+  const isAdminClaims = (claims: { groups: string[] }) =>
+    claims.groups.includes("korrekt:admin");
+
+  const groupClaims = async (c: WebContext) =>
+    (await sessionClaims(c)) ?? ANONYMOUS_CLAIMS;
+
+  const loadGroup = async (c: WebContext, group: string) =>
+    apiJson<OrgJson>(c, `/orgs/${group}`);
+
+  web.get("/groups", async (c) => {
+    const login = await viewer(c);
+    const claims = await groupClaims(c);
+    const groups = (await apiJson<OrgJson[]>(c, "/user/orgs")) ?? [];
+    return c.render(<GroupsPage groups={groups} canCreate={isAdminClaims(claims)} />, {
+      title: "Groups",
+      viewer: login ? { login } : null,
+    });
+  });
+
+  web.post("/groups", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const key = String(form.key ?? "").trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._-]{0,62}$/.test(key)) {
+      return c.text("A group key must be one path segment: lowercase letters, digits, dots, dashes.\n", 422);
+    }
+    const response = await apiCall(c, `/orgs/${key}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: String(form.name ?? ""),
+        description: String(form.description ?? ""),
+      }),
+    });
+    if (!response.ok) {
+      return c.newResponse("Could not create the group\n", response.status as never);
+    }
+    return c.redirect(`/groups/${key}`, 303);
+  });
+
+  web.get("/groups/:group", async (c) => {
+    const login = await viewer(c);
+    const claims = await groupClaims(c);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const org = await loadGroup(c, group);
+    if (!org) return c.notFound();
+    const teams = (await apiJson<TeamJson[]>(c, `/orgs/${group}/teams`)) ?? [];
+    const repos = (await apiJson<RepoJson[]>(c, `/users/${group}/repos?per_page=100`)) ?? [];
+    return c.render(
+      <GroupPage
+        group={org}
+        teams={teams}
+        repos={repos}
+        canAdmin={isGroupAdminClaims(claims, group)}
+      />,
+      { title: org.name || group, viewer: login ? { login } : null },
+    );
+  });
+
+  web.get("/groups/:group/teams", async (c) => {
+    const login = await viewer(c);
+    const claims = await groupClaims(c);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const org = await loadGroup(c, group);
+    if (!org) return c.notFound();
+    const teams = (await apiJson<TeamJson[]>(c, `/orgs/${group}/teams`)) ?? [];
+    return c.render(
+      <GroupTeamsPage group={org} teams={teams} canAdmin={isGroupAdminClaims(claims, group)} />,
+      { title: `${org.name || group} teams`, viewer: login ? { login } : null },
+    );
+  });
+
+  web.post("/groups/:group/teams", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/orgs/${group}/teams`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: String(form.name ?? ""),
+        slug: String(form.slug ?? ""),
+        description: String(form.description ?? ""),
+      }),
+    });
+    if (!response.ok) {
+      return c.newResponse("Could not create the team\n", response.status as never);
+    }
+    return c.redirect(`/groups/${group}/teams`, 303);
+  });
+
+  web.get("/groups/:group/teams/:team", async (c) => {
+    const login = await viewer(c);
+    const claims = await groupClaims(c);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const slug = c.req.param("team") ?? "";
+    const org = await loadGroup(c, group);
+    const team = await apiJson<TeamJson>(c, `/orgs/${group}/teams/${slug}`);
+    if (!org || !team) return c.notFound();
+    const canManage =
+      isGroupAdminClaims(claims, group) || team.maintainers.includes(login ?? "");
+    return c.render(<TeamPage group={org} team={team} canManage={canManage} />, {
+      title: team.name,
+      viewer: login ? { login } : null,
+    });
+  });
+
+  web.post("/groups/:group/teams/:team/members", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const slug = c.req.param("team") ?? "";
+    const form = await c.req.parseBody();
+    const handle = String(form.login ?? "").trim();
+    const adding = String(form.action ?? "") === "add";
+    const role = form.maintainer === "1" ? "?role=maintainer" : "";
+    const response = await apiCall(
+      c,
+      `/orgs/${group}/teams/${slug}/memberships/${encodeURIComponent(handle)}${adding ? role : ""}`,
+      { method: adding ? "PUT" : "DELETE" },
+    );
+    if (!response.ok) {
+      return c.newResponse("Could not change the team\n", response.status as never);
+    }
+    return c.redirect(`/groups/${group}/teams/${slug}`, 303);
+  });
+
+  web.post("/groups/:group/teams/:team/settings", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const slug = c.req.param("team") ?? "";
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/orgs/${group}/teams/${slug}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: String(form.name ?? ""),
+        description: String(form.description ?? ""),
+      }),
+    });
+    if (!response.ok) {
+      return c.newResponse("Could not save the team\n", response.status as never);
+    }
+    return c.redirect(`/groups/${group}/teams/${slug}`, 303);
+  });
+
+  web.get("/groups/:group/settings", async (c) => {
+    const login = await viewer(c);
+    const claims = await groupClaims(c);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const org = await loadGroup(c, group);
+    if (!org) return c.notFound();
+    return c.render(
+      <GroupSettingsPage group={org} canAdmin={isGroupAdminClaims(claims, group)} />,
+      { title: `${org.name || group} settings`, viewer: login ? { login } : null },
+    );
+  });
+
+  web.post("/groups/:group/settings", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/orgs/${group}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: String(form.name ?? ""),
+        description: String(form.description ?? ""),
+      }),
+    });
+    if (!response.ok) {
+      return c.newResponse("Could not save the group\n", response.status as never);
+    }
+    return c.redirect(`/groups/${group}/settings`, 303);
   });
 
   web.get("/users/:login", async (c) => {

@@ -20,6 +20,7 @@ import { registerHookRoutes } from "./hooks";
 import { registerMergeQueueRoutes } from "./queue";
 import { registerBlameRoutes } from "./blame";
 import { registerRepositoryRoutes } from "./repos";
+import { registerTeamRoutes } from "./teams";
 import { registerUserRoutes } from "./users";
 import { log } from "../../lib/logger";
 
@@ -36,6 +37,10 @@ function publicRead(method: string, path: string, deps: ApiDeps): boolean {
   if (/\/repositories$/.test(path)) return true;
   // A profile and the repositories it owns are public: both go through `canRead`.
   if (/\/users\/[^/]+(?:\/repos)?$/.test(path)) return true;
+  // Groups that own a public repository, and their teams, are public too; the handler
+  // filters by `visibleGroup`.
+  if (/\/user\/orgs$/.test(path)) return true;
+  if (/\/orgs\/[^/]+(?:\/teams(?:\/[^/]+)?)?$/.test(path)) return true;
 
   const match = /\/repos\/([^/]+)\/([^/]+)(?:\/|$)/.exec(path);
   if (!match) return false;
@@ -94,6 +99,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
 
   registerUserRoutes(api, deps);
   registerRepositoryRoutes(api, deps);
+  registerTeamRoutes(api, deps);
   registerGitDataRoutes(api, deps);
   registerContentsRoutes(api, deps);
   registerIssueRoutes(api, deps);

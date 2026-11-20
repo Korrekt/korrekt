@@ -7,6 +7,7 @@ import type {
   Collection,
   CommentRecord,
   CounterRecord,
+  GroupRecord,
   IssueRecord,
   LabelRecord,
   MilestoneRecord,
@@ -16,6 +17,7 @@ import type {
   ReleaseRecord,
   RepoStore,
   RepositoryMeta,
+  TeamRecord,
   UserRecord,
   ReviewCommentRecord,
   ReviewRecord,
@@ -141,6 +143,8 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
   const revocations = global.add<RevocationRecord>("revocations", "revocations.jsonl");
   const notifications = global.add<NotificationRecord>("notifications", "notifications.jsonl");
   const users = global.add<UserRecord>("users", "users.jsonl");
+  const groups = global.add<GroupRecord>("groups", "groups.jsonl");
+  const teams = global.add<TeamRecord>("teams", "teams.jsonl");
   global.load();
 
   const repos = new Map<string, RepoStore>();
@@ -237,6 +241,8 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     revocations,
     notifications,
     users,
+    groups,
+    teams,
     repo,
 
     flush() {

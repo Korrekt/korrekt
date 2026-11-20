@@ -702,6 +702,127 @@ describe("issues", () => {
 });
 
 
+describe("groups and teams", () => {
+  async function signIn(
+    app: ReturnType<typeof fixture>["app"],
+    login: string,
+    groups: string,
+  ) {
+    const response = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ login, sub: `user-${login}`, groups }).toString(),
+      redirect: "manual",
+    });
+    return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  }
+
+  test("creates a group, two teams and a member, and shows them on the profile", async () => {
+    const { app } = fixture();
+    const cookie = await signIn(app, "octocat", "korrekt:acme:write");
+
+    const created = await app.request("/groups", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        key: "acme",
+        name: "Acme",
+        description: "Anvils and rockets",
+      }).toString(),
+      redirect: "manual",
+    });
+    expect(created.status).toBe(303);
+
+    const teams: Array<[string, string]> = [
+      ["Core", "core"],
+      ["Security", "security"],
+    ];
+    for (const [name, slug] of teams) {
+      const team = await app.request("/groups/acme/teams", {
+        method: "POST",
+        headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ name, slug, description: "" }).toString(),
+        redirect: "manual",
+      });
+      expect(team.status).toBe(303);
+    }
+
+    const added = await app.request("/groups/acme/teams/security/members", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ login: "hubot", action: "add" }).toString(),
+      redirect: "manual",
+    });
+    expect(added.status).toBe(303);
+
+    const page = await app.request("/groups/acme", { headers: { cookie } });
+    const markup = await page.text();
+    expect(markup).toContain("Acme");
+    expect(markup).toContain("Anvils and rockets");
+    expect(markup).toContain("Security");
+
+    const team = await app.request("/groups/acme/teams/security", { headers: { cookie } });
+    const teamMarkup = await team.text();
+    expect(teamMarkup).toContain("hubot");
+    expect(teamMarkup).toContain("Add member");
+
+    const apiTeams = await json(
+      await app.request("/api/v3/orgs/acme/teams", { headers: { cookie } }),
+    );
+    expect(apiTeams.map((item: { slug: string }) => item.slug)).toEqual(["core", "security"]);
+  });
+
+  test("a team the caller does not administer cannot be edited", async () => {
+    const { app } = fixture();
+    const owner = await signIn(app, "octocat", "korrekt:acme:write");
+    await app.request("/groups/acme/teams", {
+      method: "POST",
+      headers: { cookie: owner, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ name: "Core", slug: "core" }).toString(),
+      redirect: "manual",
+    });
+
+    const outsider = await signIn(app, "hubot", "korrekt:globex:read");
+    const attempt = await app.request("/api/v3/orgs/acme/teams", {
+      method: "POST",
+      headers: {
+        cookie: outsider,
+        "content-type": "application/json",
+        origin: "http://github.localhost",
+      },
+      body: JSON.stringify({ name: "Rogue", slug: "rogue" }),
+    });
+    expect(attempt.status).toBe(403);
+  });
+
+  test("a group key cannot be a path: there are no sub-groups", async () => {
+    const { app } = fixture();
+    const cookie = await signIn(app, "octocat", "korrekt:acme:write");
+    const response = await app.request("/groups", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ key: "acme/sub", name: "Nested" }).toString(),
+      redirect: "manual",
+    });
+    expect(response.status).toBe(422);
+  });
+
+  test("a public group is visible to a signed-out visitor", async () => {
+    const { app } = fixture();
+    const cookie = await signIn(app, "octocat", "korrekt:acme:write");
+    await app.request("/groups", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ key: "acme", name: "Acme" }).toString(),
+      redirect: "manual",
+    });
+
+    const anonymous = await app.request("/groups");
+    expect(anonymous.status).toBe(200);
+    expect(await anonymous.text()).toContain("acme");
+  });
+});
+
 describe("profiles and appearance", () => {
   async function signIn(app: ReturnType<typeof fixture>["app"]) {
     const login = await app.request("/login", {

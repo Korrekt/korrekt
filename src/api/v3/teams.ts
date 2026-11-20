@@ -1,0 +1,303 @@
+import type { Hono } from "hono";
+
+import type { GroupRecord, TeamRecord } from "../../store/types";
+import {
+  apiError,
+  apiUrl,
+  actorFromClaims,
+  iso,
+  sendJson,
+  type ApiContext,
+  type ApiDeps,
+  type ApiEnv,
+} from "./helpers";
+
+/**
+ * Groups and teams (D32).
+ *
+ * A group is one top-level namespace — no sub-groups, so a key is a single path segment
+ * by construction. Who may administer a group still comes from claims (D5); teams exist
+ * because review routing needs a named set of people, and that set is not something the
+ * IdP has to know about.
+ */
+
+const KEY = /^[a-z0-9][a-z0-9._-]{0,62}$/;
+const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+
+export function isGroupAdmin(claims: { groups: string[] }, group: string): boolean {
+  return (
+    claims.groups.includes("korrekt:admin") ||
+    claims.groups.includes(`korrekt:${group}:write`)
+  );
+}
+
+export function isGroupMember(claims: { groups: string[] }, group: string): boolean {
+  return (
+    isGroupAdmin(claims, group) || claims.groups.includes(`korrekt:${group}:read`)
+  );
+}
+
+/** A group with no public repository is private, exactly like the repositories in it. */
+export function groupIsPublic(deps: ApiDeps, group: string): boolean {
+  for (const meta of deps.store.repositories.list()) {
+    if (meta.key.split("/")[0] === group && !meta.private) return true;
+  }
+  return false;
+}
+
+export function teamJson(deps: ApiDeps, team: TeamRecord): Record<string, unknown> {
+  const base = apiUrl(deps, `/orgs/${team.group}/teams/${team.slug}`);
+  return {
+    id: 0,
+    node_id: `${team.group}/${team.slug}`,
+    name: team.name,
+    slug: team.slug,
+    description: team.description,
+    url: base,
+    html_url: `${deps.publicUrl}/groups/${team.group}/teams/${team.slug}`,
+    members_url: `${base}/members{/member}`,
+    repositories_url: `${base}/repos`,
+    permission: team.maintainers.length > 0 ? "push" : "pull",
+    members_count: team.members.length,
+    maintainers_count: team.maintainers.length,
+    // Korrekt extension: the arrays GitHub returns through separate endpoints.
+    members: team.members,
+    maintainers: team.maintainers,
+    group: team.group,
+  };
+}
+
+export function groupJson(
+  deps: ApiDeps,
+  group: string,
+  record: GroupRecord | undefined,
+): Record<string, unknown> {
+  const base = apiUrl(deps, `/orgs/${group}`);
+  return {
+    login: group,
+    id: 0,
+    node_id: `group:${group}`,
+    url: base,
+    repos_url: `${base}/repos`,
+    events_url: `${base}/events`,
+    hooks_url: `${base}/hooks`,
+    issues_url: `${base}/issues`,
+    members_url: `${base}/members{/member}`,
+    public_members_url: `${base}/public_members{/member}`,
+    avatar_url: `${deps.publicUrl}/avatars/${group}`,
+    description: record?.description ?? "",
+    name: record?.name ?? group,
+    company: null,
+    blog: "",
+    location: null,
+    email: null,
+    twitter_username: null,
+    is_verified: false,
+    has_organization_projects: false,
+    has_repository_projects: false,
+    public_repos: 0,
+    public_gists: 0,
+    followers: 0,
+    following: 0,
+    html_url: `${deps.publicUrl}/groups/${group}`,
+    created_at: iso(record?.createdAt ?? deps.now()),
+    updated_at: iso(record?.createdAt ?? deps.now()),
+    type: "Organization",
+    // Korrekt extension: the stored record, when there is one.
+    ...(record ? { display_name: record.name, has_record: true } : { has_record: false }),
+  };
+}
+
+function readBody(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function text(value: unknown, max: number): string | undefined {
+  return typeof value === "string" ? value.trim().slice(0, max) : undefined;
+}
+
+export function visibleGroup(deps: ApiDeps, claims: { groups: string[] }, group: string) {
+  return isGroupMember(claims, group) || groupIsPublic(deps, group);
+}
+
+export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
+  /** Every group applies: the stored ones, plus the namespaces the caller's claims name. */
+  api.get("/user/orgs", async (c) => {
+    const claims = c.get("claims");
+    const keys = new Set<string>();
+    for (const record of deps.store.groups.list()) keys.add(record.key);
+    for (const meta of deps.store.repositories.list()) keys.add(meta.key.split("/")[0] ?? "");
+    for (const team of deps.store.teams.list()) {
+      if (team.members.includes(claims.login)) keys.add(team.group);
+    }
+
+    const items = [...keys]
+      .filter((key) => key && visibleGroup(deps, claims, key))
+      .map((key) => groupJson(deps, key, deps.store.groups.get(key)))
+      .sort((left, right) => String(left.login).localeCompare(String(right.login)));
+
+    return sendJson(c, items);
+  });
+
+  // The group record is presentation only: creating it never creates a namespace, because
+  // the namespace is the claim (D5). An admin may edit any; a writer edits their own.
+  api.patch("/orgs/:org", async (c) => {
+    const claims = c.get("claims");
+    const group = (c.req.param("org") ?? "").toLowerCase();
+    if (!isGroupAdmin(claims, group)) return apiError(c, 403, "Forbidden");
+
+    const body = readBody(await c.req.json().catch(() => undefined));
+    if (!body) return apiError(c, 422, "A JSON body is required.");
+
+    const existing = deps.store.groups.get(group);
+    const record: GroupRecord = {
+      id: group,
+      version: (existing?.version ?? 0) + 1,
+      key: group,
+      name: text(body.name, 80) || existing?.name || group,
+      description: text(body.description, 500) ?? existing?.description ?? "",
+      createdAt: existing?.createdAt ?? deps.now(),
+      createdBy: existing?.createdBy ?? actorFromClaims(claims, deps.publicUrl),
+    };
+    deps.store.groups.put(record, existing?.version ?? 0);
+    return sendJson(c, groupJson(deps, group, record));
+  });
+
+  api.get("/orgs/:org/teams", async (c) => {
+    const claims = c.get("claims");
+    const group = (c.req.param("org") ?? "").toLowerCase();
+    if (!visibleGroup(deps, claims, group)) return c.json({ message: "Not Found" }, 404);
+    const teams = deps.store.teams
+      .list()
+      .filter((team) => team.group === group)
+      .sort((left, right) => left.name.localeCompare(right.name));
+    return sendJson(c, teams.map((team) => teamJson(deps, team)));
+  });
+
+  api.post("/orgs/:org/teams", async (c) => {
+    const claims = c.get("claims");
+    const group = (c.req.param("org") ?? "").toLowerCase();
+    if (!isGroupAdmin(claims, group)) return apiError(c, 403, "Forbidden");
+
+    const body = readBody(await c.req.json().catch(() => undefined));
+    if (!body) return apiError(c, 422, "A JSON body is required.");
+
+    const name = text(body.name, 80);
+    const slug = (text(body.slug, 63) || name?.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "")
+      .replace(/-+$/, "");
+    if (!name || !slug) return apiError(c, 422, "A team name is required.");
+    if (!SLUG.test(slug)) {
+      return apiError(c, 422, "A team slug may contain lowercase letters, digits and hyphens.");
+    }
+
+    const id = `${group}/${slug}`;
+    if (deps.store.teams.has(id)) {
+      return apiError(c, 422, "That team already exists in this group.");
+    }
+
+    const now = deps.now();
+    const team: TeamRecord = {
+      id,
+      version: 1,
+      group,
+      slug,
+      name,
+      description: text(body.description, 500) ?? "",
+      members: [claims.login].filter(Boolean),
+      maintainers: [claims.login].filter(Boolean),
+      createdAt: now,
+      updatedAt: now,
+    };
+    deps.store.teams.put(team, 0);
+    return sendJson(c, teamJson(deps, team), 201);
+  });
+
+  const findTeam = (c: ApiContext, group: string) => {
+    const slug = c.req.param("slug") ?? "";
+    return deps.store.teams.get(`${group}/${slug}`);
+  };
+
+  api.get("/orgs/:org/teams/:slug", async (c) => {
+    const claims = c.get("claims");
+    const group = (c.req.param("org") ?? "").toLowerCase();
+    if (!visibleGroup(deps, claims, group)) return c.json({ message: "Not Found" }, 404);
+    const team = findTeam(c, group);
+    if (!team) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, teamJson(deps, team));
+  });
+
+  api.patch("/orgs/:org/teams/:slug", async (c) => {
+    const claims = c.get("claims");
+    const group = (c.req.param("org") ?? "").toLowerCase();
+    const team = findTeam(c, group);
+    if (!team) return c.json({ message: "Not Found" }, 404);
+    if (!isGroupAdmin(claims, group) && !team.maintainers.includes(claims.login)) {
+      return apiError(c, 403, "Forbidden");
+    }
+
+    const body = readBody(await c.req.json().catch(() => undefined));
+    if (!body) return apiError(c, 422, "A JSON body is required.");
+
+    const updated: TeamRecord = {
+      ...team,
+      name: text(body.name, 80) || team.name,
+      description: text(body.description, 500) ?? team.description,
+      version: team.version + 1,
+      updatedAt: deps.now(),
+    };
+    deps.store.teams.put(updated, team.version);
+    return sendJson(c, teamJson(deps, updated));
+  });
+
+  api.delete("/orgs/:org/teams/:slug", async (c) => {
+    const claims = c.get("claims");
+    const group = (c.req.param("org") ?? "").toLowerCase();
+    if (!isGroupAdmin(claims, group)) return apiError(c, 403, "Forbidden");
+    const team = findTeam(c, group);
+    if (!team) return c.json({ message: "Not Found" }, 404);
+    deps.store.teams.delete(team.id, team.version);
+    return c.body(null, 204);
+  });
+
+  // The membership routes mutate a list on one record. The single writer (D7) makes that
+  // safe; the version check catches a stale edit rather than losing it silently.
+  const membership = (add: boolean) => async (c: ApiContext) => {
+    const claims = c.get("claims");
+    const group = (c.req.param("org") ?? "").toLowerCase();
+    const team = findTeam(c, group);
+    if (!team) return c.json({ message: "Not Found" }, 404);
+    if (!isGroupAdmin(claims, group) && !team.maintainers.includes(claims.login)) {
+      return apiError(c, 403, "Forbidden");
+    }
+
+    const login = c.req.param("login") ?? "";
+    if (!LOGIN.test(login)) return apiError(c, 422, "That is not a user handle.");
+
+    const maintainer = c.req.query("role") === "maintainer";
+    const members = new Set(team.members);
+    const maintainers = new Set(team.maintainers);
+    if (add) {
+      members.add(login);
+      if (maintainer) maintainers.add(login);
+    } else {
+      members.delete(login);
+      maintainers.delete(login);
+    }
+
+    const updated: TeamRecord = {
+      ...team,
+      members: [...members].sort(),
+      maintainers: [...maintainers].sort(),
+      version: team.version + 1,
+      updatedAt: deps.now(),
+    };
+    deps.store.teams.put(updated, team.version);
+    return sendJson(c, teamJson(deps, updated));
+  };
+
+  api.put("/orgs/:org/teams/:slug/memberships/:login", membership(true));
+  api.delete("/orgs/:org/teams/:slug/memberships/:login", membership(false));
+}

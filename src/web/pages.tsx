@@ -303,6 +303,328 @@ export function AppearancePage(props: {
   );
 }
 
+export interface GroupSummary {
+  login: string;
+  name: string;
+  description: string;
+}
+
+export interface TeamSummary {
+  slug: string;
+  name: string;
+  description: string;
+  members: string[];
+  maintainers: string[];
+}
+
+export function GroupsPage(props: { groups: GroupSummary[]; canCreate: boolean }) {
+  return (
+    <>
+      <PageHeader
+        title="Groups"
+        description="A group owns repositories and teams. There are no sub-groups: one level, always."
+      />
+      {props.canCreate ? (
+        <details class="panel">
+          <summary class="button">New group</summary>
+          <form method="post" action="/groups" class="stack">
+            <label>
+              Group key
+              <input name="key" required placeholder="acme" pattern="[a-z0-9][a-z0-9._-]*" />
+            </label>
+            <label>
+              Display name
+              <input name="name" placeholder="Acme" />
+            </label>
+            <label>
+              Description
+              <input name="description" placeholder="What this group works on" />
+            </label>
+            <button class="button primary" type="submit">
+              Create group
+            </button>
+          </form>
+        </details>
+      ) : null}
+      {props.groups.length === 0 ? (
+        <Empty>No groups yet. A group appears once it owns a repository.</Empty>
+      ) : (
+        <ul class="repo-list">
+          {props.groups.map((group) => (
+            <li>
+              <div>
+                <a class="repo-name" href={`/groups/${group.login}`}>
+                  {group.name || group.login}
+                </a>
+                <span class="muted">@{group.login}</span>
+                {group.description ? <p class="repo-description">{group.description}</p> : null}
+              </div>
+              <div class="repo-meta">
+                <a href={`/groups/${group.login}/teams`}>Teams</a>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+export function GroupPage(props: {
+  group: GroupSummary;
+  teams: TeamSummary[];
+  repos: RepoSummary[];
+  canAdmin: boolean;
+}) {
+  const base = `/groups/${props.group.login}`;
+  return (
+    <>
+      <PageHeader
+        title={props.group.name || props.group.login}
+        description={`@${props.group.login}`}
+        actions={
+          props.canAdmin ? (
+            <>
+              <a class="button" href={`${base}/teams`}>
+                Teams
+              </a>
+              <a class="button" href={`${base}/settings`}>
+                Group settings
+              </a>
+            </>
+          ) : (
+            <a class="button" href={`${base}/teams`}>
+              Teams
+            </a>
+          )
+        }
+      />
+      {props.group.description ? <p class="page-description">{props.group.description}</p> : null}
+
+      <h2 class="section-heading">Teams</h2>
+      {props.teams.length === 0 ? (
+        <Empty>No teams yet.</Empty>
+      ) : (
+        <ul class="simple-list">
+          {props.teams.map((team) => (
+            <li>
+              <div>
+                <a href={`${base}/teams/${team.slug}`}>{team.name}</a>
+                <div class="muted">
+                  {team.members.length} {team.members.length === 1 ? "member" : "members"}
+                  {team.description ? ` · ${team.description}` : ""}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h2 class="section-heading">Repositories</h2>
+      {props.repos.length === 0 ? (
+        <Empty>This group has no repositories yet.</Empty>
+      ) : (
+        <ul class="repo-list">
+          {props.repos.map((repo) => (
+            <li>
+              <div>
+                <a class="repo-name" href={`/${repo.full_name}`}>
+                  {repo.full_name}
+                </a>
+                <span class={repo.private ? "pill private" : "pill public"}>
+                  {repo.private ? "Private" : "Public"}
+                </span>
+                {repo.description ? <p class="repo-description">{repo.description}</p> : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+export function GroupTeamsPage(props: {
+  group: GroupSummary;
+  teams: TeamSummary[];
+  canAdmin: boolean;
+}) {
+  const base = `/groups/${props.group.login}`;
+  return (
+    <>
+      <PageHeader
+        title={`${props.group.name || props.group.login} · Teams`}
+        description="A team is a named set of people used to route and gate reviews."
+        actions={
+          <a class="button" href={base}>
+            Back to group
+          </a>
+        }
+      />
+      {props.canAdmin ? (
+        <details class="panel">
+          <summary class="button">New team</summary>
+          <form method="post" action={`${base}/teams`} class="stack">
+            <label>
+              Name
+              <input name="name" required placeholder="Security" />
+            </label>
+            <label>
+              Slug
+              <input name="slug" placeholder="security" pattern="[a-z0-9][a-z0-9-]*" />
+            </label>
+            <label>
+              Description
+              <input name="description" placeholder="Who this team is" />
+            </label>
+            <button class="button primary" type="submit">
+              Create team
+            </button>
+          </form>
+        </details>
+      ) : null}
+      {props.teams.length === 0 ? (
+        <Empty>No teams yet.</Empty>
+      ) : (
+        <ul class="team-list">
+          {props.teams.map((team) => (
+            <li>
+              <div class="team-heading">
+                <a class="team-name" href={`${base}/teams/${team.slug}`}>
+                  {team.name}
+                </a>
+                <span class="muted">@{props.group.login}/{team.slug}</span>
+              </div>
+              {team.description ? <p class="muted">{team.description}</p> : null}
+              <p class="muted">
+                {team.members.length} {team.members.length === 1 ? "member" : "members"}
+                {team.maintainers.length > 0
+                  ? ` · maintainers: ${team.maintainers.join(", ")}`
+                  : ""}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+export function TeamPage(props: {
+  group: GroupSummary;
+  team: TeamSummary;
+  canManage: boolean;
+}) {
+  const base = `/groups/${props.group.login}/teams/${props.team.slug}`;
+  return (
+    <>
+      <PageHeader
+        title={props.team.name}
+        description={`@${props.group.login}/${props.team.slug}${props.team.description ? ` · ${props.team.description}` : ""}`}
+        actions={
+          <a class="button" href={`/groups/${props.group.login}/teams`}>
+            Back to teams
+          </a>
+        }
+      />
+
+      <h2 class="section-heading">Members</h2>
+      {props.team.members.length === 0 ? (
+        <Empty>No members yet.</Empty>
+      ) : (
+        <ul class="plain member-list">
+          {props.team.members.map((login) => (
+            <li>
+              <Avatar login={login} />
+              <a href={`/users/${login}`}>{login}</a>
+              {props.team.maintainers.includes(login) ? (
+                <span class="pill">maintainer</span>
+              ) : null}
+              {props.canManage ? (
+                <form method="post" action={`${base}/members`}>
+                  <input type="hidden" name="login" value={login} />
+                  <input type="hidden" name="action" value="remove" />
+                  <button class="button danger" type="submit">
+                    Remove
+                  </button>
+                </form>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {props.canManage ? (
+        <>
+          <h2 class="section-heading">Add a member</h2>
+          <form method="post" action={`${base}/members`} class="stack narrow-form">
+            <label>
+              Handle
+              <input name="login" required placeholder="octocat" />
+            </label>
+            <label class="check">
+              <input type="checkbox" name="maintainer" value="1" /> Can manage this team
+            </label>
+            <input type="hidden" name="action" value="add" />
+            <button class="button primary" type="submit">
+              Add member
+            </button>
+          </form>
+
+          <h2 class="section-heading">Team settings</h2>
+          <form method="post" action={`${base}/settings`} class="stack narrow-form">
+            <label>
+              Name
+              <input name="name" value={props.team.name} required />
+            </label>
+            <label>
+              Description
+              <input name="description" value={props.team.description} />
+            </label>
+            <button class="button" type="submit">
+              Save team
+            </button>
+          </form>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+export function GroupSettingsPage(props: { group: GroupSummary; canAdmin: boolean }) {
+  return (
+    <SettingsLayout
+      title={`${props.group.name || props.group.login} · Settings`}
+      description="The name and description are presentation; access still comes from claims."
+      active="general"
+      items={[
+        { key: "general", label: "General", href: `/groups/${props.group.login}/settings` },
+        { key: "teams", label: "Teams", href: `/groups/${props.group.login}/teams` },
+      ]}
+    >
+      <form method="post" action={`/groups/${props.group.login}/settings`} class="stack">
+        <label>
+          Display name
+          <input name="name" value={props.group.name} disabled={!props.canAdmin} />
+        </label>
+        <label>
+          Description
+          <textarea name="description" rows={4} disabled={!props.canAdmin}>
+            {props.group.description}
+          </textarea>
+        </label>
+        {props.canAdmin ? (
+          <button class="button primary" type="submit">
+            Save group
+          </button>
+        ) : (
+          <p class="muted">Only an administrator of this group can change these.</p>
+        )}
+      </form>
+    </SettingsLayout>
+  );
+}
+
 export function RepoHeader(props: { repo: RepoSummary; active: string }) {
   const base = `/${props.repo.full_name}`;
   const tab = (name: string, href: string, label: string) => {

@@ -127,6 +127,34 @@ export interface ProtectionRecord extends Versioned {
 }
 
 /**
+ * A group is one top-level namespace: a GitHub organisation, never a sub-group (D32).
+ * The record is presentation; membership and permission still come from claims (D5).
+ */
+export interface GroupRecord extends Versioned {
+  key: string;
+  name: string;
+  description: string;
+  createdAt: number;
+  createdBy: Actor;
+}
+
+/**
+ * A team is a named set of people inside exactly one group. Team membership routes
+ * reviews; it never grants repository access on its own (D32).
+ */
+export interface TeamRecord extends Versioned {
+  /** `group/slug`; the id and the address in one string. */
+  group: string;
+  slug: string;
+  name: string;
+  description: string;
+  members: string[];
+  maintainers: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
  * What a person chose to say about themselves. The identity itself is the IdP's; this is
  * presentation only (D5) and never reaches an authorization decision.
  */
@@ -288,6 +316,8 @@ export interface Store {
   readonly revocations: Collection<RevocationRecord>;
   readonly notifications: Collection<NotificationRecord>;
   readonly users: Collection<UserRecord>;
+  readonly groups: Collection<GroupRecord>;
+  readonly teams: Collection<TeamRecord>;
   repo(key: string): RepoStore;
   /** Snapshot every bucket. Called on a threshold and on shutdown. */
   flush(): void;
