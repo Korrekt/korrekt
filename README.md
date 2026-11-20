@@ -79,6 +79,10 @@ Everything is containerized. Nothing is installed on the host.
 docker compose up -d --build
 ```
 
+The app image copies `src/` at build time, so re-run that command after pulling
+or editing code — otherwise `http://github.localhost` keeps serving the build it
+was created from.
+
 For the browser UI, set a session secret and, locally, enable development
 sign-in:
 
