@@ -11,6 +11,7 @@ import { createSessionService } from "../src/auth/session";
 import { createGraphQLSchema } from "../src/api/graphql/schema";
 import { mintToken } from "../src/enroute/hooks/token";
 import { createJsonlStore } from "../src/store/store";
+import type { ReleaseRecord } from "../src/store/types";
 
 const NOW = 1_700_000_000;
 const BASE = "1".repeat(40);
@@ -197,6 +198,53 @@ async function run(
   if (result.errors?.length) throw new Error(result.errors.map((error) => error.message).join("; "));
   return result.data as Record<string, any>;
 }
+
+/**
+ * Makes the fake client serve one tree. The resolvers only ask for paths and for the
+ * opening text of at most one blob, so an object id per path is fidelity enough.
+ */
+function serveTree(context: ReturnType<typeof fixture>, blobs: Record<string, string>): void {
+  const ids = new Map<string, string>();
+  const contents = new Map<string, string>();
+  Object.entries(blobs).forEach(([path, text], index) => {
+    const objectId = (index + 1).toString(16).padStart(40, "0");
+    ids.set(path, objectId);
+    contents.set(objectId, text);
+  });
+
+  const enroute = context.deps.enroute as unknown as {
+    listTree: (key: string, objectId: string) => Promise<unknown>;
+    getObject: (key: string, objectId: string) => Promise<unknown>;
+  };
+  enroute.listTree = async () => ({
+    entries: [...ids].map(([path, objectId]) => ({ path, kind: "blob" as const, objectId })),
+    truncated: false,
+  });
+  enroute.getObject = async (_key: string, objectId: string) => {
+    const text = contents.get(objectId);
+    if (text === undefined) throw new Error(`unexpected object ${objectId}`);
+    const data = new TextEncoder().encode(text);
+    return { header: { kind: "blob" as const, size: data.length }, data };
+  };
+}
+
+const MIT_TEXT = [
+  "MIT License",
+  "",
+  "Copyright (c) 2026 Acme",
+  "",
+  "Permission is hereby granted, free of charge, to any person obtaining a copy",
+  'of this software and associated documentation files (the "Software"), to deal',
+  "in the Software without restriction, including without limitation the rights",
+  "to use, copy, modify, merge, publish, distribute, sublicense, and/or sell",
+  "copies of the Software, and to permit persons to whom the Software is",
+  "furnished to do so, subject to the following conditions:",
+  "",
+  "The above copyright notice and this permission notice shall be included in all",
+  "copies or substantial portions of the Software.",
+  "",
+  'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.',
+].join("\n");
 
 describe("gh graphql coverage", () => {
   test("repository counters reflect the projection", async () => {
@@ -746,5 +794,147 @@ describe("gh graphql coverage", () => {
       pageInfo: { hasNextPage: false },
     });
     expect(resolved.repository.labels.nodes.map((node: { name: string }) => node.name)).toContain("bug");
+  });
+
+  // Captured from `GH_DEBUG=api gh repo view acme/widgets --json
+  // latestRelease,languages,licenseInfo,primaryLanguage`: one query carries all four fields,
+  // and three of them were absent here, so the whole command died on a schema error.
+  test("repo view --json reports the languages in the default branch tree", async () => {
+    const context = fixture();
+    serveTree(context, {
+      "README.md": "# widgets",
+      "src/index.ts": "export const a = 1;",
+      "src/util.ts": "export const b = 2;",
+    });
+
+    const data = await run(
+      `{ repository(owner: "acme", name: "widgets") {
+        primaryLanguage { name }
+        languages(first: 100) { totalSize edges { size node { name } } }
+      } }`,
+      context,
+    );
+
+    const languages = data.repository.languages as {
+      totalSize: number;
+      edges: Array<{ size: number; node: { name: string } }>;
+    };
+    expect(languages.totalSize).toBe(3);
+
+    // Percentages the way `gh repo view` renders them: the share of the language-bearing
+    // files, which is what the sizes here count.
+    const percentages = languages.edges.map((edge) => ({
+      name: edge.node.name,
+      percent: (edge.size / languages.totalSize) * 100,
+    }));
+    expect(percentages.map((entry) => entry.name).sort()).toEqual(["Markdown", "TypeScript"]);
+    expect(percentages.reduce((sum, entry) => sum + entry.percent, 0)).toBeCloseTo(100, 6);
+    expect(data.repository.primaryLanguage).toEqual({ name: "TypeScript" });
+  });
+
+  test("an MIT LICENSE file resolves licenseInfo", async () => {
+    const context = fixture();
+    serveTree(context, { LICENSE: MIT_TEXT, "src/index.ts": "export const a = 1;" });
+
+    const data = await run(
+      `{ repository(owner: "acme", name: "widgets") { licenseInfo { key name nickname spdxId } } }`,
+      context,
+    );
+    expect(data.repository.licenseInfo).toEqual({
+      key: "mit",
+      name: "MIT License",
+      nickname: "MIT",
+      spdxId: "MIT",
+    });
+  });
+
+  test("a repository with no licence file reports licenseInfo null", async () => {
+    const context = fixture();
+    serveTree(context, { "README.md": "# widgets", "src/index.ts": "export const a = 1;" });
+
+    const data = await run(
+      `{ repository(owner: "acme", name: "widgets") { licenseInfo { spdxId } } }`,
+      context,
+    );
+    expect(data.repository.licenseInfo).toBeNull();
+  });
+
+  // A licence file whose text matches nothing this forge knows is not a licence it can name:
+  // `gh repo view` shows whatever it is given as fact, so a guess is worse than `null`.
+  test("a LICENSE whose text is unrecognised reports null, not a guess", async () => {
+    const context = fixture();
+    serveTree(context, {
+      "LICENSE.txt": "All rights reserved. Ask the author before you do anything.",
+      "src/index.ts": "export const a = 1;",
+    });
+
+    const data = await run(
+      `{ repository(owner: "acme", name: "widgets") { licenseInfo { spdxId } } }`,
+      context,
+    );
+    expect(data.repository.licenseInfo).toBeNull();
+  });
+
+  test("a tree that cannot be read answers null rather than a guessed language", async () => {
+    const context = fixture();
+    (context.deps.enroute as unknown as { listTree: () => Promise<never> }).listTree = async () => {
+      throw new Error("object store unavailable");
+    };
+
+    const data = await run(
+      `{ repository(owner: "acme", name: "widgets") {
+        primaryLanguage { name }
+        languages(first: 100) { totalSize edges { size } }
+        licenseInfo { spdxId }
+      } }`,
+      context,
+    );
+    expect(data.repository.primaryLanguage).toBeNull();
+    expect(data.repository.languages).toEqual({ totalSize: 0, edges: [] });
+    expect(data.repository.licenseInfo).toBeNull();
+  });
+
+  test("latestRelease is null without releases and the newest when there are", async () => {
+    const context = fixture();
+    const query = `{ repository(owner: "acme", name: "widgets") {
+      latestRelease { tagName name url }
+    } }`;
+
+    const empty = await run(query, context);
+    expect(empty.repository.latestRelease).toBeNull();
+
+    const bucket = context.deps.store.repo("acme/widgets");
+    const author = { sub: "user-1", login: "octocat" };
+    const release = (
+      id: string,
+      tagName: string,
+      name: string,
+      createdAt: number,
+      draft = false,
+    ): ReleaseRecord => ({
+      id,
+      version: 1,
+      tagName,
+      name,
+      body: "",
+      draft,
+      prerelease: false,
+      target: "main",
+      author,
+      createdAt,
+      assets: [],
+    });
+
+    bucket.releases.put(release("1", "v1.0.0", "First", NOW), 0);
+    bucket.releases.put(release("2", "v1.1.0", "Second", NOW + 60), 0);
+    // A draft has not been published, so it is not the repository's latest release.
+    bucket.releases.put(release("3", "v9.0.0", "Draft", NOW + 120, true), 0);
+
+    const data = await run(query, context);
+    expect(data.repository.latestRelease).toEqual({
+      tagName: "v1.1.0",
+      name: "Second",
+      url: "http://github.localhost/acme/widgets/releases/tag/v1.1.0",
+    });
   });
 });

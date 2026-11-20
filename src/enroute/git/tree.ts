@@ -100,3 +100,36 @@ export async function readTreeModes(
   await walk(commit.treeId, "", 0);
   return modes;
 }
+
+/**
+ * Every blob in one tree, path to object id, or `undefined` when the answer is a prefix.
+ *
+ * This is `ListTree`, not the parser above: the caller wants paths, the server walks the
+ * directories, and a commit id is accepted directly, so a branch tip needs no extra hop.
+ *
+ * The walk is bounded twice — Enroute truncates at its own limit (`truncated`), and
+ * `maxEntries` caps what one `gh repo view` may hold — because language and licence
+ * detection run on a field gh asks for eagerly. A prefix is not a tree: a percentage list
+ * computed from part of a repository is a guess, so a truncated or oversized listing
+ * answers `undefined` and the caller reports nothing rather than something wrong.
+ */
+export async function listTreeBlobs(
+  client: EnrouteClient,
+  key: string,
+  commitId: string,
+  options: { maxEntries?: number } = {},
+): Promise<Map<string, string> | undefined> {
+  const maxEntries = options.maxEntries ?? 20_000;
+
+  const listing = await client.listTree(key, commitId);
+  if (listing.truncated) return undefined;
+
+  const blobs = new Map<string, string>();
+  for (const entry of listing.entries) {
+    if (entry.kind !== "blob") continue;
+    if (blobs.size >= maxEntries) return undefined;
+    blobs.set(entry.path, entry.objectId);
+  }
+
+  return blobs;
+}
