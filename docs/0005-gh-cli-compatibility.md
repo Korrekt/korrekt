@@ -120,6 +120,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh run list` | ✅ | `GET /repos/:o/:r/actions/runs`, with workflow ids resolved through `/actions/workflows`. |
 | `gh run view` | ✅ | The run, its jobs and their steps; numeric ids are the run number and `<run><nn>` for a job, because `gh` decodes them as integers. |
 | `gh run view --log` / `--log-failed` | ✅ | The logs endpoint answers with a zip of `<job>/<step>_<name>.txt`, which is the shape `gh` matches. Note `gh` caches the zip under `$TMPDIR/gh-cli-cache`; a stale cache is a stale log. |
+| `gh run download` | ✅ | List + `archive_download_url` + `/actions/artifacts/:id/zip`; extracts into `./<artifact>/`. |
 | `gh run rerun` | ✅ | Queues a new run of the same commit and pipeline; the old run is left as it was. |
 | `gh workflow list` | ✅ | One pipeline file, so one workflow, id `1`. |
 
