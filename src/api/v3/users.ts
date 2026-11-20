@@ -21,6 +21,32 @@ function text(value: unknown, max: number): string | undefined {
   return trimmed;
 }
 
+function emailList(
+  record: UserRecord | undefined,
+  idpEmail: string | undefined,
+): Array<Record<string, unknown>> {
+  const entries = (record?.emails ?? []).map((entry) => ({
+    email: entry.address,
+    primary: entry.primary,
+    verified: entry.verified,
+    visibility: entry.visibility,
+    // The token is deliberately not exposed here; the verification page carries it.
+  }));
+
+  // The address the IdP asserted counts as verified, and is the implicit primary until an
+  // account adds one of its own.
+  if (idpEmail && !entries.some((entry) => entry.email === idpEmail.toLowerCase())) {
+    entries.unshift({
+      email: idpEmail,
+      primary: entries.every((entry) => !entry.primary),
+      verified: true,
+      visibility: "private",
+    });
+  }
+
+  return entries;
+}
+
 export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/", (c) =>
     sendJson(c, {
@@ -144,21 +170,117 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     });
   });
 
+  /**
+   * Addresses beyond the one the IdP sent (D3's profile depth). The primary verified one
+   * is what notifications go to; adding an address mints a token that the verification
+   * page consumes, so an address nobody proved they own is never used.
+   */
   api.get("/user/emails", (c) => {
     const claims = c.get("claims");
-    return sendJson(
-      c,
-      claims.email
-        ? [
-            {
-              email: claims.email,
-              primary: true,
-              verified: true,
-              visibility: "private",
-            },
-          ]
-        : [],
+    if (!claims.login) return apiError(c, 401, "Requires authentication");
+    const record = deps.store.users.get(claims.login);
+    return sendJson(c, emailList(record, claims.email));
+  });
+
+  api.post("/user/emails", async (c) => {
+    const claims = c.get("claims");
+    if (!claims.login) return apiError(c, 401, "Requires authentication");
+
+    const body = (await c.req.json().catch(() => undefined)) as
+      | { email?: unknown }
+      | undefined;
+    const address = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
+      return apiError(c, 422, "That is not an email address.");
+    }
+
+    const existing = deps.store.users.get(claims.login);
+    const emails = [...(existing?.emails ?? [])];
+    if (emails.some((entry) => entry.address === address)) {
+      return apiError(c, 422, "That address is already on this account.");
+    }
+    if (emails.length >= 10) {
+      return apiError(c, 422, "An account can hold 10 addresses.");
+    }
+
+    emails.push({
+      address,
+      primary: emails.length === 0 && !existing?.email,
+      verified: false,
+      visibility: "private",
+      token: crypto.randomUUID(),
+      addedAt: deps.now(),
+    });
+
+    deps.store.users.put(
+      {
+        ...(existing ?? { id: claims.login, version: 0, login: claims.login, updatedAt: 0 }),
+        id: claims.login,
+        login: claims.login,
+        emails,
+        version: (existing?.version ?? 0) + 1,
+        updatedAt: deps.now(),
+      },
+      existing?.version ?? 0,
     );
+
+    return sendJson(c, emailList(deps.store.users.get(claims.login), claims.email), 201);
+  });
+
+  api.patch("/user/emails", async (c) => {
+    const claims = c.get("claims");
+    if (!claims.login) return apiError(c, 401, "Requires authentication");
+    const body = (await c.req.json().catch(() => undefined)) as
+      | { email?: unknown; primary?: unknown; visibility?: unknown }
+      | undefined;
+    const address = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!address) return apiError(c, 422, "email is required.");
+
+    const existing = deps.store.users.get(claims.login);
+    const emails = (existing?.emails ?? []).map((entry) => ({ ...entry }));
+    const target = emails.find((entry) => entry.address === address);
+    if (!target) return apiError(c, 404, "Not Found");
+
+    if (body?.primary === true) {
+      // A primary address has to be a proven one, or notifications go nowhere.
+      if (!target.verified) {
+        return apiError(c, 422, "Verify the address before making it primary.");
+      }
+      for (const entry of emails) entry.primary = entry.address === address;
+    }
+    if (body?.visibility === "public" || body?.visibility === "private") {
+      target.visibility = body.visibility;
+    }
+
+    deps.store.users.put(
+      { ...existing!, emails, version: (existing?.version ?? 0) + 1, updatedAt: deps.now() },
+      existing?.version ?? 0,
+    );
+    return sendJson(c, emailList(deps.store.users.get(claims.login), claims.email));
+  });
+
+  api.delete("/user/emails", async (c) => {
+    const claims = c.get("claims");
+    if (!claims.login) return apiError(c, 401, "Requires authentication");
+    const address = (c.req.query("email") ?? "").trim().toLowerCase();
+    if (!address) return apiError(c, 422, "email is required.");
+
+    const existing = deps.store.users.get(claims.login);
+    const emails = (existing?.emails ?? []).filter((entry) => entry.address !== address);
+    if (emails.length === (existing?.emails ?? []).length) {
+      return apiError(c, 404, "Not Found");
+    }
+    // The account still needs a primary, so promote the first verified one.
+    if (!emails.some((entry) => entry.primary)) {
+      const next = emails.find((entry) => entry.verified) ?? emails[0];
+      if (next) next.primary = true;
+    }
+
+    deps.store.users.put(
+      { ...existing!, emails, version: (existing?.version ?? 0) + 1, updatedAt: deps.now() },
+      existing?.version ?? 0,
+    );
+    return c.body(null, 204);
   });
 
   api.get("/users/:login", (c) => sendJson(c, userJson(deps, c.req.param("login"))));

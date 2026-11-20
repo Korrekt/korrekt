@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { Hono, type Context } from "hono";
 import { jsxRenderer } from "hono/jsx-renderer";
 
@@ -14,6 +16,7 @@ import {
 } from "../auth/device";
 import type { AuditAction, DeviceCodeRecord } from "../store/types";
 import { clientIp, clientUserAgent, recordAudit, selectAudit, auditCsv } from "../lib/audit";
+import { enqueueMail } from "../mail/outbox";
 import type { SessionClaims } from "../auth/session";
 import type { OidcService } from "../auth/oidc";
 import { randomUrlSafe } from "../auth/oidc";
@@ -25,7 +28,9 @@ import { log } from "../lib/logger";
 import {
   AdminPage,
   AuditLogPage,
+  EmailSettingsPage,
   GroupIssuesPage,
+  SessionsPage,
   NotificationSettingsPage,
   AppearancePage,
   BlamePage,
@@ -121,6 +126,33 @@ function auditWeb(
     ...(userAgent ? { userAgent } : {}),
     ...(input.detail ? { detail: input.detail } : {}),
   });
+}
+
+/**
+ * Image type from the magic bytes. SVG is deliberately absent: served from this origin it
+ * is a script-execution surface, and sanitising one is a harder problem than refusing it.
+ */
+function sniffImage(bytes: Uint8Array): { contentType: string; extension: string } | undefined {
+  const starts = (...signature: number[]) =>
+    signature.every((byte, index) => bytes[index] === byte);
+
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) {
+    return { contentType: "image/png", extension: "png" };
+  }
+  if (starts(0xff, 0xd8, 0xff)) {
+    return { contentType: "image/jpeg", extension: "jpg" };
+  }
+  // RIFF....WEBP
+  if (
+    starts(0x52, 0x49, 0x46, 0x46) &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return { contentType: "image/webp", extension: "webp" };
+  }
+  return undefined;
 }
 
 function cookieValue(header: string | undefined, name: string): string | undefined {
@@ -317,6 +349,46 @@ export function createWeb(deps: WebDeps): Hono {
     });
   });
 
+  /**
+   * Issues a session and records the browser it belongs to (D24's jti is the key). The
+   * record is what makes "sign out everywhere" possible: without it, a stolen cookie can
+   * only be revoked by rotating the signing secret.
+   */
+  async function startSession(
+    c: WebContext,
+    claims: {
+      sub: string;
+      login: string;
+      name?: string;
+      email?: string;
+      groups: string[];
+    },
+  ): Promise<string | undefined> {
+    const jti = crypto.randomUUID();
+    const token = await deps.session.issue({ ...claims, jti }, deps.now());
+    if (!token) return undefined;
+
+    try {
+      deps.deps.store.sessions.put(
+        {
+          id: jti,
+          version: 1,
+          login: claims.login,
+          createdAt: deps.now(),
+          lastSeenAt: deps.now(),
+          ...(c.req.header("user-agent") ? { userAgent: c.req.header("user-agent")!.slice(0, 200) } : {}),
+          ...(clientIp({ get: (name) => c.req.header(name) })
+            ? { ip: clientIp({ get: (name) => c.req.header(name) }) }
+            : {}),
+        },
+        0,
+      );
+    } catch (error) {
+      log.warn("could not record the session", { error });
+    }
+    return token;
+  }
+
   web.get("/login", async (c) => {
     const next = safeNext(c.req.query("next"));
 
@@ -409,16 +481,13 @@ export function createWeb(deps: WebDeps): Hono {
       return fail("The identity provider says your email address is unverified.", 403);
     }
 
-    const token = await deps.session.issue(
-      {
-        sub: identity.sub,
-        login: identity.login,
-        ...(identity.name ? { name: identity.name } : {}),
-        ...(identity.email ? { email: identity.email } : {}),
-        groups: identity.groups,
-      },
-      deps.now(),
-    );
+    const token = await startSession(c, {
+      sub: identity.sub,
+      login: identity.login,
+      ...(identity.name ? { name: identity.name } : {}),
+      ...(identity.email ? { email: identity.email } : {}),
+      groups: identity.groups,
+    });
     if (!token) return fail("KORREKT_SESSION_SECRET is not configured.", 500);
 
     c.header("Set-Cookie", deps.session.cookie(token));
@@ -479,16 +548,13 @@ export function createWeb(deps: WebDeps): Hono {
       .map((group) => group.trim())
       .filter(Boolean);
 
-    const token = await deps.session.issue(
-      {
-        sub: String(form.sub ?? "").trim() || login,
-        login,
-        ...(String(form.name ?? "").trim() ? { name: String(form.name).trim() } : {}),
-        ...(String(form.email ?? "").trim() ? { email: String(form.email).trim() } : {}),
-        groups,
-      },
-      deps.now(),
-    );
+    const token = await startSession(c, {
+      sub: String(form.sub ?? "").trim() || login,
+      login,
+      ...(String(form.name ?? "").trim() ? { name: String(form.name).trim() } : {}),
+      ...(String(form.email ?? "").trim() ? { email: String(form.email).trim() } : {}),
+      groups,
+    });
 
     if (!token) {
       return c.text("KORREKT_SESSION_SECRET is not configured\n", 500);
@@ -714,10 +780,12 @@ export function createWeb(deps: WebDeps): Hono {
       blog?: string;
       pronouns?: string;
     }>(c, `/users/${login}`);
+    const avatar = deps.deps.store.avatars.get(login);
     return c.render(
       <SettingsProfilePage
         user={user ?? { login }}
         saved={c.req.query("status") === "saved"}
+        avatar={avatar ? { version: avatar.hash, updatedAt: avatar.updatedAt } : undefined}
       />,
       { title: "Settings", viewer: { login } },
     );
@@ -743,6 +811,66 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect("/settings/profile?status=saved", 303);
   });
 
+  /**
+   * Avatar upload. The type is decided by the bytes, not the filename or the declared
+   * type: a browser that says "image/png" for something else is the ordinary case, and an
+   * SVG served from this origin would be a script-execution surface, so SVG is refused
+   * rather than sanitised.
+   */
+  web.post("/settings/avatar", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+
+    const form = await c.req.parseBody();
+    const upload = form.avatar;
+    if (!(upload instanceof File)) {
+      return c.text("Choose an image to upload.\n", 422);
+    }
+    if (upload.size > 1024 * 1024) {
+      return c.text("An avatar must be 1 MiB or smaller.\n", 422);
+    }
+
+    const bytes = new Uint8Array(await upload.arrayBuffer());
+    const kind = sniffImage(bytes);
+    if (!kind) {
+      return c.text("Avatars must be PNG, JPEG or WebP.\n", 422);
+    }
+
+    const hash = new Bun.CryptoHasher("sha256").update(bytes).digest("hex").slice(0, 16);
+    const file = `${login}-${hash}.${kind.extension}`;
+    await Bun.write(join(deps.deps.store.avatarDir(), file), bytes);
+
+    const existing = deps.deps.store.avatars.get(login);
+    deps.deps.store.avatars.put(
+      {
+        id: login,
+        version: (existing?.version ?? 0) + 1,
+        login,
+        file,
+        contentType: kind.contentType,
+        hash,
+        updatedAt: deps.now(),
+      },
+      existing?.version ?? 0,
+    );
+
+    auditWeb(c, deps, {
+      action: "profile.avatar",
+      claims: { sub: login, login },
+      target: login,
+      detail: { type: kind.contentType, bytes: bytes.length },
+    });
+    return c.redirect("/settings/profile?status=saved", 303);
+  });
+
+  web.post("/settings/avatar/delete", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const existing = deps.deps.store.avatars.get(login);
+    if (existing) deps.deps.store.avatars.delete(existing.id, existing.version);
+    return c.redirect("/settings/profile?status=saved", 303);
+  });
+
   web.get("/settings/appearance", async (c) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
@@ -765,6 +893,324 @@ export function createWeb(deps: WebDeps): Hono {
       `${THEME_COOKIE}=${value}; Path=/; SameSite=Lax; Max-Age=${value ? 31_536_000 : 0}`,
     );
     return c.redirect("/settings/appearance?status=saved", 303);
+  });
+
+  /**
+   * Consumes a verification token. The link arrives by mail, so the person clicking it is
+   * whoever can read that address — which is the proof.
+   */
+  web.get("/settings/emails/verify", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const token = c.req.query("token") ?? "";
+
+    const record = deps.deps.store.users.get(login);
+    const emails = (record?.emails ?? []).map((entry) => ({ ...entry }));
+    const target = emails.find((entry) => entry.token && entry.token === token);
+    if (!record || !target) {
+      c.status(400);
+      return c.render(
+        <ErrorPage status={400} message="That verification link is not valid any more." />,
+        { title: "Verify email", viewer: { login } },
+      );
+    }
+
+    target.verified = true;
+    delete target.token;
+    if (!emails.some((entry) => entry.primary)) target.primary = true;
+
+    deps.deps.store.users.put(
+      { ...record, emails, version: record.version + 1, updatedAt: deps.now() },
+      record.version,
+    );
+    auditWeb(c, deps, {
+      action: "email.verify",
+      claims: { sub: login, login },
+      target: target.address,
+    });
+    return c.redirect("/settings/emails?status=verified", 303);
+  });
+
+  /**
+   * Everything this person authored, as one JSON file. It is assembled from the store
+   * rather than the API so it cannot be truncated by pagination.
+   */
+  web.get("/settings/export", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+
+    const mine = (login: string) => login === claims.login;
+    const profile = deps.deps.store.users.get(claims.login);
+    const repositories: Array<Record<string, unknown>> = [];
+    const issues: Array<Record<string, unknown>> = [];
+    const pulls: Array<Record<string, unknown>> = [];
+
+    for (const meta of deps.deps.store.repositories.list()) {
+      if (meta.createdBy.login === claims.login) {
+        repositories.push({ key: meta.key, description: meta.description, private: meta.private });
+      }
+      const repo = deps.deps.store.repo(meta.key);
+      for (const issue of repo.issues.list()) {
+        if (!mine(issue.author.login)) continue;
+        issues.push({
+          repo: meta.key,
+          number: issue.number,
+          title: issue.title,
+          body: issue.body,
+          state: issue.state,
+          createdAt: issue.createdAt,
+        });
+      }
+      for (const pull of repo.pulls.list()) {
+        if (!mine(pull.author.login)) continue;
+        pulls.push({
+          repo: meta.key,
+          number: pull.number,
+          title: pull.title,
+          body: pull.body,
+          state: pull.state,
+          createdAt: pull.createdAt,
+        });
+      }
+    }
+
+    const body = JSON.stringify(
+      {
+        exportedAt: new Date(deps.now() * 1000).toISOString(),
+        login: claims.login,
+        profile: profile ?? null,
+        repositories,
+        issues,
+        pulls,
+      },
+      null,
+      2,
+    );
+
+    return c.body(body, 200, {
+      "content-type": "application/json; charset=utf-8",
+      "content-disposition": `attachment; filename="${claims.login}-korrekt-export.json"`,
+    });
+  });
+
+  /**
+   * Deletes the account, not the work. A last admin of a Korrekt-managed group is refused:
+   * that group would have nobody who can administer it, which is a trap rather than a
+   * control.
+   */
+  web.post("/settings/delete", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    if (String(form.confirm ?? "") !== claims.login) {
+      return c.text(`Type ${claims.login} to confirm.\n`, 422);
+    }
+
+    const blocking = deps.deps.store.groups
+      .list()
+      .filter((group) => {
+        const source = group.membershipSource === "korrekt";
+        return source && (group.admins ?? []).includes(claims.login) && (group.admins ?? []).length === 1;
+      });
+    if (blocking.length > 0) {
+      return c.text(
+        `Add another admin to ${blocking.map((group) => group.key).join(", ")} first.\n`,
+        409,
+      );
+    }
+
+    const record = deps.deps.store.users.get(claims.login);
+    if (record) deps.deps.store.users.delete(record.id, record.version);
+    for (const edge of deps.deps.store.follows.list()) {
+      if (edge.follower === claims.login || edge.followee === claims.login) {
+        deps.deps.store.follows.delete(edge.id, edge.version);
+      }
+    }
+    const avatar = deps.deps.store.avatars.get(claims.login);
+    if (avatar) deps.deps.store.avatars.delete(avatar.id, avatar.version);
+
+    for (const session of deps.deps.store.sessions.list()) {
+      if (session.login !== claims.login || session.endedAt !== undefined) continue;
+      deps.deps.store.sessions.put(
+        { ...session, endedAt: deps.now(), version: session.version + 1 },
+        session.version,
+      );
+      if (!deps.deps.store.revocations.has(session.id)) {
+        deps.deps.store.revocations.put(
+          {
+            id: session.id,
+            sub: claims.sub,
+            exp: deps.now() + 60 * 60 * 24 * 30,
+            revokedAt: deps.now(),
+            reason: "account deleted",
+            version: 1,
+          },
+          0,
+        );
+      }
+    }
+
+    auditWeb(c, deps, { action: "profile.delete", claims, target: claims.login });
+    c.header("Set-Cookie", deps.session.clearCookie());
+    return c.redirect("/", 303);
+  });
+
+  web.post("/users/:login/follow", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const target = c.req.param("login") ?? "";
+    const form = await c.req.parseBody();
+    const unfollow = String(form.action ?? "") === "unfollow";
+    await apiCall(c, `/user/following/${encodeURIComponent(target)}`, {
+      method: unfollow ? "DELETE" : "PUT",
+    });
+    return c.redirect(`/users/${target}`, 303);
+  });
+
+  web.get("/settings/sessions", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+
+    const active = deps.deps.store.sessions
+      .list()
+      .filter(
+        (record) =>
+          record.login === claims.login &&
+          record.endedAt === undefined &&
+          !deps.deps.store.revocations.has(record.id),
+      )
+      .sort((left, right) => right.lastSeenAt - left.lastSeenAt);
+
+    return c.render(
+      <SessionsPage
+        sessions={active.map((record) => ({
+          id: record.id,
+          createdAt: record.createdAt,
+          lastSeenAt: record.lastSeenAt,
+          userAgent: record.userAgent,
+          ip: record.ip,
+          current: record.id === claims.jti,
+        }))}
+      />,
+      { title: "Sessions", viewer: { login: claims.login } },
+    );
+  });
+
+  /**
+   * Signing out everywhere writes every session `jti` into the same revocation list access
+   * tokens use (D24), then clears this browser's cookie. Nothing else has to change: the
+   * session verifier already refuses a revoked `jti`.
+   */
+  web.post("/settings/sessions/revoke", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+
+    for (const record of deps.deps.store.sessions.list()) {
+      if (record.login !== claims.login || record.endedAt !== undefined) continue;
+      try {
+        if (!deps.deps.store.revocations.has(record.id)) {
+          deps.deps.store.revocations.put(
+            {
+              id: record.id,
+              sub: claims.sub,
+              exp: deps.now() + 60 * 60 * 24 * 30,
+              revokedAt: deps.now(),
+              reason: "signed out everywhere",
+              version: 1,
+            },
+            0,
+          );
+        }
+        deps.deps.store.sessions.put(
+          { ...record, endedAt: deps.now(), version: record.version + 1 },
+          record.version,
+        );
+      } catch (error) {
+        log.warn("could not end a session", { error });
+      }
+    }
+
+    auditWeb(c, deps, {
+      action: "session.revoke",
+      claims,
+      target: claims.login,
+    });
+    c.header("Set-Cookie", deps.session.clearCookie());
+    return c.redirect("/login", 303);
+  });
+
+  web.get("/settings/emails", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const emails =
+      (await apiJson<
+        Array<{ email: string; primary: boolean; verified: boolean; visibility: string }>
+      >(c, "/user/emails")) ?? [];
+    return c.render(<EmailSettingsPage emails={emails} mailAvailable={Boolean(deps.deps.mailFrom)} />, {
+      title: "Emails",
+      viewer: { login },
+    });
+  });
+
+  web.post("/settings/emails", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const address = String(form.email ?? "").trim().toLowerCase();
+
+    const added = await apiCall(c, "/user/emails", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: address }),
+    });
+    if (!added.ok) {
+      return c.newResponse("That address could not be added.\n", added.status as never);
+    }
+
+    // Send the link through the transport from D37. Without a relay the address is added
+    // unverified and the page says it cannot be proven here.
+    const record = deps.deps.store.users.get(login);
+    const pending = (record?.emails ?? []).find(
+      (entry) => entry.address === address && entry.token,
+    );
+    if (pending?.token && deps.deps.mailFrom) {
+      const link = `${deps.publicUrl}/settings/emails/verify?token=${pending.token}`;
+      enqueueMail(deps.deps.store, {
+        to: address,
+        from: deps.deps.mailFrom,
+        subject: "Verify your email address",
+        text: `Confirm ${address} on Korrekt:\n\n${link}\n`,
+        about: "email verification",
+        at: deps.now(),
+      });
+      auditWeb(c, deps, {
+        action: "email.add",
+        claims: { sub: login, login },
+        target: address,
+        detail: { verification_sent: true },
+      });
+    }
+
+    return c.redirect("/settings/emails?status=added", 303);
+  });
+
+  web.post("/settings/emails/primary", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    await apiCall(c, "/user/emails", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: String(form.email ?? ""), primary: true }),
+    });
+    return c.redirect("/settings/emails", 303);
+  });
+
+  web.post("/settings/emails/delete", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    await apiCall(c, `/user/emails?email=${encodeURIComponent(String(form.email ?? ""))}`, {
+      method: "DELETE",
+    });
+    return c.redirect("/settings/emails", 303);
   });
 
   web.get("/settings/notifications", async (c) => {
@@ -894,14 +1340,33 @@ export function createWeb(deps: WebDeps): Hono {
     });
   });
 
-  web.get("/avatars/:login", (c) => {
+  web.get("/avatars/:login", async (c) => {
     const login = c.req.param("login");
+    const stored = deps.deps.store.avatars.get(login);
+
+    if (stored) {
+      const file = Bun.file(join(deps.deps.store.avatarDir(), stored.file));
+      if (await file.exists()) {
+        return c.body(await file.arrayBuffer(), 200, {
+          "content-type": stored.contentType,
+          // With `?v=<hash>` the bytes behind a URL never change; without it they can, so
+          // the window is short rather than a year of a stale face.
+          "cache-control": c.req.query("v")
+            ? "public, max-age=31536000, immutable"
+            : "public, max-age=300",
+        });
+      }
+    }
+
     const hue = Number.parseInt(
       new Bun.CryptoHasher("sha256").update(login).digest("hex").slice(0, 4),
       16,
     ) % 360;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="32" fill="hsl(${hue} 55% 45%)"/><text x="32" y="42" font-family="sans-serif" font-size="30" fill="white" text-anchor="middle">${login.slice(0, 1).toUpperCase()}</text></svg>`;
-    return c.body(svg, 200, { "content-type": "image/svg+xml" });
+    return c.body(svg, 200, {
+      "content-type": "image/svg+xml",
+      "cache-control": "public, max-age=300",
+    });
   });
 
   web.get("/new", async (c) => {
@@ -1629,12 +2094,37 @@ export function createWeb(deps: WebDeps): Hono {
         .filter((pull) => pull.author.login === target && pull.state === "open").length;
     }
 
+    const social = await apiJson<{ followers?: number; following?: number }>(
+      c,
+      `/users/${target}`,
+    );
+    const follows =
+      viewerLogin && viewerLogin !== target
+        ? await apiCall(c, `/user/following/${encodeURIComponent(target)}`)
+        : undefined;
+    const profileReadme = await apiJson<{ content?: string; encoding?: string }>(
+      c,
+      `/repos/${target}/${target}/contents/README.md`,
+    );
+    const readme =
+      profileReadme?.content && profileReadme.encoding === "base64"
+        ? new TextDecoder().decode(Uint8Array.fromBase64(profileReadme.content.replace(/\n/g, "")))
+        : null;
+
     return c.render(
       <ProfilePage
         user={user}
         repos={repos}
         viewer={viewerLogin}
-        stats={{ repositories, openIssues, openPulls }}
+        stats={{
+          repositories,
+          openIssues,
+          openPulls,
+          followers: social?.followers ?? 0,
+          following: social?.following ?? 0,
+        }}
+        following={follows?.status === 204}
+        readme={readme}
       />,
       { title: user.name || target, viewer: viewerLogin ? { login: viewerLogin } : null },
     );

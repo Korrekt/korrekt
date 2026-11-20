@@ -152,6 +152,38 @@ export interface ProtectionRecord extends Versioned {
   requiredStatusChecks?: string[];
 }
 
+/** An uploaded avatar (D37-adjacent profile depth): a file on disk plus a content hash. */
+export interface AvatarRecord extends Versioned {
+  login: string;
+  /** File name under `avatarDir()`. */
+  file: string;
+  contentType: string;
+  /** Cache busting: the URL carries this, so a new avatar is a new URL. */
+  hash: string;
+  updatedAt: number;
+}
+
+/**
+ * One signed-in browser. `id` is the session token's `jti`, which is what the revocation
+ * bucket already understands — signing out everywhere is the same mechanism as revoking a
+ * token (D24).
+ */
+export interface SessionRecord extends Versioned {
+  login: string;
+  createdAt: number;
+  lastSeenAt: number;
+  userAgent?: string;
+  ip?: string;
+  endedAt?: number;
+}
+
+/** A follow edge. `id` is `<follower>-><followee>`, so a follow is idempotent. */
+export interface FollowRecord extends Versioned {
+  follower: string;
+  followee: string;
+  createdAt: number;
+}
+
 export type CheckStatus = "queued" | "in_progress" | "completed";
 export type CheckConclusion =
   | "success"
@@ -258,10 +290,23 @@ export interface NotificationPrefs {
   events?: Record<string, boolean>;
 }
 
+/** One address on a person's account; the primary verified one receives notifications. */
+export interface EmailAddress {
+  address: string;
+  primary: boolean;
+  verified: boolean;
+  visibility: "public" | "private";
+  /** Set while verification is pending; cleared when it succeeds. */
+  token?: string;
+  addedAt: number;
+}
+
 export interface UserRecord extends Versioned {
   login: string;
   /** Set at first sign-in from the IdP; the address notifications will go to. */
   email?: string;
+  /** Additional addresses, each verified separately (D3's profile depth). */
+  emails?: EmailAddress[];
   notificationPrefs?: NotificationPrefs;
   displayName?: string;
   bio?: string;
@@ -424,6 +469,12 @@ export type AuditAction =
   | "session.login"
   | "session.logout"
   | "device.approve"
+  | "profile.avatar"
+  | "profile.delete"
+  | "email.add"
+  | "email.verify"
+  | "session.revoke"
+  | "user.follow"
   | "token.create"
   | "token.revoke"
   | "repo.create"
@@ -498,6 +549,11 @@ export interface Store {
   readonly deviceCodes: Collection<DeviceCodeRecord>;
   readonly audit: Collection<AuditRecord>;
   readonly outbox: Collection<OutboxRecord>;
+  readonly avatars: Collection<AvatarRecord>;
+  readonly sessions: Collection<SessionRecord>;
+  readonly follows: Collection<FollowRecord>;
+  /** Directory for uploaded avatars, created on demand. */
+  avatarDir(): string;
   repo(key: string): RepoStore;
   /** Snapshot every bucket. Called on a threshold and on shutdown. */
   flush(): void;

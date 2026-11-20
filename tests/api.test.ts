@@ -169,6 +169,8 @@ function fixture() {
   const session = createSessionService({
     secret: "session-secret",
     publicUrl: "http://github.localhost",
+    // Same wiring as production: a session and a token share one revocation list.
+    isRevoked: (jti) => store.revocations.has(jti),
   });
   deps.session = session;
 
@@ -2412,5 +2414,173 @@ describe("group-wide issue board", () => {
     );
     const withoutPulls = await (await app.request("/groups/acme/issues", { headers: { cookie } })).text();
     expect(withoutPulls).not.toContain("A pull request");
+  });
+});
+
+describe("profile and account depth", () => {
+  async function signIn(app: ReturnType<typeof fixture>["app"], login: string, groups = "") {
+    const response = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ login, sub: `user-${login}`, groups }).toString(),
+      redirect: "manual",
+    });
+    return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  }
+
+  test("accepts a PNG avatar, serves it with a hash, and refuses SVG", async () => {
+    const { app } = fixture();
+    const cookie = await signIn(app, "octocat", "korrekt:admin");
+
+    const png = new Uint8Array(64);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const form = new FormData();
+    form.set("avatar", new File([png], "face.png", { type: "image/png" }));
+
+    const uploaded = await app.request("/settings/avatar", {
+      method: "POST",
+      headers: { cookie },
+      body: form,
+      redirect: "manual",
+    });
+    expect(uploaded.status).toBe(303);
+
+    const served = await app.request("/avatars/octocat?v=whatever");
+    expect(served.status).toBe(200);
+    expect(served.headers.get("content-type")).toBe("image/png");
+    expect(served.headers.get("cache-control")).toContain("immutable");
+
+    const svg = new FormData();
+    svg.set(
+      "avatar",
+      new File([new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>')], "x.svg", {
+        type: "image/svg+xml",
+      }),
+    );
+    const refused = await app.request("/settings/avatar", {
+      method: "POST",
+      headers: { cookie },
+      body: svg,
+      redirect: "manual",
+    });
+    expect(refused.status).toBe(422);
+  });
+
+  test("adds an address, verifies it by token and makes it primary", async () => {
+    const { app, deps } = fixture();
+    deps.mailFrom = "korrekt@localhost";
+    const cookie = await signIn(app, "octocat");
+
+    const added = await app.request("/api/v3/user/emails", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ email: "octo@example.com" }),
+    });
+    expect(added.status).toBe(201);
+
+    const record = deps.store.users.get("octocat")!;
+    const token = record.emails?.[0]?.token;
+    expect(token).toBeDefined();
+    // Unverified addresses cannot be primary.
+    const refused = await app.request("/api/v3/user/emails", {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ email: "octo@example.com", primary: true }),
+    });
+    expect(refused.status).toBe(422);
+
+    const verified = await app.request(`/settings/emails/verify?token=${token}`, {
+      headers: { cookie },
+      redirect: "manual",
+    });
+    expect(verified.status).toBe(303);
+    expect(deps.store.users.get("octocat")?.emails?.[0]).toMatchObject({
+      verified: true,
+      primary: true,
+    });
+
+    const promoted = await app.request("/api/v3/user/emails", {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ email: "octo@example.com", primary: true }),
+    });
+    expect(promoted.status).toBe(200);
+  });
+
+  test("signing out everywhere revokes the other session immediately", async () => {
+    const { app } = fixture();
+    const first = await signIn(app, "octocat");
+    const second = await signIn(app, "octocat");
+
+    const alive = await app.request("/settings/sessions", { headers: { cookie: second } });
+    expect(alive.status).toBe(200);
+    expect(await alive.text()).toContain("Signed-in browsers");
+
+    await app.request("/settings/sessions/revoke", {
+      method: "POST",
+      headers: { cookie: second },
+      redirect: "manual",
+    });
+
+    // Both cookies are now refused: the first by revocation, the second too.
+    for (const cookie of [first, second]) {
+      const after = await app.request("/settings/sessions", {
+        headers: { cookie },
+        redirect: "manual",
+      });
+      expect(after.status).toBe(303);
+    }
+  });
+
+  test("follows and unfollows, with real counters", async () => {
+    const { app, request } = fixture();
+    const cookie = await signIn(app, "octocat");
+
+    const followed = await app.request("/api/v3/user/following/dana", {
+      method: "PUT",
+      headers: { cookie },
+    });
+    expect(followed.status).toBe(204);
+
+    const listed = await request("/api/v3/users/dana/followers");
+    const followers = await json(listed);
+    expect(followers.map((entry: { login: string }) => entry.login)).toContain("octocat");
+
+    const profile = await json(await request("/api/v3/users/dana"));
+    expect(profile.followers).toBe(1);
+
+    const unfollowed = await app.request("/api/v3/user/following/dana", {
+      method: "DELETE",
+      headers: { cookie },
+    });
+    expect(unfollowed.status).toBe(204);
+    expect((await json(await request("/api/v3/users/dana"))).followers).toBe(0);
+  });
+
+  test("exports the account and refuses deletion while it is a group's only admin", async () => {
+    const { app, deps } = fixture();
+    deps.membershipDefault = "korrekt";
+    const cookie = await signIn(app, "octocat", "korrekt:admin");
+
+    await app.request("/api/v3/orgs/acme", {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ name: "Acme" }),
+    });
+
+    const exported = await app.request("/settings/export", { headers: { cookie } });
+    expect(exported.status).toBe(200);
+    const payload = await json(exported);
+    expect(payload.login).toBe("octocat");
+    expect(Array.isArray(payload.repositories)).toBe(true);
+
+    const refused = await app.request("/settings/delete", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ confirm: "octocat" }).toString(),
+      redirect: "manual",
+    });
+    expect(refused.status).toBe(409);
+    expect(await refused.text()).toContain("acme");
   });
 });

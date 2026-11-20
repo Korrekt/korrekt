@@ -109,7 +109,8 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Commit list and diff views | ✅ commit list, changed files and inline unified diff |
 | Issue list and issue page | ✅ |
 | Pull request conversation, files, reviews and merge box | ✅ |
-| Settings pages | ✅ user settings (profile, appearance, tokens); project settings split into General, Branches, Webhooks and a Danger zone; group settings |
+| Settings pages | ✅ user settings (profile with avatar upload, emails with verification, sessions with sign-out-everywhere, notifications, appearance, tokens); project settings split into General, Branches, Webhooks and a Danger zone; group settings |
+| Profile depth | ✅ real follower/following counters with follow/unfollow, a `login/login` profile README, and account export (account deletion refuses while you are a group's last admin) |
 
 ### Operations
 

@@ -244,6 +244,12 @@ export function nodeId(kind: string, id: string | number): string {
   return new TextEncoder().encode(`${kind}${id}`).toBase64();
 }
 
+/** Hash-qualified when the person uploaded one, so a new face is a new URL. */
+export function avatarUrl(deps: ApiDeps, login: string): string {
+  const record = deps.store.avatars?.get(login);
+  return htmlUrl(deps, `/avatars/${login}${record ? `?v=${record.hash}` : ""}`);
+}
+
 export function apiUrl(deps: ApiDeps, path: string): string {
   return `${deps.apiBaseUrl}${path}`;
 }
@@ -267,7 +273,7 @@ export function userJson(
     login,
     id,
     node_id: nodeId("User", login),
-    avatar_url: htmlUrl(deps, `/avatars/${login}`),
+    avatar_url: avatarUrl(deps, login),
     gravatar_id: "",
     url,
     html_url: htmlUrl(deps, `/${login}`),
@@ -281,6 +287,10 @@ export function userJson(
     events_url: `${url}/events{/privacy}`,
     received_events_url: `${url}/received_events`,
     type: "User",
+    followers:
+      deps.store.follows?.list().filter((edge) => edge.followee === login).length ?? 0,
+    following:
+      deps.store.follows?.list().filter((edge) => edge.follower === login).length ?? 0,
     site_admin: (claims?.groups ?? []).includes("korrekt:admin"),
     name: profile?.displayName || claims?.name || login,
     ...(claims?.email ? { email: claims.email } : {}),
@@ -306,8 +316,10 @@ export function viewerJson(
     twitter_username: null,
     public_repos: 0,
     public_gists: 0,
-    followers: 0,
-    following: 0,
+    followers:
+      deps.store.follows?.list().filter((edge) => edge.followee === claims.login).length ?? 0,
+    following:
+      deps.store.follows?.list().filter((edge) => edge.follower === claims.login).length ?? 0,
     created_at: iso(claims.iat ?? deps.now()),
     updated_at: iso(claims.iat ?? deps.now()),
     private_gists: 0,

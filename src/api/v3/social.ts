@@ -2,7 +2,9 @@ import type { Hono } from "hono";
 
 import {
   accessOf,
+  apiError,
   apiUrl,
+  auditRequest,
   canRead,
   iso,
   loadRepo,
@@ -101,6 +103,95 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const star = stars.get(loaded.claims.login);
     if (star) stars.delete(star.id, star.version);
     return c.body(null, 204);
+  });
+
+  // ── follows ─────────────────────────────────────────────────────────────
+  // A follow edge is `<follower>-><followee>`, so a repeat follow is idempotent and an
+  // unfollow that finds nothing is still a success — both of which `gh` expects.
+
+  const selfOrLogin = (c: ApiContext) => c.req.param("login") ?? c.get("claims").login;
+
+  api.get("/users/:login/followers", (c) => {
+    const login = (c.req.param("login") ?? "").toLowerCase();
+    const followers = deps.store.follows
+      .list()
+      .filter((edge) => edge.followee === login)
+      .map((edge) => edge.follower)
+      .sort();
+    return sendJson(
+      c,
+      followers.map((follower) => userJson(deps, follower, c.get("claims"))),
+    );
+  });
+
+  api.get("/users/:login/following", (c) => {
+    const login = (c.req.param("login") ?? "").toLowerCase();
+    const following = deps.store.follows
+      .list()
+      .filter((edge) => edge.follower === login)
+      .map((edge) => edge.followee)
+      .sort();
+    return sendJson(
+      c,
+      following.map((followee) => userJson(deps, followee, c.get("claims"))),
+    );
+  });
+
+  api.get("/user/following/:login", (c) => {
+    const claims = c.get("claims");
+    if (!claims.login) return apiError(c, 401, "Requires authentication");
+    const target = (c.req.param("login") ?? "").toLowerCase();
+    const id = `${claims.login}->${target}`;
+    return deps.store.follows.has(id) ? c.body(null, 204) : c.json({ message: "Not Found" }, 404);
+  });
+
+  const follow = (following: boolean) => (c: ApiContext) => {
+    const claims = c.get("claims");
+    if (!claims.login) return apiError(c, 401, "Requires authentication");
+    const target = (c.req.param("login") ?? "").toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{0,38}$/i.test(target)) {
+      return apiError(c, 422, "That is not a user handle.");
+    }
+    if (target === claims.login) return apiError(c, 422, "You cannot follow yourself.");
+
+    const id = `${claims.login}->${target}`;
+    if (following) {
+      if (!deps.store.follows.has(id)) {
+        deps.store.follows.put(
+          { id, version: 1, follower: claims.login, followee: target, createdAt: deps.now() },
+          0,
+        );
+      }
+    } else {
+      const existing = deps.store.follows.get(id);
+      if (existing) deps.store.follows.delete(existing.id, existing.version);
+    }
+
+    auditRequest(c, deps, {
+      action: "user.follow",
+      claims,
+      target,
+      detail: { following },
+    });
+    return c.body(null, 204);
+  };
+
+  api.put("/user/following/:login", follow(true));
+  api.delete("/user/following/:login", follow(false));
+
+  /** The signed-in person's own list, which is what the profile page's "Following" links to. */
+  api.get("/user/following", (c) => {
+    const claims = c.get("claims");
+    if (!claims.login) return apiError(c, 401, "Requires authentication");
+    const following = deps.store.follows
+      .list()
+      .filter((edge) => edge.follower === claims.login)
+      .map((edge) => edge.followee)
+      .sort();
+    return sendJson(
+      c,
+      following.map((followee) => userJson(deps, followee, claims)),
+    );
   });
 
   api.get("/repos/:owner/:repo/stargazers", async (c) => {

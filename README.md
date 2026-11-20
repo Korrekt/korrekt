@@ -255,10 +255,16 @@ These exist because getting them wrong is silent, not because they are style.
 - A group-wide issue board: every open issue across a group's repositories in one
   table, filterable by repository, assignee and label, with each row linking to its
   repository and issue.
+- Profiles with an uploaded avatar (type sniffed from the bytes, SVG refused), follow and
+  followers, a `login/login` README rendered on the page, and a JSON export of everything
+  you authored.
 - Notifications for issue and pull-request events, with a list and mark-read — and opt-in
   email through your own SMTP relay, queued and retried so a slow relay never delays the
   comment that caused it. `bun run mail` starts a development sink (SMTP on 2525, viewer on
-  8025) so the feature is testable without an inbox.
+  8025) so the feature is testable without an inbox, including email verification links.
+- Sessions you can see and end: **Settings → Sessions** lists the browsers signed in to
+  your account, and "sign out everywhere" revokes all of them through the same list access
+  tokens use.
 - OIDC sign-in with PKCE, state and nonce validation, and JWKS rotation.
 - `gh auth login --hostname <your-host>` signs in through the OAuth device flow, the
   same way it does against a GHES instance: the CLI prints a code, you approve it in

@@ -35,10 +35,24 @@ export interface EmailCandidate {
   url: string;
 }
 
+/**
+ * The address notifications go to: the primary verified one on the account, falling back
+ * to the address the IdP asserted at sign-in. Nothing unverified is ever used (D37).
+ */
+export function notificationAddress(store: Store, login: string): string | undefined {
+  const record = store.users.get(login);
+  if (!record) return undefined;
+  const primary = (record.emails ?? []).find((entry) => entry.primary && entry.verified);
+  if (primary) return primary.address;
+  const verified = (record.emails ?? []).find((entry) => entry.verified);
+  return verified?.address ?? record.email;
+}
+
 /** Whether this person wants email for this reason, right now. */
 export function wantsEmail(store: Store, login: string, reason: NotificationReason): boolean {
   const record = store.users.get(login);
-  if (!record?.email) return false;
+  if (!record) return false;
+  if (!notificationAddress(store, login)) return false;
   const prefs = record.notificationPrefs;
   if (!prefs?.email) return false;
   // An explicit false turns a reason off; anything else inherits the master switch.
@@ -75,7 +89,7 @@ export function queueNotificationEmail(
   at: number,
 ): boolean {
   if (!wantsEmail(store, input.login, input.reason)) return false;
-  const address = store.users.get(input.login)?.email;
+  const address = notificationAddress(store, input.login);
   if (!address) return false;
 
   const { subject, text } = composeEmail(input, publicUrl);

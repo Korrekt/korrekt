@@ -122,6 +122,15 @@ Deliveries are best effort and do not block the request that caused them. The
 last 50 attempts per webhook are kept; inspect and redeliver them from the
 repository settings page or the delivery API.
 
+## Sessions and revocation
+
+A browser session carries a `jti`, and the session verifier refuses one that appears in the
+revocation bucket — the same list access tokens use. **Settings → Sessions** lists the
+recorded browsers and *Sign out everywhere* writes every live `jti` for that account into
+that bucket. Nothing else has to be restarted: the next request with a revoked cookie is
+treated as signed out. The records themselves are small (`sessions.jsonl`), and an ended
+session is marked, never deleted, so the audit trail keeps its shape.
+
 ## Email (D37)
 
 `KORREKT_SMTP_URL` is the whole configuration: `smtp://user:pass@relay:587`,

@@ -32,9 +32,13 @@ const apiBaseUrl =
     : `${config.publicUrl}/api/v3`;
 
 const now = () => Math.floor(Date.now() / 1000);
+const isRevoked = (jti: string) => store.revocations.has(jti);
 const session = createSessionService({
   secret: config.sessionSecret,
   publicUrl: config.publicUrl,
+  // A session and an access token share one revocation list (D24), so "sign out
+  // everywhere" and "revoke this token" are the same operation.
+  isRevoked,
 });
 const oidc = createOidcService({
   issuer: config.oidc.issuer,
@@ -45,7 +49,6 @@ const oidc = createOidcService({
   publicUrl: config.publicUrl,
   now,
 });
-const isRevoked = (jti: string) => store.revocations.has(jti);
 const smtp = parseSmtpUrl(config.smtpUrl);
 const webhooks = createWebhookDispatcher({
   store,

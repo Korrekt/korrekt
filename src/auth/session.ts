@@ -14,6 +14,11 @@ export interface SessionClaims {
   name?: string;
   email?: string;
   groups: string[];
+  /**
+   * The session's own identifier, in the same space as an access token's `jti` (D24), so
+   * "sign out everywhere" is the revocation list rather than a second mechanism.
+   */
+  jti: string;
   iat: number;
   exp: number;
 }
@@ -21,7 +26,7 @@ export interface SessionClaims {
 export interface SessionService {
   readonly enabled: boolean;
   issue(
-    claims: Omit<SessionClaims, "iat" | "exp">,
+    claims: Omit<SessionClaims, "iat" | "exp" | "jti"> & { jti?: string },
     now: number,
     maxAgeSeconds?: number,
   ): Promise<string | undefined>;
@@ -69,6 +74,8 @@ function cookieValue(header: string | null, name: string): string | undefined {
 export function createSessionService(input: {
   secret: string | undefined;
   publicUrl: string;
+  /** Revoked `jti`s, shared with access tokens (D24). */
+  isRevoked?: (jti: string) => boolean;
 }): SessionService {
   const enabled = typeof input.secret === "string" && input.secret !== "";
   const key = enabled
@@ -84,7 +91,12 @@ export function createSessionService(input: {
     async issue(claims, now, maxAgeSeconds = MAX_AGE) {
       if (!key) return undefined;
 
-      const payload: SessionClaims = { ...claims, iat: now, exp: now + maxAgeSeconds };
+      const payload: SessionClaims = {
+        ...claims,
+        jti: (claims as { jti?: string }).jti ?? crypto.randomUUID(),
+        iat: now,
+        exp: now + maxAgeSeconds,
+      };
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const sealed = new Uint8Array(
         await crypto.subtle.encrypt(
@@ -134,6 +146,7 @@ export function createSessionService(input: {
       }
 
       if (!isSession(parsed) || parsed.exp <= now) return undefined;
+      if (input.isRevoked?.(parsed.jti)) return undefined;
       return parsed;
     },
 
@@ -173,6 +186,8 @@ function isSession(value: unknown): value is SessionClaims {
     claims.login !== "" &&
     Array.isArray(claims.groups) &&
     claims.groups.every((group) => typeof group === "string") &&
+    typeof claims.jti === "string" &&
+    claims.jti !== "" &&
     typeof claims.exp === "number" &&
     Number.isFinite(claims.exp)
   );

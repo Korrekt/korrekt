@@ -225,14 +225,12 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
 .header-nav form { display: inline-flex; margin: 0; }
 .avatar-link { gap: 0.5rem; padding-right: 0.5rem; }
 .avatar {
-  display: inline-grid;
-  place-items: center;
+  display: inline-block;
   flex: 0 0 auto;
   border: 2px solid var(--border-strong);
   background: var(--surface-2);
-  color: var(--text);
-  font-weight: 800;
-  line-height: 1;
+  object-fit: cover;
+  vertical-align: middle;
 }
 .site-header .avatar {
   background: #ffffff;
@@ -1463,3 +1461,15 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   .group-board .col-repo,
   .group-board .col-comments { display: none; }
 }
+
+/* Avatar settings */
+
+.avatar-settings { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+.avatar-settings form { flex: 1 1 18rem; }
+
+/* Email list */
+.email-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+/* Profile README and follow actions */
+.profile-readme { margin-top: 1.25rem; }
+.profile-readme .readme-header { font: 800 0.75rem/1.2 var(--font-mono); letter-spacing: 0.05em; text-transform: uppercase; }

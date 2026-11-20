@@ -18,16 +18,24 @@ export interface RepoSummary {
   viewer_watching?: boolean;
 }
 
-export function Avatar(props: { login: string; size?: number }) {
+/**
+ * The avatar is an image, not a letter bubble: an uploaded face has to appear everywhere
+ * the person does. `version` is the content hash, so a new upload is a new URL; without
+ * one the server's short cache keeps the window small.
+ */
+export function Avatar(props: { login: string; size?: number; version?: string }) {
   const size = props.size ?? 24;
   return (
-    <span
+    <img
       class="avatar"
-      style={`width:${size}px;height:${size}px;font-size:${Math.round(size / 2)}px`}
-      aria-hidden="true"
-    >
-      {props.login.slice(0, 1).toUpperCase()}
-    </span>
+      src={`/avatars/${encodeURIComponent(props.login)}${props.version ? `?v=${props.version}` : ""}`}
+      alt=""
+      width={size}
+      height={size}
+      loading="lazy"
+      decoding="async"
+      style={`width:${size}px;height:${size}px`}
+    />
   );
 }
 
@@ -120,6 +128,8 @@ export function SettingsLayout(props: {
 export const SETTINGS_NAV: SettingsNavItem[] = [
   { key: "profile", label: "Profile", href: "/settings/profile" },
   { key: "appearance", label: "Appearance", href: "/settings/appearance" },
+  { key: "emails", label: "Emails", href: "/settings/emails" },
+  { key: "sessions", label: "Sessions", href: "/settings/sessions" },
   { key: "notifications", label: "Notifications", href: "/settings/notifications" },
   { key: "tokens", label: "Access tokens", href: "/settings/tokens" },
 ];
@@ -137,7 +147,16 @@ export function ProfilePage(props: {
   user: ProfileUser;
   repos: RepoSummary[];
   viewer: string | null;
-  stats: { repositories: number; openIssues: number; openPulls: number };
+  stats: {
+    repositories: number;
+    openIssues: number;
+    openPulls: number;
+    followers?: number;
+    following?: number;
+  };
+  /** Whether the viewer follows this person, and whether following is possible at all. */
+  following?: boolean;
+  readme?: string | null;
 }) {
   const isSelf = props.viewer === props.user.login;
   const name = props.user.name || props.user.login;
@@ -155,6 +174,17 @@ export function ProfilePage(props: {
                 <a class="button" href="/settings/profile">
                   Edit profile
                 </a>
+              ) : props.viewer ? (
+                <form method="post" action={`/users/${props.user.login}/follow`}>
+                  <input
+                    type="hidden"
+                    name="action"
+                    value={props.following ? "unfollow" : "follow"}
+                  />
+                  <button class="button" type="submit">
+                    {props.following ? "Unfollow" : "Follow"}
+                  </button>
+                </form>
               ) : null
             }
           />
@@ -175,12 +205,28 @@ export function ProfilePage(props: {
               {props.stats.openIssues} open {props.stats.openIssues === 1 ? "issue" : "issues"}
             </li>
             <li>
+              <strong>{props.stats.followers ?? 0}</strong>{" "}
+              {(props.stats.followers ?? 0) === 1 ? "follower" : "followers"}
+            </li>
+            <li>
+              <strong>{props.stats.following ?? 0}</strong> following
+            </li>
+            <li>
               {props.stats.openPulls} open{" "}
               {props.stats.openPulls === 1 ? "pull request" : "pull requests"}
             </li>
           </ul>
         </div>
       </div>
+
+      {props.readme ? (
+        <div class="readme profile-readme">
+          <div class="readme-header">
+            {props.user.login}/{props.user.login} · README.md
+          </div>
+          <Markdown source={props.readme} />
+        </div>
+      ) : null}
 
       <h2 class="section-heading">Repositories</h2>
       {props.repos.length === 0 ? (
@@ -212,6 +258,7 @@ export function ProfilePage(props: {
 export function SettingsProfilePage(props: {
   user: ProfileUser;
   saved: boolean;
+  avatar?: { version: string; updatedAt: number } | undefined;
 }) {
   return (
     <SettingsLayout
@@ -221,6 +268,34 @@ export function SettingsProfilePage(props: {
       items={SETTINGS_NAV}
     >
       {props.saved ? <StatusMessage>Profile saved.</StatusMessage> : null}
+
+      <section class="settings-section">
+        <h2>Avatar</h2>
+        <div class="avatar-settings">
+          <Avatar login={props.user.login} size={72} version={props.avatar?.version} />
+          <form method="post" action="/settings/avatar" enctype="multipart/form-data" class="stack">
+            <label>
+              New avatar
+              <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" required />
+            </label>
+            <p class="muted">
+              PNG, JPEG or WebP, up to 1 MiB. The type is read from the bytes, and SVG is
+              refused: an SVG served from this origin can run script.
+            </p>
+            <button class="button primary" type="submit">
+              Upload avatar
+            </button>
+          </form>
+          {props.avatar ? (
+            <form method="post" action="/settings/avatar/delete">
+              <button class="button" type="submit">
+                Remove avatar
+              </button>
+            </form>
+          ) : null}
+        </div>
+      </section>
+
       <div class="profile-settings">
         <form method="post" action="/settings/profile" class="stack">
           <label>
@@ -3842,5 +3917,129 @@ export function GroupIssuesPage(props: {
         </table>
       )}
     </div>
+  );
+}
+
+export function EmailSettingsPage(props: {
+  emails: Array<{ email: string; primary: boolean; verified: boolean; visibility: string }>;
+  mailAvailable: boolean;
+}) {
+  return (
+    <SettingsLayout
+      title="Settings"
+      description="The addresses on your account, and which one Korrekt writes to."
+      active="emails"
+      items={SETTINGS_NAV}
+    >
+      <section class="settings-section">
+        <h2>Addresses</h2>
+        {props.emails.length === 0 ? (
+          <p class="muted">No address yet. Sign in through an identity provider that sends one.</p>
+        ) : (
+          <ul class="simple-list">
+            {props.emails.map((entry) => (
+              <li>
+                <div>
+                  <strong>{entry.email}</strong>
+                  <div class="muted">
+                    {entry.primary ? "primary" : "secondary"} ·{" "}
+                    {entry.verified ? "verified" : "not verified"} · {entry.visibility}
+                  </div>
+                </div>
+                <div class="email-actions">
+                  {!entry.primary && entry.verified ? (
+                    <form method="post" action="/settings/emails/primary">
+                      <input type="hidden" name="email" value={entry.email} />
+                      <button class="button" type="submit">
+                        Make primary
+                      </button>
+                    </form>
+                  ) : null}
+                  {!entry.primary ? (
+                    <form method="post" action="/settings/emails/delete">
+                      <input type="hidden" name="email" value={entry.email} />
+                      <button class="button" type="submit">
+                        Remove
+                      </button>
+                    </form>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <form method="post" action="/settings/emails" class="board-filters">
+          <label>
+            Add an address
+            <input name="email" type="email" required placeholder="you@example.com" />
+          </label>
+          <div class="board-filter-actions">
+            <button class="button primary" type="submit">
+              Add
+            </button>
+          </div>
+        </form>
+        <p class="muted">
+          {props.mailAvailable
+            ? "A verification link is emailed to the new address. Until it is used, the address cannot become primary and is never mailed notifications."
+            : "This installation has no mail relay, so no verification link can be sent. The address is stored unverified."}
+        </p>
+      </section>
+    </SettingsLayout>
+  );
+}
+
+export function SessionsPage(props: {
+  sessions: Array<{
+    id: string;
+    createdAt: number;
+    lastSeenAt: number;
+    userAgent?: string;
+    ip?: string;
+    current: boolean;
+  }>;
+}) {
+  return (
+    <SettingsLayout
+      title="Settings"
+      description="Where you are signed in. Signing out everywhere revokes every session at once."
+      active="sessions"
+      items={SETTINGS_NAV}
+    >
+      <section class="settings-section">
+        <h2>Signed-in browsers</h2>
+        {props.sessions.length === 0 ? (
+          <p class="muted">Nothing recorded yet. Signing in again creates a session record.</p>
+        ) : (
+          <ul class="simple-list">
+            {props.sessions.map((session) => (
+              <li>
+                <div>
+                  <strong>
+                    {session.current ? "This browser" : (session.userAgent ?? "Unknown browser")}
+                  </strong>
+                  <div class="muted">
+                    started <RelativeTime value={session.createdAt * 1000} />
+                    {session.ip ? ` · ${session.ip}` : ""}
+                    {session.current ? "" : ` · ${session.userAgent ?? ""}`}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <form method="post" action="/settings/sessions/revoke">
+          <button class="button" type="submit">
+            Sign out everywhere
+          </button>
+        </form>
+        <p class="muted">
+          Every session for this account is revoked immediately, including this one. Access
+          tokens are separate: revoke those under Access tokens.
+        </p>
+      </section>
+    </SettingsLayout>
   );
 }
