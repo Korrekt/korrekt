@@ -248,6 +248,8 @@ These exist because getting them wrong is silent, not because they are style.
 - Groups and teams: one-level groups (no sub-groups), teams with members and
   maintainers, group pages and settings. Profiles with a display name, bio and
   links, and per-browser light/dark/system appearance.
+- Teams, with members, maintainers, review routing and **repository grants**: give a team
+  read, write or admin on a repository and every member gets it. Grants only ever add.
 - Groups whose membership is decided by the identity provider **or** by a roster you
   manage in Korrekt — per group. With no identity provider at all, Korrekt is the
   authority: create a group, add people, and they can read and push. With one, claims stay

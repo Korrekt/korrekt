@@ -320,6 +320,18 @@ export interface GroupRecord extends Versioned {
  * A team is a named set of people inside exactly one group. Team membership routes
  * reviews; it never grants repository access on its own (D32).
  */
+export type TeamPermission = "read" | "write" | "admin";
+
+/**
+ * A repository a team may use. Team membership is managed in Korrekt (unlike a group's,
+ * which may defer to the IdP), so this is a grant this deployment fully controls.
+ */
+export interface TeamGrant {
+  /** `owner/name`. */
+  repo: string;
+  permission: TeamPermission;
+}
+
 export interface TeamRecord extends Versioned {
   /** `group/slug`; the id and the address in one string. */
   group: string;
@@ -328,6 +340,8 @@ export interface TeamRecord extends Versioned {
   description: string;
   members: string[];
   maintainers: string[];
+  /** Absent on records written before team grants existed: no access, same as empty. */
+  repositories?: TeamGrant[];
   createdAt: number;
   updatedAt: number;
 }
@@ -555,6 +569,7 @@ export type AuditAction =
   | "team.update"
   | "team.delete"
   | "team.membership"
+  | "team.repositories"
   | "webhook.create"
   | "webhook.update"
   | "webhook.delete"

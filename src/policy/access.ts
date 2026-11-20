@@ -31,6 +31,9 @@ export interface Access {
   writes: Set<string>;
   /** Groups this person may read. */
   reads: Set<string>;
+  /** Individual repositories granted to a team this person belongs to. */
+  repoWrites: Set<string>;
+  repoReads: Set<string>;
 }
 
 const CLAIM = /^korrekt:([a-z0-9][a-z0-9._-]*):(read|write)$/;
@@ -40,6 +43,8 @@ export const NO_ACCESS: Access = {
   admin: false,
   writes: new Set(),
   reads: new Set(),
+  repoWrites: new Set(),
+  repoReads: new Set(),
 };
 
 export type GroupSource = "idp" | "korrekt";
@@ -62,6 +67,8 @@ export function accessFromClaims(
   const admin = claims.groups.includes("korrekt:admin");
   const writes = new Set<string>();
   const reads = new Set<string>();
+  const repoWrites = new Set<string>();
+  const repoReads = new Set<string>();
 
   for (const claim of claims.groups) {
     const match = CLAIM.exec(claim);
@@ -86,10 +93,22 @@ export function accessFromClaims(
     else if (member) reads.add(group);
   }
 
+  // Team grants are additive and per repository: they widen what a member of a team can
+  // reach, and nothing here can take access away, so a grant cannot lock anyone out.
+  for (const team of store?.teams.list() ?? []) {
+    const member = team.members.includes(login) || team.maintainers.includes(login);
+    if (!member) continue;
+    for (const grant of team.repositories ?? []) {
+      if (grant.permission === "write" || grant.permission === "admin") repoWrites.add(grant.repo);
+      else repoReads.add(grant.repo);
+    }
+  }
+
   // Write implies read.
   for (const group of writes) reads.add(group);
+  for (const repo of repoWrites) repoReads.add(repo);
 
-  return { login, admin, writes, reads };
+  return { login, admin, writes, reads, repoWrites, repoReads };
 }
 
 export function isAdmin(access: Access): boolean {
@@ -98,7 +117,7 @@ export function isAdmin(access: Access): boolean {
 
 export function canWrite(access: Access, repoKey: string): boolean {
   if (access.admin) return true;
-  return access.writes.has(ownerOf(repoKey));
+  return access.writes.has(ownerOf(repoKey)) || access.repoWrites.has(repoKey);
 }
 
 export function canRead(
@@ -108,7 +127,7 @@ export function canRead(
 ): boolean {
   if (canWrite(access, repoKey)) return true;
   if (!meta.private) return true;
-  return access.reads.has(ownerOf(repoKey));
+  return access.reads.has(ownerOf(repoKey)) || access.repoReads.has(repoKey);
 }
 
 export function isGroupAdmin(access: Access, group: string): boolean {

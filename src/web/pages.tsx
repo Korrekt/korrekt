@@ -409,7 +409,7 @@ export function GroupsPage(props: { groups: GroupSummary[]; canCreate: boolean }
           <form method="post" action="/groups" class="stack">
             <label>
               Group key
-              <input name="key" required placeholder="acme" pattern="[a-z0-9][a-z0-9._-]*" />
+              <input name="key" required placeholder="acme" pattern="[a-z0-9][a-z0-9._\-]*" />
             </label>
             <label>
               Display name
@@ -575,7 +575,7 @@ export function GroupTeamsPage(props: {
             </label>
             <label>
               Slug
-              <input name="slug" placeholder="security" pattern="[a-z0-9][a-z0-9-]*" />
+              <input name="slug" placeholder="security" pattern="[a-z0-9][a-z0-9\-]*" />
             </label>
             <label>
               Description
@@ -618,6 +618,9 @@ export function TeamPage(props: {
   group: GroupSummary;
   team: TeamSummary;
   canManage: boolean;
+  /** Repositories this team has been given, and the ones it could be given. */
+  repositories: Array<{ repo: string; permission: string }>;
+  available: string[];
 }) {
   const base = `/groups/${props.group.login}/teams/${props.team.slug}`;
   return (
@@ -658,8 +661,62 @@ export function TeamPage(props: {
         </ul>
       )}
 
+      <h2 class="section-heading">Repositories</h2>
+      {props.repositories.length === 0 ? (
+        <Empty>
+          <p>This team has no repositories yet.</p>
+          <p class="muted">
+            A grant adds access for every team member; it never takes any away.
+          </p>
+        </Empty>
+      ) : (
+        <ul class="simple-list">
+          {props.repositories.map((grant) => (
+            <li>
+              <div>
+                <a href={`/${grant.repo}`}>{grant.repo}</a>
+                <span class="pill">{grant.permission}</span>
+              </div>
+              {props.canManage ? (
+                <form method="post" action={`${base}/repositories`}>
+                  <input type="hidden" name="repo" value={grant.repo} />
+                  <input type="hidden" name="action" value="remove" />
+                  <button class="button danger" type="submit">
+                    Remove
+                  </button>
+                </form>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+
       {props.canManage ? (
         <>
+          <h2 class="section-heading">Give this team a repository</h2>
+          {props.available.length === 0 ? (
+            <p class="muted">Every repository this group owns is already granted.</p>
+          ) : (
+            <form method="post" action={`${base}/repositories`} class="inline-form">
+              <label class="visually-hidden" for="team-repo">Repository</label>
+              <select id="team-repo" name="repo" required>
+                {props.available.map((repo) => (
+                  <option value={repo}>{repo}</option>
+                ))}
+              </select>
+              <label class="visually-hidden" for="team-permission">Access</label>
+              <select id="team-permission" name="permission">
+                <option value="read">read</option>
+                <option value="write">write</option>
+                <option value="admin">admin</option>
+              </select>
+              <input type="hidden" name="action" value="add" />
+              <button class="button primary" type="submit">
+                Grant access
+              </button>
+            </form>
+          )}
+
           <h2 class="section-heading">Add a member</h2>
           <form method="post" action={`${base}/members`} class="stack narrow-form">
             <label>

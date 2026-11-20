@@ -668,6 +668,13 @@ IdP-managed group answer 409 with the reason, because silently doing nothing wou
 lie. First sign-in writes a `UserRecord`, which is what a roster picker and an audit actor
 need to name someone.
 
+Team grants (D32's teams, now with repositories) are resolved in the same pass and are
+**additive by construction**: a grant names one repository and one permission, and adds it
+to the person's set. Nothing in a grant can revoke access the group already gave, because
+an access model whose rules can both grant and take away is one where a single mistake
+locks somebody out of their own work. Team membership is Korrekt-managed, never the IdP's,
+so a grant is a thing this deployment fully controls.
+
 ### D38 — The forge owns the result; runners are clients, and there is one merge gate
 
 Korrekt stores check runs and commit statuses and decides what they mean for a merge.

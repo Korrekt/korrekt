@@ -1787,6 +1787,7 @@ export function createWeb(deps: WebDeps): Hono {
     description: string;
     members: string[];
     maintainers: string[];
+    repositories?: Array<{ repo: string; permission: string }>;
   }
 
   // Access is resolved once per page from the session claims and the store, because a
@@ -2005,10 +2006,49 @@ export function createWeb(deps: WebDeps): Hono {
     if (!org || !team) return c.notFound();
     const canManage =
       isGroupAdminClaims(accessOf(claims), group) || team.maintainers.includes(login ?? "");
-    return c.render(<TeamPage group={org} team={team} canManage={canManage} />, {
-      title: team.name,
-      viewer: login ? { login } : null,
+    const groupRepos =
+      (await apiJson<RepoJson[]>(c, `/users/${group}/repos?per_page=100`))?.map(
+        (repo) => repo.full_name,
+      ) ?? [];
+    const granted = team.repositories ?? [];
+
+    return c.render(
+      <TeamPage
+        group={org}
+        team={team}
+        canManage={canManage}
+        repositories={granted}
+        available={groupRepos.filter(
+          (repo) => !granted.some((grant) => grant.repo === repo),
+        )}
+      />,
+      { title: team.name, viewer: login ? { login } : null },
+    );
+  });
+
+  web.post("/groups/:group/teams/:team/repositories", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const slug = c.req.param("team") ?? "";
+    const form = await c.req.parseBody();
+    const repo = String(form.repo ?? "").trim();
+    const adding = String(form.action ?? "") === "add";
+    const permission = String(form.permission ?? "read");
+
+    const response = await apiCall(c, `/orgs/${group}/teams/${slug}/repos/${repo}`, {
+      method: adding ? "PUT" : "DELETE",
+      ...(adding
+        ? {
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ permission }),
+          }
+        : {}),
     });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as { message?: string };
+      return c.text(`${body.message ?? "Could not change team access."}\n`, response.status as never);
+    }
+    return c.redirect(`/groups/${group}/teams/${slug}`, 303);
   });
 
   web.post("/groups/:group/teams/:team/members", async (c) => {
