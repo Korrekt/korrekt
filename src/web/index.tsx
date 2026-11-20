@@ -110,6 +110,9 @@ interface RepoJson {
   updated_at: string;
   pushed_at: string;
   stargazers_count?: number;
+  archived?: boolean;
+  clone_url?: string;
+  created_at?: string;
   viewer_starred?: boolean;
   viewer_watching?: boolean;
   permissions?: { push?: boolean };
@@ -1596,9 +1599,15 @@ export function createWeb(deps: WebDeps): Hono {
   });
 
 
-  web.get("/:owner/:repo/settings", async (c) => {
+  web.get("/:owner/:repo/settings", (c) =>
+    c.redirect(`/${c.req.param("owner")}/${c.req.param("repo")}/settings/general`, 303),
+  );
+
+  web.get("/:owner/:repo/settings/:section", async (c) => {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const section = c.req.param("section") ?? "general";
+    if (!["general", "branches", "webhooks", "danger"].includes(section)) return c.notFound();
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) return c.notFound();
     const protections =
@@ -1632,6 +1641,7 @@ export function createWeb(deps: WebDeps): Hono {
           protections.find((rule) => rule.pattern === `refs/heads/${repo.default_branch}`)
             ?.approval_rules ?? []
         }
+        section={section as "general" | "branches" | "webhooks" | "danger"}
       />,
       {
         title: "Settings",
@@ -1649,10 +1659,11 @@ export function createWeb(deps: WebDeps): Hono {
       body: JSON.stringify({
         description: String(form.description ?? ""),
         private: form.private === "1",
+        archived: form.archived === "1",
       }),
     });
     if (!response.ok) return c.text("Could not update the repository\n", response.status as never);
-    return c.redirect(`/${key}/settings`, 303);
+    return c.redirect(`/${key}/settings/general`, 303);
   });
 
   web.post("/:owner/:repo/settings/protection", async (c) => {
@@ -1685,7 +1696,7 @@ export function createWeb(deps: WebDeps): Hono {
       },
     );
     if (!response.ok) return c.text("Could not save protection\n", response.status as never);
-    return c.redirect(`/${key}/settings`, 303);
+    return c.redirect(`/${key}/settings/branches`, 303);
   });
 
   web.post("/:owner/:repo/settings/protection/delete", async (c) => {
@@ -1698,7 +1709,22 @@ export function createWeb(deps: WebDeps): Hono {
       `/repos/${key}/branches/${encodeURIComponent(branch)}/protection`,
       { method: "DELETE" },
     );
-    return c.redirect(`/${key}/settings`, 303);
+    return c.redirect(`/${key}/settings/branches`, 303);
+  });
+
+  web.post("/:owner/:repo/settings/delete", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    if (String(form.confirm ?? "").trim() !== key) {
+      return c.text("Type the repository name exactly to delete it.\n", 422);
+    }
+    const response = await apiCall(c, `/repos/${key}`, { method: "DELETE" });
+    if (!response.ok) {
+      return c.newResponse("Could not delete the repository\n", response.status as never);
+    }
+    return c.redirect("/", 303);
   });
 
 
@@ -1986,13 +2012,13 @@ export function createWeb(deps: WebDeps): Hono {
       }),
     });
     if (!response.ok) return c.text("Could not add the webhook\n", response.status as never);
-    return c.redirect(`/${key}/settings`, 303);
+    return c.redirect(`/${key}/settings/webhooks`, 303);
   });
 
   web.post("/:owner/:repo/settings/hooks/:id/delete", async (c) => {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     await apiCall(c, `/repos/${key}/hooks/${c.req.param("id")}`, { method: "DELETE" });
-    return c.redirect(`/${key}/settings`, 303);
+    return c.redirect(`/${key}/settings/webhooks`, 303);
   });
 
   web.post("/:owner/:repo/settings/hooks/:id/ping", async (c) => {

@@ -211,6 +211,8 @@ These exist because getting them wrong is silent, not because they are style.
   the first push may create the branch.
 - `gh issue create/list/view/edit/reopen/comment/close` and
   `gh pr create/list/view/review/diff/checks/status/ready/merge/close`.
+- Project settings split into General (facts, archive, clone URL), Branches,
+  Webhooks and a Danger zone whose delete needs the repository name typed out.
 - Branch protection rules editable from repository settings, with required
   approvals, stale-review dismissal, no force-push and no delete enforced in
   `pre_receive`.

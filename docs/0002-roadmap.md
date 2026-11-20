@@ -108,7 +108,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Commit list and diff views | ✅ commit list, changed files and inline unified diff |
 | Issue list and issue page | ✅ |
 | Pull request conversation, files, reviews and merge box | ✅ |
-| Settings pages | ✅ repository metadata, branch protection, webhooks and access tokens |
+| Settings pages | ✅ user settings (profile, appearance, tokens); project settings split into General, Branches, Webhooks and a Danger zone; group settings |
 
 ### Operations
 

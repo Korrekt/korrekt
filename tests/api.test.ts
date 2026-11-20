@@ -1159,6 +1159,76 @@ describe("labels and issue editing in the browser", () => {
   });
 });
 
+describe("project settings", () => {
+  async function signIn(app: ReturnType<typeof fixture>["app"]) {
+    const response = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        login: "octocat",
+        sub: "user-1",
+        groups: "korrekt:acme:write",
+      }).toString(),
+      redirect: "manual",
+    });
+    return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  }
+
+  test("the old settings URL points at the general section", async () => {
+    const { app } = fixture();
+    const response = await app.request("/acme/widgets/settings", { redirect: "manual" });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/acme/widgets/settings/general");
+  });
+
+  test("general shows the facts and archives the repository", async () => {
+    const { app } = fixture();
+    const cookie = await signIn(app);
+
+    const page = await app.request("/acme/widgets/settings/general", {
+      headers: { cookie },
+    });
+    const markup = await page.text();
+    expect(markup).toContain("Default branch");
+    expect(markup).toContain("main");
+    expect(markup).toContain("Archived");
+
+    const saved = await app.request("/acme/widgets/settings", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ description: "Widgets", archived: "1" }).toString(),
+      redirect: "manual",
+    });
+    expect(saved.status).toBe(303);
+    expect(saved.headers.get("location")).toBe("/acme/widgets/settings/general");
+
+    const archived = await app.request("/acme/widgets", { headers: { cookie } });
+    expect(await archived.text()).toContain("Archived");
+  });
+
+  test("deleting needs the repository name typed out", async () => {
+    const { app } = fixture();
+    const cookie = await signIn(app);
+
+    const refused = await app.request("/acme/widgets/settings/delete", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ confirm: "widgets" }).toString(),
+      redirect: "manual",
+    });
+    expect(refused.status).toBe(422);
+
+    const deleted = await app.request("/acme/widgets/settings/delete", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ confirm: "acme/widgets" }).toString(),
+      redirect: "manual",
+    });
+    expect(deleted.status).toBe(303);
+    expect(deleted.headers.get("location")).toBe("/");
+  });
+});
+
 describe("issue board filters", () => {
   test("filters by reporter, assignee and no assignee", async () => {
     const { request } = fixture();

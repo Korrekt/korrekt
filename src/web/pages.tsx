@@ -10,6 +10,9 @@ export interface RepoSummary {
   default_branch?: string;
   updated_at?: string;
   pushed_at?: string;
+  archived?: boolean;
+  clone_url?: string;
+  created_at?: string;
   stargazers_count?: number;
   viewer_starred?: boolean;
   viewer_watching?: boolean;
@@ -651,6 +654,7 @@ export function RepoHeader(props: { repo: RepoSummary; active: string }) {
           <span class={props.repo.private ? "pill private" : "pill public"}>
             {props.repo.private ? "Private" : "Public"}
           </span>
+          {props.repo.archived ? <span class="pill archived">Archived</span> : null}
         </div>
         {typeof props.repo.viewer_starred === "boolean" ? (
           <div class="repo-actions">
@@ -2327,16 +2331,36 @@ export interface WebhookDeliverySummary {
 }
 
 export function RepoSettingsPage(props: {
-  repo: RepoSummary & { full_name: string; default_branch: string };
+  repo: RepoSummary & {
+    full_name: string;
+    default_branch: string;
+    clone_url?: string;
+    created_at?: string;
+    archived?: boolean;
+  };
   protections: ProtectionSummary[];
   webhooks: WebhookSummary[];
   teams: Array<{ id: string; name: string }>;
   approvalRules: Array<{ teams: string[]; min_approvals: number }>;
+  section: "general" | "branches" | "webhooks" | "danger";
 }) {
+  const base = `/${props.repo.full_name}`;
+
   return (
     <>
       <RepoHeader repo={props.repo} active="settings" />
-      <h1>Settings</h1>
+      <SettingsLayout
+        title="Settings"
+        description="How this repository behaves: what it says about itself, who may push, and what it tells other systems."
+        active={props.section}
+        items={[
+          { key: "general", label: "General", href: `${base}/settings/general` },
+          { key: "branches", label: "Branches", href: `${base}/settings/branches` },
+          { key: "webhooks", label: "Webhooks", href: `${base}/settings/webhooks` },
+          { key: "danger", label: "Danger zone", href: `${base}/settings/danger` },
+        ]}
+      >
+        {props.section === "general" ? (
 
       <section class="settings-section">
         <h2>General</h2>
@@ -2349,10 +2373,38 @@ export function RepoSettingsPage(props: {
             <input type="checkbox" name="private" value="1" checked={props.repo.private} />
             Private
           </label>
+          <label class="check">
+            <input type="checkbox" name="archived" value="1" checked={props.repo.archived} />
+            Archived — read-only, and the reason is shown on every page
+          </label>
           <button class="button primary" type="submit">Save</button>
         </form>
+
+        <dl class="fact-list">
+          <dt>Default branch</dt>
+          <dd>
+            <code>{props.repo.default_branch}</code>
+          </dd>
+          <dt>Clone</dt>
+          <dd>
+            <code>{props.repo.clone_url ?? `/${props.repo.full_name}.git`}</code>
+          </dd>
+          {props.repo.created_at ? (
+            <>
+              <dt>Created</dt>
+              <dd>{props.repo.created_at.slice(0, 10)}</dd>
+            </>
+          ) : null}
+        </dl>
+        <p class="muted">
+          Renaming is not supported: Enroute keys a repository by its path, and moving a key
+          would break every clone URL. Create a new repository and push to it if the name
+          mattered.
+        </p>
       </section>
 
+        ) : null}
+        {props.section === "branches" ? (
       <section class="settings-section">
         <h2>Branch protection</h2>
         {props.protections.length === 0 ? (
@@ -2458,6 +2510,8 @@ export function RepoSettingsPage(props: {
         </form>
       </section>
 
+        ) : null}
+        {props.section === "webhooks" ? (
       <section class="settings-section">
         <h2>Webhooks</h2>
         {props.webhooks.length === 0 ? (
@@ -2513,6 +2567,28 @@ export function RepoSettingsPage(props: {
           Deliveries are signed with <code>X-Hub-Signature-256</code> when a secret is set.
         </p>
       </section>
+        ) : null}
+        {props.section === "danger" ? (
+          <section class="settings-section danger-zone">
+            <h2>Danger zone</h2>
+            <p class="muted">
+              Deleting removes Korrekt's review state and asks Enroute to drop the
+              repository and its objects. It cannot be undone.
+            </p>
+            <form method="post" action={`${base}/settings/delete`} class="stack">
+              <label>
+                <span>
+                  Type <code>{props.repo.full_name}</code> to confirm
+                </span>
+                <input name="confirm" required autocomplete="off" />
+              </label>
+              <button class="button danger" type="submit">
+                Delete this repository
+              </button>
+            </form>
+          </section>
+        ) : null}
+      </SettingsLayout>
     </>
   );
 }
