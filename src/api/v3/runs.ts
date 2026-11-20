@@ -18,11 +18,13 @@ import {
 import { loadPipelineAt } from "../../ci/source";
 import { createZip } from "../../ci/zip";
 import {
+  cancelRun,
   completeJob,
   createRun,
   heartbeat,
   leaseJob,
   reapExpired,
+  recordJobCheck,
   LEASE_SECONDS,
 } from "../../ci/queue";
 import type {
@@ -511,6 +513,58 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, { id: run.number, run_number: run.number, status: "queued" }, 201);
   });
 
+  /**
+   * `gh run cancel`, and the run page's Cancel button.
+   *
+   * A run that cannot finish pins the check a merge waits on, so stopping one has to be
+   * possible from outside — and a queued run must stop at once, because nothing holds it.
+   * A running job's container carries on (Korrekt does not execute build code, D38); what
+   * settles here is the record, and the worker's late report is answered with the
+   * cancelled job rather than resurrecting the run.
+   */
+  api.post("/repos/:owner/:repo/actions/runs/:id/cancel", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    // A browser's Cancel button is a form, and a form cannot read JSON: it is sent back to
+    // the page it came from, which then shows whatever the record says. `gh` and the web
+    // tier send JSON (or no body) and read the run below.
+    const fromForm = (c.req.header("content-type") ?? "").startsWith(
+      "application/x-www-form-urlencoded",
+    );
+    const backTo = (number: number) =>
+      c.redirect(`${deps.publicUrl}/${loaded.key}/runs/${number}`, 303);
+
+    const store = repoStore(loaded.key);
+    const run = runFromParam(store, c.req.param("id") ?? "");
+    if (!run) return c.json({ message: "Not Found" }, 404);
+
+    const outcome = cancelRun(store, {
+      runId: run.id,
+      now: deps.now(),
+      publicUrl: deps.publicUrl,
+    });
+    if (outcome.kind === "missing") return c.json({ message: "Not Found" }, 404);
+    if (outcome.kind === "finished") {
+      // 409, not 500: the request was understood and the run is simply past cancelling.
+      if (fromForm) return backTo(run.number);
+      return apiError(c, 409, "This run has already finished; there is nothing to cancel.");
+    }
+
+    // "Who stopped this pipeline" is an operational question, so it is in the log beside
+    // the run's creation; a losing race to cancel a finished run writes nothing.
+    auditRequest(c, deps, {
+      action: "run.cancel",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: `${loaded.key}#${outcome.run.number}`,
+      detail: { was: run.status },
+    });
+
+    if (fromForm) return backTo(outcome.run.number);
+    return sendJson(c, workflowRunJson(deps, outcome.run), 202);
+  });
+
   // ── artifacts (D39's `artifacts:` key) ───────────────────────────────────
 
   const MAX_ARTIFACT_BYTES = 100 * 1024 * 1024;
@@ -671,7 +725,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const store = repoStore(loaded.key);
 
     // Claim time is also the moment to hand back anything whose worker went quiet.
-    reapExpired(store, deps.now());
+    reapExpired(store, deps.now(), { publicUrl: deps.publicUrl });
 
     const job = leaseJob(store, {
       runner,
@@ -738,6 +792,22 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.post("/repos/:owner/:repo/runner/jobs/:id/complete", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
+
+    const wanted = repoStore(loaded.key).jobs.get(c.req.param("id") ?? "");
+    if (!wanted) return c.json({ message: "Not Found" }, 404);
+
+    // A cancelled job is already settled: the run was stopped while this worker was still
+    // building. The report is acknowledged with the record that stands, because a 404
+    // would only make a worker retry a result nobody wants, and recording it would turn a
+    // cancelled run green (D41).
+    if (wanted.status === "cancelled") {
+      if (wanted.leasedBy !== undefined && wanted.leasedBy !== loaded.claims.login) {
+        return c.json({ message: "This job is not leased." }, 409);
+      }
+      recordJobCheck(repoStore(loaded.key), wanted, { now: deps.now(), publicUrl: deps.publicUrl });
+      return sendJson(c, jobJson(deps, wanted, true));
+    }
+
     const found = running(c);
     if (found instanceof Response) return found;
 
@@ -758,29 +828,9 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!updated) return c.json({ message: "Not Found" }, 404);
 
     // The run's job is also a check on the commit, which is what blocks a merge (D38).
-    const run = found.store.runs.get(updated.runId);
-    if (run) {
-      const existing = found.store.checkRuns
-        .list()
-        .find((check) => check.headSha === run.sha && check.name === updated.name);
-      found.store.checkRuns.put(
-        {
-          id: existing?.id ?? crypto.randomUUID(),
-          version: (existing?.version ?? 0) + 1,
-          name: updated.name.slice(0, 100),
-          headSha: run.sha,
-          status: "completed",
-          conclusion: conclusion === "success" ? "success" : conclusion === "cancelled" ? "cancelled" : "failure",
-          startedAt: updated.startedAt ?? deps.now(),
-          completedAt: updated.completedAt ?? deps.now(),
-          ...(updated.logFile
-            ? { detailsUrl: `${deps.publicUrl}/${updated.repo}/runs/${updated.runNumber}` }
-            : {}),
-          runner: updated.runner,
-        },
-        existing?.version ?? 0,
-      );
-    }
+    // The record decides, not this request's body: a job a cancel already settled answers
+    // "cancelled" even though the worker reported success.
+    recordJobCheck(found.store, updated, { now: deps.now(), publicUrl: deps.publicUrl });
 
     return sendJson(c, jobJson(deps, updated, true));
   });

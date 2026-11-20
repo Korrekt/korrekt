@@ -9,11 +9,14 @@ import {
   createRun,
   heartbeat,
   leaseJob,
+  reapAll,
   reapExpired,
   LEASE_SECONDS,
   MAX_ATTEMPTS,
   pruneArtifacts,
+  QUEUE_DEADLINE_SECONDS,
 } from "../src/ci/queue";
+import { contextResults } from "../src/policy/checks";
 import { createApiV3 } from "../src/api/v3";
 import { createPushTrigger } from "../src/ci/trigger";
 import type { ApiDeps } from "../src/api/v3/helpers";
@@ -23,6 +26,8 @@ import { createJsonlStore } from "../src/store/store";
 
 const NOW = 1_700_000_000;
 const TOKEN_SECRET = "runs-token-secret";
+/** The commit `start()` and the fake Enroute agree on. */
+const SHA = "a".repeat(40);
 
 function token(): string {
   return mintToken(
@@ -196,6 +201,99 @@ describe("the job queue", () => {
     // …and a heartbeat from someone else does not extend it.
     expect(heartbeat(store, job.id, "someone-else", NOW + 100)).toBe(false);
   });
+
+  // Without this, a queue with no worker polling never ages at all: `reapExpired` used to
+  // be reached only from the lease route, so the job a required check waits on stayed
+  // `queued` for as long as the forge ran.
+  test("a job no worker ever leased is failed after the queue deadline", () => {
+    const store = repo();
+    const run = start(store);
+    const publicUrl = "http://github.localhost";
+
+    expect(reapExpired(store, NOW + QUEUE_DEADLINE_SECONDS - 1, { publicUrl })).toEqual({
+      requeued: 0,
+      failed: 0,
+    });
+
+    expect(reapExpired(store, NOW + QUEUE_DEADLINE_SECONDS + 1, { publicUrl })).toEqual({
+      requeued: 0,
+      failed: 1,
+    });
+
+    const job = store.jobs.list()[0]!;
+    expect(job.status).toBe("failure");
+    expect(job.conclusion).toBe("failure");
+    expect(job.error).toContain("no worker leased this job");
+    expect(store.runs.get(run.id)?.status).toBe("failure");
+
+    // The check a merge gate waits on stops being silent: it has a result, and that
+    // result is the truth — the commit was never verified.
+    const check = store.checkRuns.list().find((candidate) => candidate.name === "build");
+    expect(check?.conclusion).toBe("failure");
+    expect(check?.headSha).toBe(SHA);
+    expect(contextResults(store, SHA).get("build")?.state).toBe("failure");
+
+    // A worker that arrives afterwards cannot pick the job back up.
+    expect(leaseJob(store, { runner: "late", leasedBy: "octocat", now: NOW + 5000 })).toBeUndefined();
+  });
+
+  test("a job waiting on its dependency is not mistaken for a job nobody leased", () => {
+    const store = repo();
+    const run = start(store, true);
+    const build = leaseJob(store, { runner: "w1", leasedBy: "octocat", now: NOW })!;
+
+    // The dependency took five deadlines; `after` could not have been leased in that time,
+    // so its wait starts when `build` finished rather than when the run was created.
+    completeJob(store, {
+      jobId: build.id,
+      leasedBy: "octocat",
+      conclusion: "success",
+      now: NOW + 5 * QUEUE_DEADLINE_SECONDS,
+    });
+    const reaped = reapExpired(store, NOW + 5 * QUEUE_DEADLINE_SECONDS + 1);
+    expect(reaped.failed).toBe(0);
+
+    const after = store.jobs.list().find((job) => job.name === "after")!;
+    expect(after.status).toBe("queued");
+    // The run is back to waiting for a worker: `build` is green, `after` has not started.
+    expect(store.runs.get(run.id)?.status).toBe("queued");
+
+    const leased = leaseJob(store, {
+      runner: "w2",
+      leasedBy: "octocat",
+      now: NOW + 5 * QUEUE_DEADLINE_SECONDS + 2,
+    });
+    expect(leased?.name).toBe("after");
+  });
+
+  test("the deployment-wide pass reaps repositories nobody is polling", () => {
+    const dir = mkdtempSync(join(tmpdir(), "korrekt-runs-reap-"));
+    dirs.push(dir);
+    const store = createJsonlStore({ dataDir: dir, lock: false });
+    store.repositories.put(
+      {
+        id: "acme/widgets",
+        key: "acme/widgets",
+        description: "",
+        private: false,
+        archived: false,
+        defaultBranch: "main",
+        createdAt: NOW,
+        updatedAt: NOW,
+        createdBy: { sub: "user-1", login: "octocat" },
+        version: 1,
+      },
+      0,
+    );
+    start(store.repo("acme/widgets"));
+
+    const report = reapAll(store, {
+      now: NOW + QUEUE_DEADLINE_SECONDS + 1,
+      publicUrl: "http://github.localhost",
+    });
+    expect(report).toMatchObject({ repositories: 1, failed: 1, requeued: 0 });
+    expect(store.repo("acme/widgets").jobs.list()[0]!.status).toBe("failure");
+  });
 });
 
 describe("the runner protocol", () => {
@@ -349,6 +447,213 @@ describe("the runner protocol", () => {
     // message shape from a repository whose commit has none.
     const missing = await api.request(auth("/repos/nobody/nothing/runs", {}));
     expect(missing.status).toBe(404);
+  });
+});
+
+// A run nobody can stop is a required check nobody can clear: the pull request it gates
+// can never merge. `gh run cancel` is the same endpoint the run page's button posts to.
+describe("cancelling a run", () => {
+  const CI = [
+    "jobs:",
+    "  build:",
+    "    steps:",
+    "      - run: echo hello",
+    "  after:",
+    "    needs: [build]",
+    "    steps:",
+    "      - run: echo done",
+  ].join("\n");
+
+  function app() {
+    const dir = mkdtempSync(join(tmpdir(), "korrekt-runs-cancel-"));
+    dirs.push(dir);
+    const store = createJsonlStore({ dataDir: dir, lock: false });
+    store.repositories.put(
+      {
+        id: "acme/widgets",
+        key: "acme/widgets",
+        description: "",
+        private: false,
+        archived: false,
+        defaultBranch: "main",
+        createdAt: NOW,
+        updatedAt: NOW,
+        createdBy: { sub: "user-1", login: "octocat" },
+        version: 1,
+      },
+      0,
+    );
+
+    const enroute = {
+      async getRepository(key: string) {
+        return { key, defaultBranch: "refs/heads/main", lastPush: NOW, objectFormat: "sha1" as const };
+      },
+      async listRefs() {
+        return { defaultBranch: "refs/heads/main", refs: [{ name: "refs/heads/main", objectId: SHA }] };
+      },
+      async listTree(_key: string, id: string) {
+        return id === SHA
+          ? { entries: [{ path: ".korrekt", kind: "tree", objectId: "tree-1" }] }
+          : { entries: [{ path: "ci.yml", kind: "blob", objectId: "blob-1" }] };
+      },
+      async getObject() {
+        return { header: { kind: "blob" }, data: new TextEncoder().encode(CI) };
+      },
+    } as unknown as EnrouteClient;
+
+    const deps: ApiDeps = {
+      enroute,
+      store,
+      registry: { keys: () => ["acme/widgets"], has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
+      publicUrl: "http://github.localhost",
+      apiBaseUrl: "http://github.localhost/api/v3",
+      ghesVersion: "3.13.0",
+      tokenSecret: TOKEN_SECRET,
+      now: () => NOW,
+    };
+    return { api: createApiV3(deps), store };
+  }
+
+  const auth = (path: string, body?: unknown) =>
+    new Request(`http://github.localhost${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { authorization: `Bearer ${token()}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+
+  const cancel = (api: ReturnType<typeof createApiV3>, id: string | number) =>
+    api.request(auth(`/repos/acme/widgets/actions/runs/${id}/cancel`, {}));
+
+  test("a queued run is cancelled at once and stops being leasable", async () => {
+    const { api, store } = app();
+    const created = (await (await api.request(auth("/repos/acme/widgets/runs", {}))).json()) as {
+      number: number;
+    };
+
+    const response = await cancel(api, created.number);
+    expect(response.status).toBe(202);
+
+    const scope = store.repo("acme/widgets");
+    const run = scope.runs.list().find((candidate) => candidate.number === created.number)!;
+    expect(run.status).toBe("cancelled");
+    expect(run.completedAt).toBe(NOW);
+    expect(scope.jobs.list().map((job) => job.status)).toEqual(["cancelled", "cancelled"]);
+    expect(scope.jobs.list().every((job) => job.conclusion === "cancelled")).toBe(true);
+    expect(scope.jobs.list()[0]!.error).toContain("cancelled");
+
+    // Nothing is left to lease, so the cancelled run cannot be picked back up by a worker.
+    expect((await api.request(auth("/repos/acme/widgets/runner/lease", {}))).status).toBe(204);
+
+    // `gh run view` reads the same record, and it says cancelled rather than queued.
+    const view = (await (await api.request(auth(`/repos/acme/widgets/actions/runs/${created.number}`))).json()) as {
+      status: string;
+      conclusion: string;
+    };
+    expect(view).toMatchObject({ status: "completed", conclusion: "cancelled" });
+  });
+
+  test("a running run is cancelled, and a worker's late report does not resurrect it", async () => {
+    const { api, store } = app();
+    const created = (await (await api.request(auth("/repos/acme/widgets/runs", {}))).json()) as {
+      number: number;
+    };
+    const leased = (await (await api.request(auth("/repos/acme/widgets/runner/lease", {}))).json()) as {
+      job: { id: string; name: string };
+    };
+    expect(leased.job.name).toBe("build");
+
+    expect((await cancel(api, created.number)).status).toBe(202);
+
+    // The worker's container finishes anyway. Its report is acknowledged — the job is
+    // already settled — and must not turn the cancelled run green.
+    const late = await api.request(
+      auth(`/repos/acme/widgets/runner/jobs/${leased.job.id}/complete`, {
+        conclusion: "success",
+        exit_code: 0,
+      }),
+    );
+    expect(late.status).toBe(200);
+    expect(((await late.json()) as { status: string }).status).toBe("cancelled");
+
+    const scope = store.repo("acme/widgets");
+    const run = scope.runs.list().find((candidate) => candidate.number === created.number)!;
+    expect(run.status).toBe("cancelled");
+    expect(scope.jobs.get(leased.job.id)!.status).toBe("cancelled");
+    // The check says cancelled, not success: nobody verified this commit.
+    expect(scope.checkRuns.list().find((check) => check.name === "build")?.conclusion).toBe(
+      "cancelled",
+    );
+    // The abandoned worker no longer holds a lease it could renew.
+    expect(
+      (await api.request(auth(`/repos/acme/widgets/runner/jobs/${leased.job.id}/heartbeat`, {})))
+        .status,
+    ).toBe(409);
+  });
+
+  test("cancelling a finished run is a 409, and a run that does not exist a 404", async () => {
+    const { api, store } = app();
+    const created = (await (await api.request(auth("/repos/acme/widgets/runs", {}))).json()) as {
+      number: number;
+    };
+
+    // Drive the whole run to success, then ask to cancel it.
+    const first = (await (await api.request(auth("/repos/acme/widgets/runner/lease", {}))).json()) as {
+      job: { id: string };
+    };
+    await api.request(
+      auth(`/repos/acme/widgets/runner/jobs/${first.job.id}/complete`, { conclusion: "success" }),
+    );
+    const second = (await (await api.request(auth("/repos/acme/widgets/runner/lease", {}))).json()) as {
+      job: { id: string };
+    };
+    await api.request(
+      auth(`/repos/acme/widgets/runner/jobs/${second.job.id}/complete`, { conclusion: "success" }),
+    );
+    expect(
+      store.repo("acme/widgets").runs.list().find((candidate) => candidate.number === created.number)
+        ?.status,
+    ).toBe("success");
+
+    expect((await cancel(api, created.number)).status).toBe(409);
+    expect((await cancel(api, 999)).status).toBe(404);
+
+    // A refused cancel changes nothing about the run it refused to touch.
+    expect(
+      store.repo("acme/widgets").runs.list().find((candidate) => candidate.number === created.number)
+        ?.status,
+    ).toBe("success");
+  });
+
+  // The button on the run page is a plain form, so the answer has to be a redirect back to
+  // the page rather than the JSON `gh` reads.
+  test("a form post from the run page is sent back to the run", async () => {
+    const { api, store } = app();
+    const created = (await (await api.request(auth("/repos/acme/widgets/runs", {}))).json()) as {
+      number: number;
+    };
+
+    const response = await api.request(
+      new Request(
+        `http://github.localhost/repos/acme/widgets/actions/runs/${created.number}/cancel`,
+        {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token()}`,
+            "content-type": "application/x-www-form-urlencoded",
+          },
+          body: "",
+        },
+      ),
+    );
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(
+      `http://github.localhost/acme/widgets/runs/${created.number}`,
+    );
+    expect(
+      store.repo("acme/widgets").runs.list().find((candidate) => candidate.number === created.number)
+        ?.status,
+    ).toBe("cancelled");
   });
 });
 

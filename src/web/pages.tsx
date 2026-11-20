@@ -5379,9 +5379,29 @@ export function RunPage(props: {
         title={`Run #${props.run.number} · ${props.run.status}`}
         description={`${props.run.sha.slice(0, 7)} on ${props.run.ref.replace("refs/heads/", "")} · ${props.run.event}`}
         actions={
-          <a class="button" href={`${base}/runs`}>
-            All runs
-          </a>
+          <>
+            {/*
+              A run that cannot finish pins the check a merge waits on, so stopping it is
+              the way out (D41). Two things are deliberate here: it is a plain form, like
+              every other action in this UI — no fetch, nothing to break when JS is off —
+              and it posts to the endpoint `gh run cancel` uses, because the page is a
+              client of the API (D19) and the API already answers a form post with a
+              redirect back here.
+            */}
+            {props.viewer && (props.run.status === "queued" || props.run.status === "running") ? (
+              <form
+                method="post"
+                action={`/api/v3/repos/${props.repo.full_name}/actions/runs/${props.run.number}/cancel`}
+              >
+                <button class="button danger" type="submit">
+                  Cancel run
+                </button>
+              </form>
+            ) : null}
+            <a class="button" href={`${base}/runs`}>
+              All runs
+            </a>
+          </>
         }
       />
 

@@ -8,7 +8,7 @@ import { createRepositoryRegistry } from "./enroute/api/registry";
 import { createPublicKeyLoader } from "./enroute/hooks/keys";
 import { createJsonlStore } from "./store/store";
 import { createMergeQueue } from "./policy/merge-queue";
-import { retentionFromEnv, runRetention } from "./ci/queue";
+import { reapAll, retentionFromEnv, runRetention } from "./ci/queue";
 import { createPushTrigger } from "./ci/trigger";
 import { accessFromClaims } from "./policy/access";
 import { parseSmtpUrl } from "./mail/smtp";
@@ -144,6 +144,18 @@ const retentionTimer = setInterval(
 retentionTimer.unref?.();
 
 /**
+ * The reaper (D41). A timer for the same reason retention has one: `reapExpired` was only
+ * reached from the lease route, so a job nobody leased aged only while a worker was
+ * polling. A queue that nobody polls must still expire, or a required check blocks a merge
+ * forever with no explanation anywhere.
+ */
+const reaperTimer = setInterval(
+  () => reapAll(store, { now: now(), publicUrl: config.publicUrl }),
+  60_000,
+);
+reaperTimer.unref?.();
+
+/**
  * The mail drain (D37). A timer, not a request path: a route must never wait for a relay.
  * Overlapping drains would send the same queued record twice, so the guard is explicit —
  * there is one writer (D7), but a drain is asynchronous and can outlast the interval.
@@ -169,6 +181,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     if (mailTimer) clearInterval(mailTimer);
     clearInterval(retentionTimer);
+    clearInterval(reaperTimer);
     mergeQueue.stop();
     registry.stop();
     enroute.close();

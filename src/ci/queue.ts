@@ -26,6 +26,19 @@ import type { Pipeline } from "./config";
 export const LEASE_SECONDS = 120;
 export const MAX_ATTEMPTS = 3;
 
+/**
+ * How long a job may sit in the queue before the forge fails it (D41).
+ *
+ * A lease already covers the worker that died; this covers the worker that never arrived.
+ * Without it a queue with nobody polling ages in no way at all — nothing else writes to a
+ * `queued` job — and the check a required status waits on stays pending for as long as the
+ * forge runs, which means the pull request can never merge and never says why.
+ *
+ * An hour, because a deployment, a scale-to-zero window and a slow image pull all fit
+ * inside it, and because a wrong "no worker took this" is worse than a late one.
+ */
+export const QUEUE_DEADLINE_SECONDS = 3600;
+
 export function createRun(
   store: RepoStore,
   input: {
@@ -91,11 +104,17 @@ export function createRun(
 }
 
 /** Jobs whose `needs` have all succeeded in the same run. */
-function runnable(store: RepoStore, job: JobRecord): boolean {
+function runnableSiblings(siblings: JobRecord[], job: JobRecord): boolean {
   if (job.needs.length === 0) return true;
-  const siblings = store.jobs.list().filter((candidate) => candidate.runId === job.runId);
   return job.needs.every(
     (need) => siblings.find((candidate) => candidate.name === need)?.status === "success",
+  );
+}
+
+function runnable(store: RepoStore, job: JobRecord): boolean {
+  return runnableSiblings(
+    store.jobs.list().filter((candidate) => candidate.runId === job.runId),
+    job,
   );
 }
 
@@ -156,6 +175,10 @@ export function heartbeat(store: RepoStore, jobId: string, leasedBy: string, now
 /**
  * Records a result and rolls the run up. A run is `failure` as soon as one job fails —
  * there is nothing to wait for, and a green run with a red job would be a lie.
+ *
+ * A job a cancel already settled is reported as it stands: the worker finished its
+ * container after being told the run was over, and honouring that report would rewrite a
+ * decision with a result nobody asked for (see `cancelRun`).
  */
 export function completeJob(
   store: RepoStore,
@@ -170,6 +193,7 @@ export function completeJob(
 ): JobRecord | undefined {
   const job = store.jobs.get(input.jobId);
   if (!job) return undefined;
+  if (job.status === "cancelled") return job;
   if (job.status !== "running" || job.leasedBy !== input.leasedBy) return undefined;
 
   const updated: JobRecord = {
@@ -189,6 +213,11 @@ export function completeJob(
 export function rollUp(store: RepoStore, runId: string, now: number): RunStatus {
   const run = store.runs.get(runId);
   if (!run) return "queued";
+
+  // A cancelled run is final. Re-deriving its status from the jobs would let a worker's
+  // late report — or the reaper — turn a cancel into a failure or a success, and the
+  // cancel was a decision; this is the record of it.
+  if (run.status === "cancelled") return "cancelled";
 
   const jobs = store.jobs.list().filter((job) => job.runId === runId);
   const failed = jobs.some((job) => job.status === "failure");
@@ -223,22 +252,189 @@ export function rollUp(store: RepoStore, runId: string, now: number): RunStatus 
 }
 
 /**
+ * The check run a finished job reports under (D38), shared by every path that settles a
+ * job: a worker's own report, a cancel, and the reaper. One implementation because the
+ * gate reads one name per job — a cancel that wrote a different shape would leave the
+ * required check the run was gating on unanswered.
+ */
+export function recordJobCheck(
+  store: RepoStore,
+  job: JobRecord,
+  input: { now: number; publicUrl?: string },
+): void {
+  const run = store.runs.get(job.runId);
+  if (!run) return;
+
+  const existing = store.checkRuns
+    .list()
+    .find((check) => check.headSha === run.sha && check.name === job.name);
+  const conclusion = job.conclusion ?? job.status;
+  store.checkRuns.put(
+    {
+      id: existing?.id ?? crypto.randomUUID(),
+      version: (existing?.version ?? 0) + 1,
+      name: job.name.slice(0, 100),
+      headSha: run.sha,
+      status: "completed",
+      conclusion:
+        conclusion === "success" ? "success" : conclusion === "cancelled" ? "cancelled" : "failure",
+      startedAt: job.startedAt ?? input.now,
+      completedAt: job.completedAt ?? input.now,
+      ...(input.publicUrl
+        ? { detailsUrl: `${input.publicUrl}/${job.repo}/runs/${job.runNumber}` }
+        : {}),
+      runner: job.runner,
+    },
+    existing?.version ?? 0,
+  );
+}
+
+export type CancelOutcome =
+  | { kind: "cancelled"; run: RunRecord; jobs: JobRecord[] }
+  | { kind: "finished"; run: RunRecord }
+  | { kind: "missing" };
+
+/**
+ * Stops a run (D41): a queued run immediately, a running one as far as the forge can —
+ * it does not execute build code, so the container of a running job keeps going until its
+ * worker stops it. What the forge can do is settle the record, which is what a merge gate
+ * and a page read: every unfinished job becomes `cancelled`, and the run is `cancelled`.
+ *
+ * The alternative is the state this replaces: a run that must finish before anyone may
+ * merge, with no way to make it finish.
+ *
+ * A finished run is refused rather than rewritten — history is not editable — and the
+ * caller turns that into a 409.
+ */
+export function cancelRun(
+  store: RepoStore,
+  input: { runId: string; now: number; reason?: string; publicUrl?: string },
+): CancelOutcome {
+  const run = store.runs.get(input.runId);
+  if (!run) return { kind: "missing" };
+  if (run.status !== "queued" && run.status !== "running") return { kind: "finished", run };
+
+  const reason = input.reason ?? "The run was cancelled.";
+  const settled: JobRecord[] = [];
+  for (const job of store.jobs.list()) {
+    if (job.runId !== run.id || (job.status !== "queued" && job.status !== "running")) continue;
+
+    const cancelled: JobRecord = {
+      ...job,
+      status: "cancelled",
+      conclusion: "cancelled",
+      completedAt: input.now,
+      error: reason,
+      // The lease died with the job: `heartbeat` refuses a job that is not running, and
+      // the reaper only requeues one, so neither can bring this back.
+      leaseExpiresAt: undefined,
+      version: job.version + 1,
+    };
+    store.jobs.put(cancelled, job.version);
+    settled.push(cancelled);
+  }
+
+  const cancelledRun: RunRecord = {
+    ...run,
+    status: "cancelled",
+    completedAt: run.completedAt ?? input.now,
+    version: run.version + 1,
+  };
+  store.runs.put(cancelledRun, run.version);
+
+  // Written here rather than by the route, so a cancel from a button, from `gh`, or from a
+  // future scheduled path all answer the required check the same way.
+  for (const job of settled) {
+    recordJobCheck(store, job, {
+      now: input.now,
+      ...(input.publicUrl ? { publicUrl: input.publicUrl } : {}),
+    });
+  }
+
+  return { kind: "cancelled", run: cancelledRun, jobs: settled };
+}
+
+/**
  * Returns expired leases to the queue. A job that has already been attempted the maximum
  * number of times is failed instead: a job that keeps killing its worker would otherwise
  * ping-pong forever.
+ *
+ * A job that sat `queued` past the queue deadline is failed too, because a lease only
+ * covers a worker that took the job — nobody taking it is the other half of "it cannot
+ * hang forever".
  */
+export interface ReapOptions {
+  /** Seconds a runnable job may wait for a worker. Defaults to `QUEUE_DEADLINE_SECONDS`. */
+  queueDeadlineSeconds?: number;
+  /** Where a failed job's check points. Absent in tests that read only the store. */
+  publicUrl?: string;
+}
+
 export function reapExpired(
   store: RepoStore,
   now: number,
+  options: ReapOptions = {},
 ): { requeued: number; failed: number } {
+  const deadline = options.queueDeadlineSeconds ?? QUEUE_DEADLINE_SECONDS;
   let requeued = 0;
   let failed = 0;
 
-  for (const job of store.jobs.list()) {
+  // Grouped once: a pass is O(jobs), not O(jobs²), and a reaper runs on a timer over every
+  // repository rather than once per worker poll.
+  const jobs = store.jobs.list();
+  const byRun = new Map<string, JobRecord[]>();
+  for (const job of jobs) {
+    const bucket = byRun.get(job.runId);
+    if (bucket) bucket.push(job);
+    else byRun.set(job.runId, [job]);
+  }
+
+  const fail = (job: JobRecord, error: string) => {
+    const current = store.jobs.put(
+      {
+        ...job,
+        status: "failure",
+        conclusion: "failure",
+        completedAt: now,
+        error,
+        leaseExpiresAt: undefined,
+        runner: undefined,
+        leasedBy: undefined,
+        version: job.version + 1,
+      },
+      job.version,
+    );
+    failed++;
+    recordJobCheck(store, current, {
+      now,
+      ...(options.publicUrl ? { publicUrl: options.publicUrl } : {}),
+    });
+    rollUp(store, job.runId, now);
+  };
+
+  for (const job of jobs) {
+    if (job.status === "queued") {
+      const siblings = byRun.get(job.runId) ?? [];
+      // A job whose `needs` have not succeeded is not a missing worker: its wait has not
+      // begun. Measuring from when it could first have been taken keeps a slow dependency
+      // from reading as an absent one.
+      if (!runnableSiblings(siblings, job)) continue;
+      const runCreatedAt = store.runs.get(job.runId)?.createdAt ?? 0;
+      if (now - queueWaitStartedAt(siblings, job, runCreatedAt) <= deadline) continue;
+
+      fail(
+        job,
+        job.attempts === 0
+          ? `no worker leased this job within ${deadline} seconds`
+          : `no worker re-leased this job within ${deadline} seconds of its last attempt`,
+      );
+      continue;
+    }
+
     if (job.status !== "running" || (job.leaseExpiresAt ?? 0) > now) continue;
 
     const giveUp = job.attempts >= MAX_ATTEMPTS;
-    store.jobs.put(
+    const current = store.jobs.put(
       {
         ...job,
         status: giveUp ? "failure" : "queued",
@@ -257,12 +453,82 @@ export function reapExpired(
       job.version,
     );
 
-    if (giveUp) failed++;
-    else requeued++;
+    if (giveUp) {
+      failed++;
+      recordJobCheck(store, current, {
+        now,
+        ...(options.publicUrl ? { publicUrl: options.publicUrl } : {}),
+      });
+    } else requeued++;
     rollUp(store, job.runId, now);
   }
 
   return { requeued, failed };
+}
+
+/**
+ * When a queued job's wait for a worker started: the run's creation, the last of its
+ * `needs` finishing, or its own last attempt — whichever is latest. Every one of those is
+ * already on a record, so the deadline needs no extra field to persist (D7); and none of
+ * them is earlier than the moment a worker could first have taken the job, so the reaper
+ * never fails one it merely read too soon.
+ */
+function queueWaitStartedAt(siblings: JobRecord[], job: JobRecord, runCreatedAt: number): number {
+  let since = runCreatedAt;
+  if (job.startedAt !== undefined) since = Math.max(since, job.startedAt);
+  for (const need of job.needs) {
+    const sibling = siblings.find((candidate) => candidate.name === need);
+    if (sibling?.completedAt !== undefined) since = Math.max(since, sibling.completedAt);
+  }
+  return since;
+}
+
+export interface ReapReport {
+  repositories: number;
+  requeued: number;
+  failed: number;
+}
+
+/**
+ * One reaper pass over every repository (D41, D7).
+ *
+ * `reapExpired` is reached from the lease route, which is the right moment for the
+ * repository a worker just polled and the *only* moment it used to happen — so a queue
+ * nobody polls never aged, and the check a required status waits on stayed pending
+ * forever. The writer's timer calls this instead, because exactly one process may write
+ * (D12) and housekeeping must not depend on a worker being alive.
+ */
+export function reapAll(
+  store: Store,
+  input: { now: number; publicUrl?: string; queueDeadlineSeconds?: number },
+): ReapReport {
+  const report: ReapReport = { repositories: 0, requeued: 0, failed: 0 };
+
+  for (const meta of store.repositories.list()) {
+    try {
+      const counts = reapExpired(store.repo(meta.key), input.now, {
+        ...(input.queueDeadlineSeconds !== undefined
+          ? { queueDeadlineSeconds: input.queueDeadlineSeconds }
+          : {}),
+        ...(input.publicUrl ? { publicUrl: input.publicUrl } : {}),
+      });
+      report.repositories++;
+      report.requeued += counts.requeued;
+      report.failed += counts.failed;
+    } catch (error) {
+      // One unreadable repository must not stop the pass for the rest.
+      log.warn("reaping failed for repository", { repo: meta.key, error });
+    }
+  }
+
+  if (report.requeued > 0 || report.failed > 0) {
+    log.info("reaper settled jobs", {
+      repositories: report.repositories,
+      requeued: report.requeued,
+      failed: report.failed,
+    });
+  }
+  return report;
 }
 
 /**

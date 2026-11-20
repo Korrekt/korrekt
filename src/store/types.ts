@@ -590,6 +590,7 @@ export type AuditAction =
   | "session.revoke"
   | "user.follow"
   | "run.create"
+  | "run.cancel"
   | "token.create"
   | "token.revoke"
   | "repo.create"
