@@ -4,6 +4,15 @@ import { jsxRenderer } from "hono/jsx-renderer";
 import { canRead, type ApiDeps, type ApiEnv } from "../api/v3/helpers";
 import { isGroupAdmin as isGroupAdminClaims } from "../api/v3/teams";
 import { ANONYMOUS_CLAIMS } from "../auth/authenticate";
+import {
+  DEVICE_CODE_INTERVAL_SECONDS,
+  DEVICE_CODE_TTL_SECONDS,
+  newDeviceCode,
+  newUserCode,
+  normaliseUserCode,
+} from "../auth/device";
+import type { DeviceCodeRecord } from "../store/types";
+import type { SessionClaims } from "../auth/session";
 import type { OidcService } from "../auth/oidc";
 import { randomUrlSafe } from "../auth/oidc";
 import { createSealedStore } from "../auth/sealed";
@@ -18,6 +27,7 @@ import {
   BlobPage,
   CommitPage,
   CommitsPage,
+  DevicePage,
   ErrorPage,
   GroupPage,
   GroupsPage,
@@ -197,6 +207,13 @@ export function createWeb(deps: WebDeps): Hono {
     return claims?.login ?? null;
   }
 
+  // A return path is a local path or nothing: a login that redirects off-site is a
+  // phishing primitive.
+  function safeNext(value: string | undefined): string | undefined {
+    if (!value || !value.startsWith("/") || value.startsWith("//")) return undefined;
+    return value;
+  }
+
   // Send the browser back where the button was, but never to another host: an open
   // redirect on a POST route is a phishing primitive.
   function backTo(c: WebContext, fallback: string): string {
@@ -209,6 +226,24 @@ export function createWeb(deps: WebDeps): Hono {
     } catch {
       return fallback;
     }
+  }
+
+  function mintAccessToken(claims: SessionClaims, days = 30): string | undefined {
+    if (!deps.tokenSecret) return undefined;
+    const now = deps.now();
+    return mintToken(
+      {
+        sub: claims.sub,
+        login: claims.login,
+        ...(claims.name ? { name: claims.name } : {}),
+        ...(claims.email ? { email: claims.email } : {}),
+        groups: claims.groups,
+        exp: now + days * 86_400,
+        iat: now,
+        jti: crypto.randomUUID(),
+      },
+      deps.tokenSecret,
+    );
   }
 
   async function sessionClaims(c: WebContext) {
@@ -230,6 +265,8 @@ export function createWeb(deps: WebDeps): Hono {
   });
 
   web.get("/login", async (c) => {
+    const next = safeNext(c.req.query("next"));
+
     if (deps.oidc?.enabled) {
       if (!deps.session.enabled || !oidcState.enabled) {
         return c.text("KORREKT_SESSION_SECRET is not configured\n", 500);
@@ -238,7 +275,7 @@ export function createWeb(deps: WebDeps): Hono {
       const state = randomUrlSafe(24);
       const nonce = randomUrlSafe(24);
       const verifier = randomUrlSafe(32);
-      const sealed = await oidcState.seal({ state, nonce, verifier }, deps.now(), 600);
+      const sealed = await oidcState.seal({ state, nonce, verifier, next }, deps.now(), 600);
       if (!sealed) return c.text("sign-in could not start\n", 500);
 
       let url: string;
@@ -255,11 +292,10 @@ export function createWeb(deps: WebDeps): Hono {
       return c.redirect(url, 302);
     }
 
-    return c.render(<LoginPage oidc={Boolean(deps.oidc?.enabled)} devLogin={deps.devLogin} />, {
-      title: "Sign in",
-      viewer: null,
-      bare: true,
-    });
+    return c.render(
+      <LoginPage oidc={Boolean(deps.oidc?.enabled)} devLogin={deps.devLogin} next={next} />,
+      { title: "Sign in", viewer: null, bare: true },
+    );
   });
 
   web.get("/login/callback", async (c) => {
@@ -293,7 +329,12 @@ export function createWeb(deps: WebDeps): Hono {
     ) {
       return fail("Sign-in expired. Start again.");
     }
-    const flow = stored as { state: string; nonce: string; verifier: string };
+    const flow = stored as {
+      state: string;
+      nonce: string;
+      verifier: string;
+      next?: string;
+    };
     if (!presented || presented !== flow.state) return fail("Sign-in state did not match.");
     if (!code) return fail("The identity provider returned no code.");
 
@@ -320,7 +361,7 @@ export function createWeb(deps: WebDeps): Hono {
 
     c.header("Set-Cookie", deps.session.cookie(token));
     c.header("Set-Cookie", stateCookie("", 0), { append: true });
-    return c.redirect("/", 303);
+    return c.redirect(safeNext(flow.next) ?? "/", 303);
   });
 
   web.post("/login", async (c) => {
@@ -357,7 +398,168 @@ export function createWeb(deps: WebDeps): Hono {
     }
 
     c.header("Set-Cookie", deps.session.cookie(token));
-    return c.redirect("/", 303);
+    return c.redirect(safeNext(String(form.next ?? "")) ?? "/", 303);
+  });
+
+  // ── OAuth device flow (D34) ────────────────────────────────────────────────
+  // `gh auth login --hostname` speaks exactly these two endpoints, the way it does
+  // against a GHES instance. They are unauthenticated by design: the credential is the
+  // code, and a token is only handed to a client whose code a signed-in person approved.
+
+  const readDeviceBody = async (c: WebContext): Promise<Record<string, unknown>> => {
+    const type = c.req.header("content-type") ?? "";
+    if (type.includes("application/json")) {
+      try {
+        return (await c.req.json()) as Record<string, unknown>;
+      } catch {
+        return {};
+      }
+    }
+    try {
+      return (await c.req.parseBody()) as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  };
+
+  function pruneDeviceCodes(): void {
+    const cutoff = deps.now() - 3_600;
+    for (const record of deps.deps.store.deviceCodes.list()) {
+      if (record.expiresAt < cutoff) {
+        deps.deps.store.deviceCodes.delete(record.id, record.version);
+      }
+    }
+  }
+
+  web.post("/login/device/code", async (c) => {
+    if (!deps.tokenSecret) {
+      return c.json(
+        { error: "server_error", error_description: "No token secret is configured." },
+        500,
+      );
+    }
+
+    const body = await readDeviceBody(c);
+    pruneDeviceCodes();
+
+    const now = deps.now();
+    const record: DeviceCodeRecord = {
+      id: crypto.randomUUID(),
+      version: 1,
+      deviceCode: newDeviceCode(),
+      userCode: newUserCode(),
+      clientId: String(body.client_id ?? ""),
+      scope: String(body.scope ?? "repo read:org"),
+      status: "pending",
+      expiresAt: now + DEVICE_CODE_TTL_SECONDS,
+      interval: DEVICE_CODE_INTERVAL_SECONDS,
+      createdAt: now,
+    };
+    deps.deps.store.deviceCodes.put(record, 0);
+
+    return c.json({
+      device_code: record.deviceCode,
+      user_code: record.userCode,
+      verification_uri: `${deps.publicUrl}/login/device`,
+      expires_in: DEVICE_CODE_TTL_SECONDS,
+      interval: DEVICE_CODE_INTERVAL_SECONDS,
+    });
+  });
+
+  web.post("/login/oauth/access_token", async (c) => {
+    const body = await readDeviceBody(c);
+    if (
+      body.grant_type !== "urn:ietf:params:oauth:grant-type:device_code"
+    ) {
+      return c.json({ error: "unsupported_grant_type" });
+    }
+
+    const code = String(body.device_code ?? "");
+    const record = deps.deps.store.deviceCodes
+      .list()
+      .find((candidate) => candidate.deviceCode === code);
+    if (!record) return c.json({ error: "invalid_grant" });
+    if (record.expiresAt <= deps.now()) return c.json({ error: "expired_token" });
+    if (record.status === "denied") return c.json({ error: "access_denied" });
+    if (record.status !== "approved" || !record.token) {
+      // The client polls again; `interval` from the code response is the delay.
+      return c.json({ error: "authorization_pending" });
+    }
+
+    // Idempotent until expiry: a dropped response must not brick the login, and only the
+    // client holding the device code can ask.
+    return c.json({
+      access_token: record.token,
+      token_type: "bearer",
+      scope: record.scope,
+    });
+  });
+
+  web.get("/login/device", async (c) => {
+    const login = await viewer(c);
+    const userCode = normaliseUserCode(c.req.query("user_code") ?? "");
+    return c.render(
+      <DevicePage
+        login={login}
+        userCode={userCode}
+        next={`/login/device${userCode ? `?user_code=${encodeURIComponent(userCode)}` : ""}`}
+      />,
+      { title: "Connect a device", viewer: login ? { login } : null },
+    );
+  });
+
+  web.post("/login/device", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login?next=%2Flogin%2Fdevice", 303);
+
+    const form = await c.req.parseBody();
+    const userCode = normaliseUserCode(String(form.user_code ?? ""));
+    const record = deps.deps.store.deviceCodes
+      .list()
+      .find(
+        (candidate) =>
+          candidate.userCode === userCode &&
+          candidate.status === "pending" &&
+          candidate.expiresAt > deps.now(),
+      );
+
+    if (!record) {
+      return c.render(
+        <DevicePage
+          login={claims.login}
+          userCode={userCode}
+          error="That code is not waiting for approval. Check it and try again."
+        />,
+        { title: "Connect a device", viewer: { login: claims.login } },
+      );
+    }
+
+    const token = mintAccessToken(claims);
+    if (!token) {
+      return c.render(
+        <DevicePage
+          login={claims.login}
+          error="This installation has no token secret; tokens cannot be issued."
+        />,
+        { title: "Connect a device", viewer: { login: claims.login } },
+      );
+    }
+
+    deps.deps.store.deviceCodes.put(
+      {
+        ...record,
+        status: "approved",
+        token,
+        login: claims.login,
+        version: record.version + 1,
+      },
+      record.version,
+    );
+
+    return c.render(<DevicePage login={claims.login} approved />, {
+      title: "Device approved",
+      viewer: { login: claims.login },
+    });
   });
 
   web.post("/logout", (c) => {
@@ -450,21 +652,8 @@ export function createWeb(deps: WebDeps): Hono {
       365,
       Math.max(1, Math.floor(Number(form.days ?? "30")) || 30),
     );
-    const now = deps.now();
-
-    const token = mintToken(
-      {
-        sub: claims.sub,
-        login: claims.login,
-        ...(claims.name ? { name: claims.name } : {}),
-        ...(claims.email ? { email: claims.email } : {}),
-        groups: claims.groups,
-        exp: now + days * 86_400,
-        iat: now,
-        jti: crypto.randomUUID(),
-      },
-      deps.tokenSecret,
-    );
+    const token = mintAccessToken(claims, days);
+    if (!token) return c.text("KORREKT_TOKEN_SECRET is not configured\n", 500);
 
     return c.render(<TokensPage viewer={claims.login} token={token} />, {
       title: "Access tokens",

@@ -227,6 +227,9 @@ These exist because getting them wrong is silent, not because they are style.
   links, and per-browser light/dark/system appearance.
 - Notifications for issue and pull-request events, with a list and mark-read.
 - OIDC sign-in with PKCE, state and nonce validation, and JWKS rotation.
+- `gh auth login --hostname <your-host>` signs in through the OAuth device flow, the
+  same way it does against a GHES instance: the CLI prints a code, you approve it in
+  the browser, and it stores an ordinary access token.
 - Search over repositories, issues, pull requests and file contents with
   GitHub-style qualifiers; code search is bounded and permission-checked.
 - Releases with notes and binary assets, stored on the data volume.

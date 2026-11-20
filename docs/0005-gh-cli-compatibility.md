@@ -21,8 +21,8 @@ Legend: ✅ works · 🟡 partial · ⬜ missing · ⚠️ out of scope by decis
 
 ## Verdict
 
-The core loop — authenticate, clone, browse, file an issue, open a pull request, review it,
-merge it, delete a label, publish a release — works. What is missing is adjacent: things
+The core loop — authenticate with the CLI's own sign-in, clone, browse, file an issue, open
+a pull request, review it, merge it, delete a label, publish a release — works. What is missing is adjacent: things
 that need a feature the substrate does not have (forks, mirroring, Actions) or small
 endpoints nobody has needed yet (issue delete, lock, transfer).
 
@@ -36,7 +36,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | Command | Status | Notes |
 |---|---|---|
 | `gh auth login --with-token` | ✅ | Reads a token from stdin and validates it against `GET /user`. |
-| `gh auth login` (device flow) | ⚠️ | The browser flow targets github.com; use `--with-token` or `GH_TOKEN`. |
+| `gh auth login --hostname <host>` | ✅ | The OAuth device flow (D34): `POST /login/device/code`, the verification page at `/login/device`, and `POST /login/oauth/access_token`. Works against Korrekt exactly as it does against a GHES instance. |
 | `gh auth status` ✔︎ | ✅ | `GET /`, `GET /user`, GraphQL `viewer`. |
 | `gh auth token`, `setup-git` | ✅ | Client-side; `setup-git` writes the credential helper that Git then uses. |
 

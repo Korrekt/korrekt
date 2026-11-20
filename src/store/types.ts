@@ -142,6 +142,24 @@ export interface ProtectionRecord extends Versioned {
 }
 
 /**
+ * One OAuth device-flow login in progress: the short code a person types, and the
+ * access token the client collects once they approve it. Short-lived by construction;
+ * the record is the only state the flow needs.
+ */
+export interface DeviceCodeRecord extends Versioned {
+  deviceCode: string;
+  userCode: string;
+  clientId: string;
+  scope: string;
+  status: "pending" | "approved" | "denied";
+  token?: string;
+  login?: string;
+  expiresAt: number;
+  interval: number;
+  createdAt: number;
+}
+
+/**
  * A group is one top-level namespace: a GitHub organisation, never a sub-group (D32).
  * The record is presentation; membership and permission still come from claims (D5).
  */
@@ -333,6 +351,7 @@ export interface Store {
   readonly users: Collection<UserRecord>;
   readonly groups: Collection<GroupRecord>;
   readonly teams: Collection<TeamRecord>;
+  readonly deviceCodes: Collection<DeviceCodeRecord>;
   repo(key: string): RepoStore;
   /** Snapshot every bucket. Called on a threshold and on shutdown. */
   flush(): void;

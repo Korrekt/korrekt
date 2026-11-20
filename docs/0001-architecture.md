@@ -605,6 +605,23 @@ pull request's merge status as a Korrekt extension, which is what the merge box 
 Saving a rule that names an unknown team is refused, because storing it would block every
 merge on that branch later.
 
+### D34 — The CLI signs in through the OAuth device flow
+
+The host serves `POST /login/device/code`, the verification page at `/login/device`, and
+`POST /login/oauth/access_token` — the three things `gh auth login --hostname` speaks to a
+GHES instance. A signed-in person approves a short code; the client polls and receives an
+ordinary access token (D4) carrying the approver's groups.
+
+*Why:* pasting a token is a step on-premises users should never have to take, and "a GHES
+replacement" is only true if the CLI's own sign-in works against it.
+
+*Consequences:* the device record is the whole state — a 15-minute code, a 5-second poll
+interval, and a token minted from the approving session. An unknown or unapproved code
+answers `invalid_grant` / `authorization_pending` and issues nothing; a denied one answers
+`access_denied`. The token is returned idempotently until the record expires, so a dropped
+response does not brick a login, and only the client holding the device code can ask.
+Revocation is the same `jti` list as every other token (D24).
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
@@ -660,7 +677,8 @@ D7 trigger (D27). ~~Where JSONL lives~~ — the app data volume (D28). ~~Backup~
 a rehearsed restore (D28, Phase 9). ~~Anonymous read~~ — public repositories are readable and
 cloneable without a credential; private ones stay claims-only (D31). ~~Organisations and
 teams~~ — stored groups and teams, one level, claims still decide access (D32). ~~Review
-requirements~~ — a flat count plus team rules, additive and free (D33).
+requirements~~ — a flat count plus team rules, additive and free (D33). ~~CLI sign-in~~ — the
+OAuth device flow, as GHES serves it (D34).
 
 ## Verification log
 

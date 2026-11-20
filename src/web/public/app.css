@@ -1345,3 +1345,9 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 
 .reviewer-list { display: grid; gap: 0.4rem; margin: 0 0 0.75rem; }
 .reviewer-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+
+/* Device sign-in */
+
+.device-page { display: flex; justify-content: center; padding: 2rem 0; }
+.device-page .auth-card { margin: 0; }
+.device-page .auth-card > p.muted { margin-top: 1rem; }

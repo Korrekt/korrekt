@@ -628,6 +628,68 @@ export function GroupSettingsPage(props: { group: GroupSummary; canAdmin: boolea
   );
 }
 
+export function DevicePage(props: {
+  login: string | null;
+  userCode?: string;
+  error?: string;
+  approved?: boolean;
+  next?: string;
+}) {
+  return (
+    <div class="device-page">
+      <div class="auth-card wide">
+        <div class="tile-kicker">Device sign-in</div>
+        <h1>Connect a device</h1>
+        <p class="lead">
+          Enter the code a client is showing you — <code>gh auth login</code> prints one.
+        </p>
+
+        {props.approved ? (
+          <StatusMessage>
+            Approved. The device now has its own token; you can close this window.
+          </StatusMessage>
+        ) : props.login ? (
+          <form method="post" action="/login/device" class="stack">
+            <label>
+              Code
+              <input
+                name="user_code"
+                value={props.userCode ?? ""}
+                required
+                autocomplete="one-time-code"
+                autocapitalize="characters"
+                spellcheck={false}
+                placeholder="BCDF-GHJK"
+              />
+            </label>
+            {props.error ? (
+              <p class="flash error" role="alert">
+                {props.error}
+              </p>
+            ) : null}
+            <button class="button primary" type="submit">
+              Approve this device
+            </button>
+          </form>
+        ) : (
+          <p>
+            <a href={`/login?next=${encodeURIComponent(props.next ?? "/login/device")}`}>
+              Sign in
+            </a>{" "}
+            to approve this device.
+          </p>
+        )}
+
+        <p class="muted">
+          A device token carries your groups, so it can read and write everything you can.
+          Revoke it under <a href="/settings/tokens">Access tokens</a> by rotating the
+          signing secret, or ask an administrator to revoke its identifier.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function RepoHeader(props: { repo: RepoSummary; active: string }) {
   const base = `/${props.repo.full_name}`;
   const tab = (name: string, href: string, label: string) => {
@@ -735,9 +797,11 @@ export function LoginPage(props: {
   devLogin: boolean;
   oidc?: boolean;
   error?: string;
+  next?: string;
 }) {
   const devForm = () => (
     <form method="post" action="/login" class="stack">
+      {props.next ? <input type="hidden" name="next" value={props.next} /> : null}
       <p class="muted">
         Local development only. Never enable this on a host other people can reach.
       </p>

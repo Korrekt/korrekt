@@ -7,6 +7,7 @@ import type {
   Collection,
   CommentRecord,
   CounterRecord,
+  DeviceCodeRecord,
   GroupRecord,
   IssueRecord,
   LabelRecord,
@@ -145,6 +146,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
   const users = global.add<UserRecord>("users", "users.jsonl");
   const groups = global.add<GroupRecord>("groups", "groups.jsonl");
   const teams = global.add<TeamRecord>("teams", "teams.jsonl");
+  const deviceCodes = global.add<DeviceCodeRecord>("deviceCodes", "device-codes.jsonl");
   global.load();
 
   const repos = new Map<string, RepoStore>();
@@ -243,6 +245,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     users,
     groups,
     teams,
+    deviceCodes,
     repo,
 
     flush() {
