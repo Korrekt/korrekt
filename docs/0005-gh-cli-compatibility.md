@@ -88,7 +88,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh pr merge` ✔︎ | ✅ | `PUT /pulls/:number/merge`, **squash only** (D21); honours protection and team rules (D33). |
 | `gh pr close` / `reopen` | ✅ | `PATCH /pulls/:number`. |
 | `gh pr ready` / draft | ✅ | `PATCH /pulls/:number` with `draft`, plus the GraphQL mutations. |
-| `gh pr checks` ✔︎ | 🟡 | Route exists and returns an empty rollup; there is no CI to report. |
+| `gh pr checks` ✔︎ | ✅ | One line per job of the pull request's runs, because each finished job writes a check run (D38). Verified: `build pass`, `test pass`. |
 | `gh pr status` ✔︎ | 🟡 | Assigned/created work; `review-requested` returns empty because review requests are per person and the search does not model them yet. |
 | `gh pr comment` | ✅ | `POST /issues/:number/comments` (pull requests share the comment route, as on GitHub). |
 | `gh pr edit` | ✅ | `PATCH /pulls/:number`; reviewers through `requested_reviewers`. |
