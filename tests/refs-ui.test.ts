@@ -97,6 +97,17 @@ function fakeEnroute(): { client: EnrouteClient; refs: Map<string, string> } {
     async updateRefs(_key, updates) {
       return updates.map((update) => {
         if (update.newObjectId === undefined) {
+          // Enroute refuses a delete that does not say which commit it expects to find, so
+          // the fake does too: a fake more permissive than the contract hides a real bug.
+          if (!update.oldObjectId) {
+            return {
+              refname: update.refname,
+              rejection: {
+                reason: "REASON_POLICY" as const,
+                message: `deleting ${update.refname} needs its old_object_id`,
+              },
+            };
+          }
           if (!refs.has(update.refname)) {
             return {
               refname: update.refname,

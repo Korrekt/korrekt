@@ -476,9 +476,24 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return apiError(c, 422, `${refname} is protected: deletions are blocked.`);
     }
 
+    // A delete has to name the commit it expects to find: `RefUpdate` treats an unset
+    // `newObjectId` as a delete and refuses one without `oldObjectId`, exactly as a push
+    // refuses to move a ref it has not seen.
+    let current: string | undefined;
+    try {
+      const refs = await deps.enroute.listRefs(loaded.key, [refname]);
+      current = refs.refs.find((candidate) => candidate.name === refname)?.objectId;
+    } catch (error) {
+      if (error instanceof EnrouteError) {
+        return apiError(c, 502, `The forge could not be reached: ${error.message}`);
+      }
+      throw error;
+    }
+    if (!current) return c.json({ message: "Not Found" }, 404);
+
     let outcome;
     try {
-      [outcome] = await deps.enroute.updateRefs(loaded.key, [{ refname }]);
+      [outcome] = await deps.enroute.updateRefs(loaded.key, [{ refname, oldObjectId: current }]);
     } catch (error) {
       if (error instanceof EnrouteError) {
         return apiError(c, 422, `Enroute refused the deletion: ${error.message}`);
