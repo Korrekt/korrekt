@@ -16,6 +16,7 @@ import {
 } from "../auth/device";
 import type { AuditAction, DeviceCodeRecord } from "../store/types";
 import { clientIp, clientUserAgent, recordAudit, selectAudit, auditCsv } from "../lib/audit";
+import { matchesSearchQuery, parseSearchQuery, type SearchSubject } from "../lib/search-query";
 import { enqueueMail } from "../mail/outbox";
 import type { SessionClaims, SessionService } from "../auth/session";
 import type { OidcService } from "../auth/oidc";
@@ -1784,57 +1785,135 @@ export function createWeb(deps: WebDeps): Hono {
     const repos =
       (await apiJson<RepoJson[]>(c, "/user/repos?per_page=100"))?.map((repo) => repo.full_name) ?? [];
     const state = c.req.query("state") === "closed" ? "closed" : "open";
-    const view = c.req.query("view") ?? (kind === "issues" ? "assigned" : "review");
-
-    const mentions = (repoKey: string, subjectType: "issue" | "pull", number: number) =>
-      deps.deps.store
-        .repo(repoKey)
-        .comments.list()
-        .some(
-          (comment) =>
-            comment.subjectType === subjectType &&
-            comment.subjectNumber === number &&
-            comment.author.login !== login &&
-            new RegExp(`@${login}\\b`, "i").test(comment.body),
-        );
+    const defaultView = kind === "issues" ? "assigned" : "review";
+    const view = c.req.query("view") ?? defaultView;
+    // The same parser the API uses (src/lib/search-query.ts), so a qualifier means one
+    // thing everywhere rather than drifting into a second, weaker dialect here.
+    const query = parseSearchQuery(c.req.query("q") ?? "");
+    const searching = query.terms.length > 0 || query.clauses.length > 0;
 
     const items: DashboardItem[] = [];
     const counts: Record<string, number> = {};
     const openOnly = state === "open";
+    // `is:`/`state:` in the query decide the state; otherwise the page's toggle does.
+    const stateInQuery = query.clauses.some(
+      (clause) => clause.qualifier === "is" || clause.qualifier === "state",
+    );
 
     for (const repoKey of repos) {
       const repo = deps.deps.store.repo(repoKey);
       const labels = new Map(repo.labels.list().map((label) => [label.name, label.color]));
+      const milestones = new Map(repo.milestones.list().map((item) => [item.number, item.title]));
+      const comments = repo.comments.list();
+      const reviewedBy = new Map<number, string[]>();
+      for (const review of repo.reviews.list()) {
+        const logins = reviewedBy.get(review.pullNumber) ?? [];
+        logins.push(review.author.login);
+        reviewedBy.set(review.pullNumber, logins);
+      }
+      const reviewComments = new Map<number, Array<{ body: string; login: string }>>();
+      for (const comment of repo.reviewComments.list()) {
+        const bodies = reviewComments.get(comment.pullNumber) ?? [];
+        bodies.push({ body: comment.body, login: comment.author.login });
+        reviewComments.set(comment.pullNumber, bodies);
+      }
+
+      const thread = (subjectType: "issue" | "pull", number: number) => {
+        const texts: string[] = [];
+        const mentions: string[] = [];
+        const record = (body: string, author: string) => {
+          texts.push(body);
+          // Mentioning yourself does not put the issue on your own dashboard.
+          if (author.toLowerCase() === login.toLowerCase()) return;
+          for (const match of body.matchAll(/@([a-z0-9][a-z0-9-]*)/gi)) {
+            if (match[1]) mentions.push(match[1]);
+          }
+        };
+
+        for (const comment of comments) {
+          if (comment.subjectType !== subjectType || comment.subjectNumber !== number) continue;
+          record(comment.body, comment.author.login);
+        }
+        // Review comments are comments on the pull request, so a mention there is a
+        // mention here as well.
+        if (subjectType === "pull") {
+          for (const comment of reviewComments.get(number) ?? []) record(comment.body, comment.login);
+        }
+        return { texts, mentions };
+      };
 
       const entries =
         kind === "issues"
-          ? repo.issues.list().map((issue) => ({
-              number: issue.number,
-              title: issue.title,
-              state: issue.state as string,
-              author: issue.author.login,
-              assignees: issue.assignees,
-              labels: issue.labels.map((name) => ({
-                name,
-                color: labels.get(name) ?? "888888",
-              })),
-              updatedAt: issue.updatedAt,
-            }))
-          : repo.pulls.list().map((pull) => ({
-              number: pull.number,
-              title: pull.title,
-              state: pull.state as string,
-              author: pull.author.login,
-              assignees: pull.requestedReviewers ?? [],
-              labels: [] as Array<{ name: string; color: string }>,
-              updatedAt: pull.updatedAt,
-            }));
+          ? repo.issues.list().map((issue) => {
+              const discussion = thread("issue", issue.number);
+              const subject: SearchSubject = {
+                kind: "issue",
+                repo: repoKey,
+                title: issue.title,
+                body: issue.body,
+                comments: discussion.texts,
+                state: issue.state,
+                author: issue.author.login,
+                assignees: issue.assignees,
+                labels: issue.labels,
+                milestone: issue.milestone === undefined ? "" : (milestones.get(issue.milestone) ?? ""),
+                milestoneNumber: issue.milestone ?? 0,
+                mentions: discussion.mentions,
+                createdAt: issue.createdAt,
+                updatedAt: issue.updatedAt,
+                commentCount: discussion.texts.length,
+              };
+              return {
+                number: issue.number,
+                title: issue.title,
+                state: issue.state as string,
+                author: issue.author.login,
+                assignees: issue.assignees,
+                labels: issue.labels.map((name) => ({
+                  name,
+                  color: labels.get(name) ?? "888888",
+                })),
+                updatedAt: issue.updatedAt,
+                subject,
+              };
+            })
+          : repo.pulls.list().map((pull) => {
+              const discussion = thread("pull", pull.number);
+              const subject: SearchSubject = {
+                kind: "pull",
+                repo: repoKey,
+                title: pull.title,
+                body: pull.body,
+                comments: discussion.texts,
+                state: pull.state,
+                draft: pull.draft,
+                author: pull.author.login,
+                requestedReviewers: pull.requestedReviewers ?? [],
+                reviewedBy: reviewedBy.get(pull.number) ?? [],
+                mentions: discussion.mentions,
+                createdAt: pull.createdAt,
+                updatedAt: pull.updatedAt,
+                commentCount: discussion.texts.length,
+              };
+              return {
+                number: pull.number,
+                title: pull.title,
+                state: pull.state as string,
+                author: pull.author.login,
+                assignees: pull.requestedReviewers ?? [],
+                labels: [] as Array<{ name: string; color: string }>,
+                updatedAt: pull.updatedAt,
+                subject,
+              };
+            });
 
       for (const entry of entries) {
         const matches: Record<string, boolean> = {
           assigned: entry.assignees.some((login_) => login_.toLowerCase() === login.toLowerCase()),
           created: entry.author.toLowerCase() === login.toLowerCase(),
-          mentioned: mentions(repoKey, kind === "issues" ? "issue" : "pull", entry.number),
+          mentioned: (entry.subject.mentions ?? []).some(
+            (login_) => login_.toLowerCase() === login.toLowerCase(),
+          ),
         };
         if (kind === "pulls") matches.review = matches.assigned === true;
 
@@ -1846,8 +1925,15 @@ export function createWeb(deps: WebDeps): Hono {
           counts[name] = (counts[name] ?? 0) + 1;
         }
 
-        if (!matches[view]) continue;
-        if (openOnly !== (entry.state === "open")) continue;
+        if (searching) {
+          // The query says whose work you want, so it replaces the tab rather than
+          // intersecting with one chosen before you typed.
+          if (!matchesSearchQuery(query, entry.subject, { viewer: login })) continue;
+          if (!stateInQuery && openOnly !== (entry.state === "open")) continue;
+        } else {
+          if (!matches[view]) continue;
+          if (openOnly !== (entry.state === "open")) continue;
+        }
 
         items.push({
           repo: repoKey,
@@ -1876,9 +1962,21 @@ export function createWeb(deps: WebDeps): Hono {
             { id: "mentioned", label: "Mentioned", count: counts.mentioned ?? 0 },
           ];
 
-    c.render;
     return c.render(
-      <DashboardPage kind={kind} tabs={tabs} active={view} state={state} items={items} viewer={login} />,
+      <>
+        <form class="search" role="search" method="get" action={`/${kind}`}>
+          <input
+            type="search"
+            name="q"
+            value={query.raw}
+            placeholder={kind === "issues" ? "Search your issues" : "Search your pull requests"}
+            aria-label="Search"
+          />
+          {view !== defaultView ? <input type="hidden" name="view" value={view} /> : null}
+          {state === "closed" ? <input type="hidden" name="state" value="closed" /> : null}
+        </form>
+        <DashboardPage kind={kind} tabs={tabs} active={view} state={state} items={items} viewer={login} />
+      </>,
       { title: kind === "issues" ? "Your issues" : "Your pull requests", viewer: { login } },
     );
   }

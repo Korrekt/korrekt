@@ -1,6 +1,15 @@
 import type { Hono } from "hono";
 
 import {
+  compareSubjects,
+  matchesSearchQuery,
+  parseSearchQuery,
+  queryValues,
+  resolveLogin,
+  type SearchQuery,
+  type SearchSubject,
+} from "../../lib/search-query";
+import {
   accessOf,
   apiUrl,
   canRead,
@@ -20,59 +29,21 @@ import {
   type ApiContext,
 } from "./helpers";
 
-interface Filters {
-  text: string;
-  repo?: string;
-  state?: string;
-  author?: string;
-  label?: string;
-  type?: "issue" | "pr";
-  in?: "title" | "body";
-}
-
-function parseQuery(raw: string): Filters {
-  const filters: Filters = { text: "" };
-  const words: string[] = [];
-
-  for (const part of raw.split(/\s+/)) {
-    if (part === "") continue;
-    const [qualifier, ...rest] = part.split(":");
-    const value = rest.join(":");
-    if (!value) {
-      words.push(part);
-      continue;
-    }
-    switch (qualifier) {
-      case "repo":
-        filters.repo = value;
-        break;
-      case "is":
-      case "state":
-        filters.state = value;
-        break;
-      case "author":
-        filters.author = value;
-        break;
-      case "label":
-        filters.label = value;
-        break;
-      case "type":
-        filters.type = value === "pr" ? "pr" : "issue";
-        break;
-      case "in":
-        filters.in = value === "body" ? "body" : "title";
-        break;
-      default:
-        words.push(part);
-    }
+/** `@login` references in a body or comment, for `mentions:`. */
+function mentionedLogins(text: string): string[] {
+  const logins = new Set<string>();
+  for (const match of text.matchAll(/@([a-z0-9][a-z0-9-]*)/gi)) {
+    if (match[1]) logins.add(match[1]);
   }
-
-  filters.text = words.join(" ").toLowerCase();
-  return filters;
+  return [...logins];
 }
 
-function matchesText(value: string, text: string): boolean {
-  return text === "" || value.toLowerCase().includes(text);
+/** Whether a repository key passes the `repo:` pre-filter, so the scan stays small. */
+function repoAllowed(query: SearchQuery, key: string): boolean {
+  const { positive, negative } = queryValues(query, "repo");
+  const lower = key.toLowerCase();
+  if (negative.some((value) => value.toLowerCase() === lower)) return false;
+  return positive.length === 0 || positive.some((value) => value.toLowerCase() === lower);
 }
 
 function issueSearchJson(
@@ -91,6 +62,7 @@ function issueSearchJson(
     closedAt?: number;
   },
   pull?: boolean,
+  commentCount = 0,
 ) {
   const url = apiUrl(deps, `/repos/${repo}/issues/${issue.number}`);
   return {
@@ -112,12 +84,14 @@ function issueSearchJson(
       default: false,
       description: "",
     })),
-    state: issue.state === "closed" ? "closed" : "open",
+    // A merged pull request is closed, as GitHub reports it; `merged_at` is what says
+    // it merged, and `is:merged` is handled by the query matcher.
+    state: issue.state === "open" ? "open" : "closed",
     locked: false,
     assignee: issue.assignees[0] ? userJson(deps, issue.assignees[0]) : null,
     assignees: issue.assignees.map((login) => userJson(deps, login)),
     milestone: null,
-    comments: 0,
+    comments: commentCount,
     created_at: iso(issue.createdAt),
     updated_at: iso(issue.updatedAt),
     closed_at: issue.closedAt ? iso(issue.closedAt) : null,
@@ -287,13 +261,33 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
    */
   api.get("/search/commits", async (c) => {
     const claims = c.get("claims");
-    const filters = parseQuery(c.req.query("q") ?? "");
+    const query = parseSearchQuery(c.req.query("q") ?? "");
     const items: Array<Record<string, unknown>> = [];
     let scanned = 0;
     let incomplete = false;
 
+    // Commit search reads a log, not the review projection: only free text, `author:` and
+    // `repo:` can be answered. A query carrying any other qualifier answers nothing
+    // rather than quietly matching every commit (the defect this parser replaced).
+    const answerable = query.clauses.every(
+      (clause) =>
+        clause.qualifier === "repo" || clause.qualifier === "author" || clause.qualifier === "sort",
+    );
+    if (!answerable) {
+      return sendJson(c, { total_count: 0, incomplete_results: false, items: [] });
+    }
+
+    const authors = queryValues(query, "author");
+    const wantedAuthors = authors.positive
+      .map((value) => resolveLogin(value, claims.login)?.toLowerCase())
+      .filter((value): value is string => value !== undefined);
+    const unwantedAuthors = authors.negative
+      .map((value) => resolveLogin(value, claims.login)?.toLowerCase())
+      .filter((value): value is string => value !== undefined);
+    const terms = query.terms.map((term) => term.toLowerCase());
+
     for (const key of deps.registry.keys()) {
-      if (filters.repo && key !== filters.repo) continue;
+      if (!repoAllowed(query, key)) continue;
       if (items.length >= MAX_RESULTS || scanned >= MAX_COMMITS) {
         incomplete = true;
         break;
@@ -333,8 +327,13 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
           break;
         }
         const haystack = `${commit.summary}\n${commit.body ?? ""}`;
-        if (filters.text && !matchesText(haystack, filters.text)) continue;
-        if (filters.author && !matchesText(commit.author.name, filters.author)) continue;
+        const lowerHaystack = haystack.toLowerCase();
+        if (!terms.every((term) => lowerHaystack.includes(term))) continue;
+        const author = commit.author.name.toLowerCase();
+        if (unwantedAuthors.some((value) => author.includes(value))) continue;
+        if (wantedAuthors.length > 0 && !wantedAuthors.some((value) => author.includes(value))) {
+          continue;
+        }
 
         items.push({
           sha: commit.id,
@@ -375,11 +374,11 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
   api.get("/search/repositories", async (c) => {
     const claims = c.get("claims");
-    const filters = parseQuery(c.req.query("q") ?? "");
+    const query = parseSearchQuery(c.req.query("q") ?? "");
     const items: Array<Record<string, unknown>> = [];
 
     for (const key of deps.registry.keys()) {
-      if (filters.repo && key !== filters.repo) continue;
+      if (!repoAllowed(query, key)) continue;
 
       let repo;
       try {
@@ -389,13 +388,19 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       }
       const meta = metaFor(deps, key, repo, claims);
       if (!canRead(accessOf(c), key, meta)) continue;
-      if (
-        filters.text &&
-        !matchesText(key, filters.text) &&
-        !matchesText(meta.description, filters.text)
-      ) {
-        continue;
-      }
+
+      const subject: SearchSubject = {
+        kind: "repository",
+        repo: key,
+        // Repository search reads the name, the description and the topics. A README is
+        // not in the projection (`RepositoryMeta` has none), so `in:readme` matches none.
+        title: key,
+        body: meta.description,
+        topics: meta.topics ?? [],
+        createdAt: meta.createdAt,
+        updatedAt: meta.updatedAt,
+      };
+      if (!matchesSearchQuery(query, subject, { viewer: claims.login })) continue;
       items.push(repositoryJson(deps, meta, repo, claims));
     }
 
@@ -410,63 +415,144 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
   api.get("/search/issues", (c) => {
     const claims = c.get("claims");
-    const filters = parseQuery(c.req.query("q") ?? "");
-    const items: Array<Record<string, unknown>> = [];
+    const query = parseSearchQuery(c.req.query("q") ?? "");
+    const viewer = claims.login;
+    const matched: Array<{ item: Record<string, unknown>; subject: SearchSubject }> = [];
 
     for (const key of deps.registry.keys()) {
-      if (filters.repo && key !== filters.repo) continue;
+      if (!repoAllowed(query, key)) continue;
       const meta = deps.store.repositories.get(key);
       // A repository with no metadata is private; search must not disclose it.
       if (!meta || !canRead(accessOf(c), key, meta)) continue;
 
       const repo = deps.store.repo(key);
-      if (filters.type !== "pr") {
-        for (const issue of repo.issues.list()) {
-          if (filters.state && filters.state !== "all" && issue.state !== filters.state) continue;
-          if (filters.author && issue.author.login !== filters.author) continue;
-          if (
-            filters.label &&
-            !issue.labels.some((name) => name.toLowerCase() === filters.label?.toLowerCase())
-          ) {
-            continue;
-          }
-          const haystack = filters.in === "body" ? issue.body : `${issue.title}\n${issue.body}`;
-          if (!matchesText(haystack, filters.text)) continue;
-          items.push(issueSearchJson(deps, key, issue));
-        }
+      const comments = repo.comments.list();
+      const milestones = new Map(repo.milestones.list().map((item) => [item.number, item.title]));
+
+      const reviewComments = new Map<number, Array<{ body: string; login: string }>>();
+      for (const comment of repo.reviewComments.list()) {
+        const bodies = reviewComments.get(comment.pullNumber) ?? [];
+        bodies.push({ body: comment.body, login: comment.author.login });
+        reviewComments.set(comment.pullNumber, bodies);
       }
 
-      if (filters.type !== "issue") {
-        for (const pull of repo.pulls.list()) {
-          const state = pull.state === "merged" ? "merged" : pull.state;
-          if (filters.state && filters.state !== "all" && state !== filters.state) continue;
-          if (filters.author && pull.author.login !== filters.author) continue;
-          const haystack = filters.in === "body" ? pull.body : `${pull.title}\n${pull.body}`;
-          if (!matchesText(haystack, filters.text)) continue;
-          items.push(
-            issueSearchJson(
-              deps,
-              key,
-              {
-                number: pull.number,
-                title: pull.title,
-                body: pull.body,
-                state: pull.state,
-                author: pull.author,
-                labels: [],
-                assignees: [],
-                createdAt: pull.createdAt,
-                updatedAt: pull.updatedAt,
-                ...(pull.closedAt ? { closedAt: pull.closedAt } : {}),
-              },
-              true,
-            ),
-          );
+      // A mention only counts when somebody else wrote it: your own words do not put
+      // the subject on your status page.
+      const thread = (subjectType: "issue" | "pull", number: number) => {
+        const texts: string[] = [];
+        const mentions: string[] = [];
+        const record = (body: string, author: string) => {
+          texts.push(body);
+          if (author.toLowerCase() === viewer.toLowerCase()) return;
+          mentions.push(...mentionedLogins(body));
+        };
+        for (const comment of comments) {
+          if (comment.subjectType !== subjectType || comment.subjectNumber !== number) continue;
+          record(comment.body, comment.author.login);
         }
+        // Review comments are comments on the pull request too, and `mentions:` has to
+        // find a person named in one or `gh status` stays blind to review threads.
+        if (subjectType === "pull") {
+          for (const comment of reviewComments.get(number) ?? []) record(comment.body, comment.login);
+        }
+        return { texts, mentions };
+      };
+
+      for (const issue of repo.issues.list()) {
+        const discussion = thread("issue", issue.number);
+        const texts = discussion.texts;
+        const bodyMentions =
+          issue.author.login.toLowerCase() === viewer.toLowerCase()
+            ? []
+            : mentionedLogins(issue.body);
+        const subject: SearchSubject = {
+          kind: "issue",
+          repo: key,
+          title: issue.title,
+          body: issue.body,
+          comments: texts,
+          state: issue.state,
+          author: issue.author.login,
+          assignees: issue.assignees,
+          labels: issue.labels,
+          // An issue without a milestone is answerable ("none"), unlike a pull request,
+          // which has no milestone field at all.
+          milestone: issue.milestone === undefined ? "" : (milestones.get(issue.milestone) ?? ""),
+          milestoneNumber: issue.milestone ?? 0,
+          mentions: [...bodyMentions, ...discussion.mentions],
+          createdAt: issue.createdAt,
+          updatedAt: issue.updatedAt,
+          commentCount: texts.length,
+        };
+        if (!matchesSearchQuery(query, subject, { viewer })) continue;
+        matched.push({
+          item: issueSearchJson(deps, key, issue, false, texts.length),
+          subject,
+        });
+      }
+
+      const reviewedBy = new Map<number, string[]>();
+      for (const review of repo.reviews.list()) {
+        const logins = reviewedBy.get(review.pullNumber) ?? [];
+        logins.push(review.author.login);
+        reviewedBy.set(review.pullNumber, logins);
+      }
+
+      for (const pull of repo.pulls.list()) {
+        const discussion = thread("pull", pull.number);
+        const texts = discussion.texts;
+        const bodyMentions =
+          pull.author.login.toLowerCase() === viewer.toLowerCase()
+            ? []
+            : mentionedLogins(pull.body);
+        // `PullRecord` carries labels and assignees but no milestone, so `label:` and
+        // `assignee:` are answerable for a pull and `milestone:` excludes it rather than
+        // matching everything — the same shape the issue subject has.
+        const subject: SearchSubject = {
+          kind: "pull",
+          repo: key,
+          title: pull.title,
+          body: pull.body,
+          comments: texts,
+          state: pull.state,
+          draft: pull.draft,
+          author: pull.author.login,
+          labels: pull.labels ?? [],
+          assignees: pull.assignees ?? [],
+          requestedReviewers: pull.requestedReviewers ?? [],
+          reviewedBy: reviewedBy.get(pull.number) ?? [],
+          mentions: [...bodyMentions, ...discussion.mentions],
+          createdAt: pull.createdAt,
+          updatedAt: pull.updatedAt,
+          commentCount: texts.length,
+        };
+        if (!matchesSearchQuery(query, subject, { viewer })) continue;
+        matched.push({
+          item: issueSearchJson(
+            deps,
+            key,
+            {
+              number: pull.number,
+              title: pull.title,
+              body: pull.body,
+              state: pull.state,
+              author: pull.author,
+              labels: pull.labels ?? [],
+              assignees: pull.assignees ?? [],
+              createdAt: pull.createdAt,
+              updatedAt: pull.updatedAt,
+              ...(pull.closedAt ? { closedAt: pull.closedAt } : {}),
+            },
+            true,
+            texts.length,
+          ),
+          subject,
+        });
       }
     }
 
-    items.sort((left, right) => String(right.updated_at).localeCompare(String(left.updated_at)));
+    matched.sort((left, right) => compareSubjects(query, left.subject, right.subject));
+    const items = matched.map((entry) => entry.item);
     const page = pagination(c);
     setLink(c, items.length, page);
     return sendJson(c, {
