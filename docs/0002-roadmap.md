@@ -27,10 +27,10 @@ Everything below is in service of those seven sentences.
 | Hook signature verification | **works** |
 | Access tokens (CLI and browser, with revocation) | **works** |
 | `authorize`: who may read/write, including repo existence | **works** |
-| Browser sessions and development login | **works**; OIDC pending |
+| Browser sessions, OIDC sign-in and development login | **works** |
 | REST tier 1 and repository browsing | **works** |
 | GraphQL for `gh repo`, `gh issue` and `gh pr` | **works** for the commands listed below |
-| Notifications, search, releases, webhooks, operations | **not started** |
+| Notifications, search, releases, webhooks, operations | **works** |
 
 `docs/phase-0-1-checklist.md` holds the detailed, ticked-off version of the current phase.
 
@@ -45,7 +45,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Git over HTTPS | ✅ |
 | Git over SSH | ⚠️ excluded by decision (D1, D20) |
 | Personal access tokens | ✅ mintable and revocable from the CLI and the UI |
-| OIDC / SSO sign-in | 🔨 sessions and a gated development login; the OIDC flow is pending |
+| OIDC / SSO sign-in | ✅ authorization code flow with PKCE, state and nonce; the development login stays available when no issuer is configured |
 | 2FA | ⚠️ delegated to the IdP |
 | Anonymous read of public repos | ⬜ (open question 2) |
 
@@ -74,7 +74,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Merge strategies (merge / squash / rebase) | ⚠️ squash only (D21) |
 | Merge queue | ✅ serialized, revalidates before each merge |
 | Notifications | ✅ in-app list and mark-read; no email |
-| Stars, watches | 🔨 API only; no star button yet |
+| Stars, watches | ✅ star and watch from the repository header; counts in REST and GraphQL |
 | Search | ✅ repositories, issues, pull requests, users and bounded code search |
 
 ### Policy
@@ -83,7 +83,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 |---|---|
 | Branch protection | ✅ settings UI, REST shape and `pre_receive` enforcement |
 | Refuse force-push and delete | ✅ `pre_receive` |
-| Required reviews before merge | ✅ enforced at merge; configuration is not yet in the UI |
+| Required reviews before merge | ✅ enforced at merge and configured in the settings UI |
 | Push rules per repository | 🔨 protection patterns by refname or prefix; no separate rule engine |
 
 ### API and integrations
@@ -121,7 +121,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 Each phase ends with something demonstrable. Phases may be reordered, but the dependencies
 between them are real.
 
-### Phase 1 — Hooks and identity *(in progress)*
+### Phase 1 — Hooks and identity *(landed)*
 
 - 1.1–1.3 landed: signature verification, tokens, `authorize`.
 - **1.4** REST tier 1: `/user`, `/meta`, `/rate_limit`, `/repos/{owner}/{repo}`,
@@ -166,7 +166,7 @@ create` (REST path).
 
 *Exit:* a change lands through a pull request, and direct pushes to `main` are refused.
 
-### Phase 6 — Policy *(landed except the merge queue)*
+### Phase 6 — Policy *(landed, including the merge queue)*
 
 - Branch protection rules: required reviews, no force-push, no delete.
 - Merge queue, following Enroute's documented pattern.
@@ -182,12 +182,12 @@ create` (REST path).
 
 *Exit:* the browser and `gh pr` do the same things through different protocols.
 
-### Phase 8 — Product surface *(mostly landed)*
+### Phase 8 — Product surface *(landed; orgs and teams stay claims-only)*
 
 - Orgs and teams, or an explicit decision to stay claims-only (open question 10).
 - Notifications, search (including code), releases and webhooks.
 
-### Phase 9 — Operations *(mostly landed)*
+### Phase 9 — Operations *(landed)*
 
 - Admin surface, backup and restore with a tested rehearsal, metrics, structured logs and
   the upgrade procedure.

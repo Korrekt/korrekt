@@ -10,6 +10,9 @@ export interface RepoSummary {
   default_branch?: string;
   updated_at?: string;
   pushed_at?: string;
+  stargazers_count?: number;
+  viewer_starred?: boolean;
+  viewer_watching?: boolean;
 }
 
 export function Avatar(props: { login: string; size?: number }) {
@@ -54,18 +57,37 @@ export function RepoHeader(props: { repo: RepoSummary; active: string }) {
 
   return (
     <div class="repo-header">
-      <div class="repo-title">
-        <span class="repo-icon" aria-hidden="true">
-          ▦
-        </span>
-        <a href={`/${props.repo.full_name.split("/")[0]}`}>
-          {props.repo.full_name.split("/")[0]}
-        </a>
-        <span>/</span>
-        <strong>{props.repo.name}</strong>
-        <span class={props.repo.private ? "pill private" : "pill public"}>
-          {props.repo.private ? "Private" : "Public"}
-        </span>
+      <div class="repo-heading">
+        <div class="repo-title">
+          <span class="repo-icon" aria-hidden="true">
+            ▦
+          </span>
+          <a href={`/${props.repo.full_name.split("/")[0]}`}>
+            {props.repo.full_name.split("/")[0]}
+          </a>
+          <span>/</span>
+          <strong>{props.repo.name}</strong>
+          <span class={props.repo.private ? "pill private" : "pill public"}>
+            {props.repo.private ? "Private" : "Public"}
+          </span>
+        </div>
+        {typeof props.repo.viewer_starred === "boolean" ? (
+          <div class="repo-actions">
+            <form method="post" action={`${base}/${props.repo.viewer_starred ? "unstar" : "star"}`}>
+              <button type="submit" aria-pressed={props.repo.viewer_starred}>
+                <span aria-hidden="true">{props.repo.viewer_starred ? "★" : "☆"}</span>
+                {props.repo.viewer_starred ? "Starred" : "Star"}
+                <span class="count">{props.repo.stargazers_count ?? 0}</span>
+              </button>
+            </form>
+            <form method="post" action={`${base}/${props.repo.viewer_watching ? "unwatch" : "watch"}`}>
+              <button type="submit" aria-pressed={props.repo.viewer_watching}>
+                <span aria-hidden="true">{props.repo.viewer_watching ? "◉" : "◎"}</span>
+                {props.repo.viewer_watching ? "Watching" : "Watch"}
+              </button>
+            </form>
+          </div>
+        ) : null}
       </div>
       <nav class="tabs">
         {tab("code", base, "Code")}

@@ -427,6 +427,115 @@ describe("web UI", () => {
   });
 });
 
+describe("stars, watches and counters", () => {
+  test("starring and watching are reflected in the repository document", async () => {
+    const { request } = fixture();
+    const base = "/api/v3/repos/acme/widgets";
+
+    const before = await json(await request(base));
+    expect(before.stargazers_count).toBe(0);
+    expect(before.subscribers_count).toBe(0);
+    expect(before.viewer_starred).toBe(false);
+    expect(before.viewer_watching).toBe(false);
+
+    expect((await request("/api/v3/user/starred/acme/widgets", { method: "PUT" })).status).toBe(
+      204,
+    );
+    const watch = await request(`${base}/subscription`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ subscribed: true }),
+    });
+    expect(watch.status).toBe(200);
+
+    const after = await json(await request(base));
+    expect(after.stargazers_count).toBe(1);
+    expect(after.watchers_count).toBe(1);
+    expect(after.subscribers_count).toBe(1);
+    expect(after.viewer_starred).toBe(true);
+    expect(after.viewer_watching).toBe(true);
+
+    await request("/api/v3/user/starred/acme/widgets", { method: "DELETE" });
+    const unstarred = await json(await request(base));
+    expect(unstarred.stargazers_count).toBe(0);
+    expect(unstarred.viewer_starred).toBe(false);
+  });
+
+  test("open_issues_count counts open issues", async () => {
+    const { request } = fixture();
+    const base = "/api/v3/repos/acme/widgets";
+
+    expect((await json(await request(base))).open_issues_count).toBe(0);
+
+    const issue = await request(`${base}/issues`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Counting" }),
+    });
+    const created = await json<{ number: number }>(issue);
+    expect((await json(await request(base))).open_issues_count).toBe(1);
+
+    await request(`${base}/issues/${created.number}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state: "closed" }),
+    });
+    expect((await json(await request(base))).open_issues_count).toBe(0);
+  });
+
+  test("the repository header stars and unstars from the browser", async () => {
+    const { app } = fixture();
+
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        login: "octocat",
+        sub: "user-1",
+        groups: "korrekt:acme:write",
+      }).toString(),
+      redirect: "manual",
+    });
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+    const page = await app.request("/acme/widgets", { headers: { cookie } });
+    const markup = await page.text();
+    expect(markup).toContain('action="/acme/widgets/star"');
+    expect(markup).toContain('action="/acme/widgets/watch"');
+
+    const starred = await app.request("/acme/widgets/star", {
+      method: "POST",
+      headers: { cookie },
+      redirect: "manual",
+    });
+    expect(starred.status).toBe(303);
+
+    const starredPage = await app.request("/acme/widgets", { headers: { cookie } });
+    const starredMarkup = await starredPage.text();
+    expect(starredMarkup).toContain('action="/acme/widgets/unstar"');
+    expect(starredMarkup).toContain("Starred");
+
+    const unstarred = await app.request("/acme/widgets/unstar", {
+      method: "POST",
+      headers: { cookie },
+      redirect: "manual",
+    });
+    expect(unstarred.status).toBe(303);
+    const back = await app.request("/acme/widgets", { headers: { cookie } });
+    expect(await back.text()).toContain('action="/acme/widgets/star"');
+  });
+
+  test("a star action without a session goes to the login page", async () => {
+    const { app } = fixture();
+    const response = await app.request("/acme/widgets/star", {
+      method: "POST",
+      redirect: "manual",
+    });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/login");
+  });
+});
+
 describe("issues", () => {
   test("creates, lists, comments on, labels and closes an issue", async () => {
     const { request, store } = fixture();

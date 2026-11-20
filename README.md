@@ -219,9 +219,10 @@ These exist because getting them wrong is silent, not because they are style.
   immediately before merging.
 - Unified diffs on commits, compares and pull requests, with `.diff`/`.patch`
   suffixes, plus bounded blame.
-- Stars and watches, metrics, readiness, an admin status page, structured JSON
-  logs, and a checksummed backup/restore pair (`bun run backup`,
-  `bun run restore`) with a rehearsed round-trip test.
+- Stars and watches from the repository header, with counts in REST and GraphQL;
+  metrics, readiness, an admin status page, structured JSON logs, and a
+  checksummed backup/restore pair (`bun run backup`, `bun run restore`) with a
+  rehearsed round-trip test.
 
 Not built yet: mirroring, email notifications, the organisation membership
 surface, and the VS Code pull-request extension's full GraphQL surface.

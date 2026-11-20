@@ -1118,6 +1118,10 @@ function repoObject(
 ): RepoObject {
   const key = meta.key;
   const write = canWrite(ctx.claims, key);
+  // Counts come from the projection, as in REST: one writer (D7), nothing to cache.
+  const bucket = ctx.deps.store.repo(key);
+  const issues = bucket.issues.list();
+  const pulls = bucket.pulls.list();
 
   return {
     id: nodeId("Repository", key),
@@ -1144,12 +1148,12 @@ function repoObject(
     hasIssuesEnabled: true,
     hasWikiEnabled: false,
     hasProjectsEnabled: false,
-    stargazerCount: 0,
+    stargazerCount: bucket.stars.list().length,
     forkCount: 0,
-    issueCount: 0,
-    openIssueCount: 0,
-    pullRequestCount: 0,
-    openPullRequestCount: 0,
+    issueCount: issues.length,
+    openIssueCount: issues.filter((issue) => issue.state === "open").length,
+    pullRequestCount: pulls.length,
+    openPullRequestCount: pulls.filter((pull) => pull.state === "open").length,
     diskUsage: 0,
     mergeCommitAllowed: false,
     rebaseMergeAllowed: false,

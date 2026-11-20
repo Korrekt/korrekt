@@ -270,6 +270,14 @@ export function repositoryJson(
   const base = apiUrl(deps, `/repos/${key}`);
   const write = canWrite(claims, key);
   const push = repo.lastPush ?? meta.updatedAt;
+  // Counters are derived from the projection on every read: there is one writer (D7), so
+  // there is nothing to cache and nothing to drift.
+  const bucket = deps.store.repo(key);
+  const stargazers = bucket.stars.list().length;
+  const subscribers = bucket.watches.list().length;
+  const openIssues =
+    bucket.issues.list().filter((issue) => issue.state === "open").length +
+    bucket.pulls.list().filter((pull) => pull.state === "open").length;
 
   return {
     id: numericId(`repo:${key}`),
@@ -327,8 +335,8 @@ export function repositoryJson(
     svn_url: htmlUrl(deps, `/${key}`),
     homepage: null,
     size: 0,
-    stargazers_count: 0,
-    watchers_count: 0,
+    stargazers_count: stargazers,
+    watchers_count: stargazers,
     language: null,
     has_issues: true,
     has_projects: false,
@@ -340,7 +348,7 @@ export function repositoryJson(
     mirror_url: null,
     archived: meta.archived,
     disabled: false,
-    open_issues_count: 0,
+    open_issues_count: openIssues,
     license: null,
     allow_forking: false,
     is_template: false,
@@ -348,8 +356,8 @@ export function repositoryJson(
     topics: [],
     visibility: meta.private ? "private" : "public",
     forks: 0,
-    open_issues: 0,
-    watchers: 0,
+    open_issues: openIssues,
+    watchers: stargazers,
     default_branch: meta.defaultBranch,
     permissions: {
       admin: write,
@@ -362,7 +370,11 @@ export function repositoryJson(
     parent: null,
     source: null,
     network_count: 0,
-    subscribers_count: 0,
+    subscribers_count: subscribers,
+    // GitHub exposes the viewer's star only through GraphQL's `viewerHasStarred`. The web
+    // UI needs it on the same fetch as the repository, so it rides along here.
+    viewer_starred: bucket.stars.has(claims.login),
+    viewer_watching: bucket.watches.has(claims.login),
   };
 }
 

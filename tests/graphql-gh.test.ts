@@ -141,6 +141,46 @@ async function run(
 }
 
 describe("gh graphql coverage", () => {
+  test("repository counters reflect the projection", async () => {
+    const context = fixture();
+    context.deps.store.repo("acme/widgets").stars.put(
+      { id: "octocat", version: 1, login: "octocat", createdAt: NOW },
+      0,
+    );
+    context.deps.store.repo("acme/widgets").issues.put(
+      {
+        id: "1",
+        version: 1,
+        number: 1,
+        title: "Open",
+        body: "",
+        state: "open",
+        locked: false,
+        author: { sub: "user-1", login: "octocat" },
+        assignees: [],
+        labels: [],
+        commentCount: 0,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    const data = await run(
+      `{ repository(owner: "acme", name: "widgets") {
+        stargazerCount issueCount openIssueCount pullRequestCount openPullRequestCount
+      } }`,
+      context,
+    );
+    expect(data.repository).toEqual({
+      stargazerCount: 1,
+      issueCount: 1,
+      openIssueCount: 1,
+      pullRequestCount: 1,
+      openPullRequestCount: 1,
+    });
+  });
+
   test("pull request status fields used by gh pr status and checks", async () => {
     const context = fixture();
     const data = await run(

@@ -73,6 +73,9 @@ interface RepoJson {
   default_branch: string;
   updated_at: string;
   pushed_at: string;
+  stargazers_count?: number;
+  viewer_starred?: boolean;
+  viewer_watching?: boolean;
 }
 
 export function createWeb(deps: WebDeps): Hono {
@@ -136,6 +139,20 @@ export function createWeb(deps: WebDeps): Hono {
   async function viewer(c: WebContext): Promise<string | null> {
     const user = await apiJson<{ login: string }>(c, "/user");
     return user?.login ?? null;
+  }
+
+  // Send the browser back where the button was, but never to another host: an open
+  // redirect on a POST route is a phishing primitive.
+  function backTo(c: WebContext, fallback: string): string {
+    const referer = c.req.header("referer");
+    if (!referer) return fallback;
+    try {
+      const url = new URL(referer);
+      if (url.host !== new URL(deps.publicUrl).host) return fallback;
+      return `${url.pathname}${url.search}`;
+    } catch {
+      return fallback;
+    }
   }
 
   async function sessionClaims(c: WebContext) {
@@ -1181,6 +1198,33 @@ export function createWeb(deps: WebDeps): Hono {
       viewer: login ? { login } : null,
     });
   });
+
+  // Starring and watching write through the REST routes, so the UI and `gh` cannot
+  // disagree about who starred what.
+  const socialAction =
+    (action: "star" | "unstar" | "watch" | "unwatch") => async (c: WebContext) => {
+      const login = await viewer(c);
+      if (!login) return c.redirect("/login", 303);
+      const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+      const watch = action === "watch" || action === "unwatch";
+      const add = action === "star" || action === "watch";
+      const response = await apiCall(
+        c,
+        watch ? `/repos/${key}/subscription` : `/user/starred/${key}`,
+        {
+          method: add ? "PUT" : "DELETE",
+          headers: watch && add ? { "content-type": "application/json" } : undefined,
+          body: watch && add ? JSON.stringify({ subscribed: true }) : undefined,
+        },
+      );
+      if (!response.ok) return c.text("the repository could not be updated\n", 502);
+      return c.redirect(backTo(c, `/${key}`), 303);
+    };
+
+  web.post("/:owner/:repo/star", socialAction("star"));
+  web.post("/:owner/:repo/unstar", socialAction("unstar"));
+  web.post("/:owner/:repo/watch", socialAction("watch"));
+  web.post("/:owner/:repo/unwatch", socialAction("unwatch"));
 
   const fileRoute = async (c: WebContext, mode: "tree" | "blob") => {
     const login = await viewer(c);

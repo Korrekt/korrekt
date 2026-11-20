@@ -454,6 +454,31 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 /* Repository header and body */
 
 .repo-header { border-bottom: 2px solid var(--border); margin-bottom: 1.5rem; }
+.repo-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  flex-wrap: wrap;
+}
+.repo-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.repo-actions button {
+  min-height: 2.5rem;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.9375rem;
+}
+.repo-actions button[aria-pressed="true"] {
+  background: var(--brand);
+  border-color: var(--brand-deep);
+  color: var(--on-brand);
+}
+.repo-actions button[aria-pressed="true"]:hover { background: #ffdc00; }
+.repo-actions .count {
+  padding: 0 0.4rem;
+  border: 2px solid currentColor;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
 .repo-title {
   display: flex;
   align-items: center;
