@@ -120,6 +120,7 @@ export function SettingsLayout(props: {
 export const SETTINGS_NAV: SettingsNavItem[] = [
   { key: "profile", label: "Profile", href: "/settings/profile" },
   { key: "appearance", label: "Appearance", href: "/settings/appearance" },
+  { key: "notifications", label: "Notifications", href: "/settings/notifications" },
   { key: "tokens", label: "Access tokens", href: "/settings/tokens" },
 ];
 
@@ -3512,5 +3513,83 @@ export function AuditLogPage(props: {
         </nav>
       ) : null}
     </div>
+  );
+}
+
+const NOTIFICATION_REASONS: Array<{ key: string; label: string; detail: string }> = [
+  { key: "assign", label: "Assigned to me", detail: "Someone puts an issue or pull request on you." },
+  { key: "review_requested", label: "Review requested", detail: "You are asked to review a pull request." },
+  { key: "mention", label: "Mentions", detail: "Your handle appears in a comment." },
+  { key: "comment", label: "Comments", detail: "Someone comments after you." },
+  { key: "state_change", label: "Closed or reopened", detail: "Something you follow changes state." },
+  { key: "merge", label: "Merged", detail: "A pull request you opened is merged." },
+];
+
+export function NotificationSettingsPage(props: {
+  available: boolean;
+  email: boolean;
+  events: Record<string, boolean>;
+  address: string | null;
+  saved: boolean;
+}) {
+  return (
+    <SettingsLayout
+      title="Settings"
+      description="What Korrekt should tell you about, and where."
+      active="notifications"
+      items={SETTINGS_NAV}
+    >
+      {props.saved ? <StatusMessage>Notification settings saved.</StatusMessage> : null}
+
+      <section class="settings-section">
+        <h2>In-app</h2>
+        <p class="muted">
+          Notifications always appear in <a href="/notifications">your list</a>. There is
+          nothing to configure.
+        </p>
+      </section>
+
+      <section class="settings-section">
+        <h2>Email</h2>
+        {props.available ? (
+          <form method="post" action="/settings/notifications" class="stack">
+            <p class="muted">
+              {props.address
+                ? `Messages go to ${props.address}.`
+                : "This installation has no address for you yet; ask an administrator to set one."}
+            </p>
+            <label class="check-row">
+              <input type="checkbox" name="email" value="1" checked={props.email} />
+              <span>Email me about the events below</span>
+            </label>
+            <fieldset class="choice-group">
+              <legend>Email me when</legend>
+              {NOTIFICATION_REASONS.map((reason) => (
+                <label class="check-row">
+                  <input
+                    type="checkbox"
+                    name={`event_${reason.key}`}
+                    value="1"
+                    checked={props.events[reason.key] !== false}
+                  />
+                  <span>
+                    <strong>{reason.label}</strong>
+                    <span class="muted">{reason.detail}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <button class="button primary" type="submit">
+              Save notification settings
+            </button>
+          </form>
+        ) : (
+          <p class="muted">
+            This installation has no mail relay configured, so email is unavailable. In-app
+            notifications still work.
+          </p>
+        )}
+      </section>
+    </SettingsLayout>
   );
 }

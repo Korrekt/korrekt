@@ -122,6 +122,32 @@ Deliveries are best effort and do not block the request that caused them. The
 last 50 attempts per webhook are kept; inspect and redeliver them from the
 repository settings page or the delivery API.
 
+## Email (D37)
+
+`KORREKT_SMTP_URL` is the whole configuration: `smtp://user:pass@relay:587`,
+`smtps://relay:465` (implicit TLS), or `smtp://relay:25?starttls=0` to skip STARTTLS. The
+envelope sender defaults to the URL's user part; append `?from=` to override it.
+
+- Mail is queued in the `outbox` bucket and drained every `KORREKT_MAIL_INTERVAL` seconds
+  (default 15, `0` disables the timer) by the single writer. Restarting the app does not
+  lose the queue: a queued record survives in the log and is retried on the next drain.
+- A 4xx or a connection failure is retried with backoff to an hour, five attempts. A 5xx
+  is recorded as failed and not retried. `/api/v3/admin/mail` lists both, and the admin UI
+  links to it.
+- **Development:** `docker compose --profile mail up -d` starts a sink on SMTP 2525 and a
+  viewer at <http://localhost:8025>; set `KORREKT_SMTP_URL=smtp://mail:2525`. Outside
+  compose, `bun run mail` does the same on loopback and writes `.mail/*.eml`. Port 25 is
+  deliberately unused — it needs root, and a workstation's own MTA would swallow the
+  message first.
+- Recipients must opt in at **Settings → Notifications**, and the address comes from the
+  profile row written at first sign-in. If the IdP sends no email claim, email stays off
+  for that person rather than guessing `login@localhost`.
+
+**Retention.** The outbox and the audit log both grow without bound by design; each record
+is small (a few hundred bytes), and `data/global-snapshot.json` plus the JSONL files are
+included in the backup. If a queue grows because the relay is gone, draining stops at the
+retry limit and records stop being sent rather than accumulating attempts.
+
 ## Merge queue
 
 The queue is in-process and serialized, and it resumes queued entries at

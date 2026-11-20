@@ -5,6 +5,7 @@ import { Bucket, CorruptStoreError } from "./jsonl";
 import { log } from "../lib/logger";
 import type {
   AuditRecord,
+  OutboxRecord,
   Collection,
   CommentRecord,
   CounterRecord,
@@ -149,6 +150,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
   const teams = global.add<TeamRecord>("teams", "teams.jsonl");
   const deviceCodes = global.add<DeviceCodeRecord>("deviceCodes", "device-codes.jsonl");
   const audit = global.add<AuditRecord>("audit", "audit.jsonl");
+  const outbox = global.add<OutboxRecord>("outbox", "outbox.jsonl");
   global.load();
 
   const repos = new Map<string, RepoStore>();
@@ -249,6 +251,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     teams,
     deviceCodes,
     audit,
+    outbox,
     repo,
 
     flush() {

@@ -67,5 +67,15 @@ export const config = {
 
   /** Set only to recover a deliberately inspected corrupt tail. */
   allowCorruptTail: process.env.KORREKT_ALLOW_CORRUPT_TAIL === "1",
+
+  /**
+   * The relay notification email goes through (D37), e.g.
+   * `smtp://user:pass@relay.example:587`. Unset means email is off entirely: nothing is
+   * queued, and no page offers to turn it on.
+   */
+  smtpUrl: process.env.KORREKT_SMTP_URL,
+
+  /** How often the queue is drained, in seconds. Zero disables the timer. */
+  mailInterval: Number(process.env.KORREKT_MAIL_INTERVAL ?? "15"),
 } as const;
 

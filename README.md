@@ -233,7 +233,10 @@ These exist because getting them wrong is silent, not because they are style.
   manage in Korrekt — per group. With no identity provider at all, Korrekt is the
   authority: create a group, add people, and they can read and push. With one, claims stay
   authoritative and each group can still opt out of them.
-- Notifications for issue and pull-request events, with a list and mark-read.
+- Notifications for issue and pull-request events, with a list and mark-read — and opt-in
+  email through your own SMTP relay, queued and retried so a slow relay never delays the
+  comment that caused it. `bun run mail` starts a development sink (SMTP on 2525, viewer on
+  8025) so the feature is testable without an inbox.
 - OIDC sign-in with PKCE, state and nonce validation, and JWKS rotation.
 - `gh auth login --hostname <your-host>` signs in through the OAuth device flow, the
   same way it does against a GHES instance: the CLI prints a code, you approve it in
@@ -260,8 +263,7 @@ These exist because getting them wrong is silent, not because they are style.
 "advanced security" upgrade: team rules, multi-approval and every other review
 control ship to every installation.
 
-Not built yet: mirroring, email notifications, editing the membership of a group
-outside its teams, and the VS Code pull-request extension's full GraphQL
+Not built yet: mirroring, and the VS Code pull-request extension's full GraphQL
 surface.
 GraphQL covers the repository, issue and pull-request operations `gh` sends;
 status checks and teams are empty but shaped. [`docs/0002-roadmap.md`](docs/0002-roadmap.md) keeps

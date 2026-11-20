@@ -34,6 +34,11 @@ export interface ApiDeps {
    * authority and there is nothing to defer to.
    */
   membershipDefault?: "idp" | "korrekt";
+  /**
+   * Envelope sender for notification email (D37). Absent means no SMTP is configured, and
+   * then nothing is queued: a queue that can never be drained is just a growing log.
+   */
+  mailFrom?: string;
 }
 
 export type ApiEnv = {

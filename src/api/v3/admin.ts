@@ -159,6 +159,27 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     });
   });
 
+  /**
+   * The mail delivery log (D37). Queued, sent and failed, newest first: an operator asking
+   * "did the invitation go out" should not have to read the journal.
+   */
+  api.get("/admin/mail", (c) => {
+    const status = c.req.query("status");
+    const records = deps.store.outbox
+      .list()
+      .filter((record) => !status || record.status === status)
+      .sort((left, right) => right.createdAt - left.createdAt)
+      .slice(0, 200);
+    return sendJson(c, {
+      queue: {
+        queued: deps.store.outbox.list().filter((r) => r.status === "queued").length,
+        sent: deps.store.outbox.list().filter((r) => r.status === "sent").length,
+        failed: deps.store.outbox.list().filter((r) => r.status === "failed").length,
+      },
+      messages: records,
+    });
+  });
+
   api.get("/admin/health", (c) =>
     sendJson(c, {
       registry: deps.registry.ready(),

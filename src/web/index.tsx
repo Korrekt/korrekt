@@ -25,6 +25,7 @@ import { log } from "../lib/logger";
 import {
   AdminPage,
   AuditLogPage,
+  NotificationSettingsPage,
   AppearancePage,
   BlamePage,
   BlobPage,
@@ -743,6 +744,52 @@ export function createWeb(deps: WebDeps): Hono {
       `${THEME_COOKIE}=${value}; Path=/; SameSite=Lax; Max-Age=${value ? 31_536_000 : 0}`,
     );
     return c.redirect("/settings/appearance?status=saved", 303);
+  });
+
+  web.get("/settings/notifications", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const prefs = await apiJson<{
+      email_available: boolean;
+      email: boolean;
+      events: Record<string, boolean>;
+      address: string | null;
+    }>(c, "/user/notification-preferences");
+    return c.render(
+      <NotificationSettingsPage
+        available={prefs?.email_available ?? false}
+        email={prefs?.email ?? false}
+        events={prefs?.events ?? {}}
+        address={prefs?.address ?? null}
+        saved={c.req.query("status") === "saved"}
+      />,
+      { title: "Notifications", viewer: { login } },
+    );
+  });
+
+  web.post("/settings/notifications", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const events: Record<string, boolean> = {};
+    for (const reason of [
+      "assign",
+      "review_requested",
+      "mention",
+      "comment",
+      "state_change",
+      "merge",
+    ]) {
+      events[reason] = form[`event_${reason}`] === "1";
+    }
+    const response = await apiCall(c, "/user/notification-preferences", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: form.email === "1", events }),
+    });
+    if (!response.ok) {
+      return c.newResponse("Could not save notification settings\n", response.status as never);
+    }
+    return c.redirect("/settings/notifications?status=saved", 303);
   });
 
   web.get("/settings/tokens", async (c) => {

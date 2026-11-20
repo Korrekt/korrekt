@@ -1421,3 +1421,16 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .radio-row code { font-size: 0.9375rem; }
 .inline-form { display: inline-flex; }
 .settings-section h3 { margin: 1.25rem 0 0.5rem; font-size: 1.0625rem; }
+
+/* Notification preferences (D37) */
+
+.check-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.65rem;
+  align-items: start;
+  padding: 0.5rem 0.15rem;
+  font-weight: 500;
+}
+.check-row input { margin-top: 0.3rem; accent-color: var(--brand); }
+.check-row strong { display: block; }

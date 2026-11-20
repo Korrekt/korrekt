@@ -200,10 +200,22 @@ export interface TeamRecord extends Versioned {
  * What a person chose to say about themselves. The identity itself is the IdP's; this is
  * presentation only (D5) and never reaches an authorization decision.
  */
+/**
+ * What a person wants to be emailed about (D37). Email is off by default: a forge that
+ * starts mailing people the moment it is installed is a forge people turn off.
+ */
+export interface NotificationPrefs {
+  /** Master switch. Without it nothing is emailed, whatever the per-event flags say. */
+  email: boolean;
+  /** Per-reason opt-in; `reason` is the value in the notification record. */
+  events?: Record<string, boolean>;
+}
+
 export interface UserRecord extends Versioned {
   login: string;
   /** Set at first sign-in from the IdP; the address notifications will go to. */
   email?: string;
+  notificationPrefs?: NotificationPrefs;
   displayName?: string;
   bio?: string;
   location?: string;
@@ -405,6 +417,26 @@ export interface AuditRecord extends Versioned {
   detail?: Record<string, string | number | boolean>;
 }
 
+/**
+ * One queued message (D37). The queue is drained by the single writer, so an attempt has
+ * no concurrency to reason about; `nextAttemptAt` is what makes a backoff observable.
+ */
+export interface OutboxRecord extends Versioned {
+  to: string;
+  from: string;
+  subject: string;
+  text: string;
+  html?: string;
+  createdAt: number;
+  attempts: number;
+  nextAttemptAt: number;
+  status: "queued" | "sent" | "failed";
+  lastError?: string;
+  sentAt?: number;
+  /** What this message is about, so the delivery log reads like a sentence. */
+  about?: string;
+}
+
 export interface Store {
   readonly repositories: Collection<RepositoryMeta>;
   readonly revocations: Collection<RevocationRecord>;
@@ -414,6 +446,7 @@ export interface Store {
   readonly teams: Collection<TeamRecord>;
   readonly deviceCodes: Collection<DeviceCodeRecord>;
   readonly audit: Collection<AuditRecord>;
+  readonly outbox: Collection<OutboxRecord>;
   repo(key: string): RepoStore;
   /** Snapshot every bucket. Called on a threshold and on shutdown. */
   flush(): void;

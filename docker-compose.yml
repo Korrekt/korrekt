@@ -36,6 +36,9 @@ services:
       KORREKT_OIDC_GROUPS_CLAIM: ${KORREKT_OIDC_GROUPS_CLAIM:-groups}
       # Development sign-in, off unless explicitly enabled (D22).
       KORREKT_DEV_LOGIN: ${KORREKT_DEV_LOGIN:-0}
+      # Notification email (D37). Empty means email is off and nothing is queued.
+      KORREKT_SMTP_URL: ${KORREKT_SMTP_URL:-}
+      KORREKT_MAIL_INTERVAL: ${KORREKT_MAIL_INTERVAL:-15}
     volumes:
       # Read-only: Enroute generates this key into its data volume on first run
       # with --hooks. Korrekt only ever reads the public half (D13).
@@ -59,6 +62,25 @@ services:
       - app
       - enroute
 
+  # A development mail sink (D37): SMTP on 2525, a viewer on 8025. Started only with
+  # `--profile mail`, so a normal stack has no extra container. Point the app at it with
+  # KORREKT_SMTP_URL=smtp://mail:2525.
+  mail:
+    build: .
+    command: ["bun", "scripts/mail-sink.ts"]
+    profiles: ["mail"]
+    environment:
+      MAIL_SINK_SMTP_PORT: "2525"
+      MAIL_SINK_HTTP_PORT: "8025"
+      MAIL_SINK_DIR: /mail
+      # Reachable through the published port; loopback inside a container is not.
+      MAIL_SINK_BIND: 0.0.0.0
+    volumes:
+      - korrekt-mail:/mail
+    ports:
+      - "127.0.0.1:8025:8025"
+
 volumes:
   enroute-data:
   korrekt-data:
+  korrekt-mail:

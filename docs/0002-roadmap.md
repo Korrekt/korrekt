@@ -75,7 +75,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Reviews and approvals | ✅ approve, request changes, comment; reviewers requested by person or team |
 | Merge strategies (merge / squash / rebase) | ⚠️ squash only (D21) |
 | Merge queue | ✅ serialized, revalidates before each merge |
-| Notifications | ✅ in-app list and mark-read; no email |
+| Notifications | ✅ in-app list and mark-read, plus opt-in email per reason through any SMTP relay, queued and retried (D37) |
 | Stars, watches | ✅ star and watch from the repository header; counts in REST and GraphQL |
 | Search | ✅ repositories, issues, pull requests, users and bounded code search |
 

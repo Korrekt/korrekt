@@ -9,6 +9,8 @@ import { createPublicKeyLoader } from "./enroute/hooks/keys";
 import { createJsonlStore } from "./store/store";
 import { createMergeQueue } from "./policy/merge-queue";
 import { accessFromClaims } from "./policy/access";
+import { parseSmtpUrl } from "./mail/smtp";
+import { drainOutbox } from "./mail/outbox";
 import { createWebhookDispatcher } from "./webhooks/deliver";
 import { log } from "./lib/logger";
 
@@ -43,6 +45,7 @@ const oidc = createOidcService({
   now,
 });
 const isRevoked = (jti: string) => store.revocations.has(jti);
+const smtp = parseSmtpUrl(config.smtpUrl);
 const webhooks = createWebhookDispatcher({
   store,
   publicUrl: config.publicUrl,
@@ -62,6 +65,8 @@ const apiDeps: ApiDeps = {
   // quietly change who administers it. Without one, Korrekt is the identity authority,
   // so the roster is the only thing that can grant access (D36).
   membershipDefault: oidc.enabled ? "idp" : "korrekt",
+  // Without a relay nothing is queued: a queue that can never drain is a growing log.
+  ...(smtp ? { mailFrom: smtp.from } : {}),
   tokenSecret: config.tokenSecret,
   now,
   isRevoked,
@@ -116,8 +121,31 @@ export const app = createApp({
 
 mergeQueue.start();
 
+/**
+ * The mail drain (D37). A timer, not a request path: a route must never wait for a relay.
+ * Overlapping drains would send the same queued record twice, so the guard is explicit —
+ * there is one writer (D7), but a drain is asynchronous and can outlast the interval.
+ */
+let draining = false;
+const mailTimer =
+  smtp && config.mailInterval > 0
+    ? setInterval(() => {
+        if (draining) return;
+        draining = true;
+        drainOutbox({ store, config: smtp, now }, 20)
+          .catch((error: unknown) => {
+            log.warn("mail drain failed", { error });
+          })
+          .finally(() => {
+            draining = false;
+          });
+      }, config.mailInterval * 1000)
+    : undefined;
+mailTimer?.unref?.();
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
+    if (mailTimer) clearInterval(mailTimer);
     mergeQueue.stop();
     registry.stop();
     enroute.close();

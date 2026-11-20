@@ -648,6 +648,27 @@ IdP-managed group answer 409 with the reason, because silently doing nothing wou
 lie. First sign-in writes a `UserRecord`, which is what a roster picker and an audit actor
 need to name someone.
 
+### D37 — Email is a queue drained by the writer, and a development sink ships with it
+
+`KORREKT_SMTP_URL` turns on outbound mail. Notifications then do two things: an in-app
+record, always, and an email record queued in the `outbox` bucket, drained on a timer by
+the single writer. The SMTP client is `node:net`/`node:tls` speaking EHLO, optional
+STARTTLS, optional AUTH, MAIL, RCPT, DATA — no dependency, because a mail relay is not a
+reason to add one.
+
+*Why:* a relay that is down must delay notifications, never fail the comment that caused
+one, and a route that waits on a socket is a route that times out on a slow relay. A queue
+makes both true. Shipping a sink (`bun run mail`, SMTP on 2525, viewer on 8025) is what
+makes the feature testable without an inbox or a third party.
+
+*Consequences:* email is off until a person opts in, and then per reason; the address comes
+from the profile row written at first sign-in, never guessed from a login. Retries are
+bounded (five attempts, exponential to an hour) and a 5xx is never retried — the relay said
+never, and a queue that keeps asking never drains. The sink listens on loopback unless
+told otherwise, because a sink that accepts mail from the network is a relay. Port 25 is
+never used: it needs root and is usually the workstation's own MTA. `/admin/mail` is the
+delivery log an operator actually asks questions of.
+
 ### D35 — The audit log is append-only, and a failed write never fails the request
 
 Every mutating action writes one `AuditRecord` through a single `recordAudit` helper: who,

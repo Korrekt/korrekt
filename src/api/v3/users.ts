@@ -94,6 +94,56 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, userJson(deps, claims.login, claims));
   });
 
+  /**
+   * Notification preferences (D37). Email is off until asked for; turning the master
+   * switch off leaves the per-reason choices alone, so turning it back on restores them.
+   */
+  api.get("/user/notification-preferences", (c) => {
+    const claims = c.get("claims");
+    if (!claims.login) return apiError(c, 401, "Requires authentication");
+    const record = deps.store.users.get(claims.login);
+    return sendJson(c, {
+      email_available: Boolean(deps.mailFrom),
+      email: record?.notificationPrefs?.email ?? false,
+      events: record?.notificationPrefs?.events ?? {},
+      address: record?.email ?? null,
+    });
+  });
+
+  api.put("/user/notification-preferences", async (c) => {
+    const claims = c.get("claims");
+    if (!claims.login) return apiError(c, 401, "Requires authentication");
+
+    const body = (await c.req.json().catch(() => undefined)) as
+      | Record<string, unknown>
+      | undefined;
+    if (!body) return apiError(c, 422, "A JSON body is required.");
+
+    const existing = deps.store.users.get(claims.login);
+    const events: Record<string, boolean> = {};
+    if (typeof body.events === "object" && body.events !== null) {
+      for (const [reason, value] of Object.entries(body.events as Record<string, unknown>)) {
+        if (typeof value === "boolean") events[reason] = value;
+      }
+    }
+
+    const record: UserRecord = {
+      ...(existing ?? { id: claims.login, version: 0, login: claims.login }),
+      version: (existing?.version ?? 0) + 1,
+      id: claims.login,
+      login: claims.login,
+      notificationPrefs: { email: body.email === true, events },
+      updatedAt: deps.now(),
+    };
+    deps.store.users.put(record, existing?.version ?? 0);
+    return sendJson(c, {
+      email_available: Boolean(deps.mailFrom),
+      email: record.notificationPrefs?.email ?? false,
+      events,
+      address: record.email ?? null,
+    });
+  });
+
   api.get("/user/emails", (c) => {
     const claims = c.get("claims");
     return sendJson(
