@@ -109,6 +109,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Runner self-registration | ⬜ a credential is minted by an administrator and handed over; there is no enrolment handshake |
 | Forks | ✅ `gh repo fork` records the parent and fills the fork with the parent's branches and tags before it answers, by fetching from this deployment's own Git listener with a credential minted for that copy (D46); a pull request may have a head in another repository, and a push to that head moves the pull. Issues, labels and review state stay with the parent |
 | Cross-repository checks | ⬜ a `pull_request` run for a cross-repository head is refused rather than run in the wrong repository (docs/0006) |
+| Merging a cross-repository head | ⬜ refused today with the head repository named. The substrate has the pieces: fetch that one ref from the fork's listener (a prefix naming a single ref, which needs `git.allow_private_remotes`), squash-merge inside the parent, then delete the temporary ref — cleanly done only with a decision about the transient ref's visibility |
 | `pull_request` runs | ✅ a pipeline declaring `on: [pull_request]` builds the proposed head on open and on every push to it; the previous run is cancelled first, so the older check cannot overwrite the newer |
 | Caching, concurrency groups | ⬜ |
 | `.github/workflows` | ⚠️ not executed by the forge; a client may translate them (D39) |

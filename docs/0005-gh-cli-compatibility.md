@@ -88,7 +88,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 |---|---|---|
 | `gh pr list` ✔︎ | ✅ | GraphQL search with `is:pr`; REST `/pulls` with `state`. |
 | `gh pr view` ✔︎ | ✅ | GraphQL pull request, REST `/pulls/:number`. |
-| `gh pr create` ✔︎ | ✅ | `POST /pulls` from an existing head branch; cross-repository heads are refused. |
+| `gh pr create` ✔︎ | ✅ | `POST /pulls` from an existing head branch, including a cross-repository head (`--head owner:branch`, `--head owner/repo:branch`) resolved against that repository's refs. `gh pr diff` and `gh pr checks` refuse a cross-repository head honestly rather than reading the wrong repository. |
 | `gh pr checkout` | 🟡 | Works for branches in the same repository, and for a fork's branch now that a fork carries the parent's history (D46). |
 | `gh pr diff` ✔︎ | ✅ | `GET /pulls/:number` with `.diff` / `.patch`. |
 | `gh pr review` ✔︎ | ✅ | `POST /pulls/:number/reviews`; approve, request changes, comment. |
