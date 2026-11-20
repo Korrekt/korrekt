@@ -92,7 +92,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh pr checks` ✔︎ | ✅ | One line per job of the pull request's runs, because each finished job writes a check run (D38). Verified: `build pass`, `test pass`. |
 | `gh pr status` ✔︎ | 🟡 | Assigned/created work; `review-requested` returns empty because review requests are per person and the search does not model them yet. |
 | `gh pr comment` | ✅ | `POST /issues/:number/comments` (pull requests share the comment route, as on GitHub). |
-| `gh pr edit` | ✅ | `PATCH /pulls/:number`; reviewers through `requested_reviewers`. |
+| `gh pr edit` | ✅ | `PATCH /pulls/:number`; reviewers through `requested_reviewers`, labels and assignees through the record's own fields. gh reaches it over GraphQL (`updatePullRequest`, `addLabelsToLabelable`, `Repository.labels`, `assignableUsers`), all of which accept a pull. |
 | `gh pr lock` / `unlock` | ✅ | The same `Lockable` mutations, with the pull request resolved by number. |
 
 ## Releases and labels
@@ -116,7 +116,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh search code` | ✅ | `/search/code` — a bounded scan across readable repositories (D27), not an index. |
 | `gh search commits` ✔︎ | ✅ | `GET /search/commits`, a bounded scan of each readable repository's default branch (D27) with `incomplete_results` when the cap is hit. |
 | `gh org list` | ✅ | `GET /user/orgs` — stored groups plus the namespaces your claims name. |
-| `gh status` | 🟡 | Composed from issue and PR searches; `mentions:` and `review-requested:` are answered for REST, and the GraphQL half still misses them. |
+| `gh status` | 🟡 | Composed from issue and PR searches; `mentions:` and `review-requested:` are answered for REST, and the GraphQL half still misses them. The activity feed it loads first (`/users/:login/received_events`) answers an empty page: Korrekt keeps no timeline. |
 | `gh api <path>` | ✅ | Any implemented route; anything below 404s. |
 | `gh run list` | ✅ | `GET /repos/:o/:r/actions/runs`, with workflow ids resolved through `/actions/workflows`. |
 | `gh run view` | ✅ | The run, its jobs and their steps; numeric ids are the run number and `<run><nn>` for a job, because `gh` decodes them as integers. |

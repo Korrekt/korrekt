@@ -431,4 +431,59 @@ describe("gh graphql coverage", () => {
       totalCount: 2,
     });
   });
+
+  // Captured from `GH_DEBUG=api gh pr edit 1 --add-label smoke --add-assignee octocat`:
+  // gh resolves the label against Repository.labels, the login against
+  // Repository.assignableUsers, sets both through updatePullRequest, and then adds labels
+  // through the labelable mutation on a *pull* id. Every one of those steps failed on a
+  // missing field or a pull the mutation did not know about.
+  test("a pull is labelable and assignable through the mutations gh uses", async () => {
+    const context = fixture();
+    const prId = btoa("PullRequestacme/widgets#7");
+    const labelId = btoa("Labelacme/widgets#bug");
+    const userId = btoa("Userhubot");
+
+    const patched = await run(
+      `mutation { updatePullRequest(input: {
+        pullRequestId: "${prId}",
+        assigneeIds: ["${userId}"],
+        labelIds: ["${labelId}"]
+      }) { pullRequest {
+        labels(first: 10) { nodes { name } }
+        assignees(first: 10) { nodes { login } }
+      } } }`,
+      context,
+    );
+    expect(patched.updatePullRequest.pullRequest).toEqual({
+      labels: { nodes: [{ name: "bug" }] },
+      assignees: { nodes: [{ login: "hubot" }] },
+    });
+
+    const extra = btoa("Labelacme/widgets#extra");
+    const added = await run(
+      `mutation { addLabelsToLabelable(input: {
+        labelableId: "${prId}", labelIds: ["${extra}"]
+      }) { labelable { ... on PullRequest { labels(first: 10) { nodes { name } } } } } }`,
+      context,
+    );
+    expect(added.addLabelsToLabelable.labelable.labels.nodes.map((node: { name: string }) => node.name)).toEqual([
+      "bug",
+      "extra",
+    ]);
+
+    const resolved = await run(
+      `{ repository(owner: "acme", name: "widgets") {
+        labels(first: 10) { nodes { name } }
+        assignableUsers(first: 10, query: "hubot") { nodes { login } }
+        pullRequest(number: 7) { projectItems(first: 10) { totalCount pageInfo { hasNextPage } } }
+      } }`,
+      context,
+    );
+    expect(resolved.repository.assignableUsers).toEqual({ nodes: [{ login: "hubot" }] });
+    expect(resolved.repository.pullRequest.projectItems).toEqual({
+      totalCount: 0,
+      pageInfo: { hasNextPage: false },
+    });
+    expect(resolved.repository.labels.nodes.map((node: { name: string }) => node.name)).toContain("bug");
+  });
 });

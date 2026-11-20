@@ -234,6 +234,11 @@ const SDL = /* GraphQL */ `
     object(expression: String!): GitObject
     ref(qualifiedName: String!): Ref
     repositoryTopics(first: Int): RepositoryTopicConnection!
+    # gh resolves label names against the repository before adding one to a pull or issue.
+    labels(first: Int, after: String, orderBy: LabelOrder): LabelConnection!
+    # gh validates an --add-assignee login against this. There is no user table (D3), so it
+    # cannot enumerate who is assignable; it can only accept the login it is asked about.
+    assignableUsers(first: Int, after: String, query: String): UserConnection!
   }
 
   type Language {
@@ -246,6 +251,13 @@ const SDL = /* GraphQL */ `
     name: String!
     spdxId: String
   }
+
+  # An issue and a pull request are both labelable and assignable, and GitHub declares these
+  # as unions so one mutation serves both. Korrekt's pulls carry labels and assignees of
+  # their own, so the union is real here rather than declared and unimplemented.
+  union Labelable = Issue | PullRequest
+
+  union Assignable = Issue | PullRequest
 
   interface GitObject {
     oid: GitObjectID!
@@ -371,6 +383,16 @@ const SDL = /* GraphQL */ `
     direction: OrderDirection!
   }
 
+  enum LabelOrderField {
+    CREATED_AT
+    NAME
+  }
+
+  input LabelOrder {
+    field: LabelOrderField!
+    direction: OrderDirection!
+  }
+
   input IssueFilters {
     assignee: String
     createdBy: String
@@ -459,6 +481,36 @@ const SDL = /* GraphQL */ `
     totalCount: Int!
   }
 
+  # gh reads project items as well as project cards when it loads a pull request to edit
+  # one (gh pr edit). Korrekt implements no projects (D45: a tool neither git nor gh needs),
+  # so the connection is empty — but it must exist, or the whole command fails on a missing
+  # field instead of reporting no project items.
+  type ProjectV2ItemConnection {
+    nodes: [ProjectV2Item]
+    totalCount: Int!
+    pageInfo: PageInfo!
+  }
+
+  type ProjectV2Item {
+    id: ID!
+    project: ProjectV2!
+    status: ProjectV2ItemFieldValue
+    # The alias gh actually asks for: status is read as fieldValueByName(name: "Status").
+    fieldValueByName(name: String!): ProjectV2ItemFieldValue
+  }
+
+  type ProjectV2 {
+    id: ID!
+    title: String!
+  }
+
+  union ProjectV2ItemFieldValue = ProjectV2ItemFieldSingleSelectValue
+
+  type ProjectV2ItemFieldSingleSelectValue {
+    optionId: String
+    name: String
+  }
+
   type IssueComment implements Node {
     id: ID!
     url: URI!
@@ -515,6 +567,7 @@ const SDL = /* GraphQL */ `
     comments(first: Int, last: Int, after: String, before: String): IssueCommentConnection!
     reactionGroups: [ReactionGroup!]!
     projectCards(first: Int): ProjectCardConnection!
+    projectItems(first: Int, after: String): ProjectV2ItemConnection!
     locked: Boolean!
     activeLockReason: LockReason
     isPinned: Boolean!
@@ -599,6 +652,7 @@ const SDL = /* GraphQL */ `
     comments(first: Int, last: Int, after: String, before: String): IssueCommentConnection!
     reactionGroups: [ReactionGroup!]!
     projectCards(first: Int): ProjectCardConnection!
+    projectItems(first: Int, after: String): ProjectV2ItemConnection!
     reviewRequests(first: Int): ReviewRequestConnection!
     reviews(first: Int, last: Int, after: String): PullRequestReviewConnection!
     latestReviews(first: Int): PullRequestReviewConnection!
@@ -897,6 +951,10 @@ const SDL = /* GraphQL */ `
     title: String
     body: String
     baseRefName: String
+    # gh sets both of these through this mutation rather than the labelable ones, so the
+    # shape has to accept them or gh pr edit --add-label / --add-assignee cannot work.
+    assigneeIds: [ID!]
+    labelIds: [ID!]
     clientMutationId: String
   }
 
@@ -1022,7 +1080,7 @@ const SDL = /* GraphQL */ `
   }
 
   type AddLabelsToLabelablePayload {
-    labelable: Issue
+    labelable: Labelable
     clientMutationId: String
   }
 
@@ -1033,7 +1091,7 @@ const SDL = /* GraphQL */ `
   }
 
   type RemoveLabelsFromLabelablePayload {
-    labelable: Issue
+    labelable: Labelable
     clientMutationId: String
   }
 
@@ -1044,7 +1102,7 @@ const SDL = /* GraphQL */ `
   }
 
   type AddAssigneesToAssignablePayload {
-    assignable: Issue
+    assignable: Assignable
     clientMutationId: String
   }
 
@@ -1055,7 +1113,7 @@ const SDL = /* GraphQL */ `
   }
 
   type RemoveAssigneesFromAssignablePayload {
-    assignable: Issue
+    assignable: Assignable
     clientMutationId: String
   }
 
@@ -2219,6 +2277,37 @@ export function createGraphQLSchema(): GraphQLSchema {
   field(schema, "Issue", "assignees").resolve = (source) =>
     userConnection((source as IssueObject).assignees);
 
+  field(schema, "Repository", "assignableUsers").resolve = (
+    source,
+    args: { first?: number; query?: string | null },
+    context,
+  ) => {
+    const repo = source as RepoObject;
+    const ctx = context as GraphQLContext;
+    const wanted = args.query?.trim() ?? "";
+    // A named login is the case gh asks about; without one, the profiles Korrekt knows
+    // about are the only honest list, and an empty connection is a better answer than a
+    // guess that would let a typo through.
+    const logins = wanted
+      ? [wanted]
+      : ctx.deps.store.users
+          .list()
+          .map((user) => user.login)
+          .filter((login) => login !== "");
+    const nodes = logins.slice(0, args.first ?? 100).map((login) => ownerObject(ctx, login));
+    return {
+      nodes,
+      totalCount: nodes.length,
+      pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
+    };
+  };
+
+  field(schema, "Repository", "labels").resolve = (source, args: { first?: number }, context) => {
+    const repo = source as RepoObject;
+    const ctx = context as GraphQLContext;
+    return labelConnection(ctx, repo.key, ctx.deps.store.repo(repo.key).labels.list(), args.first);
+  };
+
   field(schema, "Issue", "labels").resolve = (source, args: { first?: number }, context) => {
     const issue = source as IssueObject;
     return labelConnection(context as GraphQLContext, issue.key, issue.labels, args.first);
@@ -2554,19 +2643,37 @@ export function createGraphQLSchema(): GraphQLSchema {
     mode: "add" | "remove",
   ) => {
     const found = await findIssueAsync(ctx, labelableId);
-    if (!found) throw new Error("Not Found");
-    const repo = ctx.deps.store.repo(found.key);
-    const names = labelNamesFromIds(ctx, found.key, labelIds);
-    const updated = mutateIssueRecord(repo, found.issue.number, (issue) => ({
-      ...issue,
+    if (found) {
+      const repo = ctx.deps.store.repo(found.key);
+      const names = labelNamesFromIds(ctx, found.key, labelIds);
+      const updated = mutateIssueRecord(repo, found.issue.number, (issue) => ({
+        ...issue,
+        labels:
+          mode === "add"
+            ? [...new Set([...issue.labels, ...names])]
+            : issue.labels.filter((name) => !names.includes(name)),
+        updatedAt: ctx.deps.now(),
+      }));
+      if (!updated) throw new Error("Not Found");
+      return issueObject(ctx, found.repo, updated, repo);
+    }
+
+    // The id decodes to a PullRequest: a pull is labelable through the same mutation, which
+    // is what gh uses for `gh pr edit --add-label` after its updatePullRequest call.
+    const pull = await findPullAsync(ctx, labelableId);
+    if (!pull) throw new Error("Not Found");
+    const repo = ctx.deps.store.repo(pull.key);
+    const names = labelNamesFromIds(ctx, pull.key, labelIds);
+    const updated = mutatePullRecord(repo, pull.pull.number, (record) => ({
+      ...record,
       labels:
         mode === "add"
-          ? [...new Set([...issue.labels, ...names])]
-          : issue.labels.filter((name) => !names.includes(name)),
+          ? [...new Set([...(record.labels ?? []), ...names])]
+          : (record.labels ?? []).filter((name) => !names.includes(name)),
       updatedAt: ctx.deps.now(),
     }));
     if (!updated) throw new Error("Not Found");
-    return issueObject(ctx, found.repo, updated, repo);
+    return pullObject(ctx, pull.repo, updated);
   };
 
   field(schema, "Mutation", "addLabelsToLabelable").resolve = async (
@@ -2606,19 +2713,35 @@ export function createGraphQLSchema(): GraphQLSchema {
     mode: "add" | "remove",
   ) => {
     const found = await findIssueAsync(ctx, assignableId);
-    if (!found) throw new Error("Not Found");
-    const repo = ctx.deps.store.repo(found.key);
+    if (found) {
+      const repo = ctx.deps.store.repo(found.key);
+      const logins = loginsFromIds(assigneeIds);
+      const updated = mutateIssueRecord(repo, found.issue.number, (issue) => ({
+        ...issue,
+        assignees:
+          mode === "add"
+            ? [...new Set([...issue.assignees, ...logins])]
+            : issue.assignees.filter((login) => !logins.includes(login)),
+        updatedAt: ctx.deps.now(),
+      }));
+      if (!updated) throw new Error("Not Found");
+      return issueObject(ctx, found.repo, updated, repo);
+    }
+
+    const pull = await findPullAsync(ctx, assignableId);
+    if (!pull) throw new Error("Not Found");
+    const repo = ctx.deps.store.repo(pull.key);
     const logins = loginsFromIds(assigneeIds);
-    const updated = mutateIssueRecord(repo, found.issue.number, (issue) => ({
-      ...issue,
+    const updated = mutatePullRecord(repo, pull.pull.number, (record) => ({
+      ...record,
       assignees:
         mode === "add"
-          ? [...new Set([...issue.assignees, ...logins])]
-          : issue.assignees.filter((login) => !logins.includes(login)),
+          ? [...new Set([...(record.assignees ?? []), ...logins])]
+          : (record.assignees ?? []).filter((login) => !logins.includes(login)),
       updatedAt: ctx.deps.now(),
     }));
     if (!updated) throw new Error("Not Found");
-    return issueObject(ctx, found.repo, updated, repo);
+    return pullObject(ctx, pull.repo, updated);
   };
 
   field(schema, "Mutation", "addAssigneesToAssignable").resolve = async (
@@ -2959,6 +3082,13 @@ export function createGraphQLSchema(): GraphQLSchema {
   };
   field(schema, "PullRequest", "reactionGroups").resolve = () => [];
   field(schema, "PullRequest", "projectCards").resolve = () => ({ nodes: [], totalCount: 0 });
+  const emptyProjectItems = () => ({
+    nodes: [],
+    totalCount: 0,
+    pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
+  });
+  field(schema, "PullRequest", "projectItems").resolve = emptyProjectItems;
+  field(schema, "Issue", "projectItems").resolve = emptyProjectItems;
   field(schema, "PullRequest", "milestone").resolve = () => null;
   field(schema, "PullRequest", "autoMergeRequest").resolve = () => null;
   field(schema, "PullRequest", "editor").resolve = () => null;
@@ -3156,6 +3286,12 @@ export function createGraphQLSchema(): GraphQLSchema {
       body: typeof input.body === "string" ? input.body : pull.body,
       baseRef: newBase,
       baseSha,
+      ...(Array.isArray(input.assigneeIds)
+        ? { assignees: loginsFromIds(input.assigneeIds.map(String)) }
+        : {}),
+      ...(Array.isArray(input.labelIds)
+        ? { labels: labelNamesFromIds(ctx, found.key, input.labelIds.map(String)) }
+        : {}),
       updatedAt: ctx.deps.now(),
     }));
     if (!updated) throw new Error("Not Found");

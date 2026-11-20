@@ -285,6 +285,17 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
   api.get("/users/:login", (c) => sendJson(c, userJson(deps, c.req.param("login"))));
 
+  /**
+   * `gh status` loads the caller's activity feed before it composes its sections, and a 404
+   * there fails the whole command — the version of it the roadmap was written against did
+   * not ask. Korrekt keeps no feed: audit records are administrative, not a timeline, and a
+   * timeline invented from them would claim events nobody performed. So the answer is an
+   * empty page, which is a feed with nothing in it rather than a broken endpoint.
+   */
+  for (const path of ["/users/:login/events", "/users/:login/received_events"]) {
+    api.get(path, (c) => sendJson(c, []));
+  }
+
   api.get("/meta", (c) =>
     sendJson(c, {
       verifiable_password_authentication: false,
