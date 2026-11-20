@@ -105,7 +105,8 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Cancelling a run | ✅ `gh run cancel` and a Cancel button stop a queued or running run; a cancelled job accepts the worker's late report without resurrecting the run |
 | A queue nobody polls | ✅ a reaper timer fails a job no worker leased within an hour, so a required check gets a definite answer instead of hanging |
 | Scoped runner registration | ⬜ workers use an ordinary write token today |
-| Caching, `pull_request` runs, concurrency groups | ⬜ |
+| `pull_request` runs | ✅ a pipeline declaring `on: [pull_request]` builds the proposed head on open and on every push to it; the previous run is cancelled first, so the older check cannot overwrite the newer |
+| Caching, concurrency groups | ⬜ |
 | `.github/workflows` | ⚠️ not executed by the forge; a client may translate them (D39) |
 
 ### API and integrations
