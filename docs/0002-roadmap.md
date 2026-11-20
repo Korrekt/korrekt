@@ -90,6 +90,20 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Team review requirements | ✅ "N approvals from Team A **and** Team B", additive, no paid tier (D33) |
 | Push rules per repository | 🔨 protection patterns by refname or prefix; no separate rule engine |
 
+### Pipelines
+
+| Feature | Status |
+|---|---|
+| Pipeline format | ✅ `.korrekt/ci.yml` read from the commit under test; unknown keys refused by name (D39) |
+| Runs, jobs, leases | ✅ lease with heartbeat, re-queue on expiry up to three attempts, roll-up per run (D41) |
+| Runner | ✅ `bun run runner` (Docker, `--ephemeral` for one job per machine), `docker compose --profile runner` |
+| Triggers | ✅ a branch push and a merge start a run; manual runs, and `gh run rerun` |
+| Checks | ✅ one check run per finished job, so required checks gate the merge (D38) |
+| Artifacts | ⬜ declared in the pipeline and recorded; not uploaded or served |
+| Scoped runner registration | ⬜ workers use an ordinary write token today |
+| Caching, `pull_request` runs, concurrency groups | ⬜ |
+| `.github/workflows` | ⚠️ not executed by the forge; a client may translate them (D39) |
+
 ### API and integrations
 
 | Feature | Status |
@@ -97,6 +111,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | REST `/api/v3` (tier 1) | ✅ |
 | GraphQL `/api/graphql` (tier 2) | 🔨 repositories, issues, pull requests and `gh pr status`/`checks`; status checks and teams are empty but shaped |
 | `gh` authentication and repo commands | ✅ auth status, repo list, repo view, topics and homepage; issue delete and lock and commit search verified live against `gh` 2.45 |
+| `gh run` | ✅ list, view, view --job, rerun, `--log` and `--log-failed` |
 | `gh pr` / `gh issue`, VS Code PR extension | 🔨 the core `gh` commands work; the per-command matrix and the gaps are in [0005-gh-cli-compatibility.md](./0005-gh-cli-compatibility.md); VS Code extension not yet verified |
 
 ### Web UI
@@ -109,7 +124,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Commit list and diff views | ✅ commit list, changed files and inline unified diff |
 | Issue list and issue page | ✅ |
 | Pull request conversation, files, reviews and merge box | ✅ |
-| Settings pages | ✅ user settings (profile with avatar upload, emails with verification, sessions with sign-out-everywhere, notifications, appearance, tokens); project settings split into General, Branches, Webhooks and a Danger zone; group settings |
+| Settings pages | ✅ user settings (profile with avatar upload, emails with verification, sessions with sign-out-everywhere, notifications, appearance, tokens); project settings split into General (description, website, topics, visibility), Branches, Webhooks and a Danger zone; group settings with avatar, roster, membership source and deletion |
 | Profile depth | ✅ real follower/following counters with follow/unfollow, a `login/login` profile README, and account export (account deletion refuses while you are a group's last admin) |
 
 ### Operations
