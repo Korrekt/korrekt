@@ -25,10 +25,35 @@ export interface PipelineJob {
   artifacts: string[];
 }
 
+export type PipelineEvent = "push" | "pull_request" | "workflow_dispatch";
+
+/**
+ * The commit a run of a pipeline builds.
+ *
+ * A push builds the commit that was pushed. A pull request builds the **proposed head** —
+ * the commit the reviewer is reading, and the commit the merge would take — because a check
+ * about the base tip is a green mark for code the pull request does not contain, and so
+ * gates nothing (D38).
+ */
+export type BuildTarget = "pushed-commit" | "head" | "named-ref";
+
+export const BUILD_TARGETS: Record<PipelineEvent, BuildTarget> = {
+  push: "pushed-commit",
+  pull_request: "head",
+  workflow_dispatch: "named-ref",
+};
+
 export interface Pipeline {
   /** Events this pipeline runs on; kept as data so a trigger can be checked later. */
-  events: string[];
+  events: PipelineEvent[];
   jobs: PipelineJob[];
+  /**
+   * What each declared event builds, resolved at parse time so nothing downstream has to
+   * re-derive it and a trigger cannot quietly build the wrong commit. Optional only because
+   * a hand-built pipeline — a test fixture — should not have to restate a constant;
+   * `parsePipeline` always fills it.
+   */
+  builds?: Partial<Record<PipelineEvent, BuildTarget>>;
 }
 
 export type ParseResult =
@@ -65,21 +90,35 @@ export function parsePipeline(source: string): ParseResult {
     if (key !== "on" && key !== "jobs") errors.push(`unknown top-level key “${key}”`);
   }
 
-  const events: string[] = [];
+  const events: PipelineEvent[] = [];
+  // One validation for all three spellings of `on:` — a name, a list or a mapping — because
+  // an event that is not one of the three is refused by name whichever way it was written,
+  // and a list silently skipping a typo would accept a pipeline that never runs.
+  const addEvent = (name: string) => {
+    if (!EVENT_KEYS.has(name)) {
+      errors.push(`unknown event “${name}” (expected push, pull_request or workflow_dispatch)`);
+      return;
+    }
+    if (!events.includes(name as PipelineEvent)) events.push(name as PipelineEvent);
+  };
+
   const on = document.on;
   if (typeof on === "string") {
-    events.push(on);
+    addEvent(on);
   } else if (Array.isArray(on)) {
-    for (const entry of on) if (typeof entry === "string") events.push(entry);
-  } else if (isRecord(on)) {
-    for (const key of Object.keys(on)) {
-      if (!EVENT_KEYS.has(key)) errors.push(`unknown event “${key}” (expected push, pull_request or workflow_dispatch)`);
-      else events.push(key);
+    for (const entry of on) {
+      if (typeof entry !== "string") errors.push("“on” must be an event name, a list, or a mapping");
+      else addEvent(entry);
     }
+  } else if (isRecord(on)) {
+    for (const key of Object.keys(on)) addEvent(key);
   } else if (on !== undefined) {
     errors.push("“on” must be an event name, a list, or a mapping");
   }
   if (events.length === 0) events.push("push");
+
+  const builds: Partial<Record<PipelineEvent, BuildTarget>> = {};
+  for (const event of events) builds[event] = BUILD_TARGETS[event];
 
   const jobs: PipelineJob[] = [];
   const rawJobs = document.jobs;
@@ -194,7 +233,7 @@ export function parsePipeline(source: string): ParseResult {
     if (hasCycle(jobs)) errors.push("the jobs form a cycle");
   }
 
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, pipeline: { events, jobs } };
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, pipeline: { events, jobs, builds } };
 }
 
 function hasCycle(jobs: PipelineJob[]): boolean {

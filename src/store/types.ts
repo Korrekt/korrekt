@@ -232,6 +232,12 @@ export interface RunRecord extends Versioned {
   completedAt?: number;
   createdBy: string;
   jobCount: number;
+  /**
+   * Both ends of the comparison a `pull_request` run tested. Recorded so a reviewer can see
+   * what was built against what, and so `gh run view` need not guess the base from the run's
+   * ref — the head branch alone says nothing about the target.
+   */
+  pull?: { number: number; baseRef: string; baseSha: string };
 }
 
 export type JobStatus = "queued" | "running" | "success" | "failure" | "cancelled";

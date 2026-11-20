@@ -16,6 +16,7 @@ import {
   type LoadedRepo,
 } from "./helpers";
 import { loadPipelineAt } from "../../ci/source";
+import { pullCoordinatesOf } from "../../ci/trigger";
 import { createZip } from "../../ci/zip";
 import {
   cancelRun,
@@ -46,6 +47,9 @@ async function readJson(c: ApiContext): Promise<Record<string, any> | undefined>
 }
 
 function runJson(deps: ApiDeps, run: Run): Record<string, unknown> {
+  // A pull request run names both ends of the comparison it tested, so a reviewer can see
+  // what it was checked against without opening the pull request (D38).
+  const pull = pullCoordinatesOf(run);
   return {
     id: run.id,
     number: run.number,
@@ -58,6 +62,9 @@ function runJson(deps: ApiDeps, run: Run): Record<string, unknown> {
     completed_at: run.completedAt ? iso(run.completedAt) : null,
     created_by: run.createdBy,
     job_count: run.jobCount,
+    ...(pull
+      ? { pull_number: pull.number, base_ref: pull.baseRef, base_sha: pull.baseSha }
+      : {}),
     html_url: `${deps.publicUrl}/${run.repo}/runs/${run.number}`,
   };
 }

@@ -53,7 +53,18 @@ async function mount() {
     now: () => NOW,
     authorize: { tokenSecret: "token-secret" },
     web: {
-      deps: { store, publicUrl: "http://github.localhost", now: () => NOW } as unknown as ApiDeps,
+      // The web tier calls its own API, and the API verifies the token secret: a stub
+      // without one answers 500 to every call, which now surfaces instead of being
+      // rendered as an empty page.
+      deps: {
+        store,
+        publicUrl: "http://github.localhost",
+        apiBaseUrl: "http://api.github.localhost",
+        tokenSecret: "token-secret",
+        registry: { keys: () => [], ready: () => true, lastError: () => undefined },
+        enroute: {},
+        now: () => NOW,
+      } as unknown as ApiDeps,
       session,
       sessionSecret: "session-secret",
       devLogin: false,

@@ -6,7 +6,7 @@ import { pullPayload, reviewPayload } from "../../webhooks/payloads";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import { unifiedDiff } from "../../lib/diff";
 import { MergeRefused, squashMerge } from "../../policy/merge";
-import { createPushTrigger } from "../../ci/trigger";
+import { createPushTrigger, createPullRequestTrigger } from "../../ci/trigger";
 import { evaluateApprovals, type ApprovalRequirement } from "../../policy/approvals";
 import { unsatisfiedChecks } from "../../policy/checks";
 import { ConflictError } from "../../store/jsonl";
@@ -598,6 +598,21 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       reason: "review_requested",
       title,
       url: htmlUrl(deps, `/${loaded.key}/pull/${number}`),
+    });
+
+    // A pipeline that declares `on: pull_request` is tested now, at the head this pull
+    // request proposes, so the check a reviewer gates on exists before the first review
+    // (D38). The trigger never throws — a pipeline that cannot be read leaves the pull
+    // request standing — but it is awaited so the run exists by the time the server answers.
+    // A later push to the branch is the `synchronize` half, and it arrives through
+    // `post_receive` in `src/ci/trigger.ts`: a push is the only way a head branch moves.
+    await createPullRequestTrigger(deps)({
+      repoKey: loaded.key,
+      number,
+      headRef,
+      headSha,
+      baseRef,
+      baseSha,
     });
 
     return sendJson(c, pullJson(deps, loaded.key, pull, repo), 201);
