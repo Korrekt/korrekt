@@ -104,6 +104,49 @@ clarification costs nothing.
 same tag as the image and the two are bumped in one commit; a version skew
 between them is a silent decode failure, not an error.
 
+## Deployment profiles
+
+`compose.yaml` runs `enroute dev`: one process doing compute, ledger and storage on a local
+directory. That is the right shape for a dev stack and for a single small host, and it is
+what Enroute calls its dev profile — a real single-node deployment, not a mock. Everything
+else in this repository works against it unchanged.
+
+Enroute supports four profiles from the same binary, and a deployment that outgrows this
+one moves along them by config, not by rewriting Korrekt:
+
+| Profile | Shape | When |
+|---|---|---|
+| `enroute dev` | one process, `--dir`, local storage | What `compose.yaml` runs. A laptop or a single small host |
+| `serve` + `[bucket] uri = file:///…` | one process, a directory on the host's disk | A single VPS. Back up the disk; the data is not replicated |
+| `serve` + an S3 bucket, ledger + compute nodes | one ledger node, N stateless compute nodes behind a load balancer | Traffic that outgrows one machine |
+| Three ledger nodes with an S3 bucket | Raft across three ledgers, compute unchanged | Anything that must not go down |
+
+Two things that expect a single node today: Korrekt is a single writer process (D7), so
+`app` is not scaled out — compute scales on Enroute's side. And a multi-ledger deployment
+needs Enroute's own placement settings (`[node] zone`, `advertise_url`, `internal_listen`),
+which `compose.yaml` does not set because it runs all roles in one container.
+
+Beyond the profile, three facts about the substrate bear on operations:
+
+- **Unreachable objects are never collected.** Enroute's layers are immutable, so a deleted
+  branch or a force-pushed history leaves objects behind. Korrekt's retention prunes runs,
+  jobs, artifacts and notifications (see above) and nothing prunes Git objects: the Enroute
+  volume only grows, and reclaiming space means migrating the repository to a new
+  deployment. Size the volume for history, not for the current tree.
+- **Two of three ledger replicas down means restoring from volume snapshots.** There is no
+  tool that forces the survivors to continue, and point-in-time restore is not shipped. On
+  a single-node profile this is simply "restore the volume" (see Restore above).
+- **A ledger node is removed by hand** (`enroute members --remove`), and its logs get a new
+  replica afterwards. Do it promptly: a repository stops taking writes while two of its
+  three ledger nodes are down.
+
+**An off-site copy of Git data.** The backup story above is volume snapshots, which stay on
+the same provider. Enroute can also push a repository to another Git host
+(`PushToRemote`), which is the copy that survives losing the account as well as the disk.
+Korrekt does not call it — push mirrors are a separate decision from the pull mirrors in
+D44 — so today that copy is a scheduled `git push --mirror` from a host with a read token,
+or Enroute's own call made outside Korrekt. Recorded as an open item in docs/0002.
+
 ## Logs and probes
 
 Logs are one JSON object per line by default:

@@ -62,6 +62,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Releases | ✅ notes and binary assets |
 | Git LFS | ⚠️ excluded by decision (D20) |
 | Mirroring | ✅ pull mirror on a timer from the repository settings, read-only for clients so a push is refused with the upstream named (D44); push mirroring is a separate decision |
+| Off-site copy of Git data | ⬜ Enroute's `PushToRemote` can copy a repository to another host, which is the copy that survives losing the provider as well as the disk; Korrekt does not call it yet, so the runbook documents a scheduled `git push --mirror` instead |
 | Webhooks | ✅ signed deliveries, delivery log and redelivery; on a repository or on a group, so a group with many repositories needs one hook (D42) |
 
 ### Collaboration
