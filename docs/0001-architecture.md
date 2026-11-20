@@ -587,6 +587,24 @@ caller's claims name, the groups the caller's teams belong to, and every group t
 public repository. A group key is a single path segment, so sub-groups are impossible by
 construction rather than by convention.
 
+### D33 — Review requirements are additive, and fail closed
+
+A protection rule keeps `requiredApprovals` (GitHub's `required_approving_review_count`)
+and gains `approvalRules`: each entry is "at least N approvals from members of any of these
+teams". Every rule must be satisfied on top of the flat count, and a rule naming a team
+that no longer exists blocks the merge and says so.
+
+*Why:* "one from Team A and one from Team B" is the review policy real teams ask for, and
+putting it behind a paid tier is a business decision this project does not make.
+
+*Consequences:* one implementation, `src/policy/approvals.ts`, is used by the REST merge,
+the merge queue and GraphQL's `mergeStateStatus`, so a queue recheck can never disagree
+with the button. Approvals are distinct people, the author never counts, and a stale review
+counts only when the rule does not dismiss stale approvals. The requirements ride on the
+pull request's merge status as a Korrekt extension, which is what the merge box shows.
+Saving a rule that names an unknown team is refused, because storing it would block every
+merge on that branch later.
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
@@ -641,7 +659,8 @@ permanent (D20). ~~Git LFS~~ — excluded, permanent (D20). ~~Merge strategy~~ �
 D7 trigger (D27). ~~Where JSONL lives~~ — the app data volume (D28). ~~Backup~~ — a CLI and
 a rehearsed restore (D28, Phase 9). ~~Anonymous read~~ — public repositories are readable and
 cloneable without a credential; private ones stay claims-only (D31). ~~Organisations and
-teams~~ — stored groups and teams, one level, claims still decide access (D32).
+teams~~ — stored groups and teams, one level, claims still decide access (D32). ~~Review
+requirements~~ — a flat count plus team rules, additive and free (D33).
 
 ## Verification log
 

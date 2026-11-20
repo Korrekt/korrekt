@@ -1426,10 +1426,16 @@ export function createWeb(deps: WebDeps): Hono {
         }>
       >(c, `/repos/${key}/pulls/${number}/comments`)) ?? [];
     const status =
-      (await apiJson<{ mergeable: boolean; mergeable_state: string; message: string }>(
-        c,
-        `/repos/${key}/pulls/${number}/merge`,
-      )) ?? { mergeable: false, mergeable_state: "unknown", message: "Unknown" };
+      (await apiJson<{
+        mergeable: boolean;
+        mergeable_state: string;
+        message: string;
+        requirements?: Array<{ label: string; need: number; have: number; satisfied: boolean }>;
+      }>(c, `/repos/${key}/pulls/${number}/merge`)) ?? {
+        mergeable: false,
+        mergeable_state: "unknown",
+        message: "Unknown",
+      };
     const queueEntry = (
       (await apiJson<
         Array<{ pull_number: number; state: string; error?: string | null }>
@@ -1448,6 +1454,7 @@ export function createWeb(deps: WebDeps): Hono {
         viewer={login}
         mergeable={status.mergeable}
         mergeMessage={status.message}
+        requirements={status.requirements ?? []}
         diff={diff}
         queue={
           queueEntry
@@ -1575,13 +1582,30 @@ export function createWeb(deps: WebDeps): Hono {
         block_delete: boolean;
         required_approvals: number;
         dismiss_stale: boolean;
+        approval_rules?: Array<{ teams: string[]; min_approvals: number }>;
       }>>(c, `/repos/${key}/protections`)) ?? [];
 
     const webhooks =
       (await apiJson<WebhookSummary[]>(c, `/repos/${key}/hooks`)) ?? [];
 
+    const owner = c.req.param("owner") ?? "";
+    const teams =
+      (await apiJson<Array<{ slug: string; name: string }>>(
+        c,
+        `/orgs/${owner}/teams`,
+      )) ?? [];
+
     return c.render(
-      <RepoSettingsPage repo={repo} protections={protections} webhooks={webhooks} />,
+      <RepoSettingsPage
+        repo={repo}
+        protections={protections}
+        webhooks={webhooks}
+        teams={teams.map((team) => ({ id: `${owner}/${team.slug}`, name: team.name }))}
+        approvalRules={
+          protections.find((rule) => rule.pattern === `refs/heads/${repo.default_branch}`)
+            ?.approval_rules ?? []
+        }
+      />,
       {
         title: "Settings",
         viewer: login ? { login } : null,
@@ -1620,6 +1644,12 @@ export function createWeb(deps: WebDeps): Hono {
             required_approving_review_count:
               Number(form.required_approvals ?? "0") || 0,
             dismiss_stale_reviews: form.dismiss_stale === "1",
+            approval_rules: [1, 2, 3]
+              .map((row) => ({
+                teams: [String(form[`approval_team_${row}`] ?? "")].filter(Boolean),
+                min_approvals: Number(form[`approval_count_${row}`] ?? "0") || 0,
+              }))
+              .filter((rule) => rule.teams.length > 0 && rule.min_approvals > 0),
           },
           allow_force_pushes: { enabled: form.block_force !== "1" },
           allow_deletions: { enabled: form.block_delete !== "1" },

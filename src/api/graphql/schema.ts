@@ -14,6 +14,7 @@ import type { IssueRecord, LabelRecord, MilestoneRecord, PullRecord, RepoStore, 
 import { ConflictError } from "../../store/jsonl";
 import { notify } from "../../policy/notifications";
 import { MergeRefused, squashMerge } from "../../policy/merge";
+import { evaluateApprovals } from "../../policy/approvals";
 import {
   actorFromClaims,
   canRead,
@@ -1688,15 +1689,18 @@ function protectionRule(repo: RepoStore, refname: string) {
     );
 }
 
-function approvedCount(repo: RepoStore, pull: PullRecord, dismissStale: boolean): number {
-  const authors = new Set<string>();
-  for (const review of repo.reviews.list()) {
-    if (review.pullNumber !== pull.number || review.state !== "approved") continue;
-    if (review.author.login === pull.author.login) continue;
-    if (dismissStale && review.commitId !== pull.headSha) continue;
-    authors.add(review.author.login);
-  }
-  return authors.size;
+/**
+ * The one evaluation of review requirements (D33), shared with REST and the merge queue.
+ * A flat count would miss team rules, and two implementations would drift.
+ */
+function approvalsSatisfied(ctx: GraphQLContext, repo: RepoStore, pull: PullRecord): boolean {
+  const rule = protectionRule(repo, `refs/heads/${pull.baseRef}`);
+  return evaluateApprovals({
+    rule,
+    pull,
+    reviews: repo.reviews.list(),
+    team: (id: string) => ctx.deps.store.teams.get(id),
+  }).satisfied;
 }
 
 async function pullConnection(
@@ -2378,12 +2382,7 @@ export function createGraphQLSchema(): GraphQLSchema {
         );
         object.mergeable = upToDate ? "MERGEABLE" : "CONFLICTING";
         object.mergeStateStatus = upToDate ? "CLEAN" : "BEHIND";
-        const rule = protectionRule(storeRepo, `refs/heads/${pull.baseRef}`);
-        const required = rule?.requiredApprovals ?? 0;
-        if (
-          required > 0 &&
-          approvedCount(storeRepo, pull, rule?.dismissStale ?? true) < required
-        ) {
+        if (!approvalsSatisfied(ctx, storeRepo, pull)) {
           object.mergeable = "CONFLICTING";
           object.mergeStateStatus = "BLOCKED";
         }
@@ -2727,10 +2726,8 @@ export function createGraphQLSchema(): GraphQLSchema {
     if (!targetTip) throw new Error("The base branch no longer exists");
     const upToDate = await ctx.deps.enroute.isAncestor(found.key, targetTip, found.pull.headSha);
     if (!upToDate) throw new Error("The head branch is behind the base branch");
-    const rule = protectionRule(repo, `refs/heads/${found.pull.baseRef}`);
-    const required = rule?.requiredApprovals ?? 0;
-    if (required > 0 && approvedCount(repo, found.pull, rule?.dismissStale ?? true) < required) {
-      throw new Error(`This pull request needs ${required} approving review(s)`);
+    if (!approvalsSatisfied(ctx, repo, found.pull)) {
+      throw new Error("This pull request does not meet its review requirements yet");
     }
 
     const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);

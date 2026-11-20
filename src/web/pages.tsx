@@ -1922,6 +1922,7 @@ export function PullPage(props: {
   viewer: string | null;
   mergeable: boolean;
   mergeMessage: string;
+  requirements?: Array<{ label: string; need: number; have: number; satisfied: boolean }>;
   diff?: string;
   queue?: { state: string; error?: string | null };
 }) {
@@ -2040,6 +2041,24 @@ export function PullPage(props: {
               <p class={props.mergeable ? "merge-ready" : "merge-blocked"}>
                 {props.mergeMessage}
               </p>
+              {props.requirements && props.requirements.length > 0 ? (
+                <ul class="requirement-list">
+                  {props.requirements.map((requirement) => (
+                    <li class={requirement.satisfied ? "requirement met" : "requirement"}>
+                      <span class="visually-hidden">
+                        {requirement.satisfied ? "met: " : "not met: "}
+                      </span>
+                      <span aria-hidden="true">{requirement.satisfied ? "✓" : "○"}</span>
+                      <span>
+                        {requirement.label}
+                        {requirement.satisfied
+                          ? " — met"
+                          : ` — ${requirement.have} of ${requirement.need}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               {props.queue ? (
                 <div class="merge-queue-state">
                   <p class="muted">
@@ -2136,6 +2155,7 @@ export interface ProtectionSummary {
   block_delete: boolean;
   required_approvals: number;
   dismiss_stale: boolean;
+  approval_rules?: Array<{ teams: string[]; min_approvals: number }>;
 }
 
 export interface WebhookSummary {
@@ -2160,6 +2180,8 @@ export function RepoSettingsPage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
   protections: ProtectionSummary[];
   webhooks: WebhookSummary[];
+  teams: Array<{ id: string; name: string }>;
+  approvalRules: Array<{ teams: string[]; min_approvals: number }>;
 }) {
   return (
     <>
@@ -2198,6 +2220,14 @@ export function RepoSettingsPage(props: {
                     {rule.allow_direct_push ? " · direct pushes allowed" : " · pull request only"}
                     {rule.block_force ? " · no force-push" : ""}
                     {rule.block_delete ? " · no delete" : ""}
+                    {(rule.approval_rules ?? []).length > 0
+                      ? ` · ${(rule.approval_rules ?? [])
+                          .map(
+                            (approval) =>
+                              `${approval.min_approvals} from ${approval.teams.map((team) => `@${team}`).join(" or ")}`,
+                          )
+                          .join(" and ")}`
+                      : ""}
                   </div>
                 </div>
                 <form method="post" action={`/${props.repo.full_name}/settings/protection/delete`}>
@@ -2230,6 +2260,50 @@ export function RepoSettingsPage(props: {
           <label class="check">
             <input type="checkbox" name="dismiss_stale" value="1" checked /> Dismiss stale approvals
           </label>
+          <fieldset class="choice-group">
+            <legend>Team approvals</legend>
+            <p class="muted">
+              Every row must be satisfied on top of the count above. A team is one of this
+              group's teams, and its members are the people the rule counts.
+            </p>
+            {[0, 1, 2].map((index) => {
+              const existing = props.approvalRules[index];
+              return (
+                <div class="approval-row">
+                  <label>
+                    Approvals
+                    <input
+                      name={`approval_count_${index + 1}`}
+                      type="number"
+                      min="0"
+                      max="10"
+                      value={existing?.min_approvals ?? 0}
+                    />
+                  </label>
+                  <label>
+                    From team
+                    <select name={`approval_team_${index + 1}`}>
+                      <option value="">—</option>
+                      {props.teams.map((team) => (
+                        <option
+                          value={team.id}
+                          selected={existing?.teams.includes(team.id)}
+                        >
+                          {team.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              );
+            })}
+            {props.teams.length === 0 ? (
+              <p class="muted">
+                This group has no teams yet. Create one under Groups to require a team's
+                approval.
+              </p>
+            ) : null}
+          </fieldset>
           <button class="button primary" type="submit">Save protection</button>
         </form>
       </section>

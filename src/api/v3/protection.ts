@@ -45,6 +45,11 @@ function ruleJson(deps: ApiDeps, key: string, branch: string, rule?: ProtectionR
           require_code_owner_reviews: false,
           required_approving_review_count: rule.requiredApprovals,
           require_last_push_approval: false,
+          // Korrekt extension (D33): additive team rules, every one of them required.
+          approval_rules: (rule.approvalRules ?? []).map((approval) => ({
+            teams: approval.teams,
+            min_approvals: approval.minApprovals,
+          })),
         }
       : null,
     required_signatures: { enabled: false, url: `${base}/required_signatures` },
@@ -59,6 +64,25 @@ function ruleJson(deps: ApiDeps, key: string, branch: string, rule?: ProtectionR
     // A Korrekt extension: whether an ordinary writer may push directly.
     allow_direct_push: rule ? rule.allowDirectPush : false,
   };
+}
+
+function parseApprovalRules(
+  value: unknown,
+  existing: ProtectionRecord["approvalRules"],
+): ProtectionRecord["approvalRules"] {
+  if (!Array.isArray(value)) return existing;
+  const rules: NonNullable<ProtectionRecord["approvalRules"]> = [];
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const candidate = entry as { teams?: unknown; min_approvals?: unknown };
+    const teams = Array.isArray(candidate.teams)
+      ? candidate.teams.filter((team): team is string => typeof team === "string" && team.length > 0)
+      : [];
+    const min = Number(candidate.min_approvals);
+    if (teams.length === 0 || !Number.isInteger(min) || min < 1) continue;
+    rules.push({ teams, minApprovals: Math.min(10, min) });
+  }
+  return rules;
 }
 
 function applyBody(existing: ProtectionRecord | undefined, body: Record<string, any>): ProtectionRecord {
@@ -86,6 +110,7 @@ function applyBody(existing: ProtectionRecord | undefined, body: Record<string, 
       reviews && Number.isInteger(reviews.required_approving_review_count)
         ? Math.max(0, reviews.required_approving_review_count)
         : (existing?.requiredApprovals ?? 0),
+    approvalRules: parseApprovalRules(reviews?.approval_rules, existing?.approvalRules),
     dismissStale:
       reviews && typeof reviews.dismiss_stale_reviews === "boolean"
         ? reviews.dismiss_stale_reviews
@@ -110,6 +135,10 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
         required_approvals: rule.requiredApprovals,
         dismiss_stale: rule.dismissStale,
         require_up_to_date: rule.requireUpToDate,
+        approval_rules: (rule.approvalRules ?? []).map((approval) => ({
+          teams: approval.teams,
+          min_approvals: approval.minApprovals,
+        })),
       })),
     );
   });
@@ -142,6 +171,16 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     const pattern = `refs/heads/${branch}`;
     const existing = repo.protections.get(pattern);
     const rule = applyBody(existing, body);
+
+    // A rule naming a team that does not exist would block every merge on this branch
+    // (evaluateApprovals fails closed), so refuse it at the door instead of at merge time.
+    for (const approval of rule.approvalRules ?? []) {
+      for (const team of approval.teams) {
+        if (!deps.store.teams.has(team)) {
+          return unprocessable(c, `No team ${team} exists in this installation.`);
+        }
+      }
+    }
     rule.id = pattern;
     rule.pattern = pattern;
     repo.protections.put(rule, existing?.version ?? 0);

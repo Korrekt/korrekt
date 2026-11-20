@@ -290,6 +290,15 @@ button,
 }
 button:hover,
 .button:hover { background: var(--surface-2); text-decoration: none; }
+button:disabled,
+.button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  /* A disabled control must not look pressable: no hover, no brand fill. */
+  background: var(--surface-2);
+  color: var(--muted);
+  border-color: var(--control);
+}
 .button.primary,
 button.primary {
   background: var(--brand);
@@ -1242,6 +1251,14 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   .settings-link.active { border-left: 0; border-bottom-color: var(--brand); }
   .profile-settings { grid-template-columns: 1fr; }
 }
+
+/* Review requirements */
+
+.requirement-list { display: grid; gap: 0.35rem; margin: 0 0 0.85rem; padding: 0; list-style: none; }
+.requirement { display: flex; align-items: flex-start; gap: 0.45rem; font-size: 0.9375rem; }
+.requirement.met { color: var(--success); }
+.approval-row { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 0.75rem; align-items: end; }
+.approval-row label { display: grid; gap: 0.35rem; font-weight: 700; }
 
 /* Groups and teams */
 

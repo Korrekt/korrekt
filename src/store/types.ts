@@ -115,6 +115,12 @@ export interface MilestoneRecord extends Versioned {
   creator?: Actor;
 }
 
+export interface TeamApprovalRuleRecord {
+  /** Team ids of the form `group/slug`. */
+  teams: string[];
+  minApprovals: number;
+}
+
 export interface ProtectionRecord extends Versioned {
   /** An exact refname, or a prefix ending in `*`. */
   pattern: string;
@@ -124,6 +130,11 @@ export interface ProtectionRecord extends Versioned {
   requiredApprovals: number;
   dismissStale: boolean;
   requireUpToDate: boolean;
+  /**
+   * Additive review rules (D33). Every rule must be satisfied on top of
+   * `requiredApprovals`; a rule naming a team that no longer exists blocks the merge.
+   */
+  approvalRules?: TeamApprovalRuleRecord[];
 }
 
 /**

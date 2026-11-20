@@ -6,6 +6,7 @@ import { pullPayload, reviewPayload } from "../../webhooks/payloads";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import { unifiedDiff } from "../../lib/diff";
 import { MergeRefused, squashMerge } from "../../policy/merge";
+import { evaluateApprovals, type ApprovalRequirement } from "../../policy/approvals";
 import { ConflictError } from "../../store/jsonl";
 import type {
   Actor,
@@ -203,35 +204,34 @@ function protectionFor(
     );
 }
 
-function approvalCount(repo: RepoStore, pull: PullRecord, dismissStale: boolean): number {
-  const approvals = new Set<string>();
-  for (const review of repo.reviews.list()) {
-    if (review.pullNumber !== pull.number) continue;
-    if (review.state !== "approved") continue;
-    if (review.author.login === pull.author.login) continue;
-    if (dismissStale && review.commitId !== pull.headSha) continue;
-    approvals.add(review.author.login);
-  }
-  return approvals.size;
-}
-
 async function mergeability(
   deps: ApiDeps,
   key: string,
   repo: RepoStore,
   pull: PullRecord,
-): Promise<{ mergeable: boolean; state: string; message: string }> {
+): Promise<{
+  mergeable: boolean;
+  state: string;
+  message: string;
+  requirements: ApprovalRequirement[];
+}> {
   if (pull.state !== "open") {
     return {
       mergeable: false,
       state: pull.state === "merged" ? "unknown" : "dirty",
       message: pull.state === "merged" ? "Already merged" : "Pull request is closed",
+      requirements: [],
     };
   }
 
   const targetTip = await branchSha(deps, key, pull.baseRef);
   if (!targetTip) {
-    return { mergeable: false, state: "dirty", message: "The base branch no longer exists" };
+    return {
+      mergeable: false,
+      state: "dirty",
+      message: "The base branch no longer exists",
+      requirements: [],
+    };
   }
 
   const upToDate = await deps.enroute.isAncestor(key, targetTip, pull.headSha);
@@ -240,23 +240,32 @@ async function mergeability(
       mergeable: false,
       state: "blocked",
       message: "The head branch is behind the base branch; update it and push again",
+      requirements: [],
     };
   }
 
   const rule = protectionFor(repo, `refs/heads/${pull.baseRef}`);
-  const required = rule?.requiredApprovals ?? 0;
-  if (required > 0) {
-    const approved = approvalCount(repo, pull, rule?.dismissStale ?? true);
-    if (approved < required) {
-      return {
-        mergeable: false,
-        state: "blocked",
-        message: `This pull request needs ${required} approving review${required === 1 ? "" : "s"}`,
-      };
-    }
+  const evaluation = evaluateApprovals({
+    rule,
+    pull,
+    reviews: repo.reviews.list(),
+    team: (id) => deps.store.teams.get(id),
+  });
+  if (!evaluation.satisfied) {
+    return {
+      mergeable: false,
+      state: "blocked",
+      message: evaluation.message,
+      requirements: evaluation.requirements,
+    };
   }
 
-  return { mergeable: true, state: "clean", message: "Ready to merge" };
+  return {
+    mergeable: true,
+    state: "clean",
+    message: "Ready to merge",
+    requirements: evaluation.requirements,
+  };
 }
 
 export interface MergeRequestOptions {
@@ -699,6 +708,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       mergeable_state: status.state,
       merged: pull.state === "merged",
       message: status.message,
+      requirements: status.requirements,
     });
   });
 

@@ -85,6 +85,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Branch protection | ✅ settings UI, REST shape and `pre_receive` enforcement |
 | Refuse force-push and delete | ✅ `pre_receive` |
 | Required reviews before merge | ✅ enforced at merge and configured in the settings UI |
+| Team review requirements | ✅ "N approvals from Team A **and** Team B", additive, no paid tier (D33) |
 | Push rules per repository | 🔨 protection patterns by refname or prefix; no separate rule engine |
 
 ### API and integrations

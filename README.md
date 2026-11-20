@@ -213,6 +213,9 @@ These exist because getting them wrong is silent, not because they are style.
 - Branch protection rules editable from repository settings, with required
   approvals, stale-review dismissal, no force-push and no delete enforced in
   `pre_receive`.
+- Team review rules: "1 approval from Core **and** 1 from Security", additive on
+  the flat count, enforced identically at the merge button, in the merge queue and
+  in GraphQL. Free, like every other feature here.
 - Notifications for issue and pull-request events, with a list and mark-read.
 - OIDC sign-in with PKCE, state and nonce validation, and JWKS rotation.
 - Search over repositories, issues, pull requests and file contents with
