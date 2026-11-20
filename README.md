@@ -199,8 +199,9 @@ These exist because getting them wrong is silent, not because they are style.
   page, branches, tags, issues, pull requests, reviews and access tokens. It uses
   a custom monochrome design system with 16px body type, 2px rules and a
   yellow signal color; no CSS framework.
-- Issues with comments, labels, milestones and assignees; pull requests with
-  reviews, review comments and a squash merge.
+- Issues with comments, labels, assignees and milestones, including a milestones
+  page with progress, close and reopen; pull requests with reviews, review
+  comments and a squash merge.
 - Branch protection enforced in `pre_receive`: a direct push to the default
   branch is refused with a reason, force-pushes and deletes are refused, and
   the first push may create the branch.

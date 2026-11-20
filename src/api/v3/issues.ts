@@ -68,6 +68,11 @@ function milestoneJson(
   key: string,
   milestone: MilestoneRecord,
 ): Record<string, unknown> {
+  const assigned = deps.store
+    .repo(key)
+    .issues.list()
+    .filter((issue) => issue.milestone === milestone.number);
+
   return {
     url: apiUrl(deps, `/repos/${key}/milestones/${milestone.number}`),
     html_url: htmlUrl(deps, `/${key}/milestone/${milestone.number}`),
@@ -78,8 +83,8 @@ function milestoneJson(
     title: milestone.title,
     description: milestone.description || null,
     creator: milestone.creator ? userJson(deps, milestone.creator.login) : null,
-    open_issues: 0,
-    closed_issues: 0,
+    open_issues: assigned.filter((issue) => issue.state === "open").length,
+    closed_issues: assigned.filter((issue) => issue.state === "closed").length,
     state: milestone.state,
     created_at: iso(milestone.createdAt),
     updated_at: iso(milestone.updatedAt),

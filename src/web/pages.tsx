@@ -642,21 +642,49 @@ export interface IssueSummary {
   pull_request?: unknown;
 }
 
+export function IssueNav(props: { base: string; active: "issues" | "milestones" }) {
+  return (
+    <nav class="subnav" aria-label="Issues">
+      <a
+        class={props.active === "issues" ? "subnav-link active" : "subnav-link"}
+        href={`${props.base}/issues`}
+      >
+        Issues
+      </a>
+      <a
+        class={props.active === "milestones" ? "subnav-link active" : "subnav-link"}
+        href={`${props.base}/milestones`}
+      >
+        Milestones
+      </a>
+    </nav>
+  );
+}
+
 export function IssueListPage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
   issues: IssueSummary[];
   state: string;
+  milestone?: number;
 }) {
   const base = `/${props.repo.full_name}`;
+  const scope = props.milestone ? `&milestone=${props.milestone}` : "";
   return (
     <>
       <RepoHeader repo={props.repo} active="issues" />
+      <IssueNav base={base} active="issues" />
       <div class="list-heading">
         <div class="state-tabs">
-          <a class={props.state === "open" ? "state-tab active" : "state-tab"} href={`${base}/issues`}>
+          <a
+            class={props.state === "open" ? "state-tab active" : "state-tab"}
+            href={`${base}/issues?state=open${scope}`}
+          >
             Open
           </a>
-          <a class={props.state === "closed" ? "state-tab active" : "state-tab"} href={`${base}/issues?state=closed`}>
+          <a
+            class={props.state === "closed" ? "state-tab active" : "state-tab"}
+            href={`${base}/issues?state=closed${scope}`}
+          >
             Closed
           </a>
         </div>
@@ -818,8 +846,120 @@ export function IssuePage(props: {
   );
 }
 
+export interface MilestoneSummary {
+  number: number;
+  title: string;
+  description?: string | null;
+  state: string;
+  due_on?: string | null;
+  open_issues: number;
+  closed_issues: number;
+}
+
+export function MilestonesPage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  milestones: MilestoneSummary[];
+  state: string;
+  canWrite: boolean;
+}) {
+  const base = `/${props.repo.full_name}`;
+  const tab = (state: string, label: string) => (
+    <a
+      class={props.state === state ? "state-tab active" : "state-tab"}
+      href={`${base}/milestones?state=${state}`}
+    >
+      {label}
+    </a>
+  );
+
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="issues" />
+      <IssueNav base={base} active="milestones" />
+      <div class="list-heading">
+        <div class="state-tabs">
+          {tab("open", "Open")}
+          {tab("closed", "Closed")}
+        </div>
+      </div>
+      {props.canWrite ? (
+        <details class="panel">
+          <summary class="button">New milestone</summary>
+          <form method="post" action={`${base}/milestones`} class="stack">
+            <label>
+              Title
+              <input name="title" required placeholder="v1.0" />
+            </label>
+            <label>
+              Description
+              <textarea name="description" rows={3} placeholder="What ships in this one?" />
+            </label>
+            <label>
+              Due date
+              <input name="due_on" type="date" />
+            </label>
+            <button class="button primary" type="submit">
+              Create milestone
+            </button>
+          </form>
+        </details>
+      ) : null}
+      {props.milestones.length === 0 ? (
+        <Empty>No {props.state} milestones.</Empty>
+      ) : (
+        <ul class="milestone-list">
+          {props.milestones.map((milestone) => {
+            const total = milestone.open_issues + milestone.closed_issues;
+            const percent = total === 0 ? 0 : Math.round((milestone.closed_issues / total) * 100);
+            return (
+              <li>
+                <div class="milestone-heading">
+                  <a class="milestone-title" href={`${base}/issues?milestone=${milestone.number}`}>
+                    {milestone.title}
+                  </a>
+                  <span class={milestone.state === "open" ? "pill public" : "pill private"}>
+                    {milestone.state}
+                  </span>
+                </div>
+                {milestone.description ? (
+                  <p class="milestone-description">{milestone.description}</p>
+                ) : null}
+                <div class="milestone-meta muted">
+                  {milestone.due_on ? (
+                    <>
+                      Due <RelativeTime value={milestone.due_on} />
+                    </>
+                  ) : (
+                    "No due date"
+                  )}{" "}
+                  · {percent}% complete · {milestone.open_issues} open, {milestone.closed_issues}{" "}
+                  closed
+                </div>
+                <div class="progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+                  <span style={`width: ${percent}%`} />
+                </div>
+                {props.canWrite ? (
+                  <form
+                    method="post"
+                    action={`${base}/milestones/${milestone.number}/${milestone.state === "open" ? "close" : "reopen"}`}
+                  >
+                    <button class="button" type="submit">
+                      {milestone.state === "open" ? "Close milestone" : "Reopen milestone"}
+                    </button>
+                  </form>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
+
 export function NewIssuePage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
+  milestones?: Array<{ number: number; title: string }>;
 }) {
   return (
     <>
@@ -843,6 +983,17 @@ export function NewIssuePage(props: {
             Assignees
             <input name="assignees" placeholder="octocat" />
           </label>
+          {props.milestones && props.milestones.length > 0 ? (
+            <label>
+              Milestone
+              <select name="milestone">
+                <option value="">No milestone</option>
+                {props.milestones.map((milestone) => (
+                  <option value={String(milestone.number)}>{milestone.title}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <button class="button primary" type="submit">
             Create issue
           </button>

@@ -68,7 +68,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Feature | Status |
 |---|---|
 | Issues | ✅ |
-| Labels, milestones, assignees | 🔨 API and issue UI for labels; milestone management is API-only |
+| Labels, milestones, assignees | ✅ labels and assignees on issues; milestones with per-milestone progress, close and reopen |
 | Pull requests | ✅ |
 | Reviews and approvals | ✅ |
 | Merge strategies (merge / squash / rebase) | ⚠️ squash only (D21) |
@@ -151,7 +151,8 @@ between them are real.
 
 - Data model for issues, comments, labels, milestones.
 - **Decision point: D7's escape hatch.** This is where JSONL is most likely to be replaced
-  by `bun:sqlite`, because issue lists want filtering, sorting and pagination.
+  by `bun:sqlite`, because issue lists want filtering, sorting and pagination. The trigger
+  has not fired: issue pages still read the projection directly.
 - REST endpoints, then the issue list and issue pages.
 
 *Exit:* an issue can be opened, commented on and closed, from the UI and from `gh issue

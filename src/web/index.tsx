@@ -23,6 +23,7 @@ import {
   ListPage,
   LoginPage,
   MergeQueuePage,
+  MilestonesPage,
   NewIssuePage,
   NewPullPage,
   NewReleasePage,
@@ -39,6 +40,16 @@ import {
   type WebhookDeliverySummary,
   type WebhookSummary,
 } from "./pages";
+
+interface MilestoneJson {
+  number: number;
+  title: string;
+  description: string | null;
+  state: string;
+  due_on: string | null;
+  open_issues: number;
+  closed_issues: number;
+}
 
 export interface WebDeps {
   api: Hono<ApiEnv>;
@@ -76,6 +87,7 @@ interface RepoJson {
   stargazers_count?: number;
   viewer_starred?: boolean;
   viewer_watching?: boolean;
+  permissions?: { push?: boolean };
 }
 
 export function createWeb(deps: WebDeps): Hono {
@@ -602,6 +614,7 @@ export function createWeb(deps: WebDeps): Hono {
     if (!repo) return c.notFound();
 
     const state = c.req.query("state") === "closed" ? "closed" : "open";
+    const milestone = Number(c.req.query("milestone")) || undefined;
     const issues =
       (await apiJson<
         Array<{
@@ -613,12 +626,15 @@ export function createWeb(deps: WebDeps): Hono {
           comments: number;
           updated_at: string;
         }>
-      >(c, `/repos/${key}/issues?state=${state}&per_page=100`)) ?? [];
+      >(
+        c,
+        `/repos/${key}/issues?state=${state}&per_page=100${milestone ? `&milestone=${milestone}` : ""}`,
+      )) ?? [];
 
-    return c.render(<IssueListPage repo={repo} issues={issues} state={state} />, {
-      title: "Issues",
-      viewer: login ? { login } : null,
-    });
+    return c.render(
+      <IssueListPage repo={repo} issues={issues} state={state} milestone={milestone} />,
+      { title: "Issues", viewer: login ? { login } : null },
+    );
   });
 
   web.get("/:owner/:repo/issues/new", async (c) => {
@@ -627,7 +643,12 @@ export function createWeb(deps: WebDeps): Hono {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const repo = await issueRepo(c, key);
     if (!repo) return c.notFound();
-    return c.render(<NewIssuePage repo={repo} />, {
+    const milestones =
+      (await apiJson<Array<{ number: number; title: string }>>(
+        c,
+        `/repos/${key}/milestones?state=open&per_page=100`,
+      )) ?? [];
+    return c.render(<NewIssuePage repo={repo} milestones={milestones} />, {
       title: "New issue",
       viewer: { login },
     });
@@ -653,6 +674,7 @@ export function createWeb(deps: WebDeps): Hono {
         body: String(form.body ?? ""),
         labels,
         assignees,
+        ...(Number(form.milestone) ? { milestone: Number(form.milestone) } : {}),
       }),
     });
 
@@ -660,6 +682,65 @@ export function createWeb(deps: WebDeps): Hono {
     const issue = (await response.json()) as { number: number };
     return c.redirect(`/${key}/issues/${issue.number}`, 303);
   });
+
+  web.get("/:owner/:repo/milestones", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await issueRepo(c, key);
+    if (!repo) return c.notFound();
+    const state = c.req.query("state") === "closed" ? "closed" : "open";
+    const milestones =
+      (await apiJson<MilestoneJson[]>(c, `/repos/${key}/milestones?state=${state}&per_page=100`)) ??
+      [];
+    return c.render(
+      <MilestonesPage
+        repo={repo}
+        milestones={milestones}
+        state={state}
+        canWrite={repo.permissions?.push === true}
+      />,
+      { title: "Milestones", viewer: login ? { login } : null },
+    );
+  });
+
+  web.post("/:owner/:repo/milestones", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/repos/${key}/milestones`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: String(form.title ?? ""),
+        description: String(form.description ?? ""),
+        due_on: String(form.due_on ?? ""),
+      }),
+    });
+    if (!response.ok) {
+      return c.newResponse("Could not create the milestone\n", response.status as never);
+    }
+    return c.redirect(`/${key}/milestones`, 303);
+  });
+
+  for (const [action, state] of [
+    ["close", "closed"],
+    ["reopen", "open"],
+  ] as const) {
+    web.post(`/:owner/:repo/milestones/:number/${action}`, async (c) => {
+      if (!(await viewer(c))) return c.redirect("/login", 303);
+      const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+      const number = c.req.param("number");
+      const response = await apiCall(c, `/repos/${key}/milestones/${number}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ state }),
+      });
+      if (!response.ok) {
+        return c.newResponse("Could not update the milestone\n", response.status as never);
+      }
+      return c.redirect(`/${key}/milestones`, 303);
+    });
+  }
 
   web.get("/:owner/:repo/issues/:number", async (c) => {
     const login = await viewer(c);

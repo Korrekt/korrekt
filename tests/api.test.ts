@@ -646,6 +646,73 @@ describe("issues", () => {
 });
 
 
+describe("milestones in the browser", () => {
+  test("creates, lists, filters and closes a milestone", async () => {
+    const { app } = fixture();
+
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        login: "octocat",
+        sub: "user-1",
+        groups: "korrekt:acme:write",
+      }).toString(),
+      redirect: "manual",
+    });
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+    const created = await app.request("/acme/widgets/milestones", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ title: "v1", description: "First", due_on: "" }).toString(),
+      redirect: "manual",
+    });
+    expect(created.status).toBe(303);
+
+    const page = await app.request("/acme/widgets/milestones", { headers: { cookie } });
+    const markup = await page.text();
+    expect(markup).toContain("v1");
+    expect(markup).toContain("0% complete");
+
+    const form = await app.request("/acme/widgets/issues/new", { headers: { cookie } });
+    expect(await form.text()).toContain('<option value="1">v1</option>');
+
+    const issue = await app.request("/acme/widgets/issues", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ title: "Planned work", milestone: "1" }).toString(),
+      redirect: "manual",
+    });
+    expect(issue.status).toBe(303);
+
+    const counted = await app.request("/acme/widgets/milestones", { headers: { cookie } });
+    expect(await counted.text()).toContain("1 open, 0");
+
+    const filtered = await app.request("/acme/widgets/issues?milestone=1", {
+      headers: { cookie },
+    });
+    expect(await filtered.text()).toContain("Planned work");
+    const other = await app.request("/acme/widgets/issues?milestone=2", { headers: { cookie } });
+    expect(await other.text()).not.toContain("Planned work");
+
+    const closed = await app.request("/acme/widgets/milestones/1/close", {
+      method: "POST",
+      headers: { cookie },
+      redirect: "manual",
+    });
+    expect(closed.status).toBe(303);
+    expect(
+      await (await app.request("/acme/widgets/milestones", { headers: { cookie } })).text(),
+    ).toContain("No open milestones");
+    expect(
+      await (
+        await app.request("/acme/widgets/milestones?state=closed", { headers: { cookie } })
+      ).text(),
+    ).toContain("Reopen milestone");
+  });
+});
+
 describe("GraphQL issues", () => {
   const repoNodeId = new TextEncoder().encode("Repositoryacme/widgets").toBase64();
 

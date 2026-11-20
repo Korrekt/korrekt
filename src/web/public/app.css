@@ -448,6 +448,42 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 }
 .state-tab:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
 .state-tab.active { color: var(--ink); border-bottom-color: var(--brand); font-weight: 800; }
+
+/* Issues sub-navigation and milestones */
+
+.subnav { display: flex; gap: 1.25rem; margin-bottom: 1rem; }
+.subnav-link {
+  padding: 0.25rem 0;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  font-weight: 700;
+}
+.subnav-link:hover { color: var(--text); text-decoration: none; }
+.subnav-link.active { color: var(--ink); border-bottom-color: var(--brand); }
+
+.panel {
+  margin-bottom: 1.25rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--border);
+  background: var(--surface);
+}
+.panel > summary { display: inline-flex; list-style: none; cursor: pointer; }
+.panel > summary::-webkit-details-marker { display: none; }
+.panel[open] > summary { margin-bottom: 1rem; }
+
+.milestone-list { display: grid; gap: 1rem; list-style: none; }
+.milestone-list li {
+  padding: 1rem 1.15rem;
+  border: 2px solid var(--border);
+  background: var(--surface);
+}
+.milestone-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem; }
+.milestone-title { font-size: 1.125rem; font-weight: 800; }
+.milestone-description { margin: 0.4rem 0; color: var(--muted); }
+.milestone-meta { margin-bottom: 0.5rem; font-size: 0.9375rem; }
+.milestone-list form { margin-top: 0.75rem; }
+.progress { height: 0.6rem; border: 2px solid var(--border-strong); background: var(--surface-2); }
+.progress span { display: block; height: 100%; background: var(--brand); }
 .button-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
