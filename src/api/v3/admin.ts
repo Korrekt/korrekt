@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 
 import { auditCsv, selectAudit, type AuditQuery } from "../../lib/audit";
 import {
+  accessOf,
   apiUrl,
   auditRequest,
   isAdmin,
@@ -54,7 +55,7 @@ async function readJson(c: ApiContext): Promise<Record<string, any> | undefined>
 
 export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.use("/admin/*", async (c, next) => {
-    if (!isAdmin(c.get("claims"))) {
+    if (!isAdmin(accessOf(c))) {
       return c.json({ message: "Not Found" }, 404);
     }
     await next();

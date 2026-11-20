@@ -69,7 +69,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 |---|---|
 | Issues | ✅ conversation, labels, assignees, milestones |
 | Issue board | ✅ dense list with reporter, assignee, milestone, comments and bookmarkable filters by reporter, assignee, label and milestone |
-| Groups and teams | ✅ one-level groups; teams with members, maintainers and settings (D32) |
+| Groups and teams | ✅ one-level groups; teams with members, maintainers and settings (D32); per-group membership source: IdP claims or a roster managed in Korrekt, so it works with no IdP and with one that sends no groups (D36) |
 | Labels, milestones, assignees | ✅ labels and assignees on issues; milestones with per-milestone progress, close and reopen |
 | Pull requests | ✅ |
 | Reviews and approvals | ✅ approve, request changes, comment; reviewers requested by person or team |

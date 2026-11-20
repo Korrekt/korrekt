@@ -378,6 +378,8 @@ export function GroupPage(props: {
   teams: TeamSummary[];
   repos: RepoSummary[];
   canAdmin: boolean;
+  membershipSource?: "idp" | "korrekt";
+  memberCount?: number;
 }) {
   const base = `/groups/${props.group.login}`;
   return (
@@ -403,6 +405,21 @@ export function GroupPage(props: {
         }
       />
       {props.group.description ? <p class="page-description">{props.group.description}</p> : null}
+      {props.membershipSource ? (
+        <p class="muted group-membership">
+          {props.membershipSource === "korrekt" ? (
+            <>
+              Membership is managed in Korrekt
+              {props.memberCount !== undefined
+                ? ` — ${props.memberCount} ${props.memberCount === 1 ? "person" : "people"}`
+                : ""}
+              .
+            </>
+          ) : (
+            <>Membership comes from the identity provider.</>
+          )}
+        </p>
+      ) : null}
 
       <h2 class="section-heading">Teams</h2>
       {props.teams.length === 0 ? (
@@ -594,11 +611,23 @@ export function TeamPage(props: {
   );
 }
 
-export function GroupSettingsPage(props: { group: GroupSummary; canAdmin: boolean }) {
+export interface GroupMembership {
+  source: "idp" | "korrekt";
+  members: string[];
+  admins: string[];
+}
+
+export function GroupSettingsPage(props: {
+  group: GroupSummary;
+  canAdmin: boolean;
+  membership: GroupMembership;
+}) {
+  const korrekt = props.membership.source === "korrekt";
+  const roster = [...new Set([...props.membership.members, ...props.membership.admins])].sort();
   return (
     <SettingsLayout
       title={`${props.group.name || props.group.login} · Settings`}
-      description="The name and description are presentation; access still comes from claims."
+      description="Name and description are presentation. Membership is either the identity provider's list or this group's own roster — the switch below says which."
       active="general"
       items={[
         { key: "general", label: "General", href: `/groups/${props.group.login}/settings` },
@@ -633,6 +662,120 @@ export function GroupSettingsPage(props: { group: GroupSummary; canAdmin: boolea
           <p class="muted">Only an administrator of this group can change these.</p>
         )}
       </form>
+
+      <section class="settings-section" aria-labelledby="membership-heading">
+        <h2 id="membership-heading">Membership</h2>
+        <p class="muted">
+          {korrekt
+            ? "Korrekt decides who is in this group. What the identity provider claims about it is ignored."
+            : "The identity provider decides who is in this group, from the claims it sends. The roster below is not consulted for access."}
+        </p>
+
+        <form
+          method="post"
+          action={`/groups/${props.group.login}/settings/membership`}
+          class="stack"
+        >
+          <fieldset class="radio-set" disabled={!props.canAdmin}>
+            <legend>Who decides membership</legend>
+            <label class="radio-row">
+              <input
+                type="radio"
+                name="membership_source"
+                value="korrekt"
+                checked={korrekt}
+              />
+              <span>
+                <strong>Korrekt</strong> — manage the roster here. Works with no identity
+                provider, and with one that sends no groups.
+              </span>
+            </label>
+            <label class="radio-row">
+              <input
+                type="radio"
+                name="membership_source"
+                value="idp"
+                checked={!korrekt}
+              />
+              <span>
+                <strong>Identity provider</strong> — <code>korrekt:{props.group.login}:read</code>{" "}
+                and <code>korrekt:{props.group.login}:write</code> decide. IdP groups win,
+                including an empty list.
+              </span>
+            </label>
+          </fieldset>
+          {props.canAdmin ? (
+            <button class="button primary" type="submit">
+              Save membership source
+            </button>
+          ) : null}
+        </form>
+
+        {korrekt ? (
+          <>
+            <h3>People</h3>
+            {roster.length === 0 ? (
+              <p class="muted">Nobody yet. The first person added as an admin can add others.</p>
+            ) : (
+              <ul class="simple-list">
+                {roster.map((login) => (
+                  <li>
+                    <div>
+                      <a href={`/users/${login}`}>{login}</a>
+                      <div class="muted">
+                        {props.membership.admins.includes(login) ? "admin" : "member"}
+                      </div>
+                    </div>
+                    {props.canAdmin ? (
+                      <form
+                        method="post"
+                        action={`/groups/${props.group.login}/members`}
+                        class="inline-form"
+                      >
+                        <input type="hidden" name="login" value={login} />
+                        <input type="hidden" name="action" value="remove" />
+                        <button class="button" type="submit">
+                          Remove
+                        </button>
+                      </form>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {props.canAdmin ? (
+              <form
+                method="post"
+                action={`/groups/${props.group.login}/members`}
+                class="board-filters"
+              >
+                <label>
+                  Login
+                  <input name="login" required placeholder="octocat" />
+                </label>
+                <label>
+                  Role
+                  <select name="role">
+                    <option value="member">member</option>
+                    <option value="admin">admin</option>
+                  </select>
+                </label>
+                <div class="board-filter-actions">
+                  <input type="hidden" name="action" value="add" />
+                  <button class="button primary" type="submit">
+                    Add
+                  </button>
+                </div>
+              </form>
+            ) : null}
+          </>
+        ) : (
+          <p class="muted">
+            Changing this roster here would change nothing: switch the source to Korrekt
+            first.
+          </p>
+        )}
+      </section>
     </SettingsLayout>
   );
 }

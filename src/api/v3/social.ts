@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 
 import {
+  accessOf,
   apiUrl,
   canRead,
   iso,
@@ -42,7 +43,7 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         continue;
       }
       const meta = metaFor(deps, key, repo, claims);
-      if (!canRead(claims, key, meta)) continue;
+      if (!canRead(accessOf(c), key, meta)) continue;
       items.push(repositoryJson(deps, meta, repo, claims));
     }
 
@@ -64,7 +65,7 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         continue;
       }
       const meta = metaFor(deps, key, repo, claims);
-      if (!canRead(claims, key, meta)) continue;
+      if (!canRead(accessOf(c), key, meta)) continue;
       items.push(repositoryJson(deps, meta, repo, claims));
     }
 

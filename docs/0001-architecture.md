@@ -105,7 +105,9 @@ is a pure function of claims already in the token, there is nothing to look up, 
 to keep in sync, and nothing to denormalise.
 
 *Consequences:* Group naming becomes a public contract. Renaming a group is a breaking
-change equivalent to a permission change.
+change equivalent to a permission change. Revising: D36 keeps this as the default and
+lets an individual group opt out of the IdP and keep its roster in Korrekt instead, because
+a deployment without an identity provider otherwise cannot manage a single group.
 
 ### D6 — Enroute is the source of truth for repositories; Korrekt owns policy and review
 
@@ -621,6 +623,30 @@ answers `invalid_grant` / `authorization_pending` and issues nothing; a denied o
 `access_denied`. The token is returned idempotently until the record expires, so a dropped
 response does not brick a login, and only the client holding the device code can ask.
 Revocation is the same `jti` list as every other token (D24).
+
+### D36 — A group says where its membership comes from, and one module answers access
+
+Every access question is answered by `src/policy/access.ts`. A group record carries
+`membershipSource`: `idp` (the default, and what D5 describes — claims are the permission)
+or `korrekt`, where the stored roster is the permission and the claims for that group are
+ignored, including an empty list. A namespace that claims name and the store has never seen
+stays claim-based, so upgrading changes nobody's access. Resolution reads the store, so the
+token's snapshot stops being the final word.
+
+*Why:* the product must work with no identity provider at all, and with one that sends no
+groups. "Access is a function of claims" makes both impossible: there is nothing to
+administer and nobody to add. It also means removing someone from a group takes effect on
+their next request rather than when their token expires.
+
+*Consequences:* there is exactly one evaluator, used by REST, GraphQL, the web layer and
+the `authorize` hook, and its answer is computed once per request (the hook receives a
+resolver through `AuthorizeDeps.accessFor`). A new group defaults to the source the
+deployment can actually honour: `idp` when an issuer is configured, `korrekt` when not.
+Switching to `korrekt` seeds `admins` with the person switching, and the last admin cannot
+be removed — a group nobody can administer is a trap, not a control. Roster writes on an
+IdP-managed group answer 409 with the reason, because silently doing nothing would be a
+lie. First sign-in writes a `UserRecord`, which is what a roster picker and an audit actor
+need to name someone.
 
 ### D35 — The audit log is append-only, and a failed write never fails the request
 

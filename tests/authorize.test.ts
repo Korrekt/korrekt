@@ -248,6 +248,41 @@ describe("decideAuthorize", () => {
     expect(result.denial).toBe(FORBIDDEN);
   });
 
+  test("the resolved access decides, so a Korrekt-managed group can refuse a claim (D36)", () => {
+    // The token still carries korrekt:acme:write, and the store says acme opted out of
+    // the IdP entirely. The Git path must agree with the rest of the app.
+    const write = basic(token({ groups: ["korrekt:acme:write"] }));
+    const storeSaysNo = () => ({
+      writes: new Set<string>(),
+      reads: new Set<string>(),
+      admin: false,
+    });
+
+    const denied = answer(
+      decideAuthorize(
+        call({ access: "ACCESS_WRITE", headers: write }),
+        deps({ accessFor: storeSaysNo }),
+        NOW,
+      ),
+    );
+    expect(denied.kind).toBe("denied");
+
+    const granted = answer(
+      decideAuthorize(
+        call({ access: "ACCESS_WRITE", headers: write }),
+        deps({
+          accessFor: () => ({
+            writes: new Set(["acme"]),
+            reads: new Set(["acme"]),
+            admin: false,
+          }),
+        }),
+        NOW,
+      ),
+    );
+    expect(granted.kind).toBe("granted");
+  });
+
   test("an unspecified access is refused rather than guessed at", () => {
     const result = answer(
       decideAuthorize(

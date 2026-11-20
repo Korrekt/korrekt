@@ -44,6 +44,14 @@ export interface AuthorizeDeps {
   isRevoked?: (jti: string) => boolean;
   /** Whether the repository is public, which makes reads anonymous (D31). */
   isPublic?: (repoKey: string) => boolean;
+  /**
+   * Resolves a token's claims into group roles (D36). Without it this falls back to the
+   * claims alone, which is what a hook-only test wants and what a Korrekt-managed group
+   * must not rely on: its roster lives in the store.
+   */
+  accessFor?: (claims: { login: string; groups: string[] }) =>
+    | { writes: Set<string>; reads: Set<string>; admin: boolean }
+    | undefined;
 }
 
 export function decideAuthorize(
@@ -91,7 +99,7 @@ export function decideAuthorize(
     return encodeAuthorizeDenied({ denial: "DENIAL_NOT_FOUND" });
   }
 
-  if (!mayAccess(result.claims.groups, repoKey, call.access)) {
+  if (!mayAccess(result.claims.groups, repoKey, call.access, deps.accessFor?.(result.claims))) {
     return encodeAuthorizeDenied({ denial: "DENIAL_FORBIDDEN" });
   }
 
@@ -122,10 +130,22 @@ function repoKeyFromPath(repoPath: string): string {
  * An unspecified access is refused rather than guessed at, because Enroute
  * never sends it and treating it as "read" would be inventing an answer.
  */
-function mayAccess(groups: string[], repoKey: string, access: AccessName): boolean {
+function mayAccess(
+  groups: string[],
+  repoKey: string,
+  access: AccessName,
+  resolved?: { writes: Set<string>; reads: Set<string>; admin: boolean },
+): boolean {
   if (access === "ACCESS_UNSPECIFIED") return false;
 
   const owner = repoKey.split("/")[0] ?? "";
+
+  // The store answered: a Korrekt-managed group ignores the claims entirely.
+  if (resolved) {
+    if (resolved.admin || resolved.writes.has(owner)) return true;
+    if (access === "ACCESS_WRITE") return false;
+    return resolved.reads.has(owner);
+  }
 
   if (groups.includes(`korrekt:${owner}:write`)) return true;
   if (access === "ACCESS_WRITE") return false;

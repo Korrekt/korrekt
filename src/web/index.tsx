@@ -2,7 +2,8 @@ import { Hono, type Context } from "hono";
 import { jsxRenderer } from "hono/jsx-renderer";
 
 import { canRead, type ApiDeps, type ApiEnv } from "../api/v3/helpers";
-import { isGroupAdmin as isGroupAdminClaims } from "../api/v3/teams";
+import { isGroupAdmin as isGroupAdminAccess } from "../api/v3/teams";
+import { accessFromClaims, canRead as canReadAccess, isAdmin as isAdminAccess, type Access } from "../policy/access";
 import { ANONYMOUS_CLAIMS } from "../auth/authenticate";
 import {
   DEVICE_CODE_INTERVAL_SECONDS,
@@ -411,6 +412,7 @@ export function createWeb(deps: WebDeps): Hono {
 
     c.header("Set-Cookie", deps.session.cookie(token));
     c.header("Set-Cookie", stateCookie("", 0), { append: true });
+    notePerson(identity.login, identity.name, identity.email);
     auditWeb(c, deps, {
       action: "session.login",
       claims: { sub: identity.sub, login: identity.login },
@@ -418,6 +420,33 @@ export function createWeb(deps: WebDeps): Hono {
     });
     return c.redirect(safeNext(flow.next) ?? "/", 303);
   });
+
+  /**
+   * The first sign-in is what makes a person exist as a row Korrekt can name: a roster
+   * picker, an audit actor and a notification recipient all need one (D36). An existing
+   * profile is never touched — the person's own edits win over whatever the IdP says.
+   */
+  function notePerson(login: string, name?: string, email?: string): void {
+    // Some tests mount the web layer without a store; a profile row is never worth a 500.
+    const users = deps.deps?.store?.users;
+    if (!login || !users || users.has(login)) return;
+    try {
+      users.put(
+        {
+          id: login,
+          version: 1,
+          login,
+          ...(name ? { displayName: name.slice(0, 80) } : {}),
+          ...(email ? { email: email.slice(0, 200) } : {}),
+          updatedAt: deps.now(),
+        },
+        0,
+      );
+    } catch (error) {
+      // A profile row is a convenience; a duplicate insert must never block a sign-in.
+      log.warn("could not record the signed-in person", { login, error });
+    }
+  }
 
   web.post("/login", async (c) => {
     if (!deps.devLogin || deps.oidc?.enabled) return c.notFound();
@@ -453,6 +482,11 @@ export function createWeb(deps: WebDeps): Hono {
     }
 
     c.header("Set-Cookie", deps.session.cookie(token));
+    notePerson(
+      login,
+      String(form.name ?? "").trim() || undefined,
+      String(form.email ?? "").trim() || undefined,
+    );
     auditWeb(c, deps, {
       action: "session.login",
       claims: { sub: String(form.sub ?? "").trim() || login, login },
@@ -980,6 +1014,7 @@ export function createWeb(deps: WebDeps): Hono {
     "review.submit",
     "group.create",
     "group.update",
+    "group.membership",
     "team.create",
     "team.update",
     "team.delete",
@@ -1091,8 +1126,13 @@ export function createWeb(deps: WebDeps): Hono {
     maintainers: string[];
   }
 
-  const isAdminClaims = (claims: { groups: string[] }) =>
-    claims.groups.includes("korrekt:admin");
+  // Access is resolved once per page from the session claims and the store, because a
+  // Korrekt-managed group's roster can change while a session is still valid (D36).
+  const accessOf = (claims: { login: string; groups: string[] }): Access =>
+    accessFromClaims(deps.deps.store, claims);
+  const isAdminClaims = (access: Access) => isAdminAccess(access);
+  const isGroupAdminClaims = (access: Access, group: string) =>
+    isGroupAdminAccess(access, group);
 
   const groupClaims = async (c: WebContext) =>
     (await sessionClaims(c)) ?? ANONYMOUS_CLAIMS;
@@ -1104,7 +1144,7 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     const claims = await groupClaims(c);
     const groups = (await apiJson<OrgJson[]>(c, "/user/orgs")) ?? [];
-    return c.render(<GroupsPage groups={groups} canCreate={isAdminClaims(claims)} />, {
+    return c.render(<GroupsPage groups={groups} canCreate={isAdminClaims(accessOf(claims))} />, {
       title: "Groups",
       viewer: login ? { login } : null,
     });
@@ -1140,12 +1180,23 @@ export function createWeb(deps: WebDeps): Hono {
     if (!org) return c.notFound();
     const teams = (await apiJson<TeamJson[]>(c, `/orgs/${group}/teams`)) ?? [];
     const repos = (await apiJson<RepoJson[]>(c, `/users/${group}/repos?per_page=100`)) ?? [];
+    const source = await apiJson<{
+      membership_source: string;
+      members: string[];
+      admins: string[];
+    }>(c, `/orgs/${group}/membership-source`);
     return c.render(
       <GroupPage
         group={org}
         teams={teams}
         repos={repos}
-        canAdmin={isGroupAdminClaims(claims, group)}
+        canAdmin={isGroupAdminClaims(accessOf(claims), group)}
+        membershipSource={
+          source?.membership_source === "korrekt" ? "korrekt" : "idp"
+        }
+        memberCount={
+          source ? new Set([...source.members, ...source.admins]).size : undefined
+        }
       />,
       { title: org.name || group, viewer: login ? { login } : null },
     );
@@ -1159,7 +1210,11 @@ export function createWeb(deps: WebDeps): Hono {
     if (!org) return c.notFound();
     const teams = (await apiJson<TeamJson[]>(c, `/orgs/${group}/teams`)) ?? [];
     return c.render(
-      <GroupTeamsPage group={org} teams={teams} canAdmin={isGroupAdminClaims(claims, group)} />,
+      <GroupTeamsPage
+        group={org}
+        teams={teams}
+        canAdmin={isGroupAdminClaims(accessOf(claims), group)}
+      />,
       { title: `${org.name || group} teams`, viewer: login ? { login } : null },
     );
   });
@@ -1192,7 +1247,7 @@ export function createWeb(deps: WebDeps): Hono {
     const team = await apiJson<TeamJson>(c, `/orgs/${group}/teams/${slug}`);
     if (!org || !team) return c.notFound();
     const canManage =
-      isGroupAdminClaims(claims, group) || team.maintainers.includes(login ?? "");
+      isGroupAdminClaims(accessOf(claims), group) || team.maintainers.includes(login ?? "");
     return c.render(<TeamPage group={org} team={team} canManage={canManage} />, {
       title: team.name,
       viewer: login ? { login } : null,
@@ -1243,10 +1298,68 @@ export function createWeb(deps: WebDeps): Hono {
     const group = (c.req.param("group") ?? "").toLowerCase();
     const org = await loadGroup(c, group);
     if (!org) return c.notFound();
+    const source =
+      (await apiJson<{ membership_source: string; members: string[]; admins: string[] }>(
+        c,
+        `/orgs/${group}/membership-source`,
+      )) ?? { membership_source: "idp", members: [], admins: [] };
     return c.render(
-      <GroupSettingsPage group={org} canAdmin={isGroupAdminClaims(claims, group)} />,
+      <GroupSettingsPage
+        group={org}
+        canAdmin={isGroupAdminClaims(accessOf(claims), group)}
+        membership={{
+          source: source.membership_source === "korrekt" ? "korrekt" : "idp",
+          members: source.members,
+          admins: source.admins,
+        }}
+      />,
       { title: `${org.name || group} settings`, viewer: login ? { login } : null },
     );
+  });
+
+  web.post("/groups/:group/settings/membership", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const form = await c.req.parseBody();
+    const source = String(form.membership_source ?? "");
+    if (source !== "idp" && source !== "korrekt") {
+      return c.text("A membership source is required.\n", 422);
+    }
+    const response = await apiCall(c, `/orgs/${group}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ membership_source: source }),
+    });
+    if (!response.ok) {
+      return c.newResponse("Could not change the membership source\n", response.status as never);
+    }
+    return c.redirect(`/groups/${group}/settings?status=saved`, 303);
+  });
+
+  web.post("/groups/:group/members", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const form = await c.req.parseBody();
+    const handle = String(form.login ?? "").trim();
+    const action = String(form.action ?? "add");
+    const role = form.role === "admin" ? "admin" : "member";
+    const response = await apiCall(
+      c,
+      `/orgs/${group}/memberships/${encodeURIComponent(handle)}`,
+      {
+        method: action === "remove" ? "DELETE" : "PUT",
+        headers: { "content-type": "application/json" },
+        body: action === "remove" ? undefined : JSON.stringify({ role }),
+      },
+    );
+    if (!response.ok) {
+      const message =
+        response.status === 409 || response.status === 422
+          ? await response.text()
+          : "Could not change the group's members";
+      return c.newResponse(`${message}\n`, response.status as never);
+    }
+    return c.redirect(`/groups/${group}/settings`, 303);
   });
 
   web.post("/groups/:group/settings", async (c) => {
@@ -1273,7 +1386,7 @@ export function createWeb(deps: WebDeps): Hono {
     const group = (c.req.param("group") ?? "").toLowerCase();
     const org = await loadGroup(c, group);
     if (!org) return c.notFound();
-    if (!isGroupAdminClaims(claims, group)) {
+    if (!isGroupAdminClaims(accessOf(claims), group)) {
       c.status(403);
       return c.render(
         <ErrorPage status={403} message="Only a group admin can read the audit log." />,
@@ -1343,7 +1456,7 @@ export function createWeb(deps: WebDeps): Hono {
     let openPulls = 0;
     for (const key of deps.deps.registry.keys()) {
       const meta = deps.deps.store.repositories.get(key);
-      if (!meta || !canRead(claims, key, meta)) continue;
+      if (!meta || !canReadAccess(accessOf(claims), key, meta)) continue;
       if (key.split("/")[0] === target) repositories += 1;
       const bucket = deps.deps.store.repo(key);
       openIssues += bucket.issues

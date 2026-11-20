@@ -1393,3 +1393,31 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 @media (max-width: 720px) {
   .audit-board .col-address { display: none; }
 }
+
+/* Membership source and rosters (D36) */
+
+.radio-set {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.radio-set legend { padding: 0; font-weight: 800; }
+.radio-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.65rem;
+  align-items: start;
+  padding: 0.7rem 0.85rem;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  font-weight: 500;
+}
+.radio-row input { margin-top: 0.3rem; }
+.radio-row:has(input:checked) { border-color: var(--brand); }
+.radio-row input { accent-color: var(--brand); }
+.radio-set:disabled .radio-row { opacity: 0.7; }
+.radio-row code { font-size: 0.9375rem; }
+.inline-form { display: inline-flex; }
+.settings-section h3 { margin: 1.25rem 0 0.5rem; font-size: 1.0625rem; }

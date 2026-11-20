@@ -4,6 +4,7 @@ import type { UserRecord } from "../../store/types";
 import { groupJson, visibleGroup } from "./teams";
 
 import {
+  accessOf,
   apiError,
   apiUrl,
   iso,
@@ -178,7 +179,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/orgs/:org", (c) => {
     const org = c.req.param("org");
     const claims = c.get("claims");
-    if (!visibleGroup(deps, claims, org)) return c.json({ message: "Not Found" }, 404);
+    if (!visibleGroup(deps, accessOf(c), org)) return c.json({ message: "Not Found" }, 404);
 
     return sendJson(c, groupJson(deps, org, deps.store.groups.get(org)));
   });

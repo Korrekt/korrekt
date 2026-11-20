@@ -167,6 +167,15 @@ export interface GroupRecord extends Versioned {
   key: string;
   name: string;
   description: string;
+  /**
+   * Where membership comes from (D36). Absent means `idp`: a record written before the
+   * switch existed keeps claim-based access, so upgrading changes nobody's permissions.
+   */
+  membershipSource?: "idp" | "korrekt";
+  /** Only meaningful when `membershipSource` is `korrekt`; readers of the group. */
+  members?: string[];
+  /** Only meaningful when `membershipSource` is `korrekt`; may administer the group. */
+  admins?: string[];
   createdAt: number;
   createdBy: Actor;
 }
@@ -193,6 +202,8 @@ export interface TeamRecord extends Versioned {
  */
 export interface UserRecord extends Versioned {
   login: string;
+  /** Set at first sign-in from the IdP; the address notifications will go to. */
+  email?: string;
   displayName?: string;
   bio?: string;
   location?: string;
@@ -363,6 +374,7 @@ export type AuditAction =
   | "review.submit"
   | "group.create"
   | "group.update"
+  | "group.membership"
   | "team.create"
   | "team.update"
   | "team.delete"

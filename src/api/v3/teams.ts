@@ -2,14 +2,22 @@ import type { Hono } from "hono";
 
 import type { GroupRecord, TeamRecord } from "../../store/types";
 import { auditCsv, selectAudit } from "../../lib/audit";
+import {
+  isGroupAdmin,
+  membershipSource,
+  type Access,
+  type GroupSource,
+} from "../../policy/access";
 import { queryFrom } from "./admin";
 import {
+  accessOf,
   apiError,
   apiUrl,
   actorFromClaims,
   auditRequest,
   iso,
   sendJson,
+  userJson,
   type ApiContext,
   type ApiDeps,
   type ApiEnv,
@@ -28,17 +36,11 @@ const KEY = /^[a-z0-9][a-z0-9._-]{0,62}$/;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 
-export function isGroupAdmin(claims: { groups: string[] }, group: string): boolean {
-  return (
-    claims.groups.includes("korrekt:admin") ||
-    claims.groups.includes(`korrekt:${group}:write`)
-  );
-}
+export { isGroupAdmin } from "../../policy/access";
 
-export function isGroupMember(claims: { groups: string[] }, group: string): boolean {
-  return (
-    isGroupAdmin(claims, group) || claims.groups.includes(`korrekt:${group}:read`)
-  );
+/** A member is a reader: they may see the group, administer nothing. */
+export function isGroupMember(access: Access, group: string): boolean {
+  return isGroupAdmin(access, group) || access.reads.has(group);
 }
 
 /** A group with no public repository is private, exactly like the repositories in it. */
@@ -122,8 +124,8 @@ function text(value: unknown, max: number): string | undefined {
   return typeof value === "string" ? value.trim().slice(0, max) : undefined;
 }
 
-export function visibleGroup(deps: ApiDeps, claims: { groups: string[] }, group: string) {
-  return isGroupMember(claims, group) || groupIsPublic(deps, group);
+export function visibleGroup(deps: ApiDeps, access: Access, group: string) {
+  return isGroupMember(access, group) || groupIsPublic(deps, group);
 }
 
 export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
@@ -138,7 +140,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
 
     const items = [...keys]
-      .filter((key) => key && visibleGroup(deps, claims, key))
+      .filter((key) => key && visibleGroup(deps, accessOf(c), key))
       .map((key) => groupJson(deps, key, deps.store.groups.get(key)))
       .sort((left, right) => String(left.login).localeCompare(String(right.login)));
 
@@ -150,18 +152,39 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.patch("/orgs/:org", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!isGroupAdmin(claims, group)) return apiError(c, 403, "Forbidden");
+    if (!isGroupAdmin(accessOf(c), group)) return apiError(c, 403, "Forbidden");
 
     const body = readBody(await c.req.json().catch(() => undefined));
     if (!body) return apiError(c, 422, "A JSON body is required.");
 
     const existing = deps.store.groups.get(group);
+    const requestedSource =
+      body.membership_source === "idp" || body.membership_source === "korrekt"
+        ? body.membership_source
+        : undefined;
+    const source: GroupSource =
+      requestedSource ??
+      (existing ? membershipSource(existing) : (deps.membershipDefault ?? "idp"));
+
+    // Switching a group to Korrekt-managed must not lock out the person switching it, and
+    // with an empty roster it would: instance admins aside, nobody could administer it.
+    const admins = new Set(existing?.admins ?? []);
+    const members = new Set(existing?.members ?? []);
+    if (!existing && source === "korrekt") {
+      admins.add(claims.login);
+      members.add(claims.login);
+    }
+    if (existing && source === "korrekt" && admins.size === 0) admins.add(claims.login);
+
     const record: GroupRecord = {
       id: group,
       version: (existing?.version ?? 0) + 1,
       key: group,
       name: text(body.name, 80) || existing?.name || group,
       description: text(body.description, 500) ?? existing?.description ?? "",
+      membershipSource: source,
+      members: [...members].sort(),
+      admins: [...admins].sort(),
       createdAt: existing?.createdAt ?? deps.now(),
       createdBy: existing?.createdBy ?? actorFromClaims(claims, deps.publicUrl),
     };
@@ -171,6 +194,12 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       claims,
       scope: group,
       target: group,
+      detail: {
+        membership_source: source,
+        ...(requestedSource && existing && membershipSource(existing) !== requestedSource
+          ? { membership_source_before: membershipSource(existing) }
+          : {}),
+      },
     });
     return sendJson(c, groupJson(deps, group, record));
   });
@@ -182,7 +211,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/orgs/:org/audit-log", (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!isGroupAdmin(claims, group)) return apiError(c, 403, "Forbidden");
+    if (!isGroupAdmin(accessOf(c), group)) return apiError(c, 403, "Forbidden");
 
     const matching = deps.store.audit
       .list()
@@ -204,10 +233,127 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     });
   });
 
+  // ── group membership (D36) ─────────────────────────────────────────────
+  // The roster is only authoritative when the group says so; the routes stay available on
+  // an IdP-managed group so the roster can be prepared before the switch is flipped, but a
+  // write there answers 409 rather than pretending to change access.
+
+  const refuseUnlessKorrekt = (record: GroupRecord | undefined) =>
+    record !== undefined && membershipSource(record) === "idp";
+
+  api.get("/orgs/:org/members", (c) => {
+    const access = accessOf(c);
+    const group = (c.req.param("org") ?? "").toLowerCase();
+    if (!visibleGroup(deps, access, group)) return c.json({ message: "Not Found" }, 404);
+    const record = deps.store.groups.get(group);
+    const logins = new Set<string>([
+      ...(record?.members ?? []),
+      ...(record?.admins ?? []),
+    ]);
+    // On an IdP-managed group the roster is empty by definition, so the answer is the
+    // people the IdP named — read from the same claims the group page uses.
+    if (membershipSource(record) === "idp") {
+      for (const claim of c.get("claims").groups) {
+        const match = /^korrekt:([^:]+):(read|write)$/.exec(claim);
+        if (match?.[1] === group) logins.add(c.get("claims").login);
+      }
+    }
+    const items = [...logins]
+      .sort((left, right) => left.localeCompare(right))
+      .map((login) => userJson(deps, login, c.get("claims")));
+    return sendJson(c, items);
+  });
+
+  api.get("/orgs/:org/members/:login", (c) => {
+    const access = accessOf(c);
+    const group = (c.req.param("org") ?? "").toLowerCase();
+    const login = c.req.param("login") ?? "";
+    if (!visibleGroup(deps, access, group)) return c.json({ message: "Not Found" }, 404);
+    const record = deps.store.groups.get(group);
+    const known = (record?.members ?? []).includes(login) || (record?.admins ?? []).includes(login);
+    if (!known) return c.json({ message: "Not Found" }, 404);
+    return c.body(null, 204);
+  });
+
+  const membershipChange = (add: boolean) => async (c: ApiContext) => {
+    const access = accessOf(c);
+    const group = (c.req.param("org") ?? "").toLowerCase();
+    if (!isGroupAdmin(access, group)) return apiError(c, 403, "Forbidden");
+
+    const login = c.req.param("login") ?? "";
+    if (!LOGIN.test(login)) return apiError(c, 422, "That is not a user handle.");
+
+    const record = deps.store.groups.get(group);
+    if (!record) return apiError(c, 404, "Not Found");
+    if (refuseUnlessKorrekt(record)) {
+      return apiError(
+        c,
+        409,
+        "This group's membership comes from the identity provider. Switch it to Korrekt-managed in the group settings first.",
+      );
+    }
+
+    const body = await c.req.json().catch(() => ({}) as Record<string, unknown>);
+    const wantsAdmin = (body as { role?: unknown }).role === "admin";
+    const members = new Set(record.members ?? []);
+    const admins = new Set(record.admins ?? []);
+
+    if (add) {
+      members.add(login);
+      if (wantsAdmin) admins.add(login);
+      else admins.delete(login);
+    } else {
+      members.delete(login);
+      admins.delete(login);
+    }
+
+    // Removing the last admin would leave the group unadministrable by anyone but an
+    // instance admin, which is a trap, not a feature.
+    if (admins.size === 0) {
+      return apiError(
+        c,
+        422,
+        "A Korrekt-managed group needs at least one admin; add another admin first.",
+      );
+    }
+
+    const updated: GroupRecord = {
+      ...record,
+      members: [...members].sort(),
+      admins: [...admins].sort(),
+      version: record.version + 1,
+    };
+    deps.store.groups.put(updated, record.version);
+    auditRequest(c, deps, {
+      action: "group.membership",
+      claims: c.get("claims"),
+      scope: group,
+      target: `${group}:${login}`,
+      detail: { added: add, admin: wantsAdmin && add },
+    });
+    return c.body(null, 204);
+  };
+
+  api.put("/orgs/:org/memberships/:login", membershipChange(true));
+  api.delete("/orgs/:org/memberships/:login", membershipChange(false));
+
+  /** Where this group's membership comes from, and who is on the roster. */
+  api.get("/orgs/:org/membership-source", (c) => {
+    const access = accessOf(c);
+    const group = (c.req.param("org") ?? "").toLowerCase();
+    if (!visibleGroup(deps, access, group)) return c.json({ message: "Not Found" }, 404);
+    const record = deps.store.groups.get(group);
+    return sendJson(c, {
+      membership_source: membershipSource(record),
+      members: record?.members ?? [],
+      admins: record?.admins ?? [],
+    });
+  });
+
   api.get("/orgs/:org/teams", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!visibleGroup(deps, claims, group)) return c.json({ message: "Not Found" }, 404);
+    if (!visibleGroup(deps, accessOf(c), group)) return c.json({ message: "Not Found" }, 404);
     const teams = deps.store.teams
       .list()
       .filter((team) => team.group === group)
@@ -218,7 +364,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.post("/orgs/:org/teams", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!isGroupAdmin(claims, group)) return apiError(c, 403, "Forbidden");
+    if (!isGroupAdmin(accessOf(c), group)) return apiError(c, 403, "Forbidden");
 
     const body = readBody(await c.req.json().catch(() => undefined));
     if (!body) return apiError(c, 422, "A JSON body is required.");
@@ -268,7 +414,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/orgs/:org/teams/:slug", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!visibleGroup(deps, claims, group)) return c.json({ message: "Not Found" }, 404);
+    if (!visibleGroup(deps, accessOf(c), group)) return c.json({ message: "Not Found" }, 404);
     const team = findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
     return sendJson(c, teamJson(deps, team));
@@ -279,7 +425,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const group = (c.req.param("org") ?? "").toLowerCase();
     const team = findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
-    if (!isGroupAdmin(claims, group) && !team.maintainers.includes(claims.login)) {
+    if (!isGroupAdmin(accessOf(c), group) && !team.maintainers.includes(claims.login)) {
       return apiError(c, 403, "Forbidden");
     }
 
@@ -301,7 +447,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.delete("/orgs/:org/teams/:slug", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!isGroupAdmin(claims, group)) return apiError(c, 403, "Forbidden");
+    if (!isGroupAdmin(accessOf(c), group)) return apiError(c, 403, "Forbidden");
     const team = findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
     deps.store.teams.delete(team.id, team.version);
@@ -316,7 +462,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const group = (c.req.param("org") ?? "").toLowerCase();
     const team = findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
-    if (!isGroupAdmin(claims, group) && !team.maintainers.includes(claims.login)) {
+    if (!isGroupAdmin(accessOf(c), group) && !team.maintainers.includes(claims.login)) {
       return apiError(c, 403, "Forbidden");
     }
 

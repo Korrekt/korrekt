@@ -27,9 +27,18 @@ export interface ApiDeps {
   webhooks?: WebhookDispatcher;
   /** Serialized merge queue. Absent in API-only tests. */
   mergeQueue?: MergeQueueService;
+  /**
+   * Where a newly created group's membership comes from (D36). A deployment with an IdP
+   * defaults to `idp`, so creating a group does not quietly change who may administer it;
+   * a deployment without one defaults to `korrekt`, because then Korrekt is the identity
+   * authority and there is nothing to defer to.
+   */
+  membershipDefault?: "idp" | "korrekt";
 }
 
-export type ApiEnv = { Variables: { claims: TokenClaims } };
+export type ApiEnv = {
+  Variables: { claims: TokenClaims; access?: import("../../policy/access").Access };
+};
 export type ApiContext = Context<ApiEnv>;
 
 export function ownerOf(key: string): string {
@@ -44,26 +53,28 @@ export function branchName(defaultBranch: string): string {
   return defaultBranch.replace(/^refs\/heads\//, "") || "main";
 }
 
-export function canWrite(claims: TokenClaims, key: string): boolean {
-  const owner = ownerOf(key);
-  return (
-    claims.groups.includes(`korrekt:${owner}:write`) ||
-    claims.groups.includes("korrekt:admin")
-  );
-}
+// Access answers live in one module (D36); these are the shapes the routes already use.
+import {
+  accessFromClaims,
+  canRead as canReadAccess,
+  canWrite as canWriteAccess,
+  isAdmin as isAdminAccess,
+  type Access,
+} from "../../policy/access";
+export { canRead as canReadAccess, canWrite as canWriteAccess } from "../../policy/access";
+export type { Access } from "../../policy/access";
 
-export function isAdmin(claims: TokenClaims): boolean {
-  return claims.groups.includes("korrekt:admin");
-}
+export const canWrite = canWriteAccess;
+export const canRead = canReadAccess;
+export const isAdmin = isAdminAccess;
 
-export function canRead(
-  claims: TokenClaims,
-  key: string,
-  meta: Pick<RepositoryMeta, "private">,
-): boolean {
-  if (canWrite(claims, key) || isAdmin(claims)) return true;
-  if (!meta.private) return true;
-  return claims.groups.includes(`korrekt:${ownerOf(key)}:read`);
+/**
+ * The caller's resolved access. The authentication middleware computes it once per
+ * request from the claims and the store, because a Korrekt-managed group's roster can
+ * change while a token is still valid.
+ */
+export function accessOf(c: ApiContext): Access {
+  return c.get("access") ?? accessFromClaims(undefined, c.get("claims"));
 }
 
 export function actorFromClaims(claims: TokenClaims, publicUrl: string): Actor {
@@ -200,13 +211,13 @@ export async function loadRepo(
 
   const meta = metaFor(deps, key, repo, claims);
 
-  if (!canRead(claims, key, meta)) {
+  if (!canRead(accessOf(c), key, meta)) {
     // A private repository the caller may not read is indistinguishable from
     // one that does not exist, which is what GitHub does too.
     return notFound(c, "Not Found");
   }
 
-  if (access === "write" && !canWrite(claims, key)) {
+  if (access === "write" && !canWrite(accessOf(c), key)) {
     return forbidden(c, "You do not have write access to this repository.");
   }
 
@@ -263,7 +274,7 @@ export function userJson(
     events_url: `${url}/events{/privacy}`,
     received_events_url: `${url}/received_events`,
     type: "User",
-    site_admin: isAdmin(claims ?? { sub: "", login: "", groups: [], exp: 0 }),
+    site_admin: (claims?.groups ?? []).includes("korrekt:admin"),
     name: profile?.displayName || claims?.name || login,
     ...(claims?.email ? { email: claims.email } : {}),
     ...(profile?.bio ? { bio: profile.bio } : {}),
@@ -307,10 +318,11 @@ export function repositoryJson(
   meta: RepositoryMeta,
   repo: EnrouteRepository,
   claims: TokenClaims,
+  access?: Access,
 ): Record<string, unknown> {
   const key = meta.key;
   const base = apiUrl(deps, `/repos/${key}`);
-  const write = canWrite(claims, key);
+  const write = canWrite(access ?? accessFromClaims(deps.store, claims), key);
   const push = repo.lastPush ?? meta.updatedAt;
   // Counters are derived from the projection on every read: there is one writer (D7), so
   // there is nothing to cache and nothing to drift.

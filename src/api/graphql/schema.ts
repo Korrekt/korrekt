@@ -36,9 +36,18 @@ import {
  * capturing what a command sends.
  */
 
+import { accessFromClaims, type Access } from "../../policy/access";
+
 export interface GraphQLContext {
   deps: ApiDeps;
   claims: TokenClaims;
+  /** Resolved from the claims and the store (D36), as in REST. */
+  access?: Access;
+}
+
+/** The resolver's view of access, resolved on demand when the caller did not supply it. */
+function contextAccess(ctx: GraphQLContext): Access {
+  return ctx.access ?? accessFromClaims(ctx.deps.store, ctx.claims);
 }
 
 const SDL = /* GraphQL */ `
@@ -1118,7 +1127,7 @@ function repoObject(
   repo: { lastPush?: number; defaultBranch: string },
 ): RepoObject {
   const key = meta.key;
-  const write = canWrite(ctx.claims, key);
+  const write = canWrite(contextAccess(ctx), key);
   // Counts come from the projection, as in REST: one writer (D7), nothing to cache.
   const bucket = ctx.deps.store.repo(key);
   const issues = bucket.issues.list();
@@ -1197,7 +1206,7 @@ async function repositoryObject(
   }
 
   const meta = metaFor(ctx.deps, key, repo, ctx.claims);
-  if (!canRead(ctx.claims, key, meta)) return undefined;
+  if (!canRead(contextAccess(ctx), key, meta)) return undefined;
   return repoObject(ctx, meta, repo);
 }
 
@@ -1227,7 +1236,7 @@ async function connection(
     }
 
     const meta = metaFor(ctx.deps, key, repo, ctx.claims);
-    if (!canRead(ctx.claims, key, meta)) continue;
+    if (!canRead(contextAccess(ctx), key, meta)) continue;
     if (args.privacy === "PUBLIC" && meta.private) continue;
     if (args.privacy === "PRIVATE" && !meta.private) continue;
 
@@ -1912,7 +1921,7 @@ export function createGraphQLSchema(): GraphQLSchema {
         continue;
       }
       const meta = metaFor(ctx.deps, key, repo, ctx.claims);
-      if (!canRead(ctx.claims, key, meta)) continue;
+      if (!canRead(contextAccess(ctx), key, meta)) continue;
       const repoObjectValue = repoObject(ctx, meta, repo);
 
       if (args.type === "REPOSITORY") {
@@ -2131,7 +2140,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     const ctx = context as GraphQLContext;
     const input = args.input;
     const repo = await repositoryFromNode(ctx, String(input.repositoryId ?? ""));
-    if (!repo || !canWrite(ctx.claims, repo.key)) throw new Error("Not Found");
+    if (!repo || !canWrite(contextAccess(ctx), repo.key)) throw new Error("Not Found");
 
     const storeRepo = ctx.deps.store.repo(repo.key);
     const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
@@ -2638,7 +2647,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     const ctx = context as GraphQLContext;
     const input = args.input;
     const repo = await repositoryFromNode(ctx, String(input.repositoryId ?? ""));
-    if (!repo || !canWrite(ctx.claims, repo.key)) throw new Error("Not Found");
+    if (!repo || !canWrite(contextAccess(ctx), repo.key)) throw new Error("Not Found");
 
     const baseRef = String(input.baseRefName ?? "");
     const headRef = String(input.headRefName ?? "");

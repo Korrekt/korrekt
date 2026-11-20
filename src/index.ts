@@ -8,6 +8,7 @@ import { createRepositoryRegistry } from "./enroute/api/registry";
 import { createPublicKeyLoader } from "./enroute/hooks/keys";
 import { createJsonlStore } from "./store/store";
 import { createMergeQueue } from "./policy/merge-queue";
+import { accessFromClaims } from "./policy/access";
 import { createWebhookDispatcher } from "./webhooks/deliver";
 import { log } from "./lib/logger";
 
@@ -57,6 +58,10 @@ const apiDeps: ApiDeps = {
   publicUrl: config.publicUrl,
   apiBaseUrl,
   ghesVersion: config.ghesVersion,
+  // With an identity provider, a new group defers to it — creating a group must not
+  // quietly change who administers it. Without one, Korrekt is the identity authority,
+  // so the roster is the only thing that can grant access (D36).
+  membershipDefault: oidc.enabled ? "idp" : "korrekt",
   tokenSecret: config.tokenSecret,
   now,
   isRevoked,
@@ -76,6 +81,7 @@ export const app = createApp({
     registryReady: () => registry.ready(),
     isRevoked,
     isPublic: (repoKey) => store.repositories.get(repoKey)?.private === false,
+    accessFor: (claims) => accessFromClaims(store, claims),
   },
   policy: {
     protections: (repoKey) => store.repo(repoKey).protections.list(),

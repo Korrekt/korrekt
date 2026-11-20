@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 
 import { authenticate } from "../../auth/authenticate";
+import { accessFromClaims } from "../../policy/access";
 import { apiError, unauthorized, type ApiDeps, type ApiEnv } from "../v3/helpers";
 import { createGraphQLSchema, executeGraphQL } from "./schema";
 import { log } from "../../lib/logger";
@@ -73,7 +74,11 @@ export function createGraphQLRouter(deps: ApiDeps): Hono<ApiEnv> {
           ? { operationName: body.operationName }
           : {}),
       },
-      { deps, claims: c.get("claims") },
+      {
+        deps,
+        claims: c.get("claims"),
+        access: c.get("access") ?? accessFromClaims(deps.store, c.get("claims")),
+      },
     );
 
     return c.json(result);

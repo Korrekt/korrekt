@@ -229,6 +229,10 @@ These exist because getting them wrong is silent, not because they are style.
 - Groups and teams: one-level groups (no sub-groups), teams with members and
   maintainers, group pages and settings. Profiles with a display name, bio and
   links, and per-browser light/dark/system appearance.
+- Groups whose membership is decided by the identity provider **or** by a roster you
+  manage in Korrekt — per group. With no identity provider at all, Korrekt is the
+  authority: create a group, add people, and they can read and push. With one, claims stay
+  authoritative and each group can still opt out of them.
 - Notifications for issue and pull-request events, with a list and mark-read.
 - OIDC sign-in with PKCE, state and nonce validation, and JWKS rotation.
 - `gh auth login --hostname <your-host>` signs in through the OAuth device flow, the

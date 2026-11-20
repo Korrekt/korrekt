@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 
 import { EnrouteError } from "../../enroute/grpc/status";
 import {
+  accessOf,
   actorFromClaims,
   apiError,
   auditRequest,
@@ -69,7 +70,7 @@ export async function listRepositoriesFor(
     }
 
     const meta = metaFor(deps, key, repo, claims);
-    if (!canRead(claims, key, meta)) continue;
+    if (!canRead(accessOf(c), key, meta)) continue;
     if (options.publicOnly && meta.private) continue;
     if (visibility === "public" && meta.private) continue;
     if (visibility === "private" && !meta.private) continue;
@@ -109,7 +110,7 @@ async function createRepository(
   }
 
   const key = `${owner}/${name}`;
-  if (!canWrite(claims, key)) {
+  if (!canWrite(accessOf(c), key)) {
     return forbidden(c, `You do not have write access to ${owner}.`);
   }
 

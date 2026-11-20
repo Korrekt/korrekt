@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 
 import {
+  accessOf,
   apiUrl,
   canRead,
   htmlUrl,
@@ -195,7 +196,7 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         continue;
       }
       const meta = metaFor(deps, key, repo, claims);
-      if (!canRead(claims, key, meta)) continue;
+      if (!canRead(accessOf(c), key, meta)) continue;
 
       let branch = meta.defaultBranch;
       let branchSha: string | undefined;
@@ -290,7 +291,7 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         continue;
       }
       const meta = metaFor(deps, key, repo, claims);
-      if (!canRead(claims, key, meta)) continue;
+      if (!canRead(accessOf(c), key, meta)) continue;
       if (
         filters.text &&
         !matchesText(key, filters.text) &&
@@ -319,7 +320,7 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       if (filters.repo && key !== filters.repo) continue;
       const meta = deps.store.repositories.get(key);
       // A repository with no metadata is private; search must not disclose it.
-      if (!meta || !canRead(claims, key, meta)) continue;
+      if (!meta || !canRead(accessOf(c), key, meta)) continue;
 
       const repo = deps.store.repo(key);
       if (filters.type !== "pr") {
@@ -384,7 +385,7 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     for (const key of deps.registry.keys()) {
       const meta = deps.store.repositories.get(key);
-      if (!meta || !canRead(c.get("claims"), key, meta)) continue;
+      if (!meta || !canRead(accessOf(c), key, meta)) continue;
       const repo = deps.store.repo(key);
       for (const issue of repo.issues.list()) {
         logins.add(issue.author.login);

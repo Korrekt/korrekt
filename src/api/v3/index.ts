@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 
 import { ANONYMOUS_CLAIMS, authenticate } from "../../auth/authenticate";
+import { accessFromClaims } from "../../policy/access";
 import {
   apiError,
   unauthorized,
@@ -73,6 +74,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
       // else still needs one, and nothing anonymous may change state.
       if (publicRead(c.req.method, c.req.path, deps)) {
         c.set("claims", ANONYMOUS_CLAIMS);
+        c.set("access", accessFromClaims(deps.store, ANONYMOUS_CLAIMS));
         return next();
       }
       log.warn("API authentication refused", { reason: result.reason });
@@ -80,6 +82,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
     }
 
     c.set("claims", result.claims);
+    c.set("access", accessFromClaims(deps.store, result.claims));
     await next();
   });
 
