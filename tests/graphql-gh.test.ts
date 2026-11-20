@@ -6,7 +6,10 @@ import { graphql } from "graphql";
 
 import type { ApiDeps } from "../src/api/v3/helpers";
 import type { EnrouteClient } from "../src/enroute/api/client";
+import { createApp } from "../src/app";
+import { createSessionService } from "../src/auth/session";
 import { createGraphQLSchema } from "../src/api/graphql/schema";
+import { mintToken } from "../src/enroute/hooks/token";
 import { createJsonlStore } from "../src/store/store";
 
 const NOW = 1_700_000_000;
@@ -110,7 +113,17 @@ function fixture() {
   const deps: ApiDeps = {
     enroute,
     store,
-    registry: { keys: () => ["acme/widgets"] } as never,
+    registry: {
+      ready: () => true,
+      has: (key: string) => key === "acme/widgets",
+      keys: () => ["acme/widgets"],
+      refresh: async () => {},
+      start: () => {},
+      stop: () => {},
+      noteCreated: () => {},
+      noteDeleted: () => {},
+      lastError: () => undefined,
+    } as never,
     publicUrl: "http://github.localhost",
     apiBaseUrl: "http://github.localhost/api/v3",
     ghesVersion: "3.13.0",
@@ -124,7 +137,52 @@ function fixture() {
     exp: NOW + 1000,
     iat: NOW,
   };
-  return { schema: createGraphQLSchema(), deps, claims };
+
+  // The REST half of the same store: a qualifier or an ordering that answers differently
+  // over GraphQL is the bug this file is here to catch, so the two are compared in place.
+  const session = createSessionService({
+    secret: "secret",
+    publicUrl: "http://github.localhost",
+    isRevoked: () => false,
+  });
+  deps.session = session;
+  const app = createApp({
+    hooksUrl: "http://app:3000/api/enroute/hooks",
+    getHookPublicKey: () => undefined,
+    now: () => NOW,
+    authorize: { tokenSecret: "secret" },
+    api: { deps, apiHost: "api.github.localhost", publicUrl: "http://github.localhost" },
+    web: {
+      deps,
+      session,
+      sessionSecret: "secret",
+      devLogin: true,
+      tokenSecret: "secret",
+      publicUrl: "http://github.localhost",
+      now: () => NOW,
+    },
+  });
+  const token = mintToken(
+    {
+      sub: "user-1",
+      login: "octocat",
+      groups: ["korrekt:acme:write"],
+      exp: NOW + 3600,
+      iat: NOW,
+      jti: "j-1",
+    },
+    "secret",
+  );
+  const restSearch = async (query: string) => {
+    const response = await app.request(
+      `/api/v3/search/issues?q=${encodeURIComponent(query)}&per_page=50`,
+      { headers: { authorization: `Bearer ${token}` } },
+    );
+    expect(response.status).toBe(200);
+    return (await response.json()) as { total_count: number; items: Array<{ number: number }> };
+  };
+
+  return { schema: createGraphQLSchema(), deps, claims, restSearch };
 }
 
 async function run(
@@ -313,6 +371,209 @@ describe("gh graphql coverage", () => {
     );
     expect(data.search.issueCount).toBe(0);
     expect(data.search.edges).toEqual([]);
+  });
+
+  // Captured from `gh status`: each section is a search carrying `state:open
+  // archived:false` and `@me` — `assignee:@me`, `review-requested:@me`, `mentions:@me`.
+  // The resolver this replaced answered any `review-requested:` with an empty page and
+  // silently ignored `mentions:` and `archived:`, so the CLI showed one section of three.
+  test("gh status finds one pull request in Assigned, Review Requests and Mentions", async () => {
+    const context = fixture();
+    const bucket = context.deps.store.repo("acme/widgets");
+    const seeded = bucket.pulls.get("7")!;
+    bucket.pulls.put(
+      {
+        ...seeded,
+        version: seeded.version + 1,
+        assignees: ["octocat"],
+        requestedReviewers: ["octocat"],
+      },
+      seeded.version,
+    );
+    bucket.comments.put(
+      {
+        id: "mention-1",
+        version: 1,
+        subjectType: "pull",
+        subjectNumber: 7,
+        author: { sub: "user-2", login: "hubot" },
+        body: "cc @octocat, can you take this?",
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+    // Open, unassigned, nobody asked to review and nobody named it. It must not appear in
+    // any section, or `mentions:` would be the match-everything bug in a new place.
+    bucket.pulls.put(
+      { ...seeded, id: "8", version: 1, number: 8, title: "Unrelated", updatedAt: NOW + 5 },
+      0,
+    );
+
+    const section = async (qualifier: string) => {
+      const data = await run(
+        `{ search(query: "repo:acme/widgets ${qualifier}:@me state:open archived:false", type: ISSUE, first: 10) {
+          issueCount
+          nodes { ... on PullRequest { number } }
+        } }`,
+        context,
+      );
+      return data.search as { issueCount: number; nodes: Array<{ number: number }> };
+    };
+
+    const assigned = await section("assignee");
+    expect(assigned.issueCount).toBe(1);
+    expect(assigned.nodes.map((node) => node.number)).toEqual([7]);
+
+    const requested = await section("review-requested");
+    expect(requested.issueCount).toBe(1);
+    expect(requested.nodes.map((node) => node.number)).toEqual([7]);
+
+    const mentioned = await section("mentions");
+    expect(mentioned.issueCount).toBe(1);
+    expect(mentioned.nodes.map((node) => node.number)).toEqual([7]);
+  });
+
+  test("mentions: answers issues, and the viewer's own words do not count", async () => {
+    const context = fixture();
+    const bucket = context.deps.store.repo("acme/widgets");
+    bucket.issues.put(
+      {
+        id: "1",
+        version: 1,
+        number: 1,
+        title: "Reported",
+        body: "Something is wrong",
+        state: "open",
+        locked: false,
+        author: { sub: "user-2", login: "hubot" },
+        assignees: [],
+        labels: [],
+        commentCount: 1,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+    bucket.issues.put(
+      {
+        id: "2",
+        version: 1,
+        number: 2,
+        title: "Self-referential",
+        body: "Notes",
+        state: "open",
+        locked: false,
+        author: { sub: "user-1", login: "octocat" },
+        assignees: [],
+        labels: [],
+        commentCount: 1,
+        createdAt: NOW + 5,
+        updatedAt: NOW + 5,
+      },
+      0,
+    );
+    bucket.comments.put(
+      {
+        id: "1",
+        version: 1,
+        subjectType: "issue",
+        subjectNumber: 1,
+        author: { sub: "user-2", login: "hubot" },
+        body: "ping @octocat",
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+    // Written by the viewer: naming yourself does not put the issue on your own status.
+    bucket.comments.put(
+      {
+        id: "2",
+        version: 1,
+        subjectType: "issue",
+        subjectNumber: 2,
+        author: { sub: "user-1", login: "octocat" },
+        body: "leaving @octocat a note",
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    const data = await run(
+      `{ search(query: "repo:acme/widgets mentions:@me state:open archived:false", type: ISSUE, first: 10) {
+        issueCount
+        nodes { ... on Issue { number } }
+      } }`,
+      context,
+    );
+    expect(data.search.issueCount).toBe(1);
+    expect(data.search.nodes).toEqual([{ number: 1 }]);
+  });
+
+  // The sort is not a second ordering: `sort:updated-desc` is the default in both halves,
+  // and `gh status` prints the first row it gets, so the two sequences must be equal.
+  test("sort:updated-desc orders GraphQL and REST identically", async () => {
+    const context = fixture();
+    const bucket = context.deps.store.repo("acme/widgets");
+    const pull = bucket.pulls.get("7")!;
+    bucket.pulls.put({ ...pull, version: pull.version + 1, updatedAt: NOW + 20 }, pull.version);
+    bucket.issues.put(
+      {
+        id: "1",
+        version: 1,
+        number: 1,
+        title: "Older",
+        body: "",
+        state: "open",
+        locked: false,
+        author: { sub: "user-2", login: "hubot" },
+        assignees: [],
+        labels: [],
+        commentCount: 0,
+        createdAt: NOW,
+        updatedAt: NOW + 10,
+      },
+      0,
+    );
+    bucket.issues.put(
+      {
+        id: "2",
+        version: 1,
+        number: 2,
+        title: "Newer",
+        body: "",
+        state: "open",
+        locked: false,
+        author: { sub: "user-2", login: "hubot" },
+        assignees: [],
+        labels: [],
+        commentCount: 0,
+        createdAt: NOW,
+        updatedAt: NOW + 30,
+      },
+      0,
+    );
+
+    const graphqlOrder = async (query: string) => {
+      const data = await run(
+        `{ search(query: "${query}", type: ISSUE, first: 10) {
+          nodes { ... on Issue { number } ... on PullRequest { number } }
+        } }`,
+        context,
+      );
+      return (data.search.nodes as Array<{ number: number }>).map((node) => node.number);
+    };
+    const restOrder = async (query: string) =>
+      (await context.restSearch(query)).items.map((item) => item.number);
+
+    const newestFirst = "repo:acme/widgets sort:updated-desc";
+    expect(await graphqlOrder(newestFirst)).toEqual([2, 7, 1]);
+    expect(await restOrder(newestFirst)).toEqual([2, 7, 1]);
+
+    const oldestFirst = "repo:acme/widgets sort:created-asc";
+    expect(await graphqlOrder(oldestFirst)).toEqual(await restOrder(oldestFirst));
   });
 
   test("pull request labels, assignees, review requests and comments resolve from records", async () => {

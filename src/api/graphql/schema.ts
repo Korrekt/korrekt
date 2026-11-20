@@ -12,6 +12,7 @@ import {
 import type { TokenClaims } from "../../enroute/hooks/token";
 import type { IssueRecord, LabelRecord, MilestoneRecord, PullRecord, RepoStore, RepositoryMeta, ReviewRecord } from "../../store/types";
 import { ConflictError } from "../../store/jsonl";
+import { createPullRequestTrigger } from "../../ci/trigger";
 import { notify } from "../../policy/notifications";
 import { MergeRefused, squashMerge } from "../../policy/merge";
 import { mergePullRequest } from "../v3/pulls";
@@ -38,6 +39,14 @@ import {
  */
 
 import { accessFromClaims, type Access } from "../../policy/access";
+import {
+  compareSubjects,
+  matchesSearchQuery,
+  parseSearchQuery,
+  queryValues,
+  type SearchQuery,
+  type SearchSubject,
+} from "../../lib/search-query";
 
 export interface GraphQLContext {
   deps: ApiDeps;
@@ -1997,6 +2006,111 @@ function defaultBranchOf(ctx: GraphQLContext, key: string): string {
   return ctx.deps.store.repositories.get(key)?.defaultBranch ?? "main";
 }
 
+/** `@login` references in a body or comment, for `mentions:`. Mirrors `src/api/v3/search.ts`. */
+function mentionedLogins(text: string): string[] {
+  const logins = new Set<string>();
+  for (const match of text.matchAll(/@([a-z0-9][a-z0-9-]*)/gi)) {
+    if (match[1]) logins.add(match[1]);
+  }
+  return [...logins];
+}
+
+/** Whether a repository key passes the `repo:` pre-filter, so the scan stays small. */
+function searchRepoAllowed(query: SearchQuery, key: string): boolean {
+  const { positive, negative } = queryValues(query, "repo");
+  const lower = key.toLowerCase();
+  if (negative.some((value) => value.toLowerCase() === lower)) return false;
+  return positive.length === 0 || positive.some((value) => value.toLowerCase() === lower);
+}
+
+/**
+ * The comment text and the logins it names, per record. This is the same block REST search
+ * runs, kept in step deliberately: `mentions:@me` has to answer the same record in both
+ * halves, and `gh status` reads this one while `gh search prs` reads the other.
+ */
+function discussionOf(bucket: RepoStore, viewer: string) {
+  const comments = bucket.comments.list();
+  const reviewComments = new Map<number, Array<{ body: string; login: string }>>();
+  for (const comment of bucket.reviewComments.list()) {
+    const bodies = reviewComments.get(comment.pullNumber) ?? [];
+    bodies.push({ body: comment.body, login: comment.author.login });
+    reviewComments.set(comment.pullNumber, bodies);
+  }
+
+  // A mention only counts when somebody else wrote it: your own words do not put the
+  // subject on your status page.
+  return (subjectType: "issue" | "pull", number: number) => {
+    const texts: string[] = [];
+    const mentions: string[] = [];
+    const record = (body: string, author: string) => {
+      texts.push(body);
+      if (author.toLowerCase() === viewer.toLowerCase()) return;
+      mentions.push(...mentionedLogins(body));
+    };
+    for (const comment of comments) {
+      if (comment.subjectType !== subjectType || comment.subjectNumber !== number) continue;
+      record(comment.body, comment.author.login);
+    }
+    // Review comments are comments on the pull request too, and `mentions:` has to find
+    // a person named in one or `gh status` stays blind to review threads.
+    if (subjectType === "pull") {
+      for (const comment of reviewComments.get(number) ?? []) record(comment.body, comment.login);
+    }
+    return { texts, mentions };
+  };
+}
+
+/** Who reviewed each pull, for `reviewed-by:`. */
+function reviewerLogins(bucket: RepoStore): Map<number, string[]> {
+  const reviewedBy = new Map<number, string[]>();
+  for (const review of bucket.reviews.list()) {
+    const logins = reviewedBy.get(review.pullNumber) ?? [];
+    logins.push(review.author.login);
+    reviewedBy.set(review.pullNumber, logins);
+  }
+  return reviewedBy;
+}
+
+/** The repository a search would show, or undefined when it is gone or unreadable. */
+async function searchableRepository(
+  ctx: GraphQLContext,
+  key: string,
+): Promise<RepoObject | undefined> {
+  let repo;
+  try {
+    repo = await ctx.deps.enroute.getRepository(key);
+  } catch {
+    return undefined;
+  }
+  const meta = metaFor(ctx.deps, key, repo, ctx.claims);
+  if (!canRead(contextAccess(ctx), key, meta)) return undefined;
+  return repoObject(ctx, meta, repo);
+}
+
+/**
+ * `first`/`after` over one already-ordered list, in the shape `SearchResultItemConnection`
+ * advertises. `gh` does not paginate a search, but a cursor that round-trips costs nothing.
+ */
+function searchConnection(
+  nodes: Array<Record<string, unknown>>,
+  first: number,
+  offset: number,
+): Record<string, unknown> {
+  const page = nodes.slice(offset, offset + first);
+  return {
+    // Every match, not the page: that is what GitHub counts and what `gh search` prints.
+    issueCount: nodes.length,
+    nodes: page,
+    edges: page.map((node, index) => ({ cursor: cursorOf(offset + index), node })),
+    pageInfo: {
+      hasNextPage: nodes.length > offset + first,
+      hasPreviousPage: offset > 0,
+      endCursor: page.length > 0 ? cursorOf(offset + page.length - 1) : null,
+      startCursor: page.length > 0 ? cursorOf(offset) : null,
+    },
+  };
+}
+
 export function createGraphQLSchema(): GraphQLSchema {
   const schema = buildSchema(SDL);
 
@@ -2052,127 +2166,128 @@ export function createGraphQLSchema(): GraphQLSchema {
     return repositoryObject(context as GraphQLContext, args.owner, args.name);
   };
 
+  /**
+   * D27: one grammar. `gh status` sends `assignee:@me state:open archived:false`, so the
+   * same parser REST uses decides what matches and `compareSubjects` decides the order.
+   * The hand-rolled matcher that stood here recognised `review-requested:` and then
+   * returned an empty page, and folded `mentions:` into nothing — which is why the same
+   * query answered over REST and not over GraphQL.
+   */
   field(schema, "Query", "search").resolve = async (
     _source,
-    args: { query: string; type: "ISSUE" | "REPOSITORY" | "USER"; first?: number },
+    args: {
+      query: string;
+      type: "ISSUE" | "REPOSITORY" | "USER";
+      first?: number;
+      after?: string;
+    },
     context,
   ) => {
     const ctx = context as GraphQLContext;
-    const filters = {
-      repo: "",
-      state: "",
-      author: "",
-      assignee: "",
-      label: "",
-      milestone: "",
-      pr: false,
-      issue: false,
-      reviewRequested: false,
-    };
-    for (const part of args.query.split(/\s+/)) {
-      const [qualifier, ...rest] = part.split(":");
-      const value = rest.join(":");
-      if (qualifier === "repo") filters.repo = value;
-      else if (qualifier === "state") filters.state = value;
-      else if (qualifier === "author") {
-        filters.author = value === "@me" ? ctx.claims.login : value;
-      } else if (qualifier === "assignee") {
-        filters.assignee = value === "@me" ? ctx.claims.login : value;
-      } else if (qualifier === "label") filters.label = value;
-      else if (qualifier === "milestone") filters.milestone = value;
-      else if (qualifier === "is" && value === "pr") filters.pr = true;
-      else if (qualifier === "is" && value === "issue") filters.issue = true;
-      else if (qualifier === "review-requested") filters.reviewRequested = true;
+    const query = parseSearchQuery(args.query);
+    const viewer = ctx.claims.login;
+    const first = Math.max(1, Math.min(100, args.first ?? 10));
+    const offset = offsetOf(args.after);
+
+    if (args.type === "REPOSITORY") {
+      // Repository search keeps the order the registry gives and narrows only on `repo:`:
+      // `gh repo list` reads this field and sends no other qualifier.
+      const repositories: Array<Record<string, unknown>> = [];
+      for (const key of ctx.deps.registry.keys()) {
+        if (!searchRepoAllowed(query, key)) continue;
+        const repo = await searchableRepository(ctx, key);
+        if (repo) repositories.push(repo as never);
+      }
+      return searchConnection(repositories, first, offset);
     }
 
-    const nodes: Array<Record<string, unknown>> = [];
-    const limit = Math.max(1, Math.min(100, args.first ?? 10));
-    if (filters.reviewRequested) {
-      return {
-        issueCount: 0,
-        nodes: [],
-        edges: [],
-        pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
-      };
-    }
+    if (args.type !== "ISSUE") return searchConnection([], first, offset);
+
+    const matched: Array<{ node: Record<string, unknown>; subject: SearchSubject }> = [];
 
     for (const key of ctx.deps.registry.keys()) {
-      if (filters.repo && key !== filters.repo) continue;
-      let repo;
-      try {
-        repo = await ctx.deps.enroute.getRepository(key);
-      } catch {
-        continue;
+      if (!searchRepoAllowed(query, key)) continue;
+      const repoValue = await searchableRepository(ctx, key);
+      if (!repoValue) continue;
+
+      const bucket = ctx.deps.store.repo(key);
+      const threadOf = discussionOf(bucket, viewer);
+      const reviewedBy = reviewerLogins(bucket);
+      const milestones = new Map(
+        bucket.milestones.list().map((item) => [item.number, item.title]),
+      );
+
+      // An "issue" search returns both kinds unless `is:` narrows it, exactly as REST does.
+      for (const issue of bucket.issues.list()) {
+        const thread = threadOf("issue", issue.number);
+        const bodyMentions =
+          issue.author.login.toLowerCase() === viewer.toLowerCase()
+            ? []
+            : mentionedLogins(issue.body);
+        const subject: SearchSubject = {
+          kind: "issue",
+          repo: key,
+          archived: repoValue.isArchived,
+          title: issue.title,
+          body: issue.body,
+          comments: thread.texts,
+          state: issue.state,
+          author: issue.author.login,
+          assignees: issue.assignees,
+          labels: issue.labels,
+          // An issue without a milestone is answerable ("none"), unlike a pull request,
+          // which has no milestone field at all.
+          milestone: issue.milestone === undefined ? "" : (milestones.get(issue.milestone) ?? ""),
+          milestoneNumber: issue.milestone ?? 0,
+          mentions: [...bodyMentions, ...thread.mentions],
+          createdAt: issue.createdAt,
+          updatedAt: issue.updatedAt,
+          commentCount: thread.texts.length,
+        };
+        if (!matchesSearchQuery(query, subject, { viewer })) continue;
+        matched.push({ node: issueObject(ctx, repoValue, issue, bucket) as never, subject });
       }
-      const meta = metaFor(ctx.deps, key, repo, ctx.claims);
-      if (!canRead(contextAccess(ctx), key, meta)) continue;
-      const repoObjectValue = repoObject(ctx, meta, repo);
 
-      if (args.type === "REPOSITORY") {
-        nodes.push(repoObjectValue as never);
-      } else if (args.type === "ISSUE") {
-        const bucket = ctx.deps.store.repo(key);
-
-        // A GitHub "issue" search returns both kinds unless `is:` narrows it, and the
-        // qualifiers gh sends (`assignee:`, `label:`, `milestone:`) have to be honoured
-        // or `gh issue list --assignee @me` would quietly return everything.
-        if (!filters.pr) {
-          for (const issue of bucket.issues.list()) {
-            if (filters.author && issue.author.login !== filters.author) continue;
-            if (filters.state && filters.state !== "all" && issue.state !== filters.state) {
-              continue;
-            }
-            if (filters.assignee && !issue.assignees.includes(filters.assignee)) continue;
-            if (filters.label && !issue.labels.includes(filters.label)) continue;
-            if (filters.milestone) {
-              const wanted = bucket.milestones
-                .list()
-                .find(
-                  (milestone) =>
-                    milestone.title === filters.milestone ||
-                    String(milestone.number) === filters.milestone,
-                );
-              if (!wanted || issue.milestone !== wanted.number) continue;
-            }
-            nodes.push(issueObject(ctx, repoObjectValue, issue, bucket) as never);
-            if (nodes.length >= limit) break;
-          }
-        }
-
-        if (!filters.issue && nodes.length < limit) {
-          for (const pull of bucket.pulls.list()) {
-            if (filters.author && pull.author.login !== filters.author) continue;
-            if (filters.state && filters.state !== "all" && pull.state !== filters.state) {
-              continue;
-            }
-            // The same lists the label and assignee resolvers report, so a pull that
-            // `gh pr list --json labels` shows is also the one `--label` finds.
-            const names = (pull as { labels?: string[] }).labels ?? [];
-            const people = (pull as { assignees?: string[] }).assignees ?? pull.requestedReviewers ?? [];
-            if (filters.assignee && !people.includes(filters.assignee)) continue;
-            if (filters.label && !names.includes(filters.label)) continue;
-            // Pulls carry no milestone in this model, so that filter can never match.
-            if (filters.milestone) continue;
-            nodes.push(pullObject(ctx, repoObjectValue, pull) as never);
-            if (nodes.length >= limit) break;
-          }
-        }
+      for (const pull of bucket.pulls.list()) {
+        const thread = threadOf("pull", pull.number);
+        const bodyMentions =
+          pull.author.login.toLowerCase() === viewer.toLowerCase()
+            ? []
+            : mentionedLogins(pull.body);
+        const subject: SearchSubject = {
+          kind: "pull",
+          repo: key,
+          archived: repoValue.isArchived,
+          title: pull.title,
+          body: pull.body,
+          comments: thread.texts,
+          state: pull.state,
+          draft: pull.draft,
+          author: pull.author.login,
+          // The projection may predate these fields, so the record's own answer wins and
+          // an absent list means "nobody", never "search everything".
+          labels: pull.labels ?? [],
+          assignees: pull.assignees ?? [],
+          requestedReviewers: pull.requestedReviewers ?? [],
+          reviewedBy: reviewedBy.get(pull.number) ?? [],
+          mentions: [...bodyMentions, ...thread.mentions],
+          createdAt: pull.createdAt,
+          updatedAt: pull.updatedAt,
+          commentCount: thread.texts.length,
+        };
+        if (!matchesSearchQuery(query, subject, { viewer })) continue;
+        matched.push({ node: pullObject(ctx, repoValue, pull) as never, subject });
       }
-      if (nodes.length >= limit) break;
     }
 
-    const page = nodes.slice(0, limit);
-    return {
-      issueCount: page.length,
-      nodes: page,
-      edges: page.map((node, index) => ({ cursor: String(index), node })),
-      pageInfo: {
-        hasNextPage: nodes.length > limit,
-        hasPreviousPage: false,
-        endCursor: page.length ? String(page.length - 1) : null,
-        startCursor: page.length ? "0" : null,
-      },
-    };
+    // One sort, shared with REST: `sort:updated-desc` is the default in both, so the first
+    // row of `gh status` and of `/search/issues` is the same record.
+    matched.sort((left, right) => compareSubjects(query, left.subject, right.subject));
+    return searchConnection(
+      matched.map((entry) => entry.node),
+      first,
+      offset,
+    );
   };
 
   field(schema, "Repository", "owner").resolve = (source, _args, context) => {
@@ -3134,6 +3249,19 @@ export function createGraphQLSchema(): GraphQLSchema {
       updatedAt: now,
     };
     repoStore.pulls.put(pull, 0);
+
+    // `gh pr create` comes through here, not through the REST route, so a `pull_request`
+    // pipeline has to start from this path too or the command every reviewer uses would
+    // open a pull request with no check on it.
+    await createPullRequestTrigger(ctx.deps)({
+      repoKey: repo.key,
+      number,
+      headRef,
+      headSha,
+      baseRef,
+      baseSha,
+    });
+
     return {
       pullRequest: pullObject(ctx, repo, pull),
       clientMutationId: input.clientMutationId ?? null,

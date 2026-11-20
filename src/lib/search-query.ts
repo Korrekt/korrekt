@@ -24,6 +24,7 @@ export const SEARCH_QUALIFIERS = [
   "label",
   "milestone",
   "repo",
+  "archived",
   "org",
   "user",
   "type",
@@ -215,6 +216,12 @@ export interface SearchSubject {
   /** `open`, `closed` or `merged`, as the projection spells them. */
   state?: string;
   draft?: boolean;
+  /**
+   * A fact about the repository the record lives in, not about the record. It is here
+   * because `gh status` sends `archived:false` in every section's query; leaving the
+   * qualifier unknown would fold it into the free text and match nothing at all.
+   */
+  archived?: boolean;
   author?: string;
   assignees?: string[];
   labels?: string[];
@@ -379,6 +386,14 @@ function testClause(
     }
     case "repo":
       return subject.repo === undefined ? undefined : subject.repo.toLowerCase() === value;
+    case "archived": {
+      // Nothing but `true`/`false` is an answer; anything else cannot be checked, and a
+      // subject that cannot answer matches nothing rather than everything.
+      if (subject.archived === undefined) return undefined;
+      if (value === "true") return subject.archived;
+      if (value === "false") return !subject.archived;
+      return undefined;
+    }
     case "org":
     case "user": {
       // The owner segment is the namespace. The projection does not record whether it
