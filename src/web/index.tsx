@@ -284,6 +284,61 @@ interface RepoJson {
   permissions?: { push?: boolean };
 }
 
+/**
+ * What a reader can act on, in the words the status supports.
+ *
+ * "Not found" is a claim about the world, and it is false whenever the API refused
+ * (401/403 — D31 is explicit that a credential-less request is challenged, not told the
+ * repository is missing) or never answered (502). 500 is the other 5xx: Korrekt did get
+ * an answer and could not understand it. None of the 5xx copy may suggest the repository
+ * does not exist, because none of them knows.
+ */
+function errorCopy(input: {
+  status: number;
+  message?: string;
+  permission?: string;
+}): { status: number; message: string } {
+  const detail = input.message?.trim();
+
+  switch (input.status) {
+    case 401:
+      return {
+        status: 401,
+        message:
+          "Your session is no longer accepted, so this page cannot be shown. Sign in " +
+          "again to continue.",
+      };
+    case 403: {
+      const permission = input.permission
+        ? ` This needs the "${input.permission}" permission.`
+        : "";
+      return {
+        status: 403,
+        message: `Your account does not have permission to do that.${permission}${
+          detail ? ` ${detail}` : ""
+        }`,
+      };
+    }
+    case 502:
+      return {
+        status: 502,
+        message:
+          "The forge could not be reached, so nothing could be checked. The address may " +
+          "well be right — the Git backend behind it did not answer. This is often " +
+          "temporary; try again in a moment.",
+      };
+    case 500:
+      return {
+        status: 500,
+        message:
+          "The forge answered, but the answer could not be read. Nothing was changed by " +
+          "this request. Try again, and tell an operator if it keeps happening.",
+      };
+    default:
+      return { status: input.status, message: detail || "Not found." };
+  }
+}
+
 export function createWeb(deps: WebDeps): Hono {
   const web = new Hono();
   const oidcState = createSealedStore(deps.sessionSecret);
@@ -424,6 +479,46 @@ export function createWeb(deps: WebDeps): Hono {
     );
   });
 
+  /**
+   * A failure the page must not paper over.
+   *
+   * A 5xx means nothing could be checked. Left as `undefined` it reached the route as
+   * "there is no such thing", which is how an Enroute outage rendered as "Repository not
+   * found". Thrown instead, it reaches `web.onError`, which renders the status it
+   * carried.
+   */
+  class UpstreamAnswer extends Error {
+    readonly status: number;
+
+    constructor(answer: { status: number; message?: string }) {
+      super(answer.message ?? `the API answered ${answer.status}`);
+      this.name = "UpstreamAnswer";
+      this.status = answer.status;
+    }
+  }
+
+  /**
+   * An API answer, with the status it actually carried.
+   *
+   * The helper used to reduce every failure to `undefined`, so a route could not tell a
+   * 404 ("there is no such repository") from a 403 ("not yours") or a 502 ("the forge
+   * never answered"). Those are different sentences to a reader, and only one of them is
+   * ever true.
+   */
+  type ApiAnswer<T> =
+    | { ok: true; status: number; data: T }
+    | { ok: false; status: number; message?: string; permission?: string };
+
+  /**
+   * The last refusal the API gave this request. `fail` reads it because a route's
+   * message is a guess made from `undefined`/`!ok`: "Repository not found." is what a
+   * 404 means, and it is a lie when the answer was 401 or 403.
+   */
+  const refusals = new WeakMap<
+    Request,
+    { status: number; message?: string; permission?: string }
+  >();
+
   async function apiCall(
     c: WebContext,
     path: string,
@@ -433,9 +528,38 @@ export function createWeb(deps: WebDeps): Hono {
     const cookie = c.req.header("cookie");
     if (cookie) headers.set("cookie", cookie);
 
-    return deps.api.fetch(
-      new Request(`http://internal${path}`, { ...init, headers }),
-    );
+    let response: Response;
+    try {
+      response = await deps.api.fetch(
+        new Request(`http://internal${path}`, { ...init, headers }),
+      );
+    } catch (error) {
+      // The API is in-process, so a throw here is a call that never answered at all —
+      // an outage, not a missing thing. 502 is the honest answer, and it keeps the page
+      // from inventing a 404.
+      log.error("the API could not be called", { path, error });
+      return new Response(JSON.stringify({ message: "The API could not be reached." }), {
+        status: 502,
+        headers: { "content-type": "application/json; charset=utf-8" },
+      });
+    }
+
+    if (!response.ok) {
+      // A clone, because the route still gets to read the body; error bodies are small
+      // JSON. Keeping them is what lets the page name the permission the API refused on
+      // instead of inventing its own explanation.
+      const body = (await response
+        .clone()
+        .json()
+        .catch(() => ({}))) as { message?: unknown; permission?: unknown };
+      refusals.set(c.req.raw, {
+        status: response.status,
+        ...(typeof body.message === "string" ? { message: body.message } : {}),
+        ...(typeof body.permission === "string" ? { permission: body.permission } : {}),
+      });
+    }
+
+    return response;
   }
 
   /**
@@ -456,13 +580,47 @@ export function createWeb(deps: WebDeps): Hono {
     });
   }
 
+  async function apiAnswer<T>(
+    c: WebContext,
+    path: string,
+    init: RequestInit = {},
+  ): Promise<ApiAnswer<T>> {
+    const response = await apiCall(c, path, init);
+
+    if (response.ok) {
+      // 204 carries no body at all, and an empty one is not a failure.
+      if (response.status === 204) {
+        return { ok: true, status: response.status, data: undefined as T };
+      }
+      try {
+        return { ok: true, status: response.status, data: (await response.json()) as T };
+      } catch {
+        // An answer that cannot be parsed is not an answer. Reporting it as a 404 would
+        // repeat the bug this shape exists to end.
+        return { ok: false, status: 500, message: "the answer was not JSON" };
+      }
+    }
+
+    const refusal = refusals.get(c.req.raw) ?? { status: response.status };
+    return { ok: false, ...refusal };
+  }
+
+  /**
+   * A page's usual read.
+   *
+   * A 4xx stays `undefined`: most routes use it for an optional part of a page (a README
+   * that is not there, a list the caller may not see) and already know what to render.
+   * A 5xx throws, because "the forge could not answer" must never reach a route that
+   * would turn it into "not found".
+   */
   async function apiJson<T>(
     c: WebContext,
     path: string,
   ): Promise<T | undefined> {
-    const response = await apiCall(c, path);
-    if (!response.ok) return undefined;
-    return (await response.json()) as T;
+    const answer = await apiAnswer<T>(c, path);
+    if (answer.ok) return answer.data;
+    if (answer.status >= 500) throw new UpstreamAnswer(answer);
+    return undefined;
   }
 
   // The session is the browser's identity, and asking the API (`/user`) on every page
@@ -479,10 +637,30 @@ export function createWeb(deps: WebDeps): Hono {
     return value;
   }
 
+  function renderError(
+    c: WebContext,
+    status: number,
+    message: string,
+    props: { title?: string; viewer?: { login: string } | null },
+  ): Response | Promise<Response> {
+    c.status(status as never);
+    return c.render(<ErrorPage status={status} message={message} />, props);
+  }
+
   /**
    * A page that says "404" must arrive as a 404. `c.render` writes a 200 for every page
    * a matched route returns, so a "not found" served that way is a success as far as
    * monitoring, `curl -f` and `gh` are concerned.
+   *
+   * The copy has to agree with the status too. A route asking for "not found" after a
+   * failed read is repeating a guess made from `undefined`, so when the API's own answer
+   * was a refusal that answer wins — with one deliberate exception. An anonymous visitor
+   * is not presenting an identity at all: the API challenges every credential-less
+   * request (D31), so there is nothing to tell them that GitHub's 404 does not say more
+   * plainly, and public browsing must not turn into "sign in first". A browser that *did*
+   * present a session the API refused, or was refused a permission, is a different
+   * thing: it is told to sign in, or that it may not, and never that the repository does
+   * not exist.
    */
   function fail(
     c: WebContext,
@@ -490,8 +668,23 @@ export function createWeb(deps: WebDeps): Hono {
     message: string,
     props: { title?: string; viewer?: { login: string } | null } = {},
   ): Response | Promise<Response> {
-    c.status(status as never);
-    return c.render(<ErrorPage status={status} message={message} />, props);
+    const refusal = refusals.get(c.req.raw);
+    const presented = Boolean(cookieValue(c.req.header("cookie"), "korrekt_session"));
+    const refused =
+      status === 404 && refusal
+        ? refusal.status === 403 || (refusal.status === 401 && presented)
+        : false;
+    const page = errorCopy(
+      refused && refusal
+        ? refusal
+        : {
+            status,
+            message,
+            ...(refusal?.permission ? { permission: refusal.permission } : {}),
+          },
+    );
+
+    return renderError(c, page.status, page.message, props);
   }
 
   // Send the browser back where the button was, but never to another host: an open
@@ -4274,11 +4467,23 @@ export function createWeb(deps: WebDeps): Hono {
   );
 
   web.onError((error, c) => {
+    if (error instanceof UpstreamAnswer) {
+      // A 5xx is an outage, not a bug in this route: the API was asked and could not
+      // answer. It is still the operator's business, so it is still logged.
+      log.error("the API could not answer", { status: error.status, error });
+      return fail(c, error.status, error.message, {
+        title: "Unavailable",
+        viewer: null,
+      });
+    }
     log.error("unhandled web error", { error });
-    return fail(c, 500, "Something went wrong.", {
-      title: "Server error",
-      viewer: null,
-    });
+    return renderError(
+      c,
+      500,
+      "Something went wrong on this page. Nothing was changed by this request; try " +
+        "again, and tell an operator if it keeps happening.",
+      { title: "Server error", viewer: null },
+    );
   });
 
   return web;

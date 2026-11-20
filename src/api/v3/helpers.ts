@@ -7,6 +7,7 @@ import type { TokenClaims } from "../../enroute/hooks/token";
 import type { SessionService } from "../../auth/session";
 import type { Actor, AuditAction, RepositoryMeta, Store } from "../../store/types";
 import { clientIp, clientUserAgent, recordAudit } from "../../lib/audit";
+import { log } from "../../lib/logger";
 import type { EnrouteRepository } from "../../enroute/api/repository";
 import type { WebhookDispatcher } from "../../webhooks/deliver";
 import type { MergeQueueService } from "../../policy/merge-queue";
@@ -209,9 +210,19 @@ export async function loadRepo(
   try {
     repo = await deps.enroute.getRepository(key);
   } catch (error) {
-    if (error instanceof EnrouteError && error.code === 5) {
-      deps.registry.noteDeleted(key);
-      return notFound(c, "Not Found");
+    if (error instanceof EnrouteError) {
+      if (error.code === 5) {
+        deps.registry.noteDeleted(key);
+        return notFound(c, "Not Found");
+      }
+      // UNAVAILABLE/DEADLINE_EXCEEDED mean Enroute never answered. That is "I cannot
+      // check", and answering it as 404 is how a forge outage becomes "repository not
+      // found" on every page. 502 says the request was fine and the thing behind Korrekt
+      // was not, which is the only claim this path can actually support.
+      if (error.code === 14 || error.code === 4) {
+        log.error("the Git backend could not be reached", { key, error });
+        return upstreamUnavailable(c);
+      }
     }
     throw error;
   }
@@ -225,7 +236,9 @@ export async function loadRepo(
   }
 
   if (access === "write" && !canWrite(accessOf(c), key)) {
-    return forbidden(c, "You do not have write access to this repository.");
+    // The permission travels as data as well as prose so a client that renders the
+    // refusal (the web tier does) can name it without parsing an English sentence.
+    return forbidden(c, "You do not have write access to this repository.", "push");
   }
 
   return { key, owner, name, meta, repo, claims };
@@ -500,14 +513,40 @@ export function apiError(
   );
 }
 
+/**
+ * The status for "the thing behind me did not answer".
+ *
+ * 502 belongs to the proxy that could not reach its upstream, which is exactly what
+ * happens when Enroute is down: the request was fine, the forge was not. It is kept
+ * distinct from 404 ("there is no such repository") and from 500 ("Korrekt could not
+ * understand an answer it did receive"), because a page has to say which it is.
+ */
+export const UPSTREAM_UNAVAILABLE = 502;
+
+export function upstreamUnavailable(
+  c: ApiContext,
+  message = "The Git backend could not be reached",
+): Response {
+  return apiError(c, UPSTREAM_UNAVAILABLE, message);
+}
+
 export function unauthorized(c: ApiContext): Response {
   c.header("WWW-Authenticate", 'Bearer realm="korrekt"');
   c.header("X-OAuth-Scopes", "repo, read:user, user:email");
   return apiError(c, 401, "Requires authentication");
 }
 
-export function forbidden(c: ApiContext, message = "Forbidden"): Response {
-  return apiError(c, 403, message);
+export function forbidden(
+  c: ApiContext,
+  message = "Forbidden",
+  permission?: string,
+): Response {
+  return apiError(
+    c,
+    403,
+    message,
+    permission === undefined ? {} : { permission },
+  );
 }
 
 export function notFound(c: ApiContext, message = "Not Found"): Response {
