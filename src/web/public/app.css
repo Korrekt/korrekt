@@ -1488,3 +1488,33 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .run-steps { margin: 0.35rem 0 0; padding-left: 1.2rem; }
 .run-steps code { font-size: 0.9375rem; }
 .runs-board .col-repo code { font-size: 0.9375rem; }
+
+/* Personal dashboards */
+.dashboard-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+}
+.dashboard-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 2px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+.dashboard-tab:hover { color: var(--text); border-color: var(--muted); text-decoration: none; }
+.dashboard-tab.active {
+  color: var(--on-brand);
+  background: var(--brand);
+  border-color: var(--brand);
+  font-weight: 800;
+}
+.dashboard-tab .count { font-weight: 600; opacity: 0.8; }
+.dashboard-tab.active .count { opacity: 1; }
+.dashboard-board .col-repo { white-space: nowrap; }

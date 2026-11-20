@@ -4219,3 +4219,132 @@ export function RunPage(props: {
     </>
   );
 }
+
+export interface DashboardItem {
+  repo: string;
+  number: number;
+  title: string;
+  state: string;
+  kind: "issue" | "pull";
+  labels: Array<{ name: string; color: string }>;
+  updatedAt: number;
+}
+
+/**
+ * Your issues, or your pull requests, across every repository you can read.
+ *
+ * GitHub splits this into several pages; one page with tabs answers the same question and
+ * keeps the counts visible, which is the part people actually use.
+ */
+export function DashboardPage(props: {
+  kind: "issues" | "pulls";
+  tabs: Array<{ id: string; label: string; count: number }>;
+  active: string;
+  state: string;
+  items: DashboardItem[];
+  viewer: string | null;
+}) {
+  const noun = props.kind === "issues" ? "issue" : "pull request";
+  const href = (view: string, state: string) => {
+    const query = new URLSearchParams({ view });
+    if (state !== "open") query.set("state", state);
+    return `/${props.kind}?${query.toString()}`;
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={props.kind === "issues" ? "Your issues" : "Your pull requests"}
+        description={`${noun[0]!.toUpperCase()}${noun.slice(1)}s across every repository you can read.`}
+      />
+
+      <nav class="dashboard-tabs" aria-label="Views">
+        {props.tabs.map((tab) => (
+          <a
+            class={tab.id === props.active ? "dashboard-tab active" : "dashboard-tab"}
+            href={href(tab.id, props.state)}
+            aria-current={tab.id === props.active ? "page" : undefined}
+          >
+            {tab.label}
+            <span class="count">{tab.count}</span>
+          </a>
+        ))}
+      </nav>
+
+      <div class="state-tabs">
+        <a class={props.state === "open" ? "state-tab active" : "state-tab"} href={href(props.active, "open")}>
+          Open
+        </a>
+        <a class={props.state === "closed" ? "state-tab active" : "state-tab"} href={href(props.active, "closed")}>
+          Closed
+        </a>
+      </div>
+
+      {props.items.length === 0 ? (
+        <Empty>
+          <p>Nothing here.</p>
+          <p class="muted">
+            {props.active === "assigned"
+              ? `You have no ${props.state} ${noun}s assigned.`
+              : props.active === "created"
+                ? `You have not opened a ${props.state} ${noun} yet.`
+                : props.active === "review"
+                  ? "No review is waiting on you."
+                  : `Nobody has mentioned you in a ${props.state} ${noun}.`}
+          </p>
+        </Empty>
+      ) : (
+        <table class="issue-board dashboard-board">
+          <caption class="visually-hidden">
+            {props.state} {noun}s, {props.active}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">
+                <span class="visually-hidden">State</span>
+              </th>
+              <th scope="col">{props.kind === "issues" ? "Issue" : "Pull request"}</th>
+              <th scope="col" class="col-repo">Repository</th>
+              <th scope="col" class="col-updated">Updated</th>
+            </tr>
+          </thead>
+          <tbody>
+            {props.items.map((item) => (
+              <tr>
+                <td class="col-state">
+                  <span class={`issue-state ${item.state === "open" ? "open" : "closed"}`}>
+                    <span aria-hidden="true">
+                      {item.state === "open" ? "◉" : item.state === "merged" ? "⤵" : "✓"}
+                    </span>
+                    <span class="visually-hidden">{item.state}</span>
+                  </span>
+                </td>
+                <td class="col-issue">
+                  <a
+                    class="issue-title"
+                    href={`/${item.repo}/${item.kind === "issue" ? "issues" : "pull"}/${item.number}`}
+                  >
+                    {item.title}
+                  </a>
+                  <span class="issue-number muted">#{item.number}</span>
+                  <div class="issue-labels">
+                    {item.labels.map((label) => (
+                      <span class="label-chip" style={`--label:#${label.color}`}>
+                        {label.name}
+                      </span>
+                    ))}
+                  </div>
+                </td>
+                <td class="col-repo">{item.repo}</td>
+                <td class="col-updated">
+                  {/* Store timestamps are seconds; the component formats milliseconds. */}
+                  <RelativeTime value={item.updatedAt * 1000} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}

@@ -29,10 +29,12 @@ import {
   AdminPage,
   AuditLogPage,
   EmailSettingsPage,
+  DashboardPage,
   GroupIssuesPage,
   RunPage,
   RunsPage,
   SessionsPage,
+  type DashboardItem,
   type RunSummary,
   NotificationSettingsPage,
   AppearancePage,
@@ -1460,6 +1462,131 @@ export function createWeb(deps: WebDeps): Hono {
     );
   });
 
+
+  /**
+   * The personal dashboards (P14). Read from the store rather than by looping over the
+   * REST issue list: the visible repositories come from the API (one access decision per
+   * repository), and then a projection read is cheaper and can see comments, which the
+   * list endpoint does not include.
+   */
+  async function dashboard(
+    c: WebContext,
+    kind: "issues" | "pulls",
+    login: string,
+  ): Promise<Response | undefined> {
+    const repos =
+      (await apiJson<RepoJson[]>(c, "/user/repos?per_page=100"))?.map((repo) => repo.full_name) ?? [];
+    const state = c.req.query("state") === "closed" ? "closed" : "open";
+    const view = c.req.query("view") ?? (kind === "issues" ? "assigned" : "review");
+
+    const mentions = (repoKey: string, subjectType: "issue" | "pull", number: number) =>
+      deps.deps.store
+        .repo(repoKey)
+        .comments.list()
+        .some(
+          (comment) =>
+            comment.subjectType === subjectType &&
+            comment.subjectNumber === number &&
+            comment.author.login !== login &&
+            new RegExp(`@${login}\\b`, "i").test(comment.body),
+        );
+
+    const items: DashboardItem[] = [];
+    const counts: Record<string, number> = {};
+    const openOnly = state === "open";
+
+    for (const repoKey of repos) {
+      const repo = deps.deps.store.repo(repoKey);
+      const labels = new Map(repo.labels.list().map((label) => [label.name, label.color]));
+
+      const entries =
+        kind === "issues"
+          ? repo.issues.list().map((issue) => ({
+              number: issue.number,
+              title: issue.title,
+              state: issue.state as string,
+              author: issue.author.login,
+              assignees: issue.assignees,
+              labels: issue.labels.map((name) => ({
+                name,
+                color: labels.get(name) ?? "888888",
+              })),
+              updatedAt: issue.updatedAt,
+            }))
+          : repo.pulls.list().map((pull) => ({
+              number: pull.number,
+              title: pull.title,
+              state: pull.state as string,
+              author: pull.author.login,
+              assignees: pull.requestedReviewers ?? [],
+              labels: [] as Array<{ name: string; color: string }>,
+              updatedAt: pull.updatedAt,
+            }));
+
+      for (const entry of entries) {
+        const matches: Record<string, boolean> = {
+          assigned: entry.assignees.some((login_) => login_.toLowerCase() === login.toLowerCase()),
+          created: entry.author.toLowerCase() === login.toLowerCase(),
+          mentioned: mentions(repoKey, kind === "issues" ? "issue" : "pull", entry.number),
+        };
+        if (kind === "pulls") matches.review = matches.assigned === true;
+
+        // Counts are for the current state filter, so a tab never promises more than it
+        // shows.
+        for (const [name, hit] of Object.entries(matches)) {
+          if (!hit) continue;
+          if (openOnly !== (entry.state === "open")) continue;
+          counts[name] = (counts[name] ?? 0) + 1;
+        }
+
+        if (!matches[view]) continue;
+        if (openOnly !== (entry.state === "open")) continue;
+
+        items.push({
+          repo: repoKey,
+          number: entry.number,
+          title: entry.title,
+          state: entry.state,
+          kind: kind === "issues" ? "issue" : "pull",
+          labels: entry.labels,
+          updatedAt: entry.updatedAt,
+        });
+      }
+    }
+
+    items.sort((left, right) => right.updatedAt - left.updatedAt);
+
+    const tabs =
+      kind === "issues"
+        ? [
+            { id: "assigned", label: "Assigned", count: counts.assigned ?? 0 },
+            { id: "created", label: "Created", count: counts.created ?? 0 },
+            { id: "mentioned", label: "Mentioned", count: counts.mentioned ?? 0 },
+          ]
+        : [
+            { id: "review", label: "Review requested", count: counts.review ?? 0 },
+            { id: "created", label: "Created", count: counts.created ?? 0 },
+            { id: "mentioned", label: "Mentioned", count: counts.mentioned ?? 0 },
+          ];
+
+    c.render;
+    return c.render(
+      <DashboardPage kind={kind} tabs={tabs} active={view} state={state} items={items} viewer={login} />,
+      { title: kind === "issues" ? "Your issues" : "Your pull requests", viewer: { login } },
+    );
+  }
+
+  web.get("/issues", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    return (await dashboard(c, "issues", login)) as Response;
+  });
+
+  web.get("/pulls", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    return (await dashboard(c, "pulls", login)) as Response;
+  });
 
   web.get("/notifications", async (c) => {
     const login = await viewer(c);
