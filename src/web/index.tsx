@@ -4,6 +4,7 @@ import { Hono, type Context } from "hono";
 import { jsxRenderer } from "hono/jsx-renderer";
 
 import { canRead, canWrite, type ApiDeps, type ApiEnv } from "../api/v3/helpers";
+import { isValidRefName } from "../api/v3/git-data";
 import { isGroupAdmin as isGroupAdminAccess } from "../api/v3/teams";
 import { accessFromClaims, canRead as canReadAccess, isAdmin as isAdminAccess, type Access } from "../policy/access";
 import { ANONYMOUS_CLAIMS } from "../auth/authenticate";
@@ -61,7 +62,6 @@ import {
   IssueListPage,
   IssuePage,
   LabelsPage,
-  ListPage,
   LoginPage,
   MergeQueuePage,
   MilestonesPage,
@@ -69,8 +69,12 @@ import {
   NewIssuePage,
   NewPullPage,
   PickIssueRepoPage,
+  NewRefPage,
   NewReleasePage,
   NewRepoPage,
+  ComparePage,
+  DeleteRefPage,
+  RefsPage,
   NotificationsPage,
   ProfilePage,
   ReleasesPage,
@@ -78,6 +82,7 @@ import {
   PullPage,
   RepoPage,
   RepoSettingsPage,
+  refPath,
   SecurityPage,
   SettingsProfilePage,
   StatusPage,
@@ -282,6 +287,14 @@ interface RepoJson {
   viewer_starred?: boolean;
   viewer_watching?: boolean;
   permissions?: { push?: boolean };
+}
+
+/** A branch or tag as `/repos/:key/branches` and `/tags` describe it. */
+interface RefJson {
+  name: string;
+  commit: { sha: string };
+  /** Only branches carry this: a protection rule covers the ref. */
+  protected?: boolean;
 }
 
 /**
@@ -4411,22 +4424,19 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
-    const branches =
-      (await apiJson<Array<{ name: string; commit: { sha: string } }>>(
-        c,
-        `/repos/${key}/branches`,
-      )) ?? [];
+    const branches = (await apiJson<RefJson[]>(c, `/repos/${key}/branches`)) ?? [];
 
     if (!repo) return c.notFound();
     return c.render(
-      <ListPage
+      <RefsPage
         repo={repo}
-        active="branches"
-        title="Branches"
-        items={branches.map((branch) => ({
+        kind="branch"
+        canWrite={repo.permissions?.push === true}
+        refs={branches.map((branch) => ({
           name: branch.name,
-          href: `/${key}/tree/${branch.name}`,
-          meta: branch.commit.sha.slice(0, 7),
+          sha: branch.commit.sha,
+          isDefault: branch.name === repo.default_branch,
+          protected: branch.protected === true,
         }))}
       />,
       { title: "Branches", viewer: login ? { login } : null },
@@ -4437,25 +4447,338 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
-    const tags =
-      (await apiJson<Array<{ name: string; commit: { sha: string } }>>(
-        c,
-        `/repos/${key}/tags`,
-      )) ?? [];
+    const tags = (await apiJson<RefJson[]>(c, `/repos/${key}/tags`)) ?? [];
 
     if (!repo) return c.notFound();
     return c.render(
-      <ListPage
+      <RefsPage
         repo={repo}
-        active="tags"
-        title="Tags"
-        items={tags.map((tag) => ({
+        kind="tag"
+        canWrite={repo.permissions?.push === true}
+        refs={tags.map((tag) => ({
           name: tag.name,
-          href: `/${key}/tree/${tag.name}`,
-          meta: tag.commit.sha.slice(0, 7),
+          sha: tag.commit.sha,
         }))}
       />,
       { title: "Tags", viewer: login ? { login } : null },
+    );
+  });
+
+  // ── creating, comparing and deleting refs ───────────────────────────────
+  //
+  // A branch or tag name is a path (`feature/widgets`), so the routes that name one take
+  // a wildcard and decode it segment by segment. Every write goes to `/api/v3` (D19):
+  // the compare view reads `/compare`, the forms post to `/git/refs`, and a refusal is
+  // the API's status and sentence rather than a guess made here.
+
+  /** The ref named by the rest of the path after `…/branches/` or `…/tags/`. */
+  function refSuffix(c: WebContext, area: "branches" | "tags"): string {
+    const marker = `/${c.req.param("owner")}/${c.req.param("repo")}/${area}/`;
+    const index = c.req.path.indexOf(marker);
+    if (index === -1) return "";
+    return c.req.path
+      .slice(index + marker.length)
+      .split("/")
+      .map((part) => decodeURIComponent(part))
+      .join("/");
+  }
+
+  /** Everything a new ref may start from: the branches and tags the API lists. */
+  async function refSources(c: WebContext, key: string) {
+    const [branches, tags] = await Promise.all([
+      apiJson<RefJson[]>(c, `/repos/${key}/branches`),
+      apiJson<RefJson[]>(c, `/repos/${key}/tags`),
+    ]);
+    return {
+      branches: branches ?? [],
+      tags: tags ?? [],
+      sources: [
+        ...(branches ?? []).map((branch) => ({
+          name: branch.name,
+          sha: branch.commit.sha,
+          group: "branch" as const,
+        })),
+        ...(tags ?? []).map((tag) => ({
+          name: tag.name,
+          sha: tag.commit.sha,
+          group: "tag" as const,
+        })),
+      ],
+    };
+  }
+
+  /**
+   * Why a name is not a refname, in words a person can act on.
+   *
+   * `isValidRefName` is the API's authority and the last word below; this only names the
+   * rule that was broken first, because the API's own "That ref name is not valid." is
+   * the whole answer to a question the reader did not know they were asking.
+   */
+  function refNameProblem(kind: "branch" | "tag", name: string): string | undefined {
+    const noun = kind === "branch" ? "branch" : "tag";
+    if (name === "") return `A ${noun} name is required.`;
+    if (/[\x00-\x20\x7f~^:?*[\\]/.test(name)) {
+      return `A ${noun} name may not contain spaces, control characters, or any of ~ ^ : ? * [ \\ .`;
+    }
+    if (name.includes("..")) return `A ${noun} name may not contain "..".`;
+    if (name.includes("@{")) return `A ${noun} name may not contain "@{".`;
+    if (name.includes("//")) return `A ${noun} name may not contain "//".`;
+    if (name.startsWith("/")) return `A ${noun} name may not start with "/".`;
+    if (name.endsWith("/")) return `A ${noun} name may not end with "/".`;
+    if (name.endsWith(".")) return `A ${noun} name may not end with ".".`;
+    if (name.split("/").some((segment) => segment.endsWith(".lock"))) {
+      return `No part of a ${noun} name may end with ".lock".`;
+    }
+    if (name.split("/").some((segment) => segment.startsWith("."))) {
+      return `No part of a ${noun} name may start with ".".`;
+    }
+    const refname = `refs/${kind === "branch" ? "heads" : "tags"}/${name}`;
+    if (!isValidRefName(refname)) return `That is not a valid ${noun} name.`;
+    return undefined;
+  }
+
+  const showNewRef =
+    (kind: "branch" | "tag") => async (c: WebContext) => {
+      const login = await viewer(c);
+      if (!login) return c.redirect("/login", 303);
+      const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+      const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+      if (!repo) {
+        return fail(c, 404, "Repository not found.", {
+          title: "Not found",
+          viewer: { login },
+        });
+      }
+      const { sources } = await refSources(c, key);
+      const source = c.req.query("source");
+      return c.render(
+        <NewRefPage
+          repo={repo}
+          kind={kind}
+          sources={sources}
+          {...(source ? { source } : {})}
+        />,
+        { title: `New ${kind}`, viewer: { login } },
+      );
+    };
+
+  const createRef =
+    (kind: "branch" | "tag") => async (c: WebContext) => {
+      const login = await viewer(c);
+      if (!login) return c.redirect("/login", 303);
+      const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+      const area = kind === "branch" ? "branches" : "tags";
+      const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+      if (!repo) {
+        return fail(c, 404, "Repository not found.", {
+          title: "Not found",
+          viewer: { login },
+        });
+      }
+
+      const form = await c.req.parseBody();
+      const name = String(form.name ?? "").trim();
+      const source = String(form.source ?? "").trim();
+      const { sources } = await refSources(c, key);
+
+      const refuse = (error: string) => {
+        // 422, not 500 and not a stack trace: the name was wrong, and the form says how.
+        c.status(422);
+        return c.render(
+          <NewRefPage
+            repo={repo}
+            kind={kind}
+            sources={sources}
+            name={name}
+            source={source}
+            error={error}
+          />,
+          { title: `New ${kind}`, viewer: { login } },
+        );
+      };
+
+      const problem = refNameProblem(kind, name);
+      if (problem) return refuse(problem);
+
+      const from = sources.find((candidate) => candidate.name === source);
+      if (!from) {
+        return refuse(`There is no branch or tag called "${source}" in this repository.`);
+      }
+
+      const refname = `refs/${kind === "branch" ? "heads" : "tags"}/${name}`;
+      const response = await apiCall(c, `/repos/${key}/git/refs`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ref: refname, sha: from.sha }),
+      });
+      if (!response.ok) {
+        const answer = (await response.json().catch(() => ({}))) as { message?: string };
+        return fail(c, response.status, answer.message ?? `Could not create the ${kind}.`, {
+          title: `New ${kind}`,
+          viewer: { login },
+        });
+      }
+      return c.redirect(`/${key}/${area}`, 303);
+    };
+
+  const showDeleteRef =
+    (kind: "branch" | "tag") => async (c: WebContext) => {
+      const login = await viewer(c);
+      if (!login) return c.redirect("/login", 303);
+      const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+      const area = kind === "branch" ? "branches" : "tags";
+      const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+      if (!repo) {
+        return fail(c, 404, "Repository not found.", {
+          title: "Not found",
+          viewer: { login },
+        });
+      }
+
+      const suffix = refSuffix(c, area);
+      const name = suffix.endsWith("/delete")
+        ? suffix.slice(0, -"/delete".length)
+        : "";
+      if (name === "") return c.notFound();
+
+      const refs = await refSources(c, key);
+      const row = (kind === "branch" ? refs.branches : refs.tags).find(
+        (candidate) => candidate.name === name,
+      );
+      if (!row) {
+        return fail(c, 404, `There is no ${kind} called "${name}".`, {
+          title: "Not found",
+          viewer: { login },
+        });
+      }
+
+      return c.render(
+        <DeleteRefPage
+          repo={repo}
+          kind={kind}
+          ref={{
+            name: row.name,
+            sha: row.commit.sha,
+            isDefault: kind === "branch" && row.name === repo.default_branch,
+            protected: row.protected === true,
+          }}
+        />,
+        { title: `Delete ${kind}`, viewer: { login } },
+      );
+    };
+
+  const deleteRef =
+    (kind: "branch" | "tag") => async (c: WebContext) => {
+      const login = await viewer(c);
+      if (!login) return c.redirect("/login", 303);
+      const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+      const area = kind === "branch" ? "branches" : "tags";
+
+      const suffix = refSuffix(c, area);
+      const name = suffix.endsWith("/delete") ? suffix.slice(0, -"/delete".length) : "";
+      if (name === "") return c.notFound();
+
+      const form = await c.req.parseBody();
+      if (String(form.confirm ?? "") !== "1") {
+        // A delete that arrived without the confirmation is a mistake, not an outage:
+        // nothing was attempted, and the status says the request was incomplete.
+        return fail(c, 422, "Confirm the deletion first. Nothing was deleted.", {
+          title: `Delete ${kind}`,
+          viewer: { login },
+        });
+      }
+
+      // `/git/refs/heads/x`: the API takes the name without the leading `refs/`, exactly as
+      // GitHub spells the endpoint, and rebuilds it for Enroute.
+      const response = await apiCall(
+        c,
+        `/repos/${key}/git/refs/${kind === "branch" ? "heads" : "tags"}/${refPath(name)}`,
+        { method: "DELETE" },
+      );
+      if (!response.ok) {
+        const answer = (await response.json().catch(() => ({}))) as { message?: string };
+        return fail(c, response.status, answer.message ?? `Could not delete the ${kind}.`, {
+          title: `Delete ${kind}`,
+          viewer: { login },
+        });
+      }
+      return c.redirect(`/${key}/${area}`, 303);
+    };
+
+  for (const kind of ["branch", "tag"] as const) {
+    const area = kind === "branch" ? "branches" : "tags";
+    web.get(`/:owner/:repo/${area}/new`, showNewRef(kind));
+    web.post(`/:owner/:repo/${area}/new`, createRef(kind));
+    web.get(`/:owner/:repo/${area}/*`, showDeleteRef(kind));
+    web.post(`/:owner/:repo/${area}/*`, deleteRef(kind));
+  }
+
+  /**
+   * `base...head`, read through `/repos/:key/compare` — the same resource `gh` uses, so
+   * the browser and the CLI cannot disagree about what differs between two refs.
+   */
+  web.get("/:owner/:repo/compare/*", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) {
+      return fail(c, 404, "Repository not found.", {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
+    const marker = `/${c.req.param("owner")}/${c.req.param("repo")}/compare/`;
+    const index = c.req.path.indexOf(marker);
+    const spec = (
+      index === -1
+        ? ""
+        : c.req.path
+            .slice(index + marker.length)
+            .split("/")
+            .map((part) => decodeURIComponent(part))
+            .join("/")
+    ).replace(/\.(diff|patch)$/, "");
+    const [base, head] = spec.split("...");
+    if (!base || !head) {
+      return fail(c, 404, "A comparison needs two refs: base...head.", {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
+    const comparison = await apiJson<{
+      status: string;
+      ahead_by: number;
+      total_commits: number;
+      commits: Array<{
+        sha: string;
+        commit: { message: string; author: { name: string; date: string } };
+      }>;
+      files: Array<{ filename: string; status: string }>;
+    }>(c, `/repos/${key}/compare/${spec}`);
+    if (!comparison) {
+      return fail(c, 404, "Could not compare those refs.", {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
+    return c.render(
+      <ComparePage
+        repo={repo}
+        base={base}
+        head={head}
+        status={comparison.status}
+        ahead={comparison.ahead_by ?? comparison.total_commits ?? 0}
+        commits={comparison.commits ?? []}
+        files={comparison.files ?? []}
+        canWrite={repo.permissions?.push === true}
+      />,
+      {
+        title: `${base}...${head}`,
+        viewer: login ? { login } : null,
+      },
     );
   });
 

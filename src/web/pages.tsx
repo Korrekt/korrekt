@@ -2099,28 +2099,327 @@ export function BlamePage(props: {
   );
 }
 
-export function ListPage(props: {
+/**
+ * A branch or tag name is a path, not a segment: `feature/widgets` has to survive a URL
+ * and a form action unchanged, and every page that links to one builds it this way.
+ */
+export function refPath(name: string): string {
+  return name.split("/").map(encodeURIComponent).join("/");
+}
+
+export interface RefRow {
+  name: string;
+  sha: string;
+  /** The repository's default branch, which cannot be deleted while it holds the title. */
+  isDefault?: boolean;
+  /** A protection rule covers this ref; the delete page says what that means for it. */
+  protected?: boolean;
+}
+
+/**
+ * Branches and tags, with the labels a reader needs *before* acting: which one is the
+ * default (so which one this repository promises to keep) and which are protected. The
+ * actions are plain links and forms, so the page works with JavaScript off (D22).
+ */
+export function RefsPage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
-  active: string;
-  title: string;
-  items: Array<{ name: string; href: string; meta?: string }>;
+  kind: "branch" | "tag";
+  refs: RefRow[];
+  canWrite: boolean;
 }) {
+  const base = `/${props.repo.full_name}`;
+  const area = props.kind === "branch" ? "branches" : "tags";
+  const noun = props.kind === "branch" ? "branch" : "tag";
+  const defaultBranch = props.repo.default_branch ?? "main";
+
   return (
     <>
-      <RepoHeader repo={props.repo} active={props.active} />
-      <h1>{props.title}</h1>
-      {props.items.length === 0 ? (
+      <RepoHeader repo={props.repo} active={area} />
+      <div class="list-heading">
+        <h1>{props.kind === "branch" ? "Branches" : "Tags"}</h1>
+        {props.canWrite ? (
+          <a class="button primary" href={`${base}/${area}/new`}>
+            New {noun}
+          </a>
+        ) : null}
+      </div>
+      <p class="muted">
+        {props.kind === "branch"
+          ? `The default branch is ${defaultBranch}, and it cannot be deleted. Deleting ` +
+            "another branch removes the ref; the commits stay in the repository."
+          : "A tag is a fixed name for a commit. Deleting one leaves the commit — and any " +
+            "release pointing at it — untouched."}
+      </p>
+      {props.refs.length === 0 ? (
         <Empty>Nothing here yet.</Empty>
       ) : (
         <ul class="simple-list">
-          {props.items.map((item) => (
+          {props.refs.map((ref) => (
             <li>
-              <a href={item.href}>{item.name}</a>
-              {item.meta ? <span class="muted"> {item.meta}</span> : null}
+              <div>
+                <a href={`${base}/tree/${refPath(ref.name)}`}>{ref.name}</a>
+                {ref.isDefault ? <span class="pill ref-default">Default</span> : null}
+                {ref.protected ? <span class="pill ref-protected">Protected</span> : null}
+                <div class="muted">
+                  <code>{ref.sha.slice(0, 7)}</code>
+                </div>
+              </div>
+              <div class="ref-actions">
+                {props.kind === "branch" && !ref.isDefault ? (
+                  <a
+                    class="button small"
+                    href={`${base}/compare/${refPath(defaultBranch)}...${refPath(ref.name)}`}
+                  >
+                    Compare
+                  </a>
+                ) : null}
+                {props.canWrite && !ref.isDefault ? (
+                  <a
+                    class="button small danger"
+                    href={`${base}/${area}/${refPath(ref.name)}/delete`}
+                  >
+                    Delete
+                  </a>
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>
       )}
+    </>
+  );
+}
+
+/**
+ * The create form. `error` is a sentence the route derived from the API's rule, not a
+ * thrown exception: a refused name comes back to the same form with the reason attached.
+ */
+export function NewRefPage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  kind: "branch" | "tag";
+  sources: Array<{ name: string; group: "branch" | "tag" }>;
+  name?: string;
+  source?: string;
+  error?: string;
+}) {
+  const base = `/${props.repo.full_name}`;
+  const area = props.kind === "branch" ? "branches" : "tags";
+  const noun = props.kind === "branch" ? "branch" : "tag";
+  const chosen = props.source ?? props.repo.default_branch;
+
+  return (
+    <>
+      <RepoHeader repo={props.repo} active={area} />
+      <div class="auth-card wide">
+        <h1>New {noun}</h1>
+        <p class="muted">
+          {props.kind === "branch"
+            ? "A branch starts at an existing commit. Pick the branch or tag to start from."
+            : "A tag names a commit for good. Pick the branch or tag whose tip to tag."}
+        </p>
+        {props.error ? (
+          <p class="flash error" role="alert">
+            {props.error}
+          </p>
+        ) : null}
+        <form method="post" action={`${base}/${area}/new`} class="stack">
+          <label>
+            {noun === "branch" ? "Branch name" : "Tag name"}
+            <input
+              name="name"
+              value={props.name ?? ""}
+              required
+              autocomplete="off"
+              placeholder={props.kind === "branch" ? "feature/widgets" : "v1.0.0"}
+            />
+          </label>
+          <label>
+            Source
+            <select name="source">
+              {(["branch", "tag"] as const).map((group) => (
+                <optgroup label={group === "branch" ? "Branches" : "Tags"}>
+                  {props.sources
+                    .filter((source) => source.group === group)
+                    .map((source) => (
+                      <option value={source.name} selected={source.name === chosen}>
+                        {source.name}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <button class="button primary" type="submit">
+            Create {noun}
+          </button>
+        </form>
+      </div>
+    </>
+  );
+}
+
+/**
+ * The confirmation before a ref disappears. A delete is reachable by a GET link, so the
+ * GET must not delete: this page states what the delete will do, and the form is what
+ * actually writes.
+ */
+export function DeleteRefPage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  kind: "branch" | "tag";
+  ref: RefRow;
+}) {
+  const base = `/${props.repo.full_name}`;
+  const area = props.kind === "branch" ? "branches" : "tags";
+  const noun = props.kind === "branch" ? "branch" : "tag";
+  const refname = `refs/${props.kind === "branch" ? "heads" : "tags"}/${props.ref.name}`;
+
+  return (
+    <>
+      <RepoHeader repo={props.repo} active={area} />
+      <div class="auth-card wide">
+        <h1>Delete {noun}</h1>
+        <p>
+          This deletes <code>{refname}</code> at <code>{props.ref.sha.slice(0, 7)}</code>.
+          The commits stay in the repository, but nothing points at them until another
+          branch or tag does. It cannot be undone from this page.
+        </p>
+        {props.ref.isDefault ? (
+          <p class="flash error">
+            This is the default branch. It cannot be deleted while it is the default:
+            choose another default branch first.
+          </p>
+        ) : null}
+        {props.ref.protected && !props.ref.isDefault ? (
+          <p class="console-warning">
+            A protection rule covers this {noun}. If it blocks deletions, the API will
+            refuse and this page will say so — nothing is deleted quietly.
+          </p>
+        ) : null}
+        <form
+          method="post"
+          action={`${base}/${area}/${refPath(props.ref.name)}/delete`}
+          class="stack"
+        >
+          <label class="check">
+            <input type="checkbox" name="confirm" value="1" required />I understand this
+            deletes the {noun}
+          </label>
+          <div class="button-row">
+            <button class="button danger" type="submit">
+              Delete {noun}
+            </button>
+            <a class="button" href={`${base}/${area}`}>
+              Cancel
+            </a>
+          </div>
+        </form>
+      </div>
+    </>
+  );
+}
+
+/**
+ * `base...head`: what a branch adds on top of another, as GitHub's compare view shows it.
+ * The pull-request form lives here with both refs already filled in, so "compare" turns
+ * into "propose" without retyping them.
+ */
+export function ComparePage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  base: string;
+  head: string;
+  status: string;
+  ahead: number;
+  commits: Array<{
+    sha: string;
+    commit: { message: string; author: { name: string; date: string } };
+  }>;
+  files: Array<{ filename: string; status: string }>;
+  canWrite: boolean;
+}) {
+  const base = `/${props.repo.full_name}`;
+  const same = props.status === "identical";
+
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="code" />
+      <div class="list-heading">
+        <h1>Comparing changes</h1>
+        <a class="button" href={`${base}/branches`}>
+          All branches
+        </a>
+      </div>
+      <p class="compare-heads">
+        <code>{props.base}</code> <span class="muted">...</span> <code>{props.head}</code>
+      </p>
+      <p class="muted">
+        {same
+          ? "These refs point at the same commit, so there is nothing to compare."
+          : props.status === "behind"
+            ? `${props.head} is behind ${props.base}: there are no new commits to take.`
+            : props.status === "diverged"
+              ? `${props.head} has diverged from ${props.base}: showing what it adds on top of the shared commit.`
+              : `${props.head} is ${props.ahead} commit${props.ahead === 1 ? "" : "s"} ahead of ${props.base}.`}
+      </p>
+
+      {same || props.ahead === 0 ? null : (
+        <div class="auth-card wide">
+          <h2>Open a pull request</h2>
+          <form method="post" action={`${base}/pulls`} class="stack">
+            <input type="hidden" name="base" value={props.base} />
+            <input type="hidden" name="head" value={props.head} />
+            <p class="muted">
+              From <code>{props.head}</code> into <code>{props.base}</code>.
+            </p>
+            <label>
+              Title
+              <input name="title" required placeholder="What does this change?" />
+            </label>
+            <label>
+              Description
+              <textarea name="body" rows={5} placeholder="Why does it change?" />
+            </label>
+            <button class="button primary" type="submit">
+              Compare &amp; pull request
+            </button>
+          </form>
+        </div>
+      )}
+
+      {props.commits.length > 0 ? (
+        <>
+          <h2>Commits</h2>
+          <ul class="commit-list">
+            {props.commits.map((commit) => (
+              <li>
+                <div>
+                  <a class="commit-title" href={`${base}/commit/${commit.sha}`}>
+                    {commit.commit.message.split("\n")[0]}
+                  </a>
+                  <span class="muted">
+                    {commit.commit.author.name} · {commit.commit.author.date.slice(0, 10)}
+                  </span>
+                </div>
+                <code class="sha">{commit.sha.slice(0, 7)}</code>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+
+      {props.files.length > 0 ? (
+        <>
+          <h2>Files changed</h2>
+          <ul class="changed-files">
+            {props.files.map((file) => (
+              <li>
+                <span class={`status ${file.status}`}>{file.status}</span>
+                <code>{file.filename}</code>
+                <span class="muted" />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </>
   );
 }

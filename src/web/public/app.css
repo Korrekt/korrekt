@@ -1866,3 +1866,15 @@ button.small {
 
 /* Drift an operator has to act on: the words say which, the colour repeats it. */
 .console-alert { color: var(--danger); font-weight: 700; }
+
+/* Refs: a branch or tag row says what the ref is — default, protected — before the reader
+   acts on it, and keeps the two actions from wrapping into the name. */
+.ref-actions { display: flex; align-items: center; gap: 0.5rem; }
+.ref-actions .button { white-space: nowrap; }
+.pill.ref-default { border-color: var(--ink); color: var(--ink); }
+.pill.ref-protected { border-color: var(--warning); color: var(--warning); }
+
+/* Compare: the two refs are the subject of the page, so they carry a heading's weight
+   instead of disappearing into the sentence that explains them. */
+.compare-heads { margin: 0.25rem 0 0; font-size: 1.125rem; }
+.compare-heads code { font-weight: 700; }

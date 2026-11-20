@@ -448,6 +448,50 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     );
   });
 
+  /**
+   * Deleting a branch or tag. An update with no new object id is Enroute's delete, and
+   * `UpdateRefs` is where D11 keeps deletions: a merge may never travel this route.
+   *
+   * Protection is checked here because `UpdateRefs` runs no `pre_receive`; without it the
+   * settings page would promise to block deletions the API then performs anyway. The
+   * default branch is left to Enroute's `REASON_DELETE_CURRENT`, which is a property of
+   * the repository rather than of a rule list.
+   */
+  api.delete("/repos/:owner/:repo/git/refs/*", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const refname = `refs/${restAfterRepoPath(c, "/git/refs")}`;
+    if (!isValidRefName(refname)) {
+      return unprocessable(c, "That ref name is not valid.");
+    }
+
+    const protections = deps.store.repo(loaded.key).protections.list();
+    const rule = protections.find((candidate) =>
+      candidate.pattern.endsWith("*")
+        ? refname.startsWith(candidate.pattern.slice(0, -1))
+        : candidate.pattern === refname,
+    );
+    if (rule?.blockDelete) {
+      return apiError(c, 422, `${refname} is protected: deletions are blocked.`);
+    }
+
+    let outcome;
+    try {
+      [outcome] = await deps.enroute.updateRefs(loaded.key, [{ refname }]);
+    } catch (error) {
+      if (error instanceof EnrouteError) {
+        return apiError(c, 422, `Enroute refused the deletion: ${error.message}`);
+      }
+      throw error;
+    }
+    if (outcome?.rejection) {
+      return apiError(c, 422, outcome.rejection.message || outcome.rejection.reason);
+    }
+
+    return c.body(null, 204);
+  });
+
   api.get("/repos/:owner/:repo/git/refs/*", refHandler);
   api.get("/repos/:owner/:repo/git/ref/*", refHandler);
 
