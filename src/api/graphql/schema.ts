@@ -2082,9 +2082,14 @@ export function createGraphQLSchema(): GraphQLSchema {
             if (filters.state && filters.state !== "all" && pull.state !== filters.state) {
               continue;
             }
-            // Pull requests carry none of these in this model; a filter that cannot be
-            // checked is a filter the record does not satisfy.
-            if (filters.assignee || filters.label || filters.milestone) continue;
+            // The same lists the label and assignee resolvers report, so a pull that
+            // `gh pr list --json labels` shows is also the one `--label` finds.
+            const names = (pull as { labels?: string[] }).labels ?? [];
+            const people = (pull as { assignees?: string[] }).assignees ?? pull.requestedReviewers ?? [];
+            if (filters.assignee && !people.includes(filters.assignee)) continue;
+            if (filters.label && !names.includes(filters.label)) continue;
+            // Pulls carry no milestone in this model, so that filter can never match.
+            if (filters.milestone) continue;
             nodes.push(pullObject(ctx, repoObjectValue, pull) as never);
             if (nodes.length >= limit) break;
           }
@@ -2128,10 +2133,14 @@ export function createGraphQLSchema(): GraphQLSchema {
     };
   };
 
-  field(schema, "Repository", "repositoryTopics").resolve = () => ({
-    nodes: [],
-    totalCount: 0,
-  });
+  field(schema, "Repository", "repositoryTopics").resolve = (source, _args, context) => {
+    const repo = source as RepoObject;
+    const topics = (context as GraphQLContext).deps.store.repositories.get(repo.key)?.topics ?? [];
+    return {
+      nodes: topics.map((name) => ({ __typename: "RepositoryTopic", name })),
+      totalCount: topics.length,
+    };
+  };
 
   for (const ownerType of ["User", "Organization"]) {
     const repoField = field(schema, ownerType, "repositories");
@@ -2863,14 +2872,82 @@ export function createGraphQLSchema(): GraphQLSchema {
     };
   };
 
-  field(schema, "PullRequest", "reviewRequests").resolve = () => ({ nodes: [], totalCount: 0 });
-  field(schema, "PullRequest", "assignees").resolve = () => userConnection([]);
-  field(schema, "PullRequest", "labels").resolve = () => labelConnection(null as never, "", []);
-  field(schema, "PullRequest", "comments").resolve = () => ({
-    nodes: [],
-    totalCount: 0,
-    pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
-  });
+  /**
+   * A pull's labels are read off the record and joined through the repository's label
+   * bucket, exactly as an issue's are. The empty answer is then "nothing on the record",
+   * not a constant that would keep saying so after the write path starts storing them.
+   */
+  const pullLabels = (ctx: GraphQLContext, pull: PullObject) => {
+    const storeRepo = ctx.deps.store.repo(pull.key);
+    const names = (storeRepo.pulls.get(String(pull.number)) as { labels?: string[] } | undefined)?.labels ?? [];
+    return names.map(
+      (name) =>
+        storeRepo.labels.get(name) ?? {
+          id: name,
+          name,
+          color: "ededed",
+          description: "",
+          version: 1,
+        },
+    );
+  };
+
+  field(schema, "PullRequest", "reviewRequests").resolve = (source, _args, context) => {
+    const pull = source as PullObject;
+    const ctx = context as GraphQLContext;
+    const record = ctx.deps.store.repo(pull.key).pulls.get(String(pull.number));
+    const logins = record?.requestedReviewers ?? [];
+    const teams = record?.requestedTeams ?? [];
+    const nodes = [
+      ...logins.map((login) => ({
+        // A reviewer is a person, even when the login also names a group (D32 routing).
+        requestedReviewer: { __typename: "User", id: nodeId("User", login), login, name: login },
+      })),
+      ...teams.map((id) => {
+        const [owner = id, slug = id] = id.split("/");
+        return {
+          requestedReviewer: {
+            __typename: "Team",
+            organization: { ...ownerObject(ctx, owner), __typename: "Organization" },
+            name: slug,
+            slug,
+          },
+        };
+      }),
+    ];
+    return { nodes, totalCount: nodes.length };
+  };
+
+  field(schema, "PullRequest", "assignees").resolve = (source, _args, context) => {
+    const pull = source as PullObject;
+    const ctx = context as GraphQLContext;
+    const record = ctx.deps.store.repo(pull.key).pulls.get(String(pull.number));
+    // The REST pull JSON answers `[]` here too: a record that names assignees wins, and
+    // otherwise the people the pull does name are the reviewers it is waiting on.
+    const assignees = (record as { assignees?: string[] } | undefined)?.assignees;
+    return userConnection(assignees ?? record?.requestedReviewers ?? []);
+  };
+
+  field(schema, "PullRequest", "labels").resolve = (source, args: { first?: number }, context) => {
+    const pull = source as PullObject;
+    const ctx = context as GraphQLContext;
+    return labelConnection(ctx, pull.key, pullLabels(ctx, pull), args.first);
+  };
+
+  field(schema, "PullRequest", "comments").resolve = (
+    source,
+    args: { first?: number; last?: number },
+    context,
+  ) => {
+    const pull = source as PullObject;
+    const ctx = context as GraphQLContext;
+    const comments = ctx.deps.store
+      .repo(pull.key)
+      .comments.list()
+      .filter((comment) => comment.subjectType === "pull" && comment.subjectNumber === pull.number)
+      .sort((left, right) => left.createdAt - right.createdAt);
+    return commentConnection(ctx, pull.key, comments, args);
+  };
   field(schema, "PullRequest", "reactionGroups").resolve = () => [];
   field(schema, "PullRequest", "projectCards").resolve = () => ({ nodes: [], totalCount: 0 });
   field(schema, "PullRequest", "milestone").resolve = () => null;

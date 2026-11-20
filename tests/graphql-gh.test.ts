@@ -314,4 +314,121 @@ describe("gh graphql coverage", () => {
     expect(data.search.issueCount).toBe(0);
     expect(data.search.edges).toEqual([]);
   });
+
+  test("pull request labels, assignees, review requests and comments resolve from records", async () => {
+    const context = fixture();
+    const bucket = context.deps.store.repo("acme/widgets");
+    bucket.labels.put(
+      {
+        id: "bug",
+        version: 1,
+        name: "bug",
+        color: "d73a4a",
+        description: "Something is broken",
+      },
+      0,
+    );
+
+    const seeded = bucket.pulls.get("7")!;
+    bucket.pulls.put(
+      { ...seeded, version: seeded.version + 1, requestedReviewers: ["monalisa"] },
+      seeded.version,
+    );
+    bucket.comments.put(
+      {
+        id: "comment-1",
+        version: 1,
+        subjectType: "pull",
+        subjectNumber: 7,
+        author: { sub: "user-2", login: "hubot" },
+        body: "Ready for review",
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    // The shapes `gh pr view --json labels,assignees,reviewRequests,comments` asks for.
+    const query = `query {
+      repository(owner: "acme", name: "widgets") {
+        pullRequest(number: 7) {
+          labels(first: 100) { nodes { name color description } totalCount }
+          assignees(first: 10) { nodes { login } totalCount }
+          reviewRequests(first: 10) {
+            nodes { requestedReviewer { __typename ... on User { login } } }
+            totalCount
+          }
+          comments(first: 100) {
+            nodes { author { login } body createdAt }
+            totalCount
+          }
+        }
+      }
+    }`;
+
+    const before = (await run(query, context)).repository.pullRequest;
+    // Nothing writes a pull's label list yet, so the empty answer is the record's answer.
+    expect(before.labels).toEqual({ nodes: [], totalCount: 0 });
+    expect(before.reviewRequests).toEqual({
+      nodes: [{ requestedReviewer: { __typename: "User", login: "monalisa" } }],
+      totalCount: 1,
+    });
+    // A pull carries no assignees of its own, so the people it names are the reviewers.
+    expect(before.assignees).toEqual({ nodes: [{ login: "monalisa" }], totalCount: 1 });
+    expect(before.comments).toEqual({
+      nodes: [
+        { author: { login: "hubot" }, body: "Ready for review", createdAt: "2023-11-14T22:13:20.000Z" },
+      ],
+      totalCount: 1,
+    });
+
+    const current = bucket.pulls.get("7")!;
+    // The projection is opaque JSON, so a record that does carry these lists is honoured
+    // rather than overwritten by a constant — which is what `gh pr list` was printing.
+    const withNames = {
+      ...current,
+      version: current.version + 1,
+      labels: ["bug"],
+      assignees: ["octocat"],
+    };
+    bucket.pulls.put(withNames, current.version);
+
+    const after = (await run(query, context)).repository.pullRequest;
+    expect(after.labels).toEqual({
+      nodes: [{ name: "bug", color: "d73a4a", description: "Something is broken" }],
+      totalCount: 1,
+    });
+    expect(after.assignees).toEqual({ nodes: [{ login: "octocat" }], totalCount: 1 });
+
+    // A filter that `gh pr list --label` sends has to find the same pull the list shows.
+    const search = await run(
+      `{ search(query: "repo:acme/widgets label:bug", type: ISSUE, first: 10) {
+        issueCount
+        nodes { ... on PullRequest { number } }
+      } }`,
+      context,
+    );
+    expect(search.search.issueCount).toBe(1);
+    expect(search.search.nodes).toEqual([{ number: 7 }]);
+  });
+
+  test("repository topics resolve from the projection", async () => {
+    const context = fixture();
+    const meta = context.deps.store.repositories.get("acme/widgets")!;
+    context.deps.store.repositories.put(
+      { ...meta, version: meta.version + 1, topics: ["forge", "git"] },
+      meta.version,
+    );
+
+    const data = await run(
+      `{ repository(owner: "acme", name: "widgets") {
+        repositoryTopics(first: 10) { nodes { name } totalCount }
+      } }`,
+      context,
+    );
+    expect(data.repository.repositoryTopics).toEqual({
+      nodes: [{ name: "forge" }, { name: "git" }],
+      totalCount: 2,
+    });
+  });
 });
