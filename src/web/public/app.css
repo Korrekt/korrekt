@@ -13,9 +13,14 @@
   --surface-3: #e5e5e5;
   --border: #d4d4d4;
   --border-strong: #a3a3a3;
+  /* Control boundaries and the focus ring need 3:1 against their surroundings
+     (WCAG 1.4.11); the decorative borders above do not have to. */
+  --control: #767676;
+  --focus: #0a0a0a;
   --accent: #0d74ce;
   --accent-soft: #e6f4fe;
   --success: #218358;
+  --success-solid: #218358;
   --success-bright: #30a46c;
   --success-soft: #e6f6eb;
   --danger: #ce2c31;
@@ -40,9 +45,12 @@
     --surface-3: #1f1f1f;
     --border: #262626;
     --border-strong: #404040;
+    --control: #8f8f8f;
+    --focus: #ffe629;
     --accent: #5eb1ef;
     --accent-soft: #102a43;
     --success: #30a46c;
+    --success-solid: #218358;
     --success-bright: #30a46c;
     --success-soft: #122b17;
     --danger: #e5484d;
@@ -246,7 +254,7 @@ button,
   gap: 0.5rem;
   min-height: 2.5rem;
   padding: 0.5rem 0.875rem;
-  border: 2px solid var(--border-strong);
+  border: 2px solid var(--control);
   background: var(--surface);
   color: var(--text);
   font: 700 0.9375rem/1.2 var(--font-sans);
@@ -277,7 +285,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -287,7 +295,7 @@ textarea {
   width: 100%;
   min-height: 2.75rem;
   padding: 0.6rem 0.75rem;
-  border: 2px solid var(--border-strong);
+  border: 2px solid var(--control);
   background: var(--surface);
   color: var(--text);
   font: 1rem/1.5 var(--font-sans);
@@ -403,7 +411,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   text-transform: uppercase;
   white-space: nowrap;
 }
-.pill.public { background: var(--success); border-color: var(--success); color: #ffffff; }
+.pill.public { background: var(--success-solid); border-color: var(--success-solid); color: #ffffff; }
 .pill.private { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 
 .state-pill {
@@ -417,7 +425,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
-.state-pill.open { background: var(--success); }
+.state-pill.open { background: var(--success-solid); }
 .state-pill.closed { background: var(--muted); color: var(--bg); }
 .state-pill.merged { background: var(--purple); color: #ffffff; }
 
@@ -447,7 +455,12 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   font-weight: 600;
 }
 .state-tab:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
-.state-tab.active { color: var(--ink); border-bottom-color: var(--brand); font-weight: 800; }
+.state-tab.active {
+  color: var(--on-brand);
+  background: var(--brand);
+  border-bottom-color: var(--brand);
+  font-weight: 800;
+}
 
 /* Issues sub-navigation and milestones */
 
@@ -459,7 +472,12 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   font-weight: 700;
 }
 .subnav-link:hover { color: var(--text); text-decoration: none; }
-.subnav-link.active { color: var(--ink); border-bottom-color: var(--brand); }
+.subnav-link.active {
+  color: var(--on-brand);
+  background: var(--brand);
+  border-bottom-color: var(--brand);
+  padding-inline: 0.5rem;
+}
 
 .panel {
   margin-bottom: 1.25rem;
@@ -506,6 +524,79 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .progress span { display: block; height: 100%; background: var(--brand); }
 .button-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* Accessibility helpers */
+
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -4rem;
+  z-index: 100;
+  padding: 0.6rem 1rem;
+  border: 2px solid var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 800;
+}
+.skip-link:focus { top: 0.75rem; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The sticky header must never cover the element a skip link or an anchor jumps to. */
+:target { scroll-margin-top: 6rem; }
+
+/* Page header */
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+.page-header h1 { margin: 0; font-size: 1.6rem; letter-spacing: -0.02em; }
+.page-description { margin: 0.4rem 0 0; max-width: 60ch; color: var(--muted); }
+.page-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+.status-message {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--border-strong);
+  border-left: 6px solid var(--brand);
+  background: var(--surface);
+  font-weight: 600;
+}
+
+/* Settings rail */
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  gap: 1.75rem;
+  align-items: start;
+}
+.settings-nav ul { display: grid; gap: 0.25rem; list-style: none; }
+.settings-link {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid transparent;
+  color: var(--muted);
+  font-weight: 700;
+}
+.settings-link:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
+.settings-link.active { color: var(--on-brand); border-left-color: var(--brand); background: var(--brand); }
+.settings-body > section + section { margin-top: 1.5rem; }
 
 /* Repository header and body */
 
@@ -565,7 +656,12 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   white-space: nowrap;
 }
 .tab:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
-.tab.active { color: var(--ink); border-bottom-color: var(--brand); font-weight: 800; }
+.tab.active {
+  color: var(--on-brand);
+  background: var(--brand);
+  border-bottom-color: var(--brand);
+  font-weight: 800;
+}
 .repo-body { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1.75rem; }
 .repo-main { min-width: 0; }
 .repo-sidebar h2,
@@ -674,7 +770,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
   font: 800 0.75rem/1.2 var(--font-mono);
   text-transform: uppercase;
 }
-.status.added { background: var(--success); color: #ffffff; }
+.status.added { background: var(--success-solid); color: #ffffff; }
 .status.removed { background: var(--danger); color: #ffffff; }
 .status.modified { background: var(--accent); color: #ffffff; }
 .commit-header h1 { margin-bottom: 0.25rem; }

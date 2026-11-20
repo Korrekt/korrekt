@@ -29,13 +29,18 @@ export function Layout(props: {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
-        <link rel="stylesheet" href="/assets/app.css?v=9" />
+        <link rel="stylesheet" href="/assets/app.css?v=11" />
       </head>
       <body class={props.bare ? "auth-body" : undefined}>
         {props.bare ? (
           props.children
         ) : (
           <>
+            {/* First in the tab order: a keyboard user should never tab through the
+                header to reach the page. */}
+            <a class="skip-link" href="#content">
+              Skip to content
+            </a>
             <header class="site-header">
               <a class="logo" href="/" aria-label="Korrekt home">
                 <span class="logo-mark">K</span>
@@ -51,7 +56,7 @@ export function Layout(props: {
                 />
               </form>
 
-              <nav class="header-nav">
+              <nav class="header-nav" aria-label="Account and workspace">
                 {props.viewer ? (
                   <>
                     <a href="/new">New</a>
@@ -75,9 +80,16 @@ export function Layout(props: {
               </nav>
             </header>
 
-            {props.flash ? <div class="flash">{props.flash}</div> : null}
+            {props.flash ? (
+              <div class="status-message" role="status">
+                {props.flash}
+              </div>
+            ) : null}
 
-            <main class="page">{props.children}</main>
+            {/* tabindex -1 lets the skip link move focus here, not just the scroll. */}
+            <main class="page" id="content" tabindex={-1}>
+              {props.children}
+            </main>
 
             <footer class="site-footer">
               <span>Korrekt</span>

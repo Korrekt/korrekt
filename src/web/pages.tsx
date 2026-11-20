@@ -47,13 +47,83 @@ export function Empty(props: { children: Child }) {
   return <div class="empty">{props.children}</div>;
 }
 
+export function PageHeader(props: {
+  title: string;
+  description?: string;
+  actions?: Child;
+}) {
+  return (
+    <div class="page-header">
+      <div>
+        <h1>{props.title}</h1>
+        {props.description ? <p class="page-description">{props.description}</p> : null}
+      </div>
+      {props.actions ? <div class="page-actions">{props.actions}</div> : null}
+    </div>
+  );
+}
+
+/**
+ * A confirmation after a redirect. `role="status"` is announced without stealing focus,
+ * which is the right behaviour for "saved" and the wrong one for an error the person
+ * must act on.
+ */
+export function StatusMessage(props: { children: Child }) {
+  return (
+    <div class="status-message" role="status">
+      {props.children}
+    </div>
+  );
+}
+
+export interface SettingsNavItem {
+  label: string;
+  href: string;
+  key: string;
+}
+
+export function SettingsLayout(props: {
+  title: string;
+  description?: string;
+  active: string;
+  items: SettingsNavItem[];
+  children: Child;
+}) {
+  return (
+    <>
+      <PageHeader title={props.title} description={props.description} />
+      <div class="settings-layout">
+        <nav class="settings-nav" aria-label="Settings">
+          <ul>
+            {props.items.map((item) => (
+              <li>
+                <a
+                  class={item.key === props.active ? "settings-link active" : "settings-link"}
+                  href={item.href}
+                  aria-current={item.key === props.active ? "page" : undefined}
+                >
+                  {item.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div class="settings-body">{props.children}</div>
+      </div>
+    </>
+  );
+}
+
 export function RepoHeader(props: { repo: RepoSummary; active: string }) {
   const base = `/${props.repo.full_name}`;
-  const tab = (name: string, href: string, label: string) => (
-    <a class={props.active === name ? "tab active" : "tab"} href={href}>
-      {label}
-    </a>
-  );
+  const tab = (name: string, href: string, label: string) => {
+    const active = props.active === name;
+    return (
+      <a class={active ? "tab active" : "tab"} href={href} aria-current={active ? "page" : undefined}>
+        {label}
+      </a>
+    );
+  };
 
   return (
     <div class="repo-header">
@@ -106,10 +176,15 @@ export function RepoHeader(props: { repo: RepoSummary; active: string }) {
 export function HomePage(props: { repos: RepoSummary[]; viewer: string | null }) {
   return (
     <div class="home">
-      <div class="home-heading">
-        <h1>Repositories</h1>
-        {props.viewer ? <a class="button primary" href="/new">New repository</a> : null}
-      </div>
+      <PageHeader
+        title="Repositories"
+        description={
+          props.viewer
+            ? "Everything you can read, newest activity first."
+            : "Public repositories. Sign in to see the ones your groups grant."
+        }
+        actions={props.viewer ? <a class="button primary" href="/new">New repository</a> : null}
+      />
 
       {props.repos.length === 0 ? (
         <Empty>
@@ -273,7 +348,7 @@ export function TokensPage(props: {
 }) {
   return (
     <div class="settings">
-      <h1>Access tokens</h1>
+      <PageHeader title="Access tokens" />
       <p class="muted">
         A token is the Git password and the <code>gh</code> token. It is shown once and
         never stored; revoking it records its identifier.
@@ -423,7 +498,7 @@ export function BlobPage(props: {
         </div>
       ) : (
         <div class="code-view">
-          <table>
+          <table role="presentation">
             <tbody>
               {lines.map((line, index) => (
                 <tr>
@@ -541,7 +616,7 @@ export function BlamePage(props: {
         <span class="muted">blame</span>
       </div>
       <div class="code-view blame-view">
-        <table>
+        <table role="presentation">
           <tbody>
             {props.lines.map((line) => (
               <tr>
@@ -646,11 +721,18 @@ export function IssueNav(props: {
   base: string;
   active: "issues" | "labels" | "milestones";
 }) {
-  const link = (key: "issues" | "labels" | "milestones", label: string, href: string) => (
-    <a class={props.active === key ? "subnav-link active" : "subnav-link"} href={href}>
-      {label}
-    </a>
-  );
+  const link = (key: "issues" | "labels" | "milestones", label: string, href: string) => {
+    const active = props.active === key;
+    return (
+      <a
+        class={active ? "subnav-link active" : "subnav-link"}
+        href={href}
+        aria-current={active ? "page" : undefined}
+      >
+        {label}
+      </a>
+    );
+  };
 
   return (
     <nav class="subnav" aria-label="Issues">
@@ -946,6 +1028,10 @@ export function LabelsPage(props: {
     <>
       <RepoHeader repo={props.repo} active="issues" />
       <IssueNav base={base} active="labels" />
+      <PageHeader
+        title="Labels"
+        description="Labels are how a repository names its work. They appear on issues and pull requests."
+      />
       {props.canWrite ? (
         <details class="panel">
           <summary class="button">New label</summary>
@@ -1051,6 +1137,10 @@ export function MilestonesPage(props: {
     <>
       <RepoHeader repo={props.repo} active="issues" />
       <IssueNav base={base} active="milestones" />
+      <PageHeader
+        title="Milestones"
+        description="A milestone groups issues towards a date or a release."
+      />
       <div class="list-heading">
         <div class="state-tabs">
           {tab("open", "Open")}
@@ -1749,12 +1839,15 @@ export interface NotificationThread {
 export function NotificationsPage(props: { threads: NotificationThread[] }) {
   return (
     <div class="settings">
-      <div class="list-heading">
-        <h1>Notifications</h1>
-        <form method="post" action="/notifications/read-all">
-          <button class="button" type="submit">Mark all as read</button>
-        </form>
-      </div>
+      <PageHeader
+        title="Notifications"
+        description="Assignments, reviews, mentions and merges that involve you."
+        actions={
+          <form method="post" action="/notifications/read-all">
+            <button class="button" type="submit">Mark all as read</button>
+          </form>
+        }
+      />
       {props.threads.length === 0 ? (
         <Empty>No notifications.</Empty>
       ) : (
@@ -1809,7 +1902,7 @@ export function SearchPage(props: {
 }) {
   return (
     <div>
-      <h1>Search results for “{props.query}”</h1>
+      <PageHeader title={`Search results for “${props.query}”`} />
       <h2>Code</h2>
       {props.code && props.code.length > 0 ? (
         <ul class="simple-list">
@@ -1893,12 +1986,15 @@ export function ReleasesPage(props: {
   return (
     <>
       <RepoHeader repo={props.repo} active="releases" />
-      <div class="list-heading">
-        <h1>Releases</h1>
-        <a class="button primary" href={`/${props.repo.full_name}/releases/new`}>
-          New release
-        </a>
-      </div>
+      <PageHeader
+        title="Releases"
+        description="Tagged versions with notes and binary assets."
+        actions={
+          <a class="button primary" href={`/${props.repo.full_name}/releases/new`}>
+            New release
+          </a>
+        }
+      />
       {props.releases.length === 0 ? (
         <Empty>No releases yet.</Empty>
       ) : (
@@ -1994,7 +2090,10 @@ export function AdminPage(props: {
 }) {
   return (
     <div class="settings">
-      <h1>Admin</h1>
+      <PageHeader
+        title="Admin"
+        description="The health of this installation, its repositories and its tokens."
+      />
       <div class="stat-grid">
         <div class="stat"><strong>{props.status.repositories}</strong><span>repositories</span></div>
         <div class="stat"><strong>{props.status.registry.repositories}</strong><span>in the registry</span></div>

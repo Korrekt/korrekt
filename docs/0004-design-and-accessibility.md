@@ -1,0 +1,111 @@
+# 0004 — Design and accessibility
+
+- **Status:** living document. Update it when a token, a component or a check changes.
+- **Applies to:** every page in `src/web`. `src/web/public/app.css` is the single
+  stylesheet; there is no framework and no build step (D22).
+
+## The look
+
+Monochrome field, one signal colour, thick rules, square corners. It reads as a tool,
+not a dashboard: black and white do the work, yellow says "this is the thing".
+
+| Rule | Value | Why |
+|---|---|---|
+| Signal colour | Yellow 9 `#FFE629` | The only saturated colour. Used for the current section, the primary action and "pressed" states. |
+| Surfaces | White, and `#0A0A0A` / `#141414` in dark | No gradients, no soft shadows. |
+| Borders | 2px minimum, 3px for current-state rules | A 1px rule disappears at 200% zoom and on a projector. |
+| Corners | 0 radius, enforced with `border-radius: 0 !important` | Part of the identity; also removes a class of inconsistent components. |
+| Type | 16px body, 15px chrome, 12px floor, unitless line-height | Below 12px, small caps in the mono face stop being readable. |
+
+## Tokens and measured contrast
+
+Contrast is measured against the surface the text actually sits on. Ratios are WCAG 2.x
+values; the requirement is 4.5:1 for normal text, 3:1 for large text and for the
+boundaries that identify a control (1.4.11).
+
+### Light
+
+| Pair | Ratio | Use |
+|---|---|---|
+| `--text` `#171717` on `--bg` `#FFFFFF` | 17.93:1 | Body copy |
+| `--ink` `#0A0A0A` on `#FFFFFF` | 19.80:1 | Headings |
+| `--muted` `#525252` on `#FFFFFF` | 7.81:1 | Secondary copy |
+| `--faint` `#737373` on `#FFFFFF` | 4.74:1 | Timestamps, placeholders |
+| `--accent` `#0D74CE` on `#FFFFFF` | 4.77:1 | Links |
+| white on `--success-solid` `#218358` | 4.72:1 | Public badge, open state, added lines |
+| `--danger` `#CE2C31` on `#FFFFFF` | 5.21:1 | Destructive actions |
+| `--on-brand` `#0A0A0A` on `--brand` `#FFE629` | 15.65:1 | Primary buttons, current tab |
+| `--control` `#767676` on `#FFFFFF` | 4.54:1 | Input, select, textarea and button borders |
+| `--focus` `#0A0A0A` | 19.80:1 | Focus ring |
+
+### Dark
+
+| Pair | Ratio | Use |
+|---|---|---|
+| `--text` `#F5F5F5` on `--bg` `#000000` | 19.26:1 | Body copy |
+| `--text` `#F5F5F5` on `--surface` `#0A0A0A` | 18.16:1 | Copy inside cards |
+| `--muted` `#A3A3A3` on `--surface` `#0A0A0A` | 7.85:1 | Secondary copy |
+| `--accent` `#5EB1EF` on `#000000` | 9.01:1 | Links |
+| white on `--success-solid` `#218358` | 4.72:1 | Badges stay on the darker green; the bright `#30A46C` is text-only |
+| `--danger` `#E5484D` on `#000000` | 5.37:1 | Destructive actions |
+| `--control` `#8F8F8F` on `#0A0A0A` | 6.12:1 | Control borders |
+| `--focus` `#FFE629` | 15.65:1 | Focus ring |
+
+Two consequences worth remembering:
+
+- **Yellow is never text on white.** `#FFE629` on white is 1.26:1. The current tab is a
+  yellow *fill* with ink text, not a yellow underline, for the same reason: an underline
+  would be a 1.26:1 indicator.
+- **The bright green is for text, the dark green is for fills.** White on `#30A46C` is
+  3.16:1 and fails; on `#218358` it is 4.72:1. `--success` (text) and `--success-solid`
+  (fill) are separate tokens so this cannot drift.
+
+## Keyboard and focus
+
+- The first focusable element on every page is **Skip to content**, which moves focus to
+  `<main id="content" tabindex="-1">`, not merely the scroll position.
+- Focus is visible everywhere: a 2px `--focus` ring with 2px offset. Dark mode uses the
+  yellow ring; light mode uses ink.
+- `:target` carries `scroll-margin-top: 6rem` so the sticky header never covers the
+  element an anchor names (2.4.11).
+- Every control is at least 24x24 CSS px (2.5.8); the default button is 40px tall and an
+  input is 44px.
+- Nothing requires a pointer. Disclosure widgets are native `<details>`, filters are
+  links, and every form posts without JavaScript.
+- Verification is `PageHeader`/`StatusMessage`-free of traps and disclosures: `role="status"`
+  announces "saved" without stealing focus; errors the person must act on stay inline
+  next to the field.
+
+## Structure
+
+- One `<h1>` per page, set by `PageHeader`; sections use `<h2>`.
+- Landmarks: `header`, `nav aria-label="Account and workspace"`, `main`, `footer`, and the
+  repository tab strip and Issues sub-nav as labelled `nav` elements with
+  `aria-current="page"` on the current link.
+- Code listings use `<table role="presentation">`: the rows are lines, not data.
+- Forms always render a visible `<label>`; placeholders are examples, never the label.
+- Status is never colour alone: the merge box, the review state and the issue state all
+  carry words.
+
+## Motion
+
+The rotating slogan on the login screen stops under `prefers-reduced-motion: reduce`, and
+its accessible name stays the static "Correct, we build.". No other page animates. Any
+new animation must do the same or not ship.
+
+## How to check a page
+
+1. `bun check && bun test`.
+2. Load it in the preview harness, light and dark, at 1280px and 390px.
+3. Tab from the top: skip link first, then header, then the page; every stop has a visible
+   ring and a sensible order.
+4. Set the browser zoom to 200% and confirm no clipped text and no horizontal scroll.
+5. Check every new colour pair against the table above, on the surface it actually sits on.
+6. Confirm that removing colour still leaves the state legible in words.
+
+## Known limits
+
+- The repository tab strip scrolls horizontally at 320px; it is a labelled nav, so a
+  keyboard user can still reach every tab.
+- There is no dark-mode toggle inside the page yet; the theme follows the operating
+  system until user appearance settings land.
