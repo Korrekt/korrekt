@@ -924,6 +924,31 @@ review state stay with the parent: a fork that carried them would be a second co
 review history that can never be reconciled with the parent's, and the first pull request
 from the fork would cite issues the parent does not have.
 
+### D47 — Enroute is a dependency, not a fork
+
+The engine stays upstream and pinned to a tag. Korrekt does not vendor, patch or fork
+Enroute, even though Apache-2.0 would allow it.
+
+*Why:* the licence is not the constraint; the maintenance is. Enroute is ~51 000 lines of
+Rust — `compute` alone is 30 000, including `upload_pack`/`receive_pack` — plus a Raft
+implementation and a storage format that its own limitations page says may change in any
+`0.x` release and may not read what an earlier one wrote. A fork means owning the Git wire
+protocol, which this repository forbids on every other page, and owning it against a project
+that replaced its consensus layer in 0.4.0 and shipped 0.4.1 days later. Our three pain
+points — no way to move HEAD after creation, no repository copy, no garbage collection —
+would cost a few hundred lines to fix in a fork and would then have to be rebased onto
+every release of a moving distributed database.
+
+*Consequences:* the two workarounds stand as recorded: D46 fills a fork with a fetch, and a
+mirror adopts the upstream's branch and recreates the repository once so HEAD matches
+(`src/api/v3/mirror.ts`). If those start causing incidents, the escape hatch is a **patch
+series** applied against the pinned tag at image build — attribution kept, divergence
+written down, droppable when upstream adds the calls — not an in-tree fork. And because the
+engine is behind one 15-method interface (`src/enroute/api/client.ts`), the alternative is
+to replace it rather than fork it: plain `git` behind `git-http-backend` is the candidate
+that needs no protocol work at all and would give us `symbolic-ref`, a local copy and
+`git gc` for free, at the cost of operating disks instead of a bucket.
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
@@ -987,7 +1012,9 @@ jobs; Korrekt ships a Docker runner, and `.github/workflows` execution is a clie
 repository and group, one delivery path (D42). ~~Runner credentials~~ — scoped to one
 repository, read-only (D43). ~~Mirroring~~ — pull-only, policy checked before the fetch
 (D44). ~~Wiki and packages~~ — none, permanently (D45). ~~Fork content~~ — a fork is filled
-by a fetch from this deployment's own Git listener, refs only (D46).
+by a fetch from this deployment's own Git listener, refs only (D46). ~~Forking Enroute~~ —
+upstream, pinned, never vendored; the engine is behind one interface and would be replaced,
+not forked (D47).
 
 ## Verification log
 

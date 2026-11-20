@@ -233,6 +233,14 @@ create` (REST path).
 - Still open: caching, concurrency groups, a runner registration handshake, and
   `.github/workflows` execution by a client (D39).
 
+## The engine
+
+Enroute stays upstream and pinned (D47). Nothing in this repository vendors or patches it,
+so the engine question is a replacement question, and the interface it has to satisfy is
+one file with fifteen methods. If Enroute's `0.x` contract churn starts costing more than it
+saves, the candidates in order are: a patch series against the pinned tag, then plain `git`
+behind `git-http-backend`, then Gitaly for server-side merge and housekeeping.
+
 ## Known divergences from Forgejo
 
 These are not bugs; they are consequences of the substrate, and they belong in the README
