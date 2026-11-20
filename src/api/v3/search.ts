@@ -406,9 +406,8 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     });
   });
 
-  api.get("/search/code", (c) =>
-    sendJson(c, { total_count: 0, incomplete_results: false, items: [] }),
-  );
+  // Topics are not modelled; the route exists so a client asking lists nothing instead
+  // of failing. Code search is implemented above and must not be stubbed here.
   api.get("/search/topics", (c) =>
     sendJson(c, { total_count: 0, incomplete_results: false, items: [] }),
   );

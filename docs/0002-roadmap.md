@@ -96,7 +96,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | REST `/api/v3` (tier 1) | ✅ |
 | GraphQL `/api/graphql` (tier 2) | 🔨 repositories, issues, pull requests and `gh pr status`/`checks`; status checks and teams are empty but shaped |
 | `gh` authentication and repo commands | ✅ auth status, repo list and repo view |
-| `gh pr` / `gh issue`, VS Code PR extension | 🔨 `gh pr create/list/view/review/diff/checks/status/merge` and `gh issue create/list/view/edit/reopen/comment/close`; VS Code extension not yet verified |
+| `gh pr` / `gh issue`, VS Code PR extension | 🔨 the core `gh` commands work; the per-command matrix and the gaps are in [0005-gh-cli-compatibility.md](./0005-gh-cli-compatibility.md); VS Code extension not yet verified |
 
 ### Web UI
 

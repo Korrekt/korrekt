@@ -1865,7 +1865,17 @@ export function createGraphQLSchema(): GraphQLSchema {
     context,
   ) => {
     const ctx = context as GraphQLContext;
-    const filters = { repo: "", state: "", author: "", pr: false, reviewRequested: false };
+    const filters = {
+      repo: "",
+      state: "",
+      author: "",
+      assignee: "",
+      label: "",
+      milestone: "",
+      pr: false,
+      issue: false,
+      reviewRequested: false,
+    };
     for (const part of args.query.split(/\s+/)) {
       const [qualifier, ...rest] = part.split(":");
       const value = rest.join(":");
@@ -1873,8 +1883,12 @@ export function createGraphQLSchema(): GraphQLSchema {
       else if (qualifier === "state") filters.state = value;
       else if (qualifier === "author") {
         filters.author = value === "@me" ? ctx.claims.login : value;
-      }
+      } else if (qualifier === "assignee") {
+        filters.assignee = value === "@me" ? ctx.claims.login : value;
+      } else if (qualifier === "label") filters.label = value;
+      else if (qualifier === "milestone") filters.milestone = value;
       else if (qualifier === "is" && value === "pr") filters.pr = true;
+      else if (qualifier === "is" && value === "issue") filters.issue = true;
       else if (qualifier === "review-requested") filters.reviewRequested = true;
     }
 
@@ -1904,11 +1918,46 @@ export function createGraphQLSchema(): GraphQLSchema {
       if (args.type === "REPOSITORY") {
         nodes.push(repoObjectValue as never);
       } else if (args.type === "ISSUE") {
-        for (const pull of ctx.deps.store.repo(key).pulls.list()) {
-          if (filters.author && pull.author.login !== filters.author) continue;
-          if (filters.state && filters.state !== "all" && pull.state !== filters.state) continue;
-          nodes.push(pullObject(ctx, repoObjectValue, pull) as never);
-          if (nodes.length >= limit) break;
+        const bucket = ctx.deps.store.repo(key);
+
+        // A GitHub "issue" search returns both kinds unless `is:` narrows it, and the
+        // qualifiers gh sends (`assignee:`, `label:`, `milestone:`) have to be honoured
+        // or `gh issue list --assignee @me` would quietly return everything.
+        if (!filters.pr) {
+          for (const issue of bucket.issues.list()) {
+            if (filters.author && issue.author.login !== filters.author) continue;
+            if (filters.state && filters.state !== "all" && issue.state !== filters.state) {
+              continue;
+            }
+            if (filters.assignee && !issue.assignees.includes(filters.assignee)) continue;
+            if (filters.label && !issue.labels.includes(filters.label)) continue;
+            if (filters.milestone) {
+              const wanted = bucket.milestones
+                .list()
+                .find(
+                  (milestone) =>
+                    milestone.title === filters.milestone ||
+                    String(milestone.number) === filters.milestone,
+                );
+              if (!wanted || issue.milestone !== wanted.number) continue;
+            }
+            nodes.push(issueObject(ctx, repoObjectValue, issue, bucket) as never);
+            if (nodes.length >= limit) break;
+          }
+        }
+
+        if (!filters.issue && nodes.length < limit) {
+          for (const pull of bucket.pulls.list()) {
+            if (filters.author && pull.author.login !== filters.author) continue;
+            if (filters.state && filters.state !== "all" && pull.state !== filters.state) {
+              continue;
+            }
+            // Pull requests carry none of these in this model; a filter that cannot be
+            // checked is a filter the record does not satisfy.
+            if (filters.assignee || filters.label || filters.milestone) continue;
+            nodes.push(pullObject(ctx, repoObjectValue, pull) as never);
+            if (nodes.length >= limit) break;
+          }
         }
       }
       if (nodes.length >= limit) break;

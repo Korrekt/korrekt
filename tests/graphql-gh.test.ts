@@ -225,6 +225,54 @@ describe("gh graphql coverage", () => {
     expect(data.search.edges[0].node.number).toBe(7);
   });
 
+  test("an issue search returns issues, not only pull requests", async () => {
+    const context = fixture();
+    context.deps.store.repo("acme/widgets").issues.put(
+      {
+        id: "1",
+        version: 1,
+        number: 1,
+        title: "Broken diff",
+        body: "",
+        state: "open",
+        locked: false,
+        author: { sub: "user-1", login: "octocat" },
+        assignees: ["octocat"],
+        labels: ["bug"],
+        commentCount: 0,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    const search = async (query: string) =>
+      run(
+        `{ search(query: "${query}", type: ISSUE, first: 10) {
+          issueCount
+          nodes { __typename ... on Issue { number title } ... on PullRequest { number title } }
+        } }`,
+        context,
+      );
+
+    const issuesOnly = await search("repo:acme/widgets is:issue");
+    expect(issuesOnly.search.issueCount).toBe(1);
+    expect(issuesOnly.search.nodes[0].__typename).toBe("Issue");
+    expect(issuesOnly.search.nodes[0].title).toBe("Broken diff");
+
+    const pullsOnly = await search("repo:acme/widgets is:pr");
+    expect(pullsOnly.search.nodes.every((node: { __typename: string }) => node.__typename === "PullRequest")).toBe(true);
+
+    const byAssignee = await search("repo:acme/widgets assignee:@me");
+    expect(byAssignee.search.issueCount).toBe(1);
+
+    const byLabel = await search("repo:acme/widgets label:bug");
+    expect(byLabel.search.issueCount).toBe(1);
+
+    const noMatch = await search("repo:acme/widgets label:security");
+    expect(noMatch.search.issueCount).toBe(0);
+  });
+
   test("resolves author:@me from the token", async () => {
     const context = fixture();
     const data = await run(
