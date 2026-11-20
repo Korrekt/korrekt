@@ -157,6 +157,30 @@ is small (a few hundred bytes), and `data/global-snapshot.json` plus the JSONL f
 included in the backup. If a queue grows because the relay is gone, draining stops at the
 retry limit and records stop being sent rather than accumulating attempts.
 
+## Branch protection (rehearsed 2026-11-20)
+
+Protection is enforced by `pre_receive`, so it only exists when the hook is enabled — an
+`ENROUTE_HOOKS_FLAGS` of `--enable authorize` alone means branch protection is silently
+*off*. Check the enroute log line (`hooks authorize, pre_receive, post_receive -> …`) when
+installing.
+
+What a live pass confirmed, with the hooks on:
+
+| Case | Result |
+|---|---|
+| Direct push to `refs/heads/main`, rule `allow_direct_push: false` | refused: "open a pull request" |
+| Same branch with `allow_direct_push: true` | allowed |
+| `git push --force` on a rule with `block_force` | refused: "force-pushes are refused" |
+| `git push origin --delete` on a rule with `block_delete` | refused: "cannot be deleted" |
+| Rule on `release*`, first push creating `release/1.0` | **allowed** — a create has no history to overwrite |
+| Second push to `release/1.0` (now matched by the pattern) | refused |
+| Rule on `feature/prot-test` set through `PUT …/branches/feature%2Fprot-test/protection` | stored and enforced |
+
+The `release*` case is worth knowing: creating a branch is always allowed, because refusing
+creates would make a protected prefix un-creatable; the rule bites from the second push.
+The REST path cannot express a pattern containing `/` (it needs `%2A`), so slash patterns
+are created through the settings page, which posts the pattern in a form body.
+
 ## Group webhooks (D42)
 
 A group hook is stored globally (`group-webhooks.jsonl`) with its deliveries
