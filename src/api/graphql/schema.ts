@@ -180,6 +180,7 @@ const SDL = /* GraphQL */ `
     nameWithOwner: String!
     owner: RepositoryOwner!
     description: String
+    homepageUrl: URI
     isPrivate: Boolean!
     isFork: Boolean!
     isArchived: Boolean!
@@ -477,7 +478,19 @@ const SDL = /* GraphQL */ `
     pageInfo: PageInfo!
   }
 
-  type Issue implements Node {
+  enum LockReason {
+    OFF_TOPIC
+    TOO_HEATED
+    RESOLVED
+    SPAM
+  }
+
+  interface Lockable {
+    locked: Boolean!
+    activeLockReason: LockReason
+  }
+
+  type Issue implements Node & Lockable {
     id: ID!
     number: Int!
     title: String!
@@ -497,6 +510,7 @@ const SDL = /* GraphQL */ `
     reactionGroups: [ReactionGroup!]!
     projectCards(first: Int): ProjectCardConnection!
     locked: Boolean!
+    activeLockReason: LockReason
     isPinned: Boolean!
     includesCreatedEdit: Boolean!
     viewerDidAuthor: Boolean!
@@ -540,7 +554,7 @@ const SDL = /* GraphQL */ `
     UNSTABLE
   }
 
-  type PullRequest implements Node {
+  type PullRequest implements Node & Lockable {
     id: ID!
     number: Int!
     title: String!
@@ -585,6 +599,7 @@ const SDL = /* GraphQL */ `
     commits(first: Int, last: Int): PullRequestCommitConnection!
     statusCheckRollup: StatusCheckRollup
     locked: Boolean!
+    activeLockReason: LockReason
     repository: Repository!
     resourcePath: String!
   }
@@ -936,6 +951,37 @@ const SDL = /* GraphQL */ `
     clientMutationId: String
   }
 
+  input DeleteIssueInput {
+    issueId: ID!
+    clientMutationId: String
+  }
+
+  type DeleteIssuePayload {
+    repository: Repository
+    clientMutationId: String
+  }
+
+  input LockLockableInput {
+    lockableId: ID!
+    lockReason: LockReason
+    clientMutationId: String
+  }
+
+  type LockLockablePayload {
+    lockedRecord: Lockable
+    clientMutationId: String
+  }
+
+  input UnlockLockableInput {
+    lockableId: ID!
+    clientMutationId: String
+  }
+
+  type UnlockLockablePayload {
+    unlockedRecord: Lockable
+    clientMutationId: String
+  }
+
   input ReopenIssueInput {
     issueId: ID!
     clientMutationId: String
@@ -1027,6 +1073,9 @@ const SDL = /* GraphQL */ `
     removeLabelsFromLabelable(input: RemoveLabelsFromLabelableInput!): RemoveLabelsFromLabelablePayload
     addAssigneesToAssignable(input: AddAssigneesToAssignableInput!): AddAssigneesToAssignablePayload
     removeAssigneesFromAssignable(input: RemoveAssigneesFromAssignableInput!): RemoveAssigneesFromAssignablePayload
+    deleteIssue(input: DeleteIssueInput!): DeleteIssuePayload
+    lockLockable(input: LockLockableInput!): LockLockablePayload
+    unlockLockable(input: UnlockLockableInput!): UnlockLockablePayload
   }
 
   enum SearchType {
@@ -1065,6 +1114,7 @@ interface RepoObject {
   nameWithOwner: string;
   ownerLogin: string;
   description: string | null;
+  homepageUrl: string | null;
   isPrivate: boolean;
   isFork: boolean;
   isArchived: boolean;
@@ -1140,6 +1190,7 @@ function repoObject(
     nameWithOwner: key,
     ownerLogin: ownerOf(key),
     description: meta.description || null,
+    homepageUrl: meta.homepage || null,
     isPrivate: meta.private,
     isFork: false,
     isArchived: meta.archived,
@@ -1296,6 +1347,8 @@ interface IssueObject {
   labels: LabelRecord[];
   assignees: string[];
   milestoneNumber?: number;
+  locked: boolean;
+  activeLockReason: string | null;
   repository: RepoObject;
   resourcePath: string;
 }
@@ -1437,6 +1490,8 @@ function issueObject(
     labels,
     assignees: issue.assignees,
     ...(issue.milestone !== undefined ? { milestoneNumber: issue.milestone } : {}),
+    locked: issue.locked,
+    activeLockReason: null,
     repository: repo,
     resourcePath: `/${repo.key}/issues/${issue.number}`,
   };
@@ -1840,6 +1895,10 @@ export function createGraphQLSchema(): GraphQLSchema {
 
   const requestedReviewer = schema.getType("RequestedReviewer") as GraphQLUnionType;
   requestedReviewer.resolveType = (value) =>
+    (value as { __typename?: string }).__typename ?? undefined;
+
+  const lockable = schema.getType("Lockable") as GraphQLInterfaceType;
+  lockable.resolveType = (value) =>
     (value as { __typename?: string }).__typename ?? undefined;
 
   const checkContext = schema.getType("StatusCheckRollupContext") as GraphQLUnionType;
@@ -2249,6 +2308,49 @@ export function createGraphQLSchema(): GraphQLSchema {
     return issueObject(ctx, found.repo, updated, repo);
   };
 
+  /**
+   * A lockable is an issue or a pull request, told apart by the node id's kind. Both are
+   * written through the store, and neither invents a number: the record already exists.
+   */
+  const setLockable = async (ctx: GraphQLContext, id: string, locked: boolean) => {
+    const decoded = decodeNode(id);
+    if (!decoded || (decoded.kind !== "Issue" && decoded.kind !== "PullRequest")) {
+      throw new Error("Not Found");
+    }
+    const separator = decoded.rest.lastIndexOf("#");
+    if (separator === -1) throw new Error("Not Found");
+    const key = decoded.rest.slice(0, separator);
+    const number = Number(decoded.rest.slice(separator + 1));
+    if (!Number.isInteger(number)) throw new Error("Not Found");
+    if (!canWrite(contextAccess(ctx), key)) throw new Error("Not Found");
+
+    const storeRepo = ctx.deps.store.repo(key);
+    const now = ctx.deps.now();
+    const meta = ctx.deps.store.repositories.get(key);
+    if (!meta) throw new Error("Not Found");
+    const repo = repoObject(ctx, meta, { defaultBranch: meta.defaultBranch });
+
+    if (decoded.kind === "Issue") {
+      const updated = mutateIssueRecord(storeRepo, number, (issue) => ({
+        ...issue,
+        locked,
+        updatedAt: now,
+      }));
+      if (!updated) throw new Error("Not Found");
+      return issueObject(ctx, repo, updated, storeRepo);
+    }
+
+    const pull = storeRepo.pulls.list().find((entry) => entry.number === number);
+    if (!pull) throw new Error("Not Found");
+    storeRepo.pulls.put(
+      { ...pull, locked, version: pull.version + 1, updatedAt: now },
+      pull.version,
+    );
+    const stored = storeRepo.pulls.list().find((entry) => entry.number === number);
+    if (!stored) throw new Error("Not Found");
+    return pullObject(ctx, repo, stored);
+  };
+
   field(schema, "Mutation", "closeIssue").resolve = async (
     _source,
     args: { input: Record<string, any> },
@@ -2267,6 +2369,60 @@ export function createGraphQLSchema(): GraphQLSchema {
     const ctx = context as GraphQLContext;
     const issue = await setIssueState(ctx, String(args.input.issueId ?? ""), "open");
     return { issue, clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+  /**
+   * `gh issue lock` and `gh pr lock` speak GraphQL, not the REST lock route. One resolver
+   * handles both, because "lockable" is exactly the distinction the CLI makes.
+   */
+  field(schema, "Mutation", "lockLockable").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const locked = await setLockable(ctx, String(args.input.lockableId ?? ""), true);
+    return { lockedRecord: locked, clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+  field(schema, "Mutation", "unlockLockable").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const unlocked = await setLockable(ctx, String(args.input.lockableId ?? ""), false);
+    return { unlockedRecord: unlocked, clientMutationId: args.input.clientMutationId ?? null };
+  };
+
+  field(schema, "Mutation", "deleteIssue").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const found = await findIssueAsync(ctx, String(args.input.issueId ?? ""));
+    if (!found) throw new Error("Not Found");
+    if (!canWrite(contextAccess(ctx), found.key)) throw new Error("Not Found");
+
+    const storeRepo = ctx.deps.store.repo(found.key);
+    storeRepo.issues.delete(found.issue.id, found.issue.version);
+    for (const comment of storeRepo.comments
+      .list()
+      .filter(
+        (entry) =>
+          entry.subjectType === "issue" && entry.subjectNumber === found.issue.number,
+      )) {
+      storeRepo.comments.delete(comment.id, comment.version);
+    }
+
+    const meta = ctx.deps.store.repositories.get(found.key);
+    return {
+      repository: meta
+        ? repoObject(ctx, meta, { defaultBranch: meta.defaultBranch })
+        : null,
+      clientMutationId: args.input.clientMutationId ?? null,
+    };
   };
 
   field(schema, "Mutation", "updateIssue").resolve = async (

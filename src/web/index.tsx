@@ -459,7 +459,9 @@ export function createWeb(deps: WebDeps): Hono {
   }
 
   web.post("/login", async (c) => {
-    if (!deps.devLogin || deps.oidc?.enabled) return c.notFound();
+    // Gated on development sign-in being explicitly enabled, not on the absence of an
+    // issuer: with both, the page offers both, so the post has to match the page.
+    if (!deps.devLogin) return c.notFound();
 
     const form = await c.req.parseBody();
     const login = String(form.login ?? "").trim();

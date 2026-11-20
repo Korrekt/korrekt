@@ -220,6 +220,19 @@ async function createRepository(
   return sendJson(c, repositoryJson(deps, meta, repo, claims), 201);
 }
 
+/** `null` means the request is not a set of topics; an empty array is legitimate. */
+function normaliseTopics(input: unknown[]): string[] | null {
+  const topics = new Set<string>();
+  for (const value of input) {
+    if (typeof value !== "string") return null;
+    const topic = value.trim().toLowerCase().replace(/\s+/g, "-");
+    if (!/^[a-z0-9][a-z0-9-]{0,34}$/.test(topic)) return null;
+    topics.add(topic);
+  }
+  if (topics.size > 20) return null;
+  return [...topics].sort();
+}
+
 export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   // GitHub's public listing. Anonymous callers reach it without a credential, so it can
   // never include a private repository, whatever groups the caller holds.
@@ -262,9 +275,18 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     }
 
     const stored = deps.store.repositories.has(loaded.key);
+    const topics = Array.isArray(body.topics) ? normaliseTopics(body.topics) : undefined;
+    if (topics === null) {
+      return unprocessable(
+        c,
+        "A topic is 1-35 characters of lowercase letters, digits and hyphens, and a repository has at most 20.",
+      );
+    }
     const updated: RepositoryMeta = {
       ...loaded.meta,
       description: string(body.description) ?? loaded.meta.description,
+      homepage: string(body.homepage) ?? loaded.meta.homepage ?? "",
+      ...(topics ? { topics } : {}),
       private: boolean(body.private, loaded.meta.private),
       archived: boolean(body.archived, loaded.meta.archived),
       updatedAt: deps.now(),
@@ -291,6 +313,52 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       },
     });
     return sendJson(c, repositoryJson(deps, updated, loaded.repo, loaded.claims));
+  });
+
+  /**
+   * `gh repo edit --add-topic` reads the current list, merges, then writes: the GET is not
+   * optional, and its absence is a 404 that looks like "topics do not exist here".
+   */
+  api.get("/repos/:owner/:repo/topics", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+    return sendJson(c, { names: loaded.meta.topics ?? [] });
+  });
+
+  /** `gh repo edit --add-topic` and friends go through the dedicated route. */
+  api.put("/repos/:owner/:repo/topics", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+    const topics = normaliseTopics(Array.isArray(body.names) ? body.names : []);
+    if (topics === null) {
+      return unprocessable(
+        c,
+        "A topic is 1-35 characters of lowercase letters, digits and hyphens, and a repository has at most 20.",
+      );
+    }
+
+    const stored = deps.store.repositories.has(loaded.key);
+    deps.store.repositories.put(
+      {
+        ...loaded.meta,
+        topics,
+        updatedAt: deps.now(),
+        version: loaded.meta.version + 1,
+      },
+      stored ? loaded.meta.version : 0,
+    );
+
+    auditRequest(c, deps, {
+      action: "repo.update",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: loaded.key,
+      detail: { topics: topics.length },
+    });
+    return sendJson(c, { names: topics });
   });
 
   api.delete("/repos/:owner/:repo", async (c) => {

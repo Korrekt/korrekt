@@ -22,6 +22,10 @@ export interface Versioned {
 export interface RepositoryMeta extends Versioned {
   key: string;
   description: string;
+  /** A project fact, like the description: `gh repo edit --homepage`. */
+  homepage?: string;
+  /** Lowercase, hyphenated, at most twenty — GitHub's own limits. */
+  topics?: string[];
   private: boolean;
   archived: boolean;
   defaultBranch: string;
@@ -57,6 +61,8 @@ export interface CommentRecord extends Versioned {
 
 export interface PullRecord extends Versioned {
   number: number;
+  /** Set through the issue lock route, which is where `gh pr lock` points (D24-adjacent). */
+  locked?: boolean;
   title: string;
   body: string;
   state: "open" | "closed" | "merged";
@@ -384,6 +390,8 @@ export type AuditAction =
   | "protection.delete"
   | "pull.merge"
   | "review.submit"
+  | "issue.delete"
+  | "issue.lock"
   | "group.create"
   | "group.update"
   | "group.membership"

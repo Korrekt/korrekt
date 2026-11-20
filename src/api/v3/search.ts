@@ -164,6 +164,13 @@ function snippet(text: string, index: number, length: number): string {
   return text.slice(start, end);
 }
 
+/** Bounds every scan (D27): an index can come later, a runaway query cannot. */
+const MAX_RESULTS = 100;
+const MAX_COMMITS = 500;
+const MAX_FILES = 500;
+const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_FILE_BYTES = 256 * 1024;
+
 export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/search/code", async (c) => {
     const claims = c.get("claims");
@@ -173,10 +180,6 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return sendJson(c, { total_count: 0, incomplete_results: false, items: [] });
     }
 
-    const MAX_RESULTS = 100;
-    const MAX_FILES = 500;
-    const MAX_BYTES = 8 * 1024 * 1024;
-    const MAX_FILE_BYTES = 256 * 1024;
     const items: Array<Record<string, unknown>> = [];
     let files = 0;
     let bytes = 0;
@@ -263,6 +266,100 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
               matches: [{ text: text.slice(index, index + filters.text.length), indices: [index - offset, index - offset + filters.text.length] }],
             },
           ],
+        });
+      }
+    }
+
+    const page = pagination(c);
+    setLink(c, items.length, page);
+    return sendJson(c, {
+      total_count: items.length,
+      incomplete_results: incomplete,
+      items: paginate(items, page),
+    });
+  });
+
+  /**
+   * `gh search commits`. A bounded scan of each readable repository's default branch, in
+   * the same spirit as code search (D27): no commit index, a documented cap, and
+   * `incomplete_results` telling the caller the cap was hit rather than pretending the
+   * answer is exhaustive.
+   */
+  api.get("/search/commits", async (c) => {
+    const claims = c.get("claims");
+    const filters = parseQuery(c.req.query("q") ?? "");
+    const items: Array<Record<string, unknown>> = [];
+    let scanned = 0;
+    let incomplete = false;
+
+    for (const key of deps.registry.keys()) {
+      if (filters.repo && key !== filters.repo) continue;
+      if (items.length >= MAX_RESULTS || scanned >= MAX_COMMITS) {
+        incomplete = true;
+        break;
+      }
+
+      let repo;
+      try {
+        repo = await deps.enroute.getRepository(key);
+      } catch {
+        continue;
+      }
+      const meta = metaFor(deps, key, repo, claims);
+      if (!canRead(accessOf(c), key, meta)) continue;
+
+      // Walk from the default branch *commit*, which is what ListCommits takes; passing the
+      // branch name is a look-alike that fails and would silently produce no results.
+      let branchSha: string | undefined;
+      try {
+        const refs = await deps.enroute.listRefs(key);
+        branchSha = refs.refs.find((ref) => ref.name === refs.defaultBranch)?.objectId;
+      } catch {
+        continue;
+      }
+      if (!branchSha) continue;
+
+      let commits;
+      try {
+        commits = await deps.enroute.listCommits(key, branchSha, { limit: 100 });
+      } catch {
+        continue;
+      }
+
+      for (const commit of commits.commits) {
+        scanned++;
+        if (items.length >= MAX_RESULTS) {
+          incomplete = true;
+          break;
+        }
+        const haystack = `${commit.summary}\n${commit.body ?? ""}`;
+        if (filters.text && !matchesText(haystack, filters.text)) continue;
+        if (filters.author && !matchesText(commit.author.name, filters.author)) continue;
+
+        items.push({
+          sha: commit.id,
+          node_id: nodeId("Commit", commit.id),
+          url: apiUrl(deps, `/repos/${key}/commits/${commit.id}`),
+          html_url: htmlUrl(deps, `/${key}/commit/${commit.id}`),
+          commit: {
+            message: haystack.trim(),
+            author: {
+              name: commit.author.name,
+              email: commit.author.email,
+              date: iso(commit.author.timestamp),
+            },
+            committer: {
+              name: commit.committer.name,
+              email: commit.committer.email,
+              date: iso(commit.committer.timestamp),
+            },
+          },
+          repository: {
+            id: numericId(key),
+            full_name: key,
+            private: meta.private,
+            html_url: htmlUrl(deps, `/${key}`),
+          },
         });
       }
     }

@@ -1,9 +1,12 @@
+import type { Context } from "hono";
 import type { Hono } from "hono";
 
 import type { EnrouteCommit, FileChange } from "../../enroute/api/objects";
 import type { EnrouteRef } from "../../enroute/api/refs";
+import { EnrouteError } from "../../enroute/grpc/status";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import {
+  apiError,
   apiUrl,
   branchName,
   commitMessage,
@@ -17,6 +20,7 @@ import {
   pagination,
   readCommit,
   repositoryJson,
+  unprocessable,
   resolveRef,
   sendJson,
   setLink,
@@ -191,6 +195,39 @@ async function commitsPage(
   return { commits: [], nextPageToken: "" };
 }
 
+/**
+ * The parts of `git check-ref-format` that a caller gets wrong: `..`, a trailing `/` or
+ * `.lock`, a path segment starting with `.`, `@{`, and the characters git reserves. A
+ * permissive regex here would let a name through that git itself then refuses, and the
+ * error would arrive from the wrong layer.
+ */
+export function isValidRefName(name: string): boolean {
+  if (!name.startsWith("refs/heads/") && !name.startsWith("refs/tags/")) return false;
+  if (name.endsWith("/") || name.endsWith(".") || name.includes("..")) return false;
+  if (name.includes("@{") || name.includes("//")) return false;
+  if (/[\x00-\x20\x7f~^:?*[\\]/.test(name)) return false;
+  return name
+    .slice("refs/".length)
+    .split("/")
+    .every(
+      (segment) =>
+        segment.length > 0 &&
+        !segment.startsWith(".") &&
+        !segment.endsWith(".lock"),
+    );
+}
+
+async function readJson(c: Context): Promise<Record<string, any> | undefined> {
+  try {
+    const value = (await c.req.json()) as unknown;
+    return typeof value === "object" && value !== null
+      ? (value as Record<string, any>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   // ── refs ────────────────────────────────────────────────────────────────
   api.get("/repos/:owner/:repo/git/refs", async (c) => {
@@ -225,6 +262,50 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const answer = prefixed.map((ref) => refJson(deps, loaded.key, ref));
     return sendJson(c, suffix && answer.length === 1 ? answer[0] : answer);
   };
+
+  /**
+   * Creating a ref is how `gh issue develop` starts a branch, and how any script makes one
+   * without a working copy. Enroute refuses the same things a push would — a missing
+   * object, a funny name, a branch that already exists — and those refusals are passed
+   * through rather than translated, because they are the useful part of the answer.
+   */
+  api.post("/repos/:owner/:repo/git/refs", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const requested = typeof body.ref === "string" ? body.ref.trim() : "";
+    const sha = typeof body.sha === "string" ? body.sha.trim() : "";
+    if (!requested || !sha) return unprocessable(c, "ref and sha are required.");
+
+    const refname = requested.startsWith("refs/") ? requested : `refs/heads/${requested}`;
+    if (!isValidRefName(refname)) {
+      return unprocessable(c, "That ref name is not valid.");
+    }
+
+    let outcome;
+    try {
+      [outcome] = await deps.enroute.updateRefs(loaded.key, [{ refname, newObjectId: sha }]);
+    } catch (error) {
+      if (error instanceof EnrouteError) {
+        return apiError(c, 422, `Enroute refused the ref: ${error.message}`);
+      }
+      throw error;
+    }
+    if (outcome?.rejection) {
+      // 422 for a bad name, 409 for "it already exists": gh surfaces the reason either way.
+      const status = outcome.rejection.reason === "REASON_ALREADY_EXISTS" ? 409 : 422;
+      return apiError(c, status, outcome.rejection.message || outcome.rejection.reason);
+    }
+
+    return sendJson(
+      c,
+      refJson(deps, loaded.key, { name: refname, objectId: sha }),
+      201,
+    );
+  });
 
   api.get("/repos/:owner/:repo/git/refs/*", refHandler);
   api.get("/repos/:owner/:repo/git/ref/*", refHandler);

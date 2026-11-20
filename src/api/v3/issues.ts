@@ -11,6 +11,7 @@ import type {
   RepoStore,
 } from "../../store/types";
 import {
+  auditRequest,
   actorFromClaims,
   apiUrl,
   canWrite,
@@ -510,6 +511,77 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   });
 
   // Comments are registered before `/:number` so the comments path wins.
+  /**
+   * `gh issue delete` — and, because a pull request shares the number space, the same
+   * route `gh pr lock` uses. A number that is a pull request is answered as one, so a
+   * caller does not have to know which half of the API it is talking to.
+   */
+  api.delete("/repos/:owner/:repo/issues/:number", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const repo = deps.store.repo(loaded.key);
+    const issue = findIssueByKey(repo, String(number));
+    if (!issue) return c.json({ message: "Not Found" }, 404);
+
+    repo.issues.delete(issue.id, issue.version);
+    // Comments belong to the issue; leaving them behind would make the projection grow
+    // without anything able to read them.
+    for (const comment of repo.comments
+      .list()
+      .filter((entry) => entry.subjectType === "issue" && entry.subjectNumber === number)) {
+      repo.comments.delete(comment.id, comment.version);
+    }
+
+    auditRequest(c, deps, {
+      action: "issue.delete",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: `${loaded.key}#${number}`,
+      detail: { title: issue.title.slice(0, 80) },
+    });
+    return c.body(null, 204);
+  });
+
+  const lock = (locked: boolean) => async (c: ApiContext) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const repo = deps.store.repo(loaded.key);
+
+    const issue = findIssueByKey(repo, String(number));
+    if (issue) {
+      repo.issues.put(
+        { ...issue, locked, version: issue.version + 1, updatedAt: deps.now() },
+        issue.version,
+      );
+    } else {
+      // A pull request locked through the issue route, exactly as GitHub does it.
+      const pull = repo.pulls.list().find((entry) => entry.number === number);
+      if (!pull) return c.json({ message: "Not Found" }, 404);
+      repo.pulls.put(
+        { ...pull, locked, version: pull.version + 1, updatedAt: deps.now() },
+        pull.version,
+      );
+    }
+
+    auditRequest(c, deps, {
+      action: "issue.lock",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: `${loaded.key}#${number}`,
+      detail: { locked },
+    });
+    return c.body(null, 204);
+  };
+
+  api.put("/repos/:owner/:repo/issues/:number/lock", lock(true));
+  api.delete("/repos/:owner/:repo/issues/:number/lock", lock(false));
+
   api.get("/repos/:owner/:repo/issues/comments/:comment", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;

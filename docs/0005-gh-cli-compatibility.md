@@ -13,9 +13,10 @@ Two passes, in this order:
    the paths `gh` uses for `repo`, `issue` and `pr`, including the `issueOrPullRequest`
    lookup and the `gh pr status` search.
 
-The live Enroute stack was not running for this pass, so this is a mapping of the
-implemented surface, not a recording of every command. Where a command was verified live in
-an earlier session it is marked with ✔︎.
+3. **Live replay.** `gh` 2.45.0 run against the compose stack with a real token, which is
+   what turned three rows from "probably" into "no, and here is why": `gh issue lock` and
+   `gh issue delete` speak **GraphQL**, not the REST routes that existed for them, and
+   `gh repo edit --add-topic` **reads** the topic list before writing it. Marked ✔︎.
 
 Legend: ✅ works · 🟡 partial · ⬜ missing · ⚠️ out of scope by decision.
 
@@ -45,11 +46,11 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | Command | Status | Notes |
 |---|---|---|
 | `gh repo list` | ✅ | GraphQL `repositoryOwner.repositories` for users and groups; `--visibility`, `--source`, `--fork` map to its arguments. |
-| `gh repo view` | 🟡 | GraphQL `repository` covers the default view; `--json` with `latestRelease`, `licenseInfo`, `languages` or `primaryLanguage` will not resolve. |
+| `gh repo view` ✔︎ | 🟡 | GraphQL `repository` covers the default view and `--json homepageUrl`; `--json` with `latestRelease`, `licenseInfo`, `languages` or `primaryLanguage` still will not resolve. |
 | `gh repo create` | ✅ | `POST /user/repos`, `POST /orgs/:org/repos`; `--source` pushes, which Git does. |
 | `gh repo clone` ✔︎ | ✅ | Git over HTTPS, anonymous for public repositories (D31). |
 | `gh repo delete` | ✅ | `DELETE /repos/:owner/:repo`. |
-| `gh repo edit` | 🟡 | `PATCH /repos/:owner/:repo` carries description, visibility and archive. Homepage and topics are not stored. |
+| `gh repo edit` ✔︎ | ✅ | `PATCH /repos/:owner/:repo` for description, visibility, archive and homepage; `GET`…/topics` then `PUT …/topics` for `--add-topic`/`--remove-topic` (the GET is not optional — its absence is a 404 that reads like "no topics here"). |
 | `gh repo archive` / `unarchive` | ✅ | Archive flag on the same PATCH. |
 | `gh repo fork` | ⬜ | No fork model; would need forks in the registry and a fork relationship. |
 | `gh repo rename` | ⚠️ | Enroute keys a repository by its path; moving a key breaks every clone URL (documented in settings). |
@@ -67,9 +68,9 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh issue close` / `reopen` ✔︎ | ✅ | `PATCH /issues/:number`, and the GraphQL mutations. |
 | `gh issue comment` ✔︎ | ✅ | `POST /issues/:number/comments`. |
 | `gh issue edit` ✔︎ | ✅ | `PATCH /issues/:number` for title, body, labels, assignees, milestone and state. |
-| `gh issue delete` | ⬜ | `DELETE /issues/:number` is not implemented; only comments can be deleted. |
-| `gh issue develop` | ⬜ | Needs `POST /repos/:o/:r/git/refs`; only ref reads exist. |
-| `gh issue lock` / `unlock` | ⬜ | Lock flag is stored but there is no lock route. |
+| `gh issue delete` ✔︎ | ✅ | GraphQL `deleteIssue`, plus `DELETE /issues/:number`. The GraphQL path is the one the CLI takes; the REST route exists for scripts. |
+| `gh issue develop` | 🟡 | `POST /repos/:o/:r/git/refs` exists and validates names with the parts of `git check-ref-format` that matter; `gh` 2.45 answers "not currently available" for this host, so the command itself could not be replayed. |
+| `gh issue lock` / `unlock` ✔︎ | ✅ | GraphQL `lockLockable`/`unlockLockable` over a `Lockable` **interface** (gh selects `locked` on it directly, so a union fails), plus `PUT`/`DELETE /issues/:number/lock`. A pull request locked through the same route is a pull request, as on GitHub. |
 | `gh issue pin` / `unpin` | ⬜ | GraphQL-only on GitHub; no mutation here. |
 | `gh issue transfer` | ⬜ | No move between repositories (Enroute has no cross-repo move). |
 | `gh issue status` | 🟡 | Uses `assignee:@me` (works) and `mentions:@me` (not honoured), so mentions are absent. |
@@ -91,7 +92,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh pr status` ✔︎ | 🟡 | Assigned/created work; `review-requested` returns empty because review requests are per person and the search does not model them yet. |
 | `gh pr comment` | ✅ | `POST /issues/:number/comments` (pull requests share the comment route, as on GitHub). |
 | `gh pr edit` | ✅ | `PATCH /pulls/:number`; reviewers through `requested_reviewers`. |
-| `gh pr lock` / `unlock` | ⬜ | Same missing lock route as issues. |
+| `gh pr lock` / `unlock` | ✅ | The same `Lockable` mutations, with the pull request resolved by number. |
 
 ## Releases and labels
 
@@ -112,7 +113,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh search repos` / `issues` / `prs` | ✅ | `/search/repositories`, `/search/issues` with `repo:`, `state:`, `author:`, `label:`, `type:`, `in:`. |
 | `gh search users` | ✅ | `/search/users`. |
 | `gh search code` | ✅ | `/search/code` — a bounded scan across readable repositories (D27), not an index. |
-| `gh search commits` | ⬜ | `GET /search/commits` is not implemented. |
+| `gh search commits` ✔︎ | ✅ | `GET /search/commits`, a bounded scan of each readable repository's default branch (D27) with `incomplete_results` when the cap is hit. |
 | `gh org list` | ✅ | `GET /user/orgs` — stored groups plus the namespaces your claims name. |
 | `gh status` | 🟡 | Composed from issue and PR searches; mentions and review-requested are empty. |
 | `gh api <path>` | ✅ | Any implemented route; anything below 404s. |
@@ -150,13 +151,16 @@ Consequences for `gh`:
 
 ## Missing endpoints, ranked by what they unlock
 
-1. `DELETE /repos/:o/:r/issues/:number` — `gh issue delete`.
-2. `POST /repos/:o/:r/git/refs` — `gh issue develop` and any script that creates branches.
-3. `PUT` / `DELETE /repos/:o/:r/issues/:number/lock` — `gh issue lock`, `gh pr lock`.
-4. `GET /search/commits` — `gh search commits`.
-5. `PUT /repos/:o/:r/topics` and homepage on `PATCH` — the rest of `gh repo edit`.
-6. `GET /orgs/:org/members` — reading a group roster (the write side stays with the IdP).
-7. `POST /repos/:o/:r/forks` — `gh repo fork`; needs a fork model first.
+Closed since the first pass: issue delete, ref creation, issue and pull lock (both
+dialects), commit search, topics and homepage, and the org member routes (which arrived
+with D36's roster — the write side is Korrekt-managed groups only). What remains:
+
+1. `POST /repos/:o/:r/forks` — `gh repo fork`; needs a fork model in the registry first.
+2. `latestRelease`, `licenseInfo`, `languages`, `primaryLanguage`, `collaborators` and
+   `branchProtectionRules` in GraphQL, for `gh repo view --json` and `gh pr list --json`.
+3. `gh issue transfer` — no cross-repository move in the substrate.
+4. Mentions in search (`mentions:@me`), so `gh status` and `gh issue status` are complete
+   rather than nearly complete.
 
 ## GraphQL gaps that show up in `--json` output
 
