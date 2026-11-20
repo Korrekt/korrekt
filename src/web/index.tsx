@@ -195,6 +195,8 @@ interface RepoJson {
   archived?: boolean;
   clone_url?: string;
   created_at?: string;
+  homepage?: string | null;
+  topics?: string[];
   viewer_starred?: boolean;
   viewer_watching?: boolean;
   permissions?: { push?: boolean };
@@ -3140,6 +3142,13 @@ export function createWeb(deps: WebDeps): Hono {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         description: String(form.description ?? ""),
+        // The API validates and normalises topics; an empty list clears them, which is
+        // what an emptied field means.
+        topics: String(form.topics ?? "")
+          .split(",")
+          .map((topic) => topic.trim())
+          .filter(Boolean),
+        homepage: String(form.homepage ?? "").trim(),
         private: form.private === "1",
         archived: form.archived === "1",
       }),

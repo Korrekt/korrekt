@@ -14,6 +14,8 @@ export interface RepoSummary {
   clone_url?: string;
   created_at?: string;
   stargazers_count?: number;
+  homepage?: string | null;
+  topics?: string[];
   viewer_starred?: boolean;
   viewer_watching?: boolean;
 }
@@ -243,6 +245,15 @@ export function ProfilePage(props: {
                   {repo.private ? "Private" : "Public"}
                 </span>
                 {repo.description ? <p class="repo-description">{repo.description}</p> : null}
+                {repo.topics && repo.topics.length > 0 ? (
+                  <div class="topic-list">
+                    {repo.topics.map((topic) => (
+                      <a class="topic-chip" href={`/search?q=${encodeURIComponent(`topic:${topic}`)}&type=repositories`}>
+                        {topic}
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
               </div>
               <div class="repo-meta">
                 Updated <RelativeTime value={repo.pushed_at ?? repo.updated_at} />
@@ -539,6 +550,15 @@ export function GroupPage(props: {
                   {repo.private ? "Private" : "Public"}
                 </span>
                 {repo.description ? <p class="repo-description">{repo.description}</p> : null}
+                {repo.topics && repo.topics.length > 0 ? (
+                  <div class="topic-list">
+                    {repo.topics.map((topic) => (
+                      <a class="topic-chip" href={`/search?q=${encodeURIComponent(`topic:${topic}`)}&type=repositories`}>
+                        {topic}
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             </li>
           ))}
@@ -1341,6 +1361,20 @@ export function RepoPage(props: {
       <RepoHeader repo={props.repo} active="code" />
       <div class="repo-body">
         <aside class="repo-sidebar">
+          {props.repo.description ? <p class="repo-description">{props.repo.description}</p> : null}
+          {props.repo.homepage ? (
+            <p class="repo-homepage">
+              <a href={props.repo.homepage} rel="nofollow noopener">{props.repo.homepage}</a>
+            </p>
+          ) : null}
+          {props.repo.topics && props.repo.topics.length > 0 ? (
+            <div class="topic-list">
+              {props.repo.topics.map((topic) => (
+                <span class="topic-chip">{topic}</span>
+              ))}
+            </div>
+          ) : null}
+
           <h2>Branches</h2>
           <ul>
             {props.branches.slice(0, 10).map((branch) => (
@@ -2897,6 +2931,8 @@ export function RepoSettingsPage(props: {
     clone_url?: string;
     created_at?: string;
     archived?: boolean;
+    homepage?: string | null;
+    topics?: string[];
   };
   protections: ProtectionSummary[];
   webhooks: WebhookSummary[];
@@ -2929,6 +2965,21 @@ export function RepoSettingsPage(props: {
             Description
             <input name="description" value={props.repo.description ?? ""} />
           </label>
+          <label>
+            Website
+            <input name="homepage" type="url" value={props.repo.homepage ?? ""} placeholder="https://" />
+          </label>
+          <label for="repo-topics">Topics</label>
+          <input
+            id="repo-topics"
+            name="topics"
+            value={(props.repo.topics ?? []).join(", ")}
+            placeholder="forge, self-hosted"
+            aria-describedby="repo-topics-hint"
+          />
+          <span class="hint" id="repo-topics-hint">
+            Comma separated, up to 20. Lowercase letters, numbers and dashes.
+          </span>
           <label class="check">
             <input type="checkbox" name="private" value="1" checked={props.repo.private} />
             Private

@@ -1518,3 +1518,16 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .dashboard-tab .count { font-weight: 600; opacity: 0.8; }
 .dashboard-tab.active .count { opacity: 1; }
 .dashboard-board .col-repo { white-space: nowrap; }
+
+/* Topics */
+.topic-list { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: 0.4rem; }
+.topic-chip {
+  padding: 0.15rem 0.6rem;
+  border: 2px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+.topic-chip:hover { color: var(--brand); border-color: var(--brand); text-decoration: none; }
+.repo-homepage { margin: 0.35rem 0 0; overflow-wrap: anywhere; }
