@@ -403,4 +403,31 @@ describe("REST search qualifiers", () => {
     const review = await (await app.request("/pulls?q=review-requested:hubot", { headers: { cookie } })).text();
     expect(review).toContain("Change the diff");
   });
+
+  // `topic:` is the qualifier `gh search repos --topic` and the web search box send, and it
+  // was unknown, which turned it into free text and matched nothing.
+  test("topic: narrows repository search, and an unanswerable topic matches nothing", () => {
+    const only = parseSearchQuery("topic:forge");
+    const forgeable: SearchSubject = {
+      kind: "repository",
+      repo: "acme/widgets",
+      title: "acme/widgets",
+      topics: ["forge", "git"],
+    };
+    const unlabelled: SearchSubject = {
+      kind: "repository",
+      repo: "acme/api",
+      title: "acme/api",
+      topics: [],
+    };
+
+    expect(matchesSearchQuery(only, forgeable)).toBe(true);
+    expect(matchesSearchQuery(only, unlabelled)).toBe(false);
+    expect(matchesSearchQuery(parseSearchQuery("-topic:forge"), forgeable)).toBe(false);
+    expect(matchesSearchQuery(parseSearchQuery("topic:forge"), unlabelled)).toBe(false);
+    // A subject that cannot answer topics at all (an issue) never matches the qualifier.
+    expect(
+      matchesSearchQuery(only, { kind: "issue", repo: "acme/widgets", title: "x", body: "" }),
+    ).toBe(false);
+  });
 });

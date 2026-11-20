@@ -117,7 +117,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 
 | Command | Status | Notes |
 |---|---|---|
-| `gh search repos` / `issues` / `prs` | ✅ | `/search/repositories`, `/search/issues` through one parser (`src/lib/search-query.ts`) that REST and the web UI share: `repo:`, `org:`, `state:`, `is:`, `author:`, `assignee:`, `mentions:`, `review-requested:`, `reviewed-by:`, `label:`, `milestone:`, `in:`, `type:`, `sort:`, quoted phrases and `-`/`no:` negation. A pull's labels and assignees are searched since they are stored on the record. |
+| `gh search repos` / `issues` / `prs` | ✅ | `/search/repositories`, `/search/issues` through one parser (`src/lib/search-query.ts`) that REST and the web UI share: `repo:`, `org:`, `state:`, `is:`, `author:`, `assignee:`, `mentions:`, `review-requested:`, `reviewed-by:`, `label:`, `milestone:`, `topic:`, `archived:`, `in:`, `type:`, `sort:`, quoted phrases and `-`/`no:` negation. A pull's labels and assignees are searched since they are stored on the record. |
 | `gh search users` | ✅ | `/search/users`. |
 | `gh search code` | ✅ | `/search/code` — a bounded scan across readable repositories (D27), not an index. |
 | `gh search commits` ✔︎ | ✅ | `GET /search/commits`, a bounded scan of each readable repository's default branch (D27) with `incomplete_results` when the cap is hit. |

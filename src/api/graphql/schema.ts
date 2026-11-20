@@ -2606,13 +2606,27 @@ export function createGraphQLSchema(): GraphQLSchema {
     const offset = offsetOf(args.after);
 
     if (args.type === "REPOSITORY") {
-      // Repository search keeps the order the registry gives and narrows only on `repo:`:
-      // `gh repo list` reads this field and sends no other qualifier.
+      // Repository search narrows with the same matcher REST uses, so `topic:`, `org:`,
+      // `archived:` and a bare term mean one thing on both halves. `gh search repos`
+      // sends `topic:` and `repo:`, and `gh repo list` sends nothing but its own paging.
       const repositories: Array<Record<string, unknown>> = [];
       for (const key of ctx.deps.registry.keys()) {
         if (!searchRepoAllowed(query, key)) continue;
         const repo = await searchableRepository(ctx, key);
-        if (repo) repositories.push(repo as never);
+        if (!repo) continue;
+        const meta = ctx.deps.store.repositories.get(key);
+        const subject: SearchSubject = {
+          kind: "repository",
+          repo: key,
+          title: key,
+          body: meta?.description ?? "",
+          topics: meta?.topics ?? [],
+          archived: meta?.archived,
+          createdAt: meta?.createdAt,
+          updatedAt: meta?.updatedAt,
+        };
+        if (!matchesSearchQuery(query, subject, { viewer: ctx.claims.login })) continue;
+        repositories.push(repo as never);
       }
       return searchConnection(repositories, first, offset);
     }

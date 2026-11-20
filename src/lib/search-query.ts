@@ -23,6 +23,9 @@ export const SEARCH_QUALIFIERS = [
   "reviewed-by",
   "label",
   "milestone",
+  // GitHub's repository qualifier is `topic:`, singular, even though a repository has a
+  // list of them — and that is what `gh search repos --topic` sends.
+  "topic",
   "repo",
   "archived",
   "org",
@@ -371,6 +374,10 @@ function testClause(
       if (!subject.labels) return undefined;
       if (clause.value === "") return subject.labels.length > 0;
       return subject.labels.some((label) => label.toLowerCase() === value);
+    case "topic":
+      if (!subject.topics) return undefined;
+      if (clause.value === "") return subject.topics.length > 0;
+      return subject.topics.some((topic) => topic.toLowerCase() === value);
     case "milestone": {
       if (subject.milestone === undefined && subject.milestoneNumber === undefined) {
         return undefined;
