@@ -1371,3 +1371,25 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 .code-boxes input:nth-child(4) { margin-right: 0.5rem; }
 .code-boxes input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .code-hint { margin: 0.5rem 0 0; font-size: 0.9375rem; }
+
+/* Audit log (D36) */
+
+.audit-board .col-when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.audit-board .col-actor { white-space: nowrap; }
+.audit-board .col-scope code { white-space: nowrap; }
+.audit-board .audit-target,
+.audit-board .audit-detail { font-size: 0.875rem; margin-top: 0.15rem; }
+.audit-board code { font-size: 0.9375rem; }
+.audit-target { overflow-wrap: anywhere; }
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+
+@media (max-width: 720px) {
+  .audit-board .col-address { display: none; }
+}

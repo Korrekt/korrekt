@@ -18,8 +18,10 @@ import type {
 } from "../../store/types";
 import { commitJson } from "./git-data";
 import { log } from "../../lib/logger";
+import { recordAudit } from "../../lib/audit";
 import {
   actorFromClaims,
+  auditRequest,
   apiUrl,
   canWrite,
   htmlUrl,
@@ -288,6 +290,8 @@ export interface MergeRequestOptions {
   expectedHeadSha?: string;
   commitTitle?: string;
   commitMessage?: string;
+  /** Set by the merge queue, so the audit record says how the merge happened. */
+  fromQueue?: boolean;
 }
 
 export type MergeOutcome =
@@ -398,6 +402,21 @@ export async function mergePullRequest(
       reason: "merge",
       title: pull.title,
       url: htmlUrl(deps, `/${key}/pull/${pull.number}`),
+    });
+
+    // Every merge passes here — REST, GraphQL and the merge queue — so this is the one
+    // place an audit record cannot be missed, and cannot be written twice.
+    recordAudit(deps.store, {
+      at: now,
+      actor: { sub: actor.sub, login: actor.login },
+      action: "pull.merge",
+      scope: key,
+      target: `${key}#${pull.number}`,
+      detail: {
+        sha: merged.commitId,
+        head_sha: pull.headSha,
+        merge_queue: options.fromQueue === true,
+      },
     });
 
     return { ok: true, commitId: merged.commitId, pull: updated };
@@ -950,6 +969,13 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         pull_request: pullPayload(pull),
         review: reviewPayload(review),
       },
+    });
+    auditRequest(c, deps, {
+      action: "review.submit",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: `${loaded.key}#${number}`,
+      detail: { review: state, commit_id: pull.headSha },
     });
     return sendJson(c, reviewJson(deps, loaded.key, number, review), 201);
   });

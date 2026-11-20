@@ -3,6 +3,7 @@ import type { Hono } from "hono";
 import type { ProtectionRecord } from "../../store/types";
 import {
   apiUrl,
+  auditRequest,
   loadRepo,
   sendJson,
   unprocessable,
@@ -184,6 +185,19 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     rule.id = pattern;
     rule.pattern = pattern;
     repo.protections.put(rule, existing?.version ?? 0);
+    auditRequest(c, deps, {
+      action: "protection.update",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: `${loaded.key}:${pattern}`,
+      detail: {
+        required_approvals: rule.requiredApprovals,
+        allow_direct_push: rule.allowDirectPush,
+        block_force: rule.blockForce,
+        block_delete: rule.blockDelete,
+        approval_rules: (rule.approvalRules ?? []).length,
+      },
+    });
     return sendJson(c, ruleJson(deps, loaded.key, branch, rule));
   });
 
@@ -195,6 +209,12 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     const repo = deps.store.repo(loaded.key);
     const existing = repo.protections.get(pattern);
     if (existing) repo.protections.delete(existing.id, existing.version);
+    auditRequest(c, deps, {
+      action: "protection.delete",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: `${loaded.key}:${pattern}`,
+    });
     return c.body(null, 204);
   });
 }

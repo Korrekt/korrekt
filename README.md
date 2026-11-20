@@ -246,6 +246,11 @@ These exist because getting them wrong is silent, not because they are style.
   metrics, readiness, an admin status page, structured JSON logs, and a
   checksummed backup/restore pair (`bun run backup`, `bun run restore`) with a
   rehearsed round-trip test.
+- An append-only audit log: sign-in, token minting and revocation, repository,
+  protection, review, merge, group, team and webhook changes, each with the actor,
+  the address the proxy reported, and a filterable view at `/admin/audit` (and
+  `/groups/<group>/audit` for admins of that group) that exports to CSV. Credentials
+  are never written to it.
 
 **Everything here is free.** There is no paid tier, no seat counting and no
 "advanced security" upgrade: team rules, multi-approval and every other review

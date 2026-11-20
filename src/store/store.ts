@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Bucket, CorruptStoreError } from "./jsonl";
 import { log } from "../lib/logger";
 import type {
+  AuditRecord,
   Collection,
   CommentRecord,
   CounterRecord,
@@ -147,6 +148,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
   const groups = global.add<GroupRecord>("groups", "groups.jsonl");
   const teams = global.add<TeamRecord>("teams", "teams.jsonl");
   const deviceCodes = global.add<DeviceCodeRecord>("deviceCodes", "device-codes.jsonl");
+  const audit = global.add<AuditRecord>("audit", "audit.jsonl");
   global.load();
 
   const repos = new Map<string, RepoStore>();
@@ -246,6 +248,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     groups,
     teams,
     deviceCodes,
+    audit,
     repo,
 
     flush() {

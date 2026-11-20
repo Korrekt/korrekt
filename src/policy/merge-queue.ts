@@ -100,6 +100,7 @@ export function createMergeQueue(input: {
         try {
           const outcome = await mergePullRequest(deps, key, pull, entry.enqueuedBy, {
             expectedHeadSha: entry.headSha,
+            fromQueue: true,
           });
           if (outcome.ok) {
             update(key, entry.pullNumber, (current) => ({

@@ -115,7 +115,8 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Feature | Status |
 |---|---|
 | Backup and restore | ✅ checksummed CLI with a rehearsed restore |
-| Admin surface | ✅ status, repositories and token revocations |
+| Admin surface | ✅ status, repositories, token revocations and the audit log |
+| Audit log | ✅ append-only records for sign-in, tokens, repository, protection, review, merge, group, team and webhook actions; filtered views at `/admin/audit` and `/groups/:group/audit`; CSV export (D35) |
 | Observability (logs, metrics) | ✅ metrics, readiness and structured JSON logs |
 | Upgrade path | ⚠️ Enroute has no rolling upgrade; pin and migrate; procedure in `docs/0003-operations.md` |
 

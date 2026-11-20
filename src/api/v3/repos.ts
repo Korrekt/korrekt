@@ -4,6 +4,7 @@ import { EnrouteError } from "../../enroute/grpc/status";
 import {
   actorFromClaims,
   apiError,
+  auditRequest,
   canRead,
   canWrite,
   forbidden,
@@ -208,6 +209,13 @@ async function createRepository(
     action: existing ? "edited" : "created",
     actor,
   });
+  auditRequest(c, deps, {
+    action: existing ? "repo.update" : "repo.create",
+    claims,
+    scope: key,
+    target: key,
+    detail: { private: meta.private, default_branch: meta.defaultBranch },
+  });
   return sendJson(c, repositoryJson(deps, meta, repo, claims), 201);
 }
 
@@ -269,6 +277,18 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       action: "edited",
       actor: actorFromClaims(loaded.claims, deps.publicUrl),
     });
+    auditRequest(c, deps, {
+      action: "repo.update",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: loaded.key,
+      detail: {
+        private: updated.private,
+        archived: updated.archived,
+        visibility_changed: updated.private !== loaded.meta.private,
+        archived_changed: updated.archived !== loaded.meta.archived,
+      },
+    });
     return sendJson(c, repositoryJson(deps, updated, loaded.repo, loaded.claims));
   });
 
@@ -287,6 +307,13 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       deps.store.repositories.delete(loaded.key, loaded.meta.version);
     }
     deps.registry.noteDeleted(loaded.key);
+    auditRequest(c, deps, {
+      action: "repo.delete",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: loaded.key,
+      detail: { private: loaded.meta.private },
+    });
 
     return c.body(null, 204);
   });

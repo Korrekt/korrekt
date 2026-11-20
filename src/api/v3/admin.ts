@@ -1,7 +1,9 @@
 import type { Hono } from "hono";
 
+import { auditCsv, selectAudit, type AuditQuery } from "../../lib/audit";
 import {
   apiUrl,
+  auditRequest,
   isAdmin,
   sendJson,
   unprocessable,
@@ -9,6 +11,35 @@ import {
   type ApiEnv,
   type ApiContext,
 } from "./helpers";
+
+/**
+ * Query-string to filter. `since` and `until` accept a unix timestamp or anything
+ * `Date.parse` understands, because a person typing a date into a URL should not have to
+ * convert it to epoch seconds first.
+ */
+export function queryFrom(query: Record<string, string | undefined>): AuditQuery {
+  const instant = (value: string | undefined): number | undefined => {
+    if (!value) return undefined;
+    const numeric = Number(value);
+    if (Number.isFinite(numeric) && numeric > 0) return Math.floor(numeric);
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : undefined;
+  };
+  const numeric = (value: string | undefined): number | undefined => {
+    if (!value) return undefined;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? Math.trunc(parsed) : undefined;
+  };
+  return {
+    ...(query.actor ? { actor: query.actor } : {}),
+    ...(query.action ? { action: query.action } : {}),
+    ...(query.scope ? { scope: query.scope } : {}),
+    ...(instant(query.since) !== undefined ? { since: instant(query.since) } : {}),
+    ...(instant(query.until) !== undefined ? { until: instant(query.until) } : {}),
+    ...(numeric(query.per_page) !== undefined ? { perPage: numeric(query.per_page) } : {}),
+    ...(numeric(query.page) !== undefined ? { page: numeric(query.page) } : {}),
+  };
+}
 
 async function readJson(c: ApiContext): Promise<Record<string, any> | undefined> {
   try {
@@ -93,6 +124,12 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       },
       0,
     );
+    auditRequest(c, deps, {
+      action: "admin.revoke",
+      claims: c.get("claims"),
+      target: jti,
+      detail: { subject: typeof body.sub === "string" ? body.sub : "" },
+    });
     return sendJson(c, { jti, revoked: true }, 201);
   });
 
@@ -101,6 +138,24 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const record = deps.store.revocations.get(jti);
     if (record) deps.store.revocations.delete(record.id, record.version);
     return c.body(null, 204);
+  });
+
+  // D36: newest first, filtered, and exportable. A record is evidence, so the CSV carries
+  // the same fields the JSON does rather than a summary of them.
+  api.get("/admin/audit", (c) => {
+    const result = selectAudit(deps.store.audit.list(), queryFrom(c.req.query()));
+    if (c.req.query("format") === "csv") {
+      return c.body(auditCsv(result.records), 200, {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": 'attachment; filename="audit-log.csv"',
+      });
+    }
+    return sendJson(c, {
+      total_count: result.total,
+      page: result.page,
+      per_page: result.perPage,
+      audit_log: result.records,
+    });
   });
 
   api.get("/admin/health", (c) =>

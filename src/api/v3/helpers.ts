@@ -5,7 +5,8 @@ import { EnrouteError } from "../../enroute/grpc/status";
 import type { RepositoryRegistry } from "../../enroute/api/registry";
 import type { TokenClaims } from "../../enroute/hooks/token";
 import type { SessionService } from "../../auth/session";
-import type { Actor, RepositoryMeta, Store } from "../../store/types";
+import type { Actor, AuditAction, RepositoryMeta, Store } from "../../store/types";
+import { clientIp, clientUserAgent, recordAudit } from "../../lib/audit";
 import type { EnrouteRepository } from "../../enroute/api/repository";
 import type { WebhookDispatcher } from "../../webhooks/deliver";
 import type { MergeQueueService } from "../../policy/merge-queue";
@@ -73,6 +74,40 @@ export function actorFromClaims(claims: TokenClaims, publicUrl: string): Actor {
     ...(claims.name ? { name: claims.name } : {}),
     email: claims.email ?? `${claims.login}@users.noreply.${host}`,
   };
+}
+
+/**
+ * Record an audit entry for a request (D36).
+ *
+ * Every mutating route calls this with the claims it already holds. Address and agent
+ * come from the request because the store has no idea who is connected; they are absent
+ * rather than guessed when a proxy did not supply them.
+ */
+export function auditRequest(
+  c: ApiContext,
+  deps: ApiDeps,
+  input: {
+    action: AuditAction;
+    claims?: TokenClaims | null;
+    scope?: string;
+    target?: string;
+    detail?: Record<string, unknown>;
+  },
+): void {
+  const claims = input.claims ?? c.get("claims");
+  const header = (name: string) => c.req.header(name);
+  recordAudit(deps.store, {
+    at: deps.now(),
+    actor: claims ? { sub: claims.sub, login: claims.login } : null,
+    action: input.action,
+    ...(input.scope ? { scope: input.scope } : {}),
+    ...(input.target ? { target: input.target } : {}),
+    ...(clientIp({ get: header }) ? { ip: clientIp({ get: header }) } : {}),
+    ...(clientUserAgent({ get: header })
+      ? { userAgent: clientUserAgent({ get: header }) }
+      : {}),
+    ...(input.detail ? { detail: input.detail } : {}),
+  });
 }
 
 export function newRepositoryMeta(input: {

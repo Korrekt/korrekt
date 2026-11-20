@@ -1,10 +1,13 @@
 import type { Hono } from "hono";
 
 import type { GroupRecord, TeamRecord } from "../../store/types";
+import { auditCsv, selectAudit } from "../../lib/audit";
+import { queryFrom } from "./admin";
 import {
   apiError,
   apiUrl,
   actorFromClaims,
+  auditRequest,
   iso,
   sendJson,
   type ApiContext,
@@ -163,7 +166,42 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       createdBy: existing?.createdBy ?? actorFromClaims(claims, deps.publicUrl),
     };
     deps.store.groups.put(record, existing?.version ?? 0);
+    auditRequest(c, deps, {
+      action: existing ? "group.update" : "group.create",
+      claims,
+      scope: group,
+      target: group,
+    });
     return sendJson(c, groupJson(deps, group, record));
+  });
+
+  /**
+   * The group's slice of the audit log (D36). Group-level actions carry the group key as
+   * their scope, and repository actions carry `group/repo`, so one prefix covers both.
+   */
+  api.get("/orgs/:org/audit-log", (c) => {
+    const claims = c.get("claims");
+    const group = (c.req.param("org") ?? "").toLowerCase();
+    if (!isGroupAdmin(claims, group)) return apiError(c, 403, "Forbidden");
+
+    const matching = deps.store.audit
+      .list()
+      .filter(
+        (record) => record.scope === group || record.scope.startsWith(`${group}/`),
+      );
+    const result = selectAudit(matching, queryFrom(c.req.query()));
+    if (c.req.query("format") === "csv") {
+      return c.body(auditCsv(result.records), 200, {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": `attachment; filename="${group}-audit-log.csv"`,
+      });
+    }
+    return sendJson(c, {
+      total_count: result.total,
+      page: result.page,
+      per_page: result.perPage,
+      audit_log: result.records,
+    });
   });
 
   api.get("/orgs/:org/teams", async (c) => {
@@ -212,6 +250,13 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       updatedAt: now,
     };
     deps.store.teams.put(team, 0);
+    auditRequest(c, deps, {
+      action: "team.create",
+      claims,
+      scope: group,
+      target: id,
+      detail: { members: team.members.length },
+    });
     return sendJson(c, teamJson(deps, team), 201);
   });
 
@@ -249,6 +294,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       updatedAt: deps.now(),
     };
     deps.store.teams.put(updated, team.version);
+    auditRequest(c, deps, { action: "team.update", claims, scope: group, target: team.id });
     return sendJson(c, teamJson(deps, updated));
   });
 
@@ -259,6 +305,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const team = findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
     deps.store.teams.delete(team.id, team.version);
+    auditRequest(c, deps, { action: "team.delete", claims, scope: group, target: team.id });
     return c.body(null, 204);
   });
 
@@ -295,6 +342,13 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       updatedAt: deps.now(),
     };
     deps.store.teams.put(updated, team.version);
+    auditRequest(c, deps, {
+      action: "team.membership",
+      claims,
+      scope: group,
+      target: `${team.id}:${login}`,
+      detail: { added: add, maintainer },
+    });
     return sendJson(c, teamJson(deps, updated));
   };
 

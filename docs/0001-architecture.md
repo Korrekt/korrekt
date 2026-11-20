@@ -622,6 +622,27 @@ answers `invalid_grant` / `authorization_pending` and issues nothing; a denied o
 response does not brick a login, and only the client holding the device code can ask.
 Revocation is the same `jti` list as every other token (D24).
 
+### D35 — The audit log is append-only, and a failed write never fails the request
+
+Every mutating action writes one `AuditRecord` through a single `recordAudit` helper: who,
+what, to what, from which address, with a small map of primitives as detail. Records are
+never rewritten and never deleted, and a key whose name looks like a credential is dropped
+before it is stored.
+
+*Why:* a self-hosted forge that cannot answer "who deleted the repository" is not
+installable in the places that care about that question, and the answer has to be
+trustworthy rather than reconstructed from webhook deliveries.
+
+*Consequences:* the record is evidence, so it is append-only and carries the client address
+as the proxy reported it (`X-Forwarded-For`), absent rather than guessed when there is no
+proxy. Writing an audit record is the one store write that must not be able to fail a
+request: an I/O failure is logged, counted as `korrekt_audit_write_failures_total`, and the
+mutation the person asked for still stands — fail-closed here would turn a full disk into an
+outage and would still not have recorded anything. Merges are recorded inside
+`mergePullRequest`, where REST, GraphQL and the merge queue converge, so a merge cannot be
+missed or double-counted. Reads are filtered views over the same bucket
+(`GET /admin/audit`, `GET /orgs/:org/audit-log`), exportable as JSONL-shaped JSON or CSV.
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of

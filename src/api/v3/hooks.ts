@@ -7,6 +7,7 @@ import type {
 import {
   actorFromClaims,
   apiError,
+  auditRequest,
   apiUrl,
   iso,
   loadRepo,
@@ -194,6 +195,13 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     } catch {
       return apiError(c, 422, "A webhook with that id already exists; try again.");
     }
+    auditRequest(c, deps, {
+      action: "webhook.create",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: `${loaded.key}#hook-${hook.id}`,
+      detail: { events: events.length, active: hook.active },
+    });
     return sendJson(c, hookJson(deps, loaded.key, hook), 201);
   });
 
@@ -253,6 +261,13 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: current.version + 1,
     };
     deps.store.repo(loaded.key).webhooks.put(updated, current.version);
+    auditRequest(c, deps, {
+      action: "webhook.update",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: `${loaded.key}#hook-${updated.id}`,
+      detail: { events: events.length, active: updated.active },
+    });
     return sendJson(c, hookJson(deps, loaded.key, updated));
   });
 
@@ -262,6 +277,12 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const current = hookFromParam(deps, loaded.key, c.req.param("hook_id"));
     if (!current) return apiError(c, 404, "Not Found");
     deps.store.repo(loaded.key).webhooks.delete(current.id, current.version);
+    auditRequest(c, deps, {
+      action: "webhook.delete",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: `${loaded.key}#hook-${current.id}`,
+    });
     return c.body(null, 204);
   });
 
@@ -345,6 +366,13 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         ...(original.action ? { action: original.action } : {}),
         rawBody: original.requestBody,
         redeliveryOf: original.id,
+      });
+      auditRequest(c, deps, {
+        action: "webhook.redeliver",
+        claims: loaded.claims,
+        scope: loaded.key,
+        target: `${loaded.key}#hook-${hook.id}`,
+        detail: { event: original.event, delivery: delivery.id },
       });
       return sendJson(c, deliveryJson(deps, loaded.key, delivery), 202);
     },

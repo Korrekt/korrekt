@@ -344,6 +344,55 @@ export interface RepoStore {
   corruption(): string | undefined;
 }
 
+/**
+ * Everything the audit log (D36) records. A closed set on purpose: a typo in an action
+ * name would make a record unfindable, so the compiler checks every call site instead.
+ */
+export type AuditAction =
+  | "session.login"
+  | "session.logout"
+  | "device.approve"
+  | "token.create"
+  | "token.revoke"
+  | "repo.create"
+  | "repo.update"
+  | "repo.delete"
+  | "protection.update"
+  | "protection.delete"
+  | "pull.merge"
+  | "review.submit"
+  | "group.create"
+  | "group.update"
+  | "team.create"
+  | "team.update"
+  | "team.delete"
+  | "team.membership"
+  | "webhook.create"
+  | "webhook.update"
+  | "webhook.delete"
+  | "webhook.redeliver"
+  | "admin.revoke";
+
+/**
+ * One audit record. Immutable, append-only, never rewritten: `version` is always 1.
+ *
+ * `detail` holds primitives only and never a credential — `recordAudit` drops any key
+ * that looks like one, because an audit log that leaks a token is worse than none.
+ */
+export interface AuditRecord extends Versioned {
+  version: 1;
+  at: number;
+  actor: { sub: string; login: string };
+  action: AuditAction;
+  /** Repository or group key; empty for instance-wide actions. */
+  scope: string;
+  /** What was acted on, in a form a person can read: `octocat/korrekt#12`. */
+  target: string;
+  ip?: string;
+  userAgent?: string;
+  detail?: Record<string, string | number | boolean>;
+}
+
 export interface Store {
   readonly repositories: Collection<RepositoryMeta>;
   readonly revocations: Collection<RevocationRecord>;
@@ -352,6 +401,7 @@ export interface Store {
   readonly groups: Collection<GroupRecord>;
   readonly teams: Collection<TeamRecord>;
   readonly deviceCodes: Collection<DeviceCodeRecord>;
+  readonly audit: Collection<AuditRecord>;
   repo(key: string): RepoStore;
   /** Snapshot every bucket. Called on a threshold and on shutdown. */
   flush(): void;
