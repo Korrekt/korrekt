@@ -103,6 +103,22 @@ new animation must do the same or not ship.
 5. Check every new colour pair against the table above, on the surface it actually sits on.
 6. Confirm that removing colour still leaves the state legible in words.
 
+## What was verified
+
+Checked against the fixture harness on twenty pages — home, profile, repository, board,
+issue, pull request, labels, milestones, groups, team, settings, notifications, search —
+at 1024px, 390px and 320px, in both themes:
+
+- exactly one `<h1>` per page;
+- no image without an `alt`, no button or link without an accessible name, every visible
+  field labelled (the only unlabelled inputs are `type="hidden"`);
+- no horizontal scroll at 320px (which is 400% zoom on a 1280px window);
+- measured text contrast: body 17.93:1, headings 19.80:1, links 4.77:1, white on the
+  green badge 4.72:1, current tab 15.65:1 in light; 19.26:1, 9.01:1, 4.72:1, 15.65:1 in
+  dark;
+- the skip link moves focus into `<main>` rather than only scrolling to it, and the next
+  Tab shows a solid 2px ink focus ring (yellow in dark mode).
+
 ## Known limits
 
 - The repository tab strip scrolls horizontally at 320px; it is a labelled nav, so a

@@ -186,7 +186,7 @@ create` (REST path).
 
 *Exit:* the browser and `gh pr` do the same things through different protocols.
 
-### Phase 8 — Product surface *(landed; orgs and teams stay claims-only)*
+### Phase 8 — Product surface *(landed; groups and teams are stored, access stays claims)*
 
 - ~~Orgs and teams~~: settled by D32 — stored groups and teams, one level, claims still
   decide access.

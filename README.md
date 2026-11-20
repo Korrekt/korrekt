@@ -202,7 +202,8 @@ These exist because getting them wrong is silent, not because they are style.
 - Issues with comments, labels, assignees and milestones, including a dense issue
   board — reporter, assignee, milestone, comments and filters that survive a
   reload — and a milestones page with progress, close and reopen. Pull requests
-  with reviews, review comments and a squash merge.
+  with reviews, review comments, reviewers requested by person or team, and a
+  squash merge.
 - Public repositories readable and cloneable without an account: `git clone` and the
   read pages work for anonymous visitors, while every write still needs a token and
   private repositories stay claims-only (D31).
@@ -218,7 +219,10 @@ These exist because getting them wrong is silent, not because they are style.
   `pre_receive`.
 - Team review rules: "1 approval from Core **and** 1 from Security", additive on
   the flat count, enforced identically at the merge button, in the merge queue and
-  in GraphQL. Free, like every other feature here.
+  in GraphQL.
+- Groups and teams: one-level groups (no sub-groups), teams with members and
+  maintainers, group pages and settings. Profiles with a display name, bio and
+  links, and per-browser light/dark/system appearance.
 - Notifications for issue and pull-request events, with a list and mark-read.
 - OIDC sign-in with PKCE, state and nonce validation, and JWKS rotation.
 - Search over repositories, issues, pull requests and file contents with
@@ -234,8 +238,13 @@ These exist because getting them wrong is silent, not because they are style.
   checksummed backup/restore pair (`bun run backup`, `bun run restore`) with a
   rehearsed round-trip test.
 
-Not built yet: mirroring, email notifications, the organisation membership
-surface, and the VS Code pull-request extension's full GraphQL surface.
+**Everything here is free.** There is no paid tier, no seat counting and no
+"advanced security" upgrade: team rules, multi-approval and every other review
+control ship to every installation.
+
+Not built yet: mirroring, email notifications, editing the membership of a group
+outside its teams, and the VS Code pull-request extension's full GraphQL
+surface.
 GraphQL covers the repository, issue and pull-request operations `gh` sends;
 status checks and teams are empty but shaped. [`docs/0002-roadmap.md`](docs/0002-roadmap.md) keeps
 that list honest. Operations, backup/restore and the upgrade procedure are in

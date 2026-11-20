@@ -1534,7 +1534,13 @@ export function IssuePage(props: {
           {props.viewer ? (
             <form class="comment-form" method="post" action={`${base}/issues/${props.issue.number}/comments`}>
               <h2>Add a comment</h2>
-              <textarea name="body" rows={6} required placeholder="Leave a comment" />
+              <textarea
+                name="body"
+                rows={6}
+                required
+                placeholder="Leave a comment"
+                aria-label="Comment"
+              />
               <button class="button primary" type="submit">
                 Comment
               </button>
@@ -1557,7 +1563,7 @@ export function IssuePage(props: {
           </div>
           {props.viewer ? (
             <form method="post" action={`${base}/issues/${props.issue.number}/labels`} class="stack compact">
-              <input name="labels" placeholder="bug, ui" />
+              <input name="labels" placeholder="bug, ui" aria-label="Labels to add" />
               <button class="button" type="submit">
                 Add labels
               </button>
@@ -2168,7 +2174,12 @@ export function PullPage(props: {
           {props.viewer && open ? (
             <form class="comment-form" method="post" action={`${base}/pull/${props.pull.number}/reviews`}>
               <h2>Leave a review</h2>
-              <textarea name="body" rows={5} placeholder="Explain your review" />
+              <textarea
+                name="body"
+                rows={5}
+                placeholder="Explain your review"
+                aria-label="Review"
+              />
               <div class="button-row">
                 <button class="button" name="event" value="COMMENT" type="submit">
                   Comment
