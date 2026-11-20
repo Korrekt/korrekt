@@ -824,35 +824,31 @@ export function createWeb(deps: WebDeps): Hono {
    * SVG served from this origin would be a script-execution surface, so SVG is refused
    * rather than sanitised.
    */
-  web.post("/settings/avatar", async (c) => {
-    const login = await viewer(c);
-    if (!login) return c.redirect("/login", 303);
-
-    const form = await c.req.parseBody();
-    const upload = form.avatar;
-    if (!(upload instanceof File)) {
-      return c.text("Choose an image to upload.\n", 422);
-    }
-    if (upload.size > 1024 * 1024) {
-      return c.text("An avatar must be 1 MiB or smaller.\n", 422);
-    }
+  /**
+   * Stores an uploaded avatar under any key — a login, or a group's key. The bytes are
+   * sniffed rather than trusted: an `image/svg+xml` is refused, not sanitised.
+   */
+  async function storeAvatar(
+    owner: string,
+    upload: unknown,
+  ): Promise<{ ok: true; contentType: string; bytes: number } | { ok: false; message: string }> {
+    if (!(upload instanceof File)) return { ok: false, message: "Choose an image to upload." };
+    if (upload.size > 1024 * 1024) return { ok: false, message: "An avatar must be 1 MiB or smaller." };
 
     const bytes = new Uint8Array(await upload.arrayBuffer());
     const kind = sniffImage(bytes);
-    if (!kind) {
-      return c.text("Avatars must be PNG, JPEG or WebP.\n", 422);
-    }
+    if (!kind) return { ok: false, message: "Avatars must be PNG, JPEG or WebP." };
 
     const hash = new Bun.CryptoHasher("sha256").update(bytes).digest("hex").slice(0, 16);
-    const file = `${login}-${hash}.${kind.extension}`;
+    const file = `${owner.replace(/[^a-z0-9._-]/gi, "_")}-${hash}.${kind.extension}`;
     await Bun.write(join(deps.deps.store.avatarDir(), file), bytes);
 
-    const existing = deps.deps.store.avatars.get(login);
+    const existing = deps.deps.store.avatars.get(owner);
     deps.deps.store.avatars.put(
       {
-        id: login,
+        id: owner,
         version: (existing?.version ?? 0) + 1,
-        login,
+        login: owner,
         file,
         contentType: kind.contentType,
         hash,
@@ -860,14 +856,47 @@ export function createWeb(deps: WebDeps): Hono {
       },
       existing?.version ?? 0,
     );
+    return { ok: true, contentType: kind.contentType, bytes: bytes.length };
+  }
+
+  web.post("/settings/avatar", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+
+    const form = await c.req.parseBody();
+    const stored = await storeAvatar(login, form.avatar);
+    if (!stored.ok) return c.text(`${stored.message}\n`, 422);
 
     auditWeb(c, deps, {
       action: "profile.avatar",
       claims: { sub: login, login },
       target: login,
-      detail: { type: kind.contentType, bytes: bytes.length },
+      detail: { type: stored.contentType, bytes: stored.bytes },
     });
     return c.redirect("/settings/profile?status=saved", 303);
+  });
+
+  /** A group's avatar is stored under the group key, which is what `/avatars/:key` reads. */
+  web.post("/groups/:group/avatar", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    if (!isGroupAdminClaims(accessOf(await groupClaims(c)), group)) {
+      return c.text("Only a group admin can change the group's avatar.\n", 403);
+    }
+
+    const form = await c.req.parseBody();
+    const stored = await storeAvatar(group, form.avatar);
+    if (!stored.ok) return c.text(`${stored.message}\n`, 422);
+
+    auditWeb(c, deps, {
+      action: "group.update",
+      claims: { sub: login, login },
+      scope: group,
+      target: group,
+      detail: { avatar: stored.contentType, bytes: stored.bytes },
+    });
+    return c.redirect(`/groups/${group}/settings?status=saved`, 303);
   });
 
   web.post("/settings/avatar/delete", async (c) => {
@@ -1783,6 +1812,12 @@ export function createWeb(deps: WebDeps): Hono {
     description: string;
   }
 
+  /** Groups are rendered with their avatar version so a new image is not a stale one. */
+  const withAvatar = <T extends { login: string }>(group: T): T & { avatar?: string } => {
+    const avatar = deps.deps.store.avatars.get(group.login.toLowerCase());
+    return avatar ? { ...group, avatar: avatar.hash } : group;
+  };
+
   interface TeamJson {
     slug: string;
     name: string;
@@ -1803,13 +1838,15 @@ export function createWeb(deps: WebDeps): Hono {
   const groupClaims = async (c: WebContext) =>
     (await sessionClaims(c)) ?? ANONYMOUS_CLAIMS;
 
-  const loadGroup = async (c: WebContext, group: string) =>
-    apiJson<OrgJson>(c, `/orgs/${group}`);
+  const loadGroup = async (c: WebContext, group: string) => {
+    const org = await apiJson<OrgJson>(c, `/orgs/${group}`);
+    return org ? withAvatar(org) : org;
+  };
 
   web.get("/groups", async (c) => {
     const login = await viewer(c);
     const claims = await groupClaims(c);
-    const groups = (await apiJson<OrgJson[]>(c, "/user/orgs")) ?? [];
+    const groups = ((await apiJson<OrgJson[]>(c, "/user/orgs")) ?? []).map(withAvatar);
     return c.render(<GroupsPage groups={groups} canCreate={isAdminClaims(accessOf(claims))} />, {
       title: "Groups",
       viewer: login ? { login } : null,

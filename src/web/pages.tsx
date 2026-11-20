@@ -397,6 +397,8 @@ export interface GroupSummary {
   login: string;
   name: string;
   description: string;
+  /** Content hash of the uploaded avatar; bumped, so a new image is a new URL. */
+  avatar?: string;
 }
 
 export interface TeamSummary {
@@ -443,9 +445,12 @@ export function GroupsPage(props: { groups: GroupSummary[]; canCreate: boolean }
           {props.groups.map((group) => (
             <li>
               <div>
-                <a class="repo-name" href={`/groups/${group.login}`}>
-                  {group.name || group.login}
-                </a>
+                <span class="group-name">
+                  <Avatar login={group.login} size={28} version={group.avatar} />
+                  <a class="repo-name" href={`/groups/${group.login}`}>
+                    {group.name || group.login}
+                  </a>
+                </span>
                 <span class="muted">@{group.login}</span>
                 {group.description ? <p class="repo-description">{group.description}</p> : null}
               </div>
@@ -499,7 +504,14 @@ export function GroupPage(props: {
           )
         }
       />
-      {props.group.description ? <p class="page-description">{props.group.description}</p> : null}
+      <div class="group-identity">
+        <Avatar login={props.group.login} size={56} version={props.group.avatar} />
+        <div>
+          {props.group.description ? (
+            <p class="page-description">{props.group.description}</p>
+          ) : null}
+        </div>
+      </div>
       {props.membershipSource ? (
         <p class="muted group-membership">
           {props.membershipSource === "korrekt" ? (
@@ -823,6 +835,26 @@ export function GroupSettingsPage(props: {
           <p class="muted">Only an administrator of this group can change these.</p>
         )}
       </form>
+
+      <section class="settings-section" aria-labelledby="avatar-heading">
+        <h2 id="avatar-heading">Avatar</h2>
+        <div class="avatar-row">
+          <Avatar login={props.group.login} size={64} version={props.group.avatar} />
+          {props.canAdmin ? (
+            <form method="post" action={`/groups/${props.group.login}/avatar`} class="inline-form" encType="multipart/form-data">
+              <label class="visually-hidden" for="group-avatar">Avatar image</label>
+              <input id="group-avatar" type="file" name="avatar" accept="image/png,image/jpeg,image/webp" required />
+              <button class="button" type="submit">
+                Upload
+              </button>
+            </form>
+          ) : null}
+        </div>
+        <p class="hint" id="avatar-hint">
+          PNG, JPEG or WebP, 1 MiB or smaller. Without one, the group gets a generated
+          tile.
+        </p>
+      </section>
 
       <section class="settings-section" aria-labelledby="membership-heading">
         <h2 id="membership-heading">Membership</h2>

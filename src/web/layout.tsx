@@ -31,7 +31,7 @@ export function Layout(props: {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
-        <link rel="stylesheet" href="/assets/app.css?v=39" />
+        <link rel="stylesheet" href="/assets/app.css?v=41" />
       </head>
       <body class={props.bare ? "auth-body" : undefined}>
         {props.bare ? (

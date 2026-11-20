@@ -1531,3 +1531,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 }
 .topic-chip:hover { color: var(--brand); border-color: var(--brand); text-decoration: none; }
 .repo-homepage { margin: 0.35rem 0 0; overflow-wrap: anywhere; }
+.avatar-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.group-name { display: inline-flex; align-items: center; gap: 0.5rem; }
+.group-identity { display: flex; align-items: center; gap: 1rem; margin: 0.5rem 0 1rem; }
+.group-identity .page-description { margin: 0; }
