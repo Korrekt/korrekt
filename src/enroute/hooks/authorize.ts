@@ -5,6 +5,7 @@ import {
   type AuthorizeCall,
 } from "./codec";
 import { credentialFromAuthorization } from "../../auth/credentials";
+import { runnerScopeOf } from "../../auth/runner";
 import { verifyToken } from "./token";
 import { log } from "../../lib/logger";
 
@@ -97,6 +98,31 @@ export function decideAuthorize(
   // UNAUTHORIZED is also a disclosure choice, and we always authenticate first.
   if (deps.repoExists && !deps.repoExists(repoKey)) {
     return encodeAuthorizeDenied({ denial: "DENIAL_NOT_FOUND" });
+  }
+
+  const scope = runnerScopeOf(result.claims);
+
+  // `verifyToken` refuses a claim it cannot read, so this is belt and braces: a caller
+  // that ever skips verification must not see a broken claim as a person.
+  if (scope.kind === "invalid") {
+    log.warn("authorize token carries an unreadable runner claim", { repo: call.repoPath });
+    return encodeAuthorizeDenied({ denial: "DENIAL_FORBIDDEN" });
+  }
+
+  if (scope.kind === "runner") {
+    // D43: `ACCESS_READ` is `upload-pack` and `ACCESS_WRITE` is `receive-pack`, so "may
+    // read its own repository and nothing else" is exactly this test. Refusing every
+    // write here is what stops a build machine rewriting the source it is testing —
+    // groups never enter into it, because a worker is not a person.
+    if (call.access !== "ACCESS_READ" || scope.repo !== repoKey) {
+      log.warn("runner credential refused", {
+        repo: call.repoPath,
+        access: call.access,
+        scoped: scope.repo,
+      });
+      return encodeAuthorizeDenied({ denial: "DENIAL_FORBIDDEN" });
+    }
+    return encodeAuthorizeGranted({ repoKey, actor: result.claims.sub });
   }
 
   if (!mayAccess(result.claims.groups, repoKey, call.access, deps.accessFor?.(result.claims))) {

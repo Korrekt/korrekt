@@ -14,22 +14,32 @@
  *     KORREKT_URL=https://forge.example KORREKT_TOKEN=... bun run runner
  *     KORREKT_URL=... KORREKT_TOKEN=... bun run runner --ephemeral
  *
- * The token needs write access to the repositories the worker serves. That is the same
- * credential a person would use; scoped runner registration is the next step and is noted
- * in docs/0006-ci.md rather than pretended here.
- *
- * `KORREKT_RUNNER_REPO` is optional: empty means every repository the token can write to,
- * discovered through `/api/v3/user/repos` on each poll and tried in turn until one leases.
+ * The credential is a runner token (D43): it names exactly one repository, it can read
+ * that repository so the job can clone it, and it can lease and report that repository's
+ * jobs. It cannot push, which is the point — a build machine that can rewrite the source it
+ * is testing is a build machine that eventually does. `KORREKT_RUNNER_REPO` names the
+ * repository the token is scoped to; a person's write token still works, and then an empty
+ * `KORREKT_RUNNER_REPO` means every repository it can write to, discovered through
+ * `/api/v3/user/repos` and tried in turn until one leases.
  */
 
 export {};
 
 import { createZip } from "../ci/zip";
+import {
+  RUNNER_TOKEN_LIFETIME_SECONDS,
+  looksLikeRunnerToken,
+  mintRunnerToken,
+} from "../auth/runner";
 import { mintToken } from "../enroute/hooks/token";
 
 const url = (process.env.KORREKT_URL ?? "http://github.localhost").replace(/\/+$/, "");
 const runnerName = process.env.KORREKT_RUNNER_NAME ?? `runner-${osHostname()}-${process.pid}`;
-/** Empty means "every repository this token can write to"; set it to serve exactly one. */
+/**
+ * The one repository this worker serves. Required with a runner token (it *is* the scope),
+ * and optional with a person's write token, where empty means every repository that token
+ * can write to.
+ */
 const configuredRepo = (process.env.KORREKT_RUNNER_REPO ?? "").trim();
 const ephemeral = process.argv.includes("--ephemeral");
 const pollSeconds = Number(process.env.KORREKT_RUNNER_POLL ?? "5");
@@ -37,35 +47,75 @@ const keepWorkspaces = process.env.KORREKT_RUNNER_KEEP === "1";
 
 /** GitHub's maximum page size, and the cap on how many repositories one poll will try. */
 const DISCOVERY_LIMIT = 100;
-/** Only a convenience for a worker that minted its own token; it restarts long before this. */
-const MINTED_TOKEN_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 
-let token = process.env.KORREKT_TOKEN ?? "";
+const configuredRunnerToken = (process.env.KORREKT_RUNNER_TOKEN ?? "").trim();
+let token = configuredRunnerToken || (process.env.KORREKT_TOKEN ?? "").trim();
+/**
+ * Whether the credential is a scoped runner token (D43) rather than a person's write token.
+ *
+ * It decides one thing: a refusal is fatal instead of "try the next repository", because a
+ * runner token has exactly one repository and no fallback.
+ */
+// A token that carries the claim is scoped whether it arrived in `KORREKT_RUNNER_TOKEN`
+// or the older `KORREKT_TOKEN`, so a dev stack that forwards one name still behaves.
+let scopedCredential = looksLikeRunnerToken(token);
 
 if (!token) {
   const secret = process.env.KORREKT_TOKEN_SECRET ?? "";
   if (!secret) {
-    console.error("KORREKT_TOKEN is required; the runner authenticates like any other client.");
+    console.error(
+      "KORREKT_RUNNER_TOKEN is required; a worker authenticates with a runner token (D43).",
+    );
     process.exit(2);
   }
-  // A dev stack has no way to hand a worker a token before it starts, so the worker mints
-  // its own when it is given the signing secret. That secret can mint *any* token, which is
-  // why production sets KORREKT_TOKEN instead — see docs/0006-ci.md.
   const nowSeconds = Math.floor(Date.now() / 1000);
-  token = mintToken(
-    {
-      sub: "runner",
-      login: "runner",
-      groups: ["korrekt:admin"],
-      exp: nowSeconds + MINTED_TOKEN_LIFETIME_SECONDS,
-      iat: nowSeconds,
-      jti: crypto.randomUUID(),
-    },
-    secret,
+  if (configuredRepo) {
+    const minted = mintRunnerToken({
+      secret,
+      repo: configuredRepo,
+      now: nowSeconds,
+      lifetimeSeconds: RUNNER_TOKEN_LIFETIME_SECONDS,
+    });
+    token = minted.token;
+    scopedCredential = true;
+    console.log(
+      `no KORREKT_RUNNER_TOKEN: minted a runner token for ${configuredRepo} from KORREKT_TOKEN_SECRET (development only)`,
+    );
+  } else {
+    // `docker compose up -d` cannot know a repository key before anyone has created one, and
+    // a worker that exits on a fresh stack is not an out-of-the-box experience. So the
+    // nameless case mints a development credential that can discover repositories — the one
+    // thing D43 denies a runner token — and says so on every start. Naming a repository is
+    // what makes it scoped, and a deployment passes KORREKT_RUNNER_TOKEN instead.
+    token = mintToken(
+      {
+        sub: "runner",
+        login: "runner",
+        groups: ["korrekt:admin"],
+        exp: nowSeconds + RUNNER_TOKEN_LIFETIME_SECONDS,
+        iat: nowSeconds,
+        jti: crypto.randomUUID(),
+      },
+      secret,
+    );
+    scopedCredential = false;
+    console.warn(
+      "no KORREKT_RUNNER_TOKEN or KORREKT_RUNNER_REPO: minted a development credential that\n" +
+        "can write every repository and serves the ones it can reach. Set KORREKT_RUNNER_REPO\n" +
+        "to scope this worker to one, or KORREKT_RUNNER_TOKEN for a credential that cannot\n" +
+        "push at all (D43).",
+    );
+  }
+}
+
+if (scopedCredential && !configuredRepo) {
+  // Discovery asks `/user/repos`, a person's route, which a runner token may not use. Saying
+  // so once at startup beats polling an empty answer forever.
+  console.error(
+    "KORREKT_RUNNER_REPO is required with a runner token: the credential is scoped to one\n" +
+      "repository, and listing the ones a person can write to is not something it may do.",
   );
-  console.log(
-    "no KORREKT_TOKEN: minted a worker token from KORREKT_TOKEN_SECRET (development only)",
-  );
+  process.exit(2);
 }
 
 function osHostname(): string {
@@ -109,6 +159,24 @@ async function api(
   });
 }
 
+/**
+ * A refusal of the credential itself, which no amount of polling will fix.
+ *
+ * It is a class so the loop can tell "this repository will not have me" apart from "the
+ * forge is briefly unhappy", and say the first one once instead of every poll (D43).
+ */
+class Refused extends Error {
+  constructor(
+    readonly status: number,
+    readonly repo: string,
+    readonly body: string,
+  ) {
+    super(`${status} ${body}`.trim());
+  }
+}
+
+const REFUSAL_STATUSES = new Set([401, 403, 404]);
+
 async function lease(repoKey: string): Promise<LeaseResponse | undefined> {
   const response = await api(repoKey, "/runner/lease", {
     method: "POST",
@@ -117,9 +185,35 @@ async function lease(repoKey: string): Promise<LeaseResponse | undefined> {
   });
   if (response.status === 204) return undefined;
   if (!response.ok) {
-    throw new Error(`lease failed: ${response.status} ${await response.text()}`);
+    const detail = await response.text();
+    if (REFUSAL_STATUSES.has(response.status)) {
+      throw new Refused(response.status, repoKey, detail);
+    }
+    throw new Error(`lease failed: ${response.status} ${detail}`);
   }
   return (await response.json()) as LeaseResponse;
+}
+
+/**
+ * What to say when the forge will not have this worker.
+ *
+ * One message, in the worker's own log, naming the repository and the one thing that is
+ * wrong. The alternative — the same 403 once per poll — is how a misconfigured token hides
+ * behind a wall of identical lines.
+ */
+function refusalHelp(error: Refused): string {
+  const where = error.repo || "this worker's repository";
+  return [
+    `the forge refused this worker's credential (${error.status}) for ${where}.`,
+    scopedCredential
+      ? "A runner token leases jobs for the one repository it names and nothing else (D43). " +
+        "Set KORREKT_RUNNER_REPO to that repository, or mint a credential with " +
+        "POST /repos/:owner/:repo/runner/token."
+      : `Check KORREKT_TOKEN: it needs write access to ${where}.`,
+    error.body ? `  ${error.body.trim().slice(0, 300)}` : "",
+  ]
+    .filter((line) => line !== "")
+    .join("\n");
 }
 
 /**
@@ -136,7 +230,9 @@ async function visibleRepositories(): Promise<string[]> {
     },
   });
   if (!response.ok) {
-    throw new Error(`could not list repositories: ${response.status} ${await response.text()}`);
+    const detail = await response.text();
+    if (REFUSAL_STATUSES.has(response.status)) throw new Refused(response.status, "", detail);
+    throw new Error(`could not list repositories: ${response.status} ${detail}`);
   }
   const listed = (await response.json()) as Array<{
     full_name?: unknown;
@@ -166,6 +262,10 @@ async function nextLease(): Promise<{ repo: string; lease: LeaseResponse } | und
     try {
       leased = await lease(candidate);
     } catch (error) {
+      // A scoped credential has one repository and no fallback, so a refusal is the end of
+      // the road and worth saying once; a person's write token may simply not administer
+      // one of the repositories it can see (D41).
+      if (error instanceof Refused && (error.status === 401 || scopedCredential)) throw error;
       // One repository this worker cannot lease from must not stall the others.
       if (!skipped.has(candidate)) {
         skipped.add(candidate);
@@ -435,7 +535,14 @@ console.log(
 
 if (ephemeral) {
   // One attempt, however many repositories discovery walks.
-  const next = await nextLease();
+  let next: Awaited<ReturnType<typeof nextLease>>;
+  try {
+    next = await nextLease();
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    console.error(refusalHelp(error));
+    process.exit(3);
+  }
   if (!next) {
     console.log("nothing queued");
     process.exit(0);
@@ -452,6 +559,12 @@ for (;;) {
       continue;
     }
   } catch (error) {
+    if (error instanceof Refused) {
+      // Stated once and then stopped: a refusal is a credential that cannot work, not a
+      // queue that is briefly empty, and polling it forever only buries the reason (D43).
+      console.error(refusalHelp(error));
+      process.exit(3);
+    }
     console.error(`poll failed: ${(error as Error).message}`);
   }
   await Bun.sleep(pollSeconds * 1000);

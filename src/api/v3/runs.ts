@@ -16,6 +16,7 @@ import {
   type LoadedRepo,
 } from "./helpers";
 import { loadPipelineAt } from "../../ci/source";
+import { RUNNER_TOKEN_LIFETIME_SECONDS, mintRunnerToken } from "../../auth/runner";
 import { pullCoordinatesOf } from "../../ci/trigger";
 import { createZip } from "../../ci/zip";
 import {
@@ -722,6 +723,60 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   // ── the runner protocol (D41) ────────────────────────────────────────────
   // A worker leases one job, renews the lease while it works, streams its log, and reports
   // the result. Anything else is the reaper's business.
+
+  /**
+   * Mint a runner credential for one repository (D43).
+   *
+   * Whoever administers the repository may mint one. The credential it returns is
+   * strictly weaker than the caller's own — one repository, no push, no person — so this
+   * cannot hand out anything the caller did not already hold. Minting per machine is what
+   * makes a retired worker revocable alone: its `jti` joins the same revocation list as
+   * any other token (D24).
+   */
+  api.post("/repos/:owner/:repo/runner/token", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    if (!deps.tokenSecret) {
+      return apiError(c, 500, "KORREKT_TOKEN_SECRET is not configured, so no token can be minted.");
+    }
+
+    const body = (await readJson(c)) ?? {};
+    const requested =
+      typeof body.expires_in === "number" && Number.isFinite(body.expires_in)
+        ? body.expires_in
+        : RUNNER_TOKEN_LIFETIME_SECONDS;
+    const runner =
+      typeof body.runner === "string" && body.runner ? body.runner.slice(0, 80) : undefined;
+
+    const minted = mintRunnerToken({
+      secret: deps.tokenSecret,
+      repo: loaded.key,
+      now: deps.now(),
+      lifetimeSeconds: requested,
+    });
+
+    auditRequest(c, deps, {
+      action: "token.create",
+      scope: loaded.key,
+      target: loaded.key,
+      detail: { kind: "runner", expires_at: minted.expiresAt, ...(runner ? { runner } : {}) },
+    });
+
+    return sendJson(
+      c,
+      {
+        token: minted.token,
+        repo: loaded.key,
+        login: minted.claims.login,
+        expires_at: iso(minted.expiresAt),
+        // Named so a client does not have to guess what the credential is for.
+        scopes: ["repo:read", "runner:lease", "runner:report"],
+        ...(runner ? { runner } : {}),
+      },
+      201,
+    );
+  });
 
   api.post("/repos/:owner/:repo/runner/lease", async (c) => {
     const loaded = await loadRepo(c, deps, "write");

@@ -12,6 +12,19 @@
  * are the mitigation until then.
  */
 
+/**
+ * A pipeline worker's credential (D43): exactly one repository, and nothing else.
+ *
+ * It is an object rather than a bare repository key so that a later scoping field can be
+ * added without the old string form silently acquiring a new meaning. An unknown key is
+ * refused rather than ignored, because a field this version does not understand must not
+ * be read as permission.
+ */
+export interface RunnerClaim {
+  /** The one repository this credential belongs to, `owner/name`. */
+  repo: string;
+}
+
 export interface TokenClaims {
   /** Stable subject from the IdP. Becomes `Granted.actor`. */
   sub: string;
@@ -29,6 +42,11 @@ export interface TokenClaims {
   iat?: number;
   /** Revocation handle. Optional for tokens minted before D24. */
   jti?: string;
+  /**
+   * Present only on a runner credential (D43). It narrows the token to one repository
+   * and forbids every write; a token without it is unaffected.
+   */
+  runner?: RunnerClaim;
 }
 
 export interface VerifyOptions {
@@ -149,6 +167,28 @@ function isClaims(value: unknown): value is TokenClaims {
     Number.isFinite(claims.exp) &&
     (claims.iat === undefined ||
       (typeof claims.iat === "number" && Number.isFinite(claims.iat))) &&
-    (claims.jti === undefined || typeof claims.jti === "string")
+    (claims.jti === undefined || typeof claims.jti === "string") &&
+    (claims.runner === undefined ||
+      (isRunnerClaim(claims.runner) && claims.groups.length === 0))
   );
+}
+
+/**
+ * One repository key, and only the fields we know.
+ *
+ * A claim we cannot read makes the whole token invalid rather than being ignored: falling
+ * back to "no runner claim" would hand a worker's credential the group access D43 exists
+ * to take away, and falling back to "any repository" is worse still.
+ */
+export function isRunnerClaim(value: unknown): value is RunnerClaim {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+
+  const claim = value as Record<string, unknown>;
+  if (Object.keys(claim).length !== 1) return false;
+  if (typeof claim.repo !== "string") return false;
+
+  const parts = claim.repo.split("/");
+  if (parts.length !== 2) return false;
+
+  return parts.every((part) => /^[A-Za-z0-9._-]+$/.test(part) && part !== "." && part !== "..");
 }

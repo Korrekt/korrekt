@@ -90,9 +90,10 @@ services:
       # The lease names the public URL, and `*.localhost` resolves to loopback inside a
       # container, so a worker in this network is told where Git actually listens.
       KORREKT_RUNNER_GIT_URL: http://enroute:8080
-      # With no token, the worker mints one from the secret — a convenience for development
-      # only. The secret can mint any token, so a deployment sets KORREKT_TOKEN instead.
-      KORREKT_TOKEN: ${KORREKT_RUNNER_TOKEN:-}
+      # With no token, the worker mints a scoped one from the secret — development only, and
+      # it needs KORREKT_RUNNER_REPO because the claim names exactly one repository (D43).
+      # A deployment sets KORREKT_RUNNER_TOKEN, which can only read and lease.
+      KORREKT_RUNNER_TOKEN: ${KORREKT_RUNNER_TOKEN:-}
       KORREKT_TOKEN_SECRET: ${KORREKT_TOKEN_SECRET:-}
       # Empty serves every repository the token can write to.
       KORREKT_RUNNER_REPO: ${KORREKT_RUNNER_REPO:-}

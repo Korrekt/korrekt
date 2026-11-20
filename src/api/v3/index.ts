@@ -4,6 +4,7 @@ import { ANONYMOUS_CLAIMS, authenticate } from "../../auth/authenticate";
 import { accessFromClaims } from "../../policy/access";
 import {
   apiError,
+  runnerRefusal,
   unauthorized,
   type ApiDeps,
   type ApiEnv,
@@ -85,6 +86,11 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
 
     c.set("claims", result.claims);
     c.set("access", accessFromClaims(deps.store, result.claims));
+    // A runner credential reaches the runner protocol and its own repository's reads, and
+    // nothing else — the routes that never load a repository (/user, /search, /admin) still
+    // have to refuse it (D43).
+    const refused = runnerRefusal(c);
+    if (refused) return refused;
     await next();
   });
 

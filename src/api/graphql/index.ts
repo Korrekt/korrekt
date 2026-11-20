@@ -2,7 +2,7 @@ import { Hono } from "hono";
 
 import { authenticate } from "../../auth/authenticate";
 import { accessFromClaims } from "../../policy/access";
-import { apiError, unauthorized, type ApiDeps, type ApiEnv } from "../v3/helpers";
+import { apiError, runnerRefusal, unauthorized, type ApiDeps, type ApiEnv } from "../v3/helpers";
 import { createGraphQLSchema, executeGraphQL } from "./schema";
 import { log } from "../../lib/logger";
 
@@ -35,6 +35,10 @@ export function createGraphQLRouter(deps: ApiDeps): Hono<ApiEnv> {
     }
 
     c.set("claims", result.claims);
+    // A worker has no business speaking GraphQL: nothing it needs is here, and the surface
+    // is the largest one in the API (D43).
+    const refused = runnerRefusal(c);
+    if (refused) return refused;
     await next();
     c.header("X-GitHub-Api-Version", "2022-11-28");
     c.header("X-OAuth-Scopes", "repo, read:user, user:email");
