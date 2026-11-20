@@ -702,6 +702,104 @@ describe("issues", () => {
 });
 
 
+describe("profiles and appearance", () => {
+  async function signIn(app: ReturnType<typeof fixture>["app"]) {
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        login: "octocat",
+        sub: "user-1",
+        groups: "korrekt:acme:write",
+      }).toString(),
+      redirect: "manual",
+    });
+    return (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  }
+
+  test("saves a profile and shows it on the public page and in the API", async () => {
+    const { app, request } = fixture();
+    const cookie = await signIn(app);
+
+    const saved = await app.request("/settings/profile", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        displayName: "Dana",
+        bio: "Builds things",
+        pronouns: "she/her",
+        location: "Copenhagen",
+        website: "https://example.com",
+      }).toString(),
+      redirect: "manual",
+    });
+    expect(saved.status).toBe(303);
+
+    const page = await app.request("/users/octocat");
+    const markup = await page.text();
+    expect(markup).toContain("Dana");
+    expect(markup).toContain("Builds things");
+    expect(markup).toContain("she/her");
+    expect(markup).toContain("Copenhagen");
+    expect(markup).toContain("0 repositories");
+
+    const owner = await app.request("/users/acme");
+    expect(await owner.text()).toContain("acme/widgets");
+
+    const api = await json(await request("/api/v3/users/octocat"));
+    expect(api.name).toBe("Dana");
+    expect(api.bio).toBe("Builds things");
+    expect(api.blog).toBe("https://example.com");
+  });
+
+  test("a profile without a custom display name falls back to the login", async () => {
+    const { app } = fixture();
+    const page = await app.request("/users/octocat");
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("@octocat");
+  });
+
+  test("appearance writes a theme cookie and the page adopts it", async () => {
+    const { app } = fixture();
+    const cookie = await signIn(app);
+
+    const saved = await app.request("/settings/appearance", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ theme: "dark" }).toString(),
+      redirect: "manual",
+    });
+    expect(saved.status).toBe(303);
+    expect(saved.headers.get("set-cookie")).toContain("korrekt_theme=dark");
+
+    const page = await app.request("/acme/widgets", {
+      headers: { cookie: `${cookie}; korrekt_theme=dark` },
+    });
+    expect(await page.text()).toContain('data-theme="dark"');
+
+    const system = await app.request("/settings/appearance", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ theme: "system" }).toString(),
+      redirect: "manual",
+    });
+    expect(system.headers.get("set-cookie")).toContain("korrekt_theme=;");
+  });
+
+  test("settings requires a session and marks the current section", async () => {
+    const { app } = fixture();
+    const anonymous = await app.request("/settings/profile", { redirect: "manual" });
+    expect(anonymous.status).toBe(303);
+    expect(anonymous.headers.get("location")).toBe("/login");
+
+    const cookie = await signIn(app);
+    const page = await app.request("/settings/profile", { headers: { cookie } });
+    expect(await page.text()).toContain('aria-current="page"');
+    const redirect = await app.request("/settings", { headers: { cookie }, redirect: "manual" });
+    expect(redirect.headers.get("location")).toBe("/settings/profile");
+  });
+});
+
 describe("labels and issue editing in the browser", () => {
   test("creates, edits and deletes a label, and edits an issue", async () => {
     const { app } = fixture();

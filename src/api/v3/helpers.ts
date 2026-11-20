@@ -206,6 +206,9 @@ export function userJson(
 ): Record<string, unknown> {
   const id = numericId(`user:${login}`);
   const url = apiUrl(deps, `/users/${login}`);
+  // Presentation only: a profile never decides access (D5), so it is read here and
+  // nowhere else.
+  const profile = deps.store.users.get(login);
 
   return {
     login,
@@ -226,8 +229,12 @@ export function userJson(
     received_events_url: `${url}/received_events`,
     type: "User",
     site_admin: isAdmin(claims ?? { sub: "", login: "", groups: [], exp: 0 }),
-    name: claims?.name ?? login,
+    name: profile?.displayName || claims?.name || login,
     ...(claims?.email ? { email: claims.email } : {}),
+    ...(profile?.bio ? { bio: profile.bio } : {}),
+    ...(profile?.location ? { location: profile.location } : {}),
+    ...(profile?.website ? { blog: profile.website } : {}),
+    ...(profile?.pronouns ? { pronouns: profile.pronouns } : {}),
   };
 }
 

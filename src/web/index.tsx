@@ -1,7 +1,8 @@
 import { Hono, type Context } from "hono";
 import { jsxRenderer } from "hono/jsx-renderer";
 
-import type { ApiDeps, ApiEnv } from "../api/v3/helpers";
+import { canRead, type ApiDeps, type ApiEnv } from "../api/v3/helpers";
+import { ANONYMOUS_CLAIMS } from "../auth/authenticate";
 import type { OidcService } from "../auth/oidc";
 import { randomUrlSafe } from "../auth/oidc";
 import { createSealedStore } from "../auth/sealed";
@@ -11,6 +12,7 @@ import { Layout } from "./layout";
 import { log } from "../lib/logger";
 import {
   AdminPage,
+  AppearancePage,
   BlamePage,
   BlobPage,
   CommitPage,
@@ -31,11 +33,13 @@ import {
   NewReleasePage,
   NewRepoPage,
   NotificationsPage,
+  ProfilePage,
   ReleasesPage,
   PullListPage,
   PullPage,
   RepoPage,
   RepoSettingsPage,
+  SettingsProfilePage,
   SearchPage,
   TokensPage,
   TreePage,
@@ -66,6 +70,7 @@ export interface WebDeps {
 }
 
 const OIDC_STATE_COOKIE = "korrekt_oidc_state";
+const THEME_COOKIE = "korrekt_theme";
 
 function cookieValue(header: string | undefined, name: string): string | undefined {
   if (!header) return undefined;
@@ -108,7 +113,21 @@ export function createWeb(deps: WebDeps): Hono {
     ].join("; ");
   }
 
-  web.use("*", jsxRenderer(Layout, { docType: true }));
+  web.use(
+    "*",
+    jsxRenderer(
+      (props, c) => {
+        const theme = cookieValue(c.req.header("cookie"), THEME_COOKIE);
+        return (
+          <Layout
+            {...props}
+            theme={theme === "light" || theme === "dark" ? theme : undefined}
+          />
+        );
+      },
+      { docType: true },
+    ),
+  );
 
   // SameSite=Lax plus an Origin check: a cross-site form cannot change state.
   web.use("*", async (c, next) => {
@@ -323,6 +342,72 @@ export function createWeb(deps: WebDeps): Hono {
   web.post("/logout", (c) => {
     c.header("Set-Cookie", deps.session.clearCookie());
     return c.redirect("/", 303);
+  });
+
+  web.get("/settings", (c) => c.redirect("/settings/profile", 303));
+
+  web.get("/settings/profile", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const user = await apiJson<{
+      login: string;
+      name?: string;
+      bio?: string;
+      location?: string;
+      blog?: string;
+      pronouns?: string;
+    }>(c, `/users/${login}`);
+    return c.render(
+      <SettingsProfilePage
+        user={user ?? { login }}
+        saved={c.req.query("status") === "saved"}
+      />,
+      { title: "Settings", viewer: { login } },
+    );
+  });
+
+  web.post("/settings/profile", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, "/user", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        displayName: String(form.displayName ?? ""),
+        bio: String(form.bio ?? ""),
+        pronouns: String(form.pronouns ?? ""),
+        location: String(form.location ?? ""),
+        website: String(form.website ?? ""),
+      }),
+    });
+    if (!response.ok) {
+      return c.newResponse("Could not save the profile\n", response.status as never);
+    }
+    return c.redirect("/settings/profile?status=saved", 303);
+  });
+
+  web.get("/settings/appearance", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const stored = cookieValue(c.req.header("cookie"), THEME_COOKIE);
+    const theme = stored === "light" || stored === "dark" ? stored : "system";
+    return c.render(
+      <AppearancePage theme={theme} saved={c.req.query("status") === "saved"} />,
+      { title: "Appearance", viewer: { login } },
+    );
+  });
+
+  web.post("/settings/appearance", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const requested = String(form.theme ?? "");
+    const value = requested === "light" || requested === "dark" ? requested : "";
+    // "system" clears the cookie so the media query takes over again.
+    c.header(
+      "set-cookie",
+      `${THEME_COOKIE}=${value}; Path=/; SameSite=Lax; Max-Age=${value ? 31_536_000 : 0}`,
+    );
+    return c.redirect("/settings/appearance?status=saved", 303);
   });
 
   web.get("/settings/tokens", async (c) => {
@@ -599,6 +684,51 @@ export function createWeb(deps: WebDeps): Hono {
       method: "DELETE",
     });
     return c.redirect("/admin", 303);
+  });
+
+  web.get("/users/:login", async (c) => {
+    const viewerLogin = await viewer(c);
+    const target = c.req.param("login");
+    const claims = (await sessionClaims(c)) ?? ANONYMOUS_CLAIMS;
+    const user = await apiJson<{
+      login: string;
+      name?: string;
+      bio?: string;
+      location?: string;
+      blog?: string;
+      pronouns?: string;
+    }>(c, `/users/${target}`);
+    if (!user) return c.notFound();
+    const repos =
+      (await apiJson<RepoJson[]>(c, `/users/${target}/repos?per_page=100`)) ?? [];
+
+    // Counts come from the projection: a profile is a view of records Korrekt already
+    // owns, not a second index to keep in sync.
+    let repositories = 0;
+    let openIssues = 0;
+    let openPulls = 0;
+    for (const key of deps.deps.registry.keys()) {
+      const meta = deps.deps.store.repositories.get(key);
+      if (!meta || !canRead(claims, key, meta)) continue;
+      if (key.split("/")[0] === target) repositories += 1;
+      const bucket = deps.deps.store.repo(key);
+      openIssues += bucket.issues
+        .list()
+        .filter((issue) => issue.author.login === target && issue.state === "open").length;
+      openPulls += bucket.pulls
+        .list()
+        .filter((pull) => pull.author.login === target && pull.state === "open").length;
+    }
+
+    return c.render(
+      <ProfilePage
+        user={user}
+        repos={repos}
+        viewer={viewerLogin}
+        stats={{ repositories, openIssues, openPulls }}
+      />,
+      { title: user.name || target, viewer: viewerLogin ? { login: viewerLogin } : null },
+    );
   });
 
   web.get("/:login", async (c) => {

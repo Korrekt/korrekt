@@ -114,6 +114,195 @@ export function SettingsLayout(props: {
   );
 }
 
+export const SETTINGS_NAV: SettingsNavItem[] = [
+  { key: "profile", label: "Profile", href: "/settings/profile" },
+  { key: "appearance", label: "Appearance", href: "/settings/appearance" },
+  { key: "tokens", label: "Access tokens", href: "/settings/tokens" },
+];
+
+export interface ProfileUser {
+  login: string;
+  name?: string;
+  bio?: string;
+  location?: string;
+  blog?: string;
+  pronouns?: string;
+}
+
+export function ProfilePage(props: {
+  user: ProfileUser;
+  repos: RepoSummary[];
+  viewer: string | null;
+  stats: { repositories: number; openIssues: number; openPulls: number };
+}) {
+  const isSelf = props.viewer === props.user.login;
+  const name = props.user.name || props.user.login;
+
+  return (
+    <>
+      <div class="profile-hero">
+        <Avatar login={props.user.login} size={96} />
+        <div class="profile-identity">
+          <PageHeader
+            title={name}
+            description={`@${props.user.login}${props.user.pronouns ? ` · ${props.user.pronouns}` : ""}`}
+            actions={
+              isSelf ? (
+                <a class="button" href="/settings/profile">
+                  Edit profile
+                </a>
+              ) : null
+            }
+          />
+          {props.user.bio ? <p class="profile-bio">{props.user.bio}</p> : null}
+          <ul class="profile-meta">
+            {props.user.location ? <li>{props.user.location}</li> : null}
+            {props.user.blog ? (
+              <li>
+                <a href={props.user.blog} rel="nofollow me noopener">
+                  {props.user.blog.replace(/^https?:\/\//, "")}
+                </a>
+              </li>
+            ) : null}
+            <li>
+              {props.stats.repositories} {props.stats.repositories === 1 ? "repository" : "repositories"}
+            </li>
+            <li>
+              {props.stats.openIssues} open {props.stats.openIssues === 1 ? "issue" : "issues"}
+            </li>
+            <li>
+              {props.stats.openPulls} open{" "}
+              {props.stats.openPulls === 1 ? "pull request" : "pull requests"}
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <h2 class="section-heading">Repositories</h2>
+      {props.repos.length === 0 ? (
+        <Empty>No repositories yet.</Empty>
+      ) : (
+        <ul class="repo-list">
+          {props.repos.map((repo) => (
+            <li>
+              <div>
+                <a class="repo-name" href={`/${repo.full_name}`}>
+                  {repo.full_name}
+                </a>
+                <span class={repo.private ? "pill private" : "pill public"}>
+                  {repo.private ? "Private" : "Public"}
+                </span>
+                {repo.description ? <p class="repo-description">{repo.description}</p> : null}
+              </div>
+              <div class="repo-meta">
+                Updated <RelativeTime value={repo.pushed_at ?? repo.updated_at} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+export function SettingsProfilePage(props: {
+  user: ProfileUser;
+  saved: boolean;
+}) {
+  return (
+    <SettingsLayout
+      title="Settings"
+      description="How you appear across this installation."
+      active="profile"
+      items={SETTINGS_NAV}
+    >
+      {props.saved ? <StatusMessage>Profile saved.</StatusMessage> : null}
+      <div class="profile-settings">
+        <form method="post" action="/settings/profile" class="stack">
+          <label>
+            Display name
+            <input name="displayName" value={props.user.name ?? ""} maxlength={80} />
+          </label>
+          <label>
+            Bio
+            <textarea name="bio" rows={4} maxlength={2000}>
+              {props.user.bio ?? ""}
+            </textarea>
+          </label>
+          <label>
+            Pronouns
+            <input name="pronouns" value={props.user.pronouns ?? ""} maxlength={40} />
+          </label>
+          <label>
+            Location
+            <input name="location" value={props.user.location ?? ""} maxlength={120} />
+          </label>
+          <label>
+            Website
+            <input
+              name="website"
+              type="url"
+              value={props.user.blog ?? ""}
+              placeholder="https://example.com"
+              maxlength={200}
+            />
+          </label>
+          <button class="button primary" type="submit">
+            Save profile
+          </button>
+        </form>
+
+        <aside class="profile-preview">
+          <h2>Preview</h2>
+          <div class="profile-card">
+            <Avatar login={props.user.login} size={64} />
+            <strong>{props.user.name || props.user.login}</strong>
+            <span class="muted">@{props.user.login}</span>
+            {props.user.bio ? <p>{props.user.bio}</p> : null}
+          </div>
+        </aside>
+      </div>
+    </SettingsLayout>
+  );
+}
+
+export function AppearancePage(props: {
+  theme: "system" | "light" | "dark";
+  saved: boolean;
+}) {
+  const option = (value: "system" | "light" | "dark", label: string, detail: string) => (
+    <label class="choice">
+      <input type="radio" name="theme" value={value} checked={props.theme === value} />
+      <span>
+        <strong>{label}</strong>
+        <span class="muted">{detail}</span>
+      </span>
+    </label>
+  );
+
+  return (
+    <SettingsLayout
+      title="Settings"
+      description="How Korrekt looks on this browser."
+      active="appearance"
+      items={SETTINGS_NAV}
+    >
+      {props.saved ? <StatusMessage>Appearance saved.</StatusMessage> : null}
+      <form method="post" action="/settings/appearance" class="stack">
+        <fieldset class="choice-group">
+          <legend>Theme</legend>
+          {option("system", "System", "Follow the operating system setting.")}
+          {option("light", "Light", "White field, black chrome.")}
+          {option("dark", "Dark", "Pure black field, black chrome.")}
+        </fieldset>
+        <button class="button primary" type="submit">
+          Save appearance
+        </button>
+      </form>
+    </SettingsLayout>
+  );
+}
+
 export function RepoHeader(props: { repo: RepoSummary; active: string }) {
   const base = `/${props.repo.full_name}`;
   const tab = (name: string, href: string, label: string) => {
@@ -347,8 +536,13 @@ export function TokensPage(props: {
   flash?: string;
 }) {
   return (
-    <div class="settings">
-      <PageHeader title="Access tokens" />
+    <SettingsLayout
+      title="Settings"
+      description="Tokens are how scripts and gh authenticate."
+      active="tokens"
+      items={SETTINGS_NAV}
+    >
+      <h2>Access tokens</h2>
       <p class="muted">
         A token is the Git password and the <code>gh</code> token. It is shown once and
         never stored; revoking it records its identifier.
@@ -385,7 +579,7 @@ export function TokensPage(props: {
           Revoke
         </button>
       </form>
-    </div>
+    </SettingsLayout>
   );
 }
 

@@ -16,6 +16,7 @@ import type {
   ReleaseRecord,
   RepoStore,
   RepositoryMeta,
+  UserRecord,
   ReviewCommentRecord,
   ReviewRecord,
   RevocationRecord,
@@ -139,6 +140,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
   const repositories = global.add<RepositoryMeta>("repositories", "repositories.jsonl");
   const revocations = global.add<RevocationRecord>("revocations", "revocations.jsonl");
   const notifications = global.add<NotificationRecord>("notifications", "notifications.jsonl");
+  const users = global.add<UserRecord>("users", "users.jsonl");
   global.load();
 
   const repos = new Map<string, RepoStore>();
@@ -234,6 +236,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     repositories,
     revocations,
     notifications,
+    users,
     repo,
 
     flush() {

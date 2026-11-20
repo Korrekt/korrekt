@@ -34,6 +34,8 @@ import { log } from "../../lib/logger";
 function publicRead(method: string, path: string, deps: ApiDeps): boolean {
   if (method !== "GET" && method !== "HEAD") return false;
   if (/\/repositories$/.test(path)) return true;
+  // A profile and the repositories it owns are public: both go through `canRead`.
+  if (/\/users\/[^/]+(?:\/repos)?$/.test(path)) return true;
 
   const match = /\/repos\/([^/]+)\/([^/]+)(?:\/|$)/.exec(path);
   if (!match) return false;

@@ -126,6 +126,20 @@ export interface ProtectionRecord extends Versioned {
   requireUpToDate: boolean;
 }
 
+/**
+ * What a person chose to say about themselves. The identity itself is the IdP's; this is
+ * presentation only (D5) and never reaches an authorization decision.
+ */
+export interface UserRecord extends Versioned {
+  login: string;
+  displayName?: string;
+  bio?: string;
+  location?: string;
+  website?: string;
+  pronouns?: string;
+  updatedAt: number;
+}
+
 export interface StarRecord extends Versioned {
   login: string;
   createdAt: number;
@@ -273,6 +287,7 @@ export interface Store {
   readonly repositories: Collection<RepositoryMeta>;
   readonly revocations: Collection<RevocationRecord>;
   readonly notifications: Collection<NotificationRecord>;
+  readonly users: Collection<UserRecord>;
   repo(key: string): RepoStore;
   /** Snapshot every bucket. Called on a threshold and on shutdown. */
   flush(): void;

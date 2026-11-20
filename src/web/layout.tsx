@@ -19,17 +19,19 @@ export function Layout(props: {
   viewer?: { login: string } | null;
   flash?: string;
   bare?: boolean;
+  /** `undefined` means "follow the operating system". */
+  theme?: "light" | "dark";
   children?: Child;
 }) {
   const title = props.title ? `${props.title} · Korrekt` : "Korrekt";
 
   return (
-    <html lang="en">
+    <html lang="en" data-theme={props.theme}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
-        <link rel="stylesheet" href="/assets/app.css?v=11" />
+        <link rel="stylesheet" href="/assets/app.css?v=14" />
       </head>
       <body class={props.bare ? "auth-body" : undefined}>
         {props.bare ? (
@@ -61,18 +63,24 @@ export function Layout(props: {
                   <>
                     <a href="/new">New</a>
                     <a href="/notifications">Notifications</a>
-                    <a href="/settings/tokens">Tokens</a>
-                    <a class="avatar-link" href={`/${props.viewer.login}`}>
-                      <span class="avatar" aria-hidden="true">
-                        {props.viewer.login.slice(0, 1).toUpperCase()}
-                      </span>
-                      <span>{props.viewer.login}</span>
-                    </a>
-                    <form method="post" action="/logout">
-                      <button class="link-button" type="submit">
-                        Sign out
-                      </button>
-                    </form>
+                    <details class="account-menu">
+                      <summary class="account-summary">
+                        <span class="avatar" aria-hidden="true">
+                          {props.viewer.login.slice(0, 1).toUpperCase()}
+                        </span>
+                        <span>{props.viewer.login}</span>
+                      </summary>
+                      <div class="account-panel">
+                        <a href={`/users/${props.viewer.login}`}>Your profile</a>
+                        <a href="/settings/profile">Settings</a>
+                        <a href="/settings/tokens">Access tokens</a>
+                        <form method="post" action="/logout">
+                          <button class="link-button" type="submit">
+                            Sign out
+                          </button>
+                        </form>
+                      </div>
+                    </details>
                   </>
                 ) : (
                   <a href="/login">Sign in</a>

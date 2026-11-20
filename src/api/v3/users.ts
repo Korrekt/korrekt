@@ -1,6 +1,9 @@
 import type { Hono } from "hono";
 
+import type { UserRecord } from "../../store/types";
+
 import {
+  apiError,
   apiUrl,
   iso,
   sendJson,
@@ -9,6 +12,12 @@ import {
   type ApiDeps,
   type ApiEnv,
 } from "./helpers";
+
+function text(value: unknown, max: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim().slice(0, max);
+  return trimmed;
+}
 
 export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/", (c) =>
@@ -50,6 +59,38 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   );
 
   api.get("/user", (c) => sendJson(c, viewerJson(deps, c.get("claims"))));
+
+  // A Korrekt extension. GitHub's `PATCH /user` shape, minus the fields that belong to
+  // the identity provider: a display name, a bio, a location, a website.
+  api.patch("/user", async (c) => {
+    const claims = c.get("claims");
+    if (!claims.login) return apiError(c, 401, "Requires authentication");
+
+    let body: Record<string, unknown>;
+    try {
+      body = (await c.req.json()) as Record<string, unknown>;
+    } catch {
+      return apiError(c, 422, "A JSON body is required.");
+    }
+
+    const existing = deps.store.users.get(claims.login);
+    const pick = (key: string, max: number) =>
+      text(body[key], max) ?? existing?.[key as keyof UserRecord] as string | undefined;
+
+    const record: UserRecord = {
+      id: claims.login,
+      version: (existing?.version ?? 0) + 1,
+      login: claims.login,
+      displayName: pick("displayName", 80),
+      bio: pick("bio", 2000),
+      location: pick("location", 120),
+      website: pick("website", 200),
+      pronouns: pick("pronouns", 40),
+      updatedAt: deps.now(),
+    };
+    deps.store.users.put(record, existing?.version ?? 0);
+    return sendJson(c, userJson(deps, claims.login, claims));
+  });
 
   api.get("/user/emails", (c) => {
     const claims = c.get("claims");

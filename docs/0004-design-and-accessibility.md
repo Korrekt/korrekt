@@ -107,5 +107,6 @@ new animation must do the same or not ship.
 
 - The repository tab strip scrolls horizontally at 320px; it is a labelled nav, so a
   keyboard user can still reach every tab.
-- There is no dark-mode toggle inside the page yet; the theme follows the operating
-  system until user appearance settings land.
+- The theme is a per-browser cookie set under Settings → Appearance, with System as the
+  default. There is no per-account preference, so signing in on a new browser starts at
+  System.
