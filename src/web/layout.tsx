@@ -76,7 +76,7 @@ export function Layout(props: {
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#000000" />
         <title>{title}</title>
-        <link rel="stylesheet" href="/assets/app.css?v=62" />
+        <link rel="stylesheet" href="/assets/app.css?v=64" />
       </head>
       <body class={props.bare ? "auth-body" : undefined}>
         {props.bare ? (

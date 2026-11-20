@@ -1540,14 +1540,20 @@ export function LoginPage(props: {
           <div class="brand">
             <span class="brand-mark">K</span>
             <span class="brand-name">Korrekt</span>
-            <span class="brand-beta">SELF-HOSTED</span>
+            <span class="brand-badge">ALPHA</span>
           </div>
           <div class="auth-hero">
             <div class="huge-k" aria-hidden="true">K</div>
             <h2 aria-label="Correct, we build.">
               Correct,<br />we <em class="rotor" id="slogan-rotor">build</em>
             </h2>
-            <p>A self-hosted forge for work that has to hold up.</p>
+            <p>
+              A self-hosted secure Git forge built on Rust and{" "}
+              <a href="https://enroute.sh" rel="noreferrer noopener">
+                Enroute
+              </a>
+              .
+            </p>
           </div>
         </section>
 
