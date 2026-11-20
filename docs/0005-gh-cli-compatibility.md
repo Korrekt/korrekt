@@ -58,7 +58,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh repo delete` | ✅ | `DELETE /repos/:owner/:repo`. |
 | `gh repo edit` ✔︎ | ✅ | `PATCH /repos/:owner/:repo` for description, visibility, archive and homepage; `GET`…/topics` then `PUT …/topics` for `--add-topic`/`--remove-topic` (the GET is not optional — its absence is a 404 that reads like "no topics here"). |
 | `gh repo archive` / `unarchive` | ✅ | Archive flag on the same PATCH. |
-| `gh repo fork` | ⬜ | No fork model; would need forks in the registry and a fork relationship. |
+| `gh repo fork` | 🟡 | `POST /repos/:o/:r/forks` records the parent and the fork appears under the caller; a fork starts **empty**, because Enroute has no repository-copy call, so the clone that follows finds no history. `gh repo fork --clone` therefore produces an empty working copy. |
 | `gh repo rename` | ⚠️ | Enroute keys a repository by its path; moving a key breaks every clone URL (documented in settings). |
 | `gh repo sync` | ⚠️ | Mirroring is unexposed; Enroute can do it. |
 | `gh repo deploy-key` | ⚠️ | No SSH (D20). |
@@ -175,9 +175,8 @@ Closed since the first pass: issue delete, ref creation, issue and pull lock (bo
 dialects), commit search, topics and homepage, and the org member routes (which arrived
 with D36's roster — writes only on a Korrekt-managed group). What remains:
 
-1. `POST /repos/:o/:r/forks` — `gh repo fork`; needs a fork model in the registry first.
-   The read side answers now: `GET /forks` and `GET /contributors` are implemented, so the
-   advertised `forks_url` and `contributors_url` resolve instead of 404.
+1. **Nothing.** Every entry the first pass listed has since been implemented; what remains
+   is recorded in the sections above rather than as a ranked gap list.
 2. `collaborators` and `branchProtectionRules` in GraphQL, for `gh pr list --json` and
    `gh repo view --json`. The release, licence and language fields left this list: see
    "GraphQL gaps" for what they answer and what remains heuristic.
