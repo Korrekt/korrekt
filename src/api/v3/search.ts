@@ -397,6 +397,7 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         title: key,
         body: meta.description,
         topics: meta.topics ?? [],
+        archived: meta.archived,
         createdAt: meta.createdAt,
         updatedAt: meta.updatedAt,
       };
@@ -479,6 +480,9 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
           // which has no milestone field at all.
           milestone: issue.milestone === undefined ? "" : (milestones.get(issue.milestone) ?? ""),
           milestoneNumber: issue.milestone ?? 0,
+          // `gh status` sends `archived:false` in every section, so a subject without the
+          // flag would exclude itself from a query meant to include it.
+          archived: meta.archived,
           mentions: [...bodyMentions, ...discussion.mentions],
           createdAt: issue.createdAt,
           updatedAt: issue.updatedAt,
@@ -519,6 +523,7 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
           author: pull.author.login,
           labels: pull.labels ?? [],
           assignees: pull.assignees ?? [],
+          archived: meta.archived,
           requestedReviewers: pull.requestedReviewers ?? [],
           reviewedBy: reviewedBy.get(pull.number) ?? [],
           mentions: [...bodyMentions, ...discussion.mentions],

@@ -74,7 +74,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh issue lock` / `unlock` ✔︎ | ✅ | GraphQL `lockLockable`/`unlockLockable` over a `Lockable` **interface** (gh selects `locked` on it directly, so a union fails), plus `PUT`/`DELETE /issues/:number/lock`. A pull request locked through the same route is a pull request, as on GitHub. |
 | `gh issue pin` / `unpin` | ⬜ | GraphQL-only on GitHub; no mutation here. |
 | `gh issue transfer` | ⬜ | No move between repositories (Enroute has no cross-repo move). |
-| `gh issue status` | 🟡 | Uses `assignee:@me` (works) and `mentions:@me` (not honoured), so mentions are absent. |
+| `gh issue status` | ✅ | `assignee:@me` and `mentions:@me` both answered, from the record and the thread; the viewer is never counted as mentioning themselves. |
 
 ## Pull requests
 
@@ -90,7 +90,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh pr close` / `reopen` | ✅ | `PATCH /pulls/:number`. |
 | `gh pr ready` / draft | ✅ | `PATCH /pulls/:number` with `draft`, plus the GraphQL mutations. |
 | `gh pr checks` ✔︎ | ✅ | One line per job of the pull request's runs, because each finished job writes a check run (D38). Verified: `build pass`, `test pass`. |
-| `gh pr status` ✔︎ | 🟡 | Assigned/created work; `review-requested` returns empty because review requests are per person and the search does not model them yet. |
+| `gh pr status` ✔︎ | ✅ | Assigned, created and `review-requested:@me` — review requests are read from the pull's record, not guessed. |
 | `gh pr comment` | ✅ | `POST /issues/:number/comments` (pull requests share the comment route, as on GitHub). |
 | `gh pr edit` | ✅ | `PATCH /pulls/:number`; reviewers through `requested_reviewers`, labels and assignees through the record's own fields. gh reaches it over GraphQL (`updatePullRequest`, `addLabelsToLabelable`, `Repository.labels`, `assignableUsers`), all of which accept a pull. |
 | `gh pr lock` / `unlock` | ✅ | The same `Lockable` mutations, with the pull request resolved by number. |
@@ -116,7 +116,7 @@ now returns both kinds and honours `is:issue`, `is:pr`, `assignee:`, `label:` an
 | `gh search code` | ✅ | `/search/code` — a bounded scan across readable repositories (D27), not an index. |
 | `gh search commits` ✔︎ | ✅ | `GET /search/commits`, a bounded scan of each readable repository's default branch (D27) with `incomplete_results` when the cap is hit. |
 | `gh org list` | ✅ | `GET /user/orgs` — stored groups plus the namespaces your claims name. |
-| `gh status` | 🟡 | Composed from issue and PR searches; `mentions:` and `review-requested:` are answered for REST, and the GraphQL half still misses them. The activity feed it loads first (`/users/:login/received_events`) answers an empty page: Korrekt keeps no timeline. |
+| `gh status` | ✅ | Composed from the GraphQL searches; the REST half agrees because both use one parser. The activity feed it loads first (`/users/:login/received_events`) answers an empty page: Korrekt keeps no timeline. |
 | `gh api <path>` | ✅ | Any implemented route; anything below 404s. |
 | `gh run list` | ✅ | `GET /repos/:o/:r/actions/runs`, with workflow ids resolved through `/actions/workflows`. |
 | `gh run view` | ✅ | The run, its jobs and their steps; numeric ids are the run number and `<run><nn>` for a job, because `gh` decodes them as integers. |
@@ -172,8 +172,8 @@ with D36's roster — writes only on a Korrekt-managed group). What remains:
 2. `latestRelease`, `licenseInfo`, `languages`, `primaryLanguage`, `collaborators` and
    `branchProtectionRules` in GraphQL, for `gh repo view --json` and `gh pr list --json`.
 3. `gh issue transfer` — no cross-repository move in the substrate.
-4. Mentions in search over GraphQL, so `gh status` and `gh issue status` are complete
-   rather than nearly complete; the REST routes answer `mentions:@me` today.
+4. A user activity feed (`/users/:login/events`), which `gh status` loads before it
+   composes its sections. Korrekt keeps no timeline, so the endpoint answers an empty page.
 
 ## GraphQL gaps that show up in `--json` output
 
