@@ -899,8 +899,9 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   white-space: nowrap;
 }
 .tab:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
-/* The first label sits on the title's axis instead of 12.8px to its right. */
-.tab:first-child { padding-inline-start: 0; }
+/* Every tab is inset the same on both sides. Pulling the first label onto the title's
+   axis is what this used to do, but the active tab carries a filled block, and a fill with
+   no room on one side reads as a bug rather than as alignment. */
 .tab.active {
   color: var(--on-brand);
   background: var(--brand);
