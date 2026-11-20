@@ -825,6 +825,30 @@ describe("team approval rules", () => {
     expect(ready.message).toBe("Ready to merge");
   });
 
+  // The branch endpoint is a `…/branches/*` wildcard; registered first it swallows
+  // `…/branches/:branch/protection` and `gh` reads a 404 for a protected branch.
+  test("a protection rule can be read back after it is written", async () => {
+    const { request } = fixture();
+    const written = await request("/api/v3/repos/acme/widgets/branches/main/protection", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        required_pull_request_reviews: { required_approving_review_count: 2 },
+        allow_direct_push: false,
+      }),
+    });
+    expect(written.status).toBe(200);
+
+    const read = await request("/api/v3/repos/acme/widgets/branches/main/protection");
+    expect(read.status).toBe(200);
+    const rule = await json(read);
+    expect(rule.required_pull_request_reviews.required_approving_review_count).toBe(2);
+    expect(rule.allow_direct_push).toBe(false);
+
+    const branch = await json(await request("/api/v3/repos/acme/widgets/branches/main"));
+    expect(branch.protected).toBe(true);
+  });
+
   test("the API refuses a rule that names a team that does not exist", async () => {
     const { request } = fixture();
     const response = await request(
@@ -1086,6 +1110,23 @@ describe("profiles and appearance", () => {
     expect(await page.text()).toContain('aria-current="page"');
     const redirect = await app.request("/settings", { headers: { cookie }, redirect: "manual" });
     expect(redirect.headers.get("location")).toBe("/settings/profile");
+  });
+});
+
+describe("error pages carry the status they claim", () => {
+  test("a missing repository, issue and path are 404s, not successes", async () => {
+    const { app } = fixture();
+    const cases = [
+      "/acme/missing",
+      "/acme/widgets/issues/404",
+      "/acme/widgets/blob/main/nope.txt",
+      "/acme/widgets/commits/deadbeef",
+      "/no-such-page-at-all",
+    ];
+    for (const path of cases) {
+      const response = await app.request(path);
+      expect({ path, status: response.status }).toEqual({ path, status: 404 });
+    }
   });
 });
 

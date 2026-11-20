@@ -386,6 +386,21 @@ export function createWeb(deps: WebDeps): Hono {
     return value;
   }
 
+  /**
+   * A page that says "404" must arrive as a 404. `c.render` writes a 200 for every page
+   * a matched route returns, so a "not found" served that way is a success as far as
+   * monitoring, `curl -f` and `gh` are concerned.
+   */
+  function fail(
+    c: WebContext,
+    status: number,
+    message: string,
+    props: { title?: string; viewer?: { login: string } | null } = {},
+  ): Response | Promise<Response> {
+    c.status(status as never);
+    return c.render(<ErrorPage status={status} message={message} />, props);
+  }
+
   // Send the browser back where the button was, but never to another host: an open
   // redirect on a POST route is a phishing primitive.
   function backTo(c: WebContext, fallback: string): string {
@@ -1044,11 +1059,10 @@ export function createWeb(deps: WebDeps): Hono {
     const emails = (record?.emails ?? []).map((entry) => ({ ...entry }));
     const target = emails.find((entry) => entry.token && entry.token === token);
     if (!record || !target) {
-      c.status(400);
-      return c.render(
-        <ErrorPage status={400} message="That verification link is not valid any more." />,
-        { title: "Verify email", viewer: { login } },
-      );
+      return fail(c, 400, "That verification link is not valid any more.", {
+        title: "Verify email",
+        viewer: { login },
+      });
     }
 
     target.verified = true;
@@ -1572,7 +1586,7 @@ export function createWeb(deps: WebDeps): Hono {
 
     if (!response.ok) {
       const error = (await response.json().catch(() => ({}))) as { message?: string };
-      return c.render(<ErrorPage status={response.status} message={error.message ?? "Could not create the repository."} />, {
+      return fail(c, response.status, error.message ?? "Could not create the repository.", {
         title: "New repository",
         viewer: { login },
       });
@@ -1799,7 +1813,7 @@ export function createWeb(deps: WebDeps): Hono {
       version: string;
     }>(c, "/admin/status");
     if (!status) {
-      return c.render(<ErrorPage status={403} message="Admin access is required." />, {
+      return fail(c, 403, "Admin access is required.", {
         title: "Admin",
         viewer: { login },
       });
@@ -1891,7 +1905,7 @@ export function createWeb(deps: WebDeps): Hono {
     const result = await apiJson<AuditJson>(c, `/admin/audit?${forwarded.toString()}`);
     if (!result) {
       c.status(403);
-      return c.render(<ErrorPage status={403} message="Admin access is required." />, {
+      return fail(c, 403, "Admin access is required.", {
         title: "Audit log",
         viewer: { login },
       });
@@ -2480,11 +2494,10 @@ export function createWeb(deps: WebDeps): Hono {
     const org = await loadGroup(c, group);
     if (!org) return c.notFound();
     if (!isGroupAdminClaims(accessOf(claims), group)) {
-      c.status(403);
-      return c.render(
-        <ErrorPage status={403} message="Only a group admin can read the audit log." />,
-        { title: "Audit log", viewer: login ? { login } : null },
-      );
+      return fail(c, 403, "Only a group admin can read the audit log.", {
+        title: "Audit log",
+        viewer: login ? { login } : null,
+      });
     }
 
     const params = new URL(c.req.url).searchParams;
@@ -2600,6 +2613,18 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     const target = c.req.param("login");
     const repos = (await apiJson<RepoJson[]>(c, `/users/${target}/repos?per_page=100`)) ?? [];
+
+    // `/users/:login` answers for anybody — identity arrives in token claims, so a login
+    // is not a row to look up. The landing page for an owner is different: with no
+    // repositories and no group behind the name there is nothing here, and saying
+    // "no repositories yet" would claim the account exists.
+    if (repos.length === 0 && !(await apiJson<{ login?: string }>(c, `/orgs/${target}`))) {
+      return fail(c, 404, "No such user or group.", {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
     return c.render(<HomePage repos={repos} viewer={login} />, {
       title: target,
       viewer: login ? { login } : null,
@@ -2782,7 +2807,7 @@ export function createWeb(deps: WebDeps): Hono {
     >(c, `/repos/${key}/issues/${number}`);
 
     if (!repo || !issue) {
-      return c.render(<ErrorPage status={404} message="Issue not found." />, {
+      return fail(c, 404, "Issue not found.", {
         title: "Not found",
         viewer: login ? { login } : null,
       });
@@ -3047,7 +3072,7 @@ export function createWeb(deps: WebDeps): Hono {
 
     if (!response.ok) {
       const error = (await response.json().catch(() => ({}))) as { message?: string };
-      return c.render(<ErrorPage status={response.status} message={error.message ?? "Could not create the pull request."} />, {
+      return fail(c, response.status, error.message ?? "Could not create the pull request.", {
         title: "New pull request",
         viewer: null,
       });
@@ -3080,7 +3105,7 @@ export function createWeb(deps: WebDeps): Hono {
     }>(c, `/repos/${key}/pulls/${number}`);
 
     if (!repo || !pull) {
-      return c.render(<ErrorPage status={404} message="Pull request not found." />, {
+      return fail(c, 404, "Pull request not found.", {
         title: "Not found",
         viewer: login ? { login } : null,
       });
@@ -3189,7 +3214,7 @@ export function createWeb(deps: WebDeps): Hono {
     });
     if (!response.ok) {
       const error = (await response.json().catch(() => ({}))) as { message?: string };
-      return c.render(<ErrorPage status={response.status} message={error.message ?? "Could not queue the pull request."} />, {
+      return fail(c, response.status, error.message ?? "Could not queue the pull request.", {
         title: "Merge queue",
         viewer: null,
       });
@@ -3205,7 +3230,7 @@ export function createWeb(deps: WebDeps): Hono {
     });
     if (!response.ok) {
       const error = (await response.json().catch(() => ({}))) as { message?: string };
-      return c.render(<ErrorPage status={response.status} message={error.message ?? "Could not remove the pull request from the queue."} />, {
+      return fail(c, response.status, error.message ?? "Could not remove the pull request from the queue.", {
         title: "Merge queue",
         viewer: null,
       });
@@ -3363,7 +3388,7 @@ export function createWeb(deps: WebDeps): Hono {
     });
     if (!response.ok) {
       const error = (await response.json().catch(() => ({}))) as { message?: string };
-      return c.render(<ErrorPage status={response.status} message={error.message ?? "Could not merge."} />, {
+      return fail(c, response.status, error.message ?? "Could not merge.", {
         title: "Merge",
         viewer: null,
       });
@@ -3610,7 +3635,7 @@ export function createWeb(deps: WebDeps): Hono {
     });
     if (!response.ok) {
       const error = (await response.json().catch(() => ({}))) as { message?: string };
-      return c.render(<ErrorPage status={response.status} message={error.message ?? "Could not create the release."} />, {
+      return fail(c, response.status, error.message ?? "Could not create the release.", {
         title: "New release",
         viewer: null,
       });
@@ -3627,7 +3652,7 @@ export function createWeb(deps: WebDeps): Hono {
       `/repos/${key}/releases/tags/${encodeURIComponent(c.req.param("tag"))}`,
     );
     if (!repo || !release) {
-      return c.render(<ErrorPage status={404} message="Release not found." />, {
+      return fail(c, 404, "Release not found.", {
         title: "Not found",
         viewer: login ? { login } : null,
       });
@@ -3643,7 +3668,7 @@ export function createWeb(deps: WebDeps): Hono {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) {
-      return c.render(<ErrorPage status={404} message="Repository not found." />, {
+      return fail(c, 404, "Repository not found.", {
         title: "Not found",
         viewer: login ? { login } : null,
       });
@@ -3712,7 +3737,7 @@ export function createWeb(deps: WebDeps): Hono {
 
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) {
-      return c.render(<ErrorPage status={404} message="Repository not found." />, {
+      return fail(c, 404, "Repository not found.", {
         title: "Not found",
         viewer: login ? { login } : null,
       });
@@ -3724,7 +3749,7 @@ export function createWeb(deps: WebDeps): Hono {
     >(c, `/repos/${key}/contents/${path}?ref=${encodeURIComponent(ref)}`);
 
     if (!contents) {
-      return c.render(<ErrorPage status={404} message="Path not found." />, {
+      return fail(c, 404, "Path not found.", {
         title: "Not found",
         viewer: login ? { login } : null,
       });
@@ -3900,16 +3925,23 @@ export function createWeb(deps: WebDeps): Hono {
     const ref = c.req.param("ref");
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) {
-      return c.render(<ErrorPage status={404} message="Repository not found." />, {
+      return fail(c, 404, "Repository not found.", {
         title: "Not found",
         viewer: login ? { login } : null,
       });
     }
 
-    const commits =
-      (await apiJson<
-        Array<{ sha: string; commit: { message: string; author: { name: string; date: string } } }>
-      >(c, `/repos/${key}/commits?sha=${encodeURIComponent(ref)}&per_page=50`)) ?? [];
+    // `undefined` is the API saying the ref does not exist, which is not an empty
+    // history: an empty list would be a 200 that claims a branch nobody has.
+    const commits = await apiJson<
+      Array<{ sha: string; commit: { message: string; author: { name: string; date: string } } }>
+    >(c, `/repos/${key}/commits?sha=${encodeURIComponent(ref)}&per_page=50`);
+    if (!commits) {
+      return fail(c, 404, "No such branch, tag or commit.", {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
 
     return c.render(<CommitsPage repo={repo} ref={ref} commits={commits} />, {
       title: `Commits on ${ref}`,
@@ -3929,7 +3961,7 @@ export function createWeb(deps: WebDeps): Hono {
     }>(c, `/repos/${key}/commits/${sha}`);
 
     if (!repo || !commit) {
-      return c.render(<ErrorPage status={404} message="Commit not found." />, {
+      return fail(c, 404, "Commit not found.", {
         title: "Not found",
         viewer: login ? { login } : null,
       });
@@ -3996,7 +4028,7 @@ export function createWeb(deps: WebDeps): Hono {
   });
 
   web.notFound((c) =>
-    c.render(<ErrorPage status={404} message="Not found." />, {
+    fail(c, 404, "Not found.", {
       title: "Not found",
       viewer: null,
     }),
@@ -4004,7 +4036,7 @@ export function createWeb(deps: WebDeps): Hono {
 
   web.onError((error, c) => {
     log.error("unhandled web error", { error });
-    return c.render(<ErrorPage status={500} message="Something went wrong." />, {
+    return fail(c, 500, "Something went wrong.", {
       title: "Server error",
       viewer: null,
     });

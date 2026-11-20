@@ -102,15 +102,18 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
     c.header("X-GitHub-Request-Id", crypto.randomUUID());
   });
 
+  // Order matters: Hono takes the first route that matches, so a `…/branches/*`
+  // handler registered before `…/branches/:branch/protection` swallows it, and `gh`
+  // reads a 404 for a branch that is protected. Specific routes go before wildcards.
   registerUserRoutes(api, deps);
   registerRepositoryRoutes(api, deps);
   registerTeamRoutes(api, deps);
   registerRunRoutes(api, deps);
+  registerProtectionRoutes(api, deps);
   registerGitDataRoutes(api, deps);
   registerContentsRoutes(api, deps);
   registerIssueRoutes(api, deps);
   registerPullRoutes(api, deps);
-  registerProtectionRoutes(api, deps);
   registerNotificationRoutes(api, deps);
   registerSearchRoutes(api, deps);
   registerReleaseRoutes(api, deps);
