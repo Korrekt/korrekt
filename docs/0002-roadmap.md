@@ -86,6 +86,7 @@ Marked: ✅ done · 🔨 in progress · ⬜ planned · ⚠️ divergence · ❔ 
 | Branch protection | ✅ settings UI, REST shape and `pre_receive` enforcement |
 | Refuse force-push and delete | ✅ `pre_receive` |
 | Required reviews before merge | ✅ enforced at merge and configured in the settings UI |
+| Check runs, commit statuses, required status checks | ✅ REST and GraphQL, enforced by the single merge gate — including GraphQL merges, which used to skip the checks (D38) |
 | Team review requirements | ✅ "N approvals from Team A **and** Team B", additive, no paid tier (D33) |
 | Push rules per repository | 🔨 protection patterns by refname or prefix; no separate rule engine |
 
@@ -207,7 +208,7 @@ so nobody discovers them by surprise.
 |---|---|---|
 | No SSH clone | By decision (D1, D20): Enroute serves smart HTTP only | Documented; reopening needs a new decision |
 | No Git LFS | By decision (D20): Enroute has no LFS | Documented; reopening needs a new decision |
-| No built-in CI | Not a runner | Be a target for external CI via `post_receive` |
+| No built-in CI runner (yet) | D38: the forge owns results, not execution | Check runs, statuses and required checks are real, so any external runner can report; a native runner is the next phase (D39) |
 | No rolling upgrade | Enroute requires all nodes on one release | Pin versions; migrate by copying repos |
 | Single writer process | D7's JSONL projection | SQLite escape hatch; no horizontal scaling yet |
 

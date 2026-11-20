@@ -37,7 +37,14 @@ function ruleJson(deps: ApiDeps, key: string, branch: string, rule?: ProtectionR
 
   return {
     url: base,
-    required_status_checks: null,
+    required_status_checks: rule?.requiredStatusChecks?.length
+      ? {
+          url: `${base}/required_status_checks`,
+          strict: true,
+          contexts: rule.requiredStatusChecks,
+          checks: rule.requiredStatusChecks.map((context) => ({ context, app_id: null })),
+        }
+      : null,
     enforce_admins: { enabled: false, url: `${base}/enforce_admins` },
     required_pull_request_reviews: rule
       ? {
@@ -86,6 +93,32 @@ function parseApprovalRules(
   return rules;
 }
 
+/**
+ * Required checks (D38), accepted in GitHub's shape (`required_status_checks.contexts`)
+ * and in ours (`required_status_checks` as a list of names). An empty list clears them.
+ */
+function parseRequiredChecks(
+  body: Record<string, any>,
+  existing: string[] | undefined,
+): string[] | undefined {
+  const raw = body.required_status_checks;
+  const names = Array.isArray(raw)
+    ? raw
+    : raw && Array.isArray(raw.contexts)
+      ? raw.contexts
+      : undefined;
+  if (!names) return existing;
+  const clean: string[] = [
+    ...new Set<string>(
+      (names as unknown[])
+        .filter((value: unknown): value is string => typeof value === "string")
+        .map((value) => value.trim())
+        .filter((value) => value !== "" && value.length <= 100),
+    ),
+  ].sort();
+  return clean.length > 0 ? clean : undefined;
+}
+
 function applyBody(existing: ProtectionRecord | undefined, body: Record<string, any>): ProtectionRecord {
   const reviews = body.required_pull_request_reviews;
   const force = body.allow_force_pushes;
@@ -112,6 +145,7 @@ function applyBody(existing: ProtectionRecord | undefined, body: Record<string, 
         ? Math.max(0, reviews.required_approving_review_count)
         : (existing?.requiredApprovals ?? 0),
     approvalRules: parseApprovalRules(reviews?.approval_rules, existing?.approvalRules),
+    requiredStatusChecks: parseRequiredChecks(body, existing?.requiredStatusChecks),
     dismissStale:
       reviews && typeof reviews.dismiss_stale_reviews === "boolean"
         ? reviews.dismiss_stale_reviews
@@ -140,6 +174,7 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
           teams: approval.teams,
           min_approvals: approval.minApprovals,
         })),
+        required_status_checks: rule.requiredStatusChecks ?? [],
       })),
     );
   });

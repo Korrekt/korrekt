@@ -668,6 +668,28 @@ IdP-managed group answer 409 with the reason, because silently doing nothing wou
 lie. First sign-in writes a `UserRecord`, which is what a roster picker and an audit actor
 need to name someone.
 
+### D38 — The forge owns the result; runners are clients, and there is one merge gate
+
+Korrekt stores check runs and commit statuses and decides what they mean for a merge.
+Runners authenticate with an ordinary token that may write the repository, report over
+`POST /check-runs` and `POST /statuses/:sha`, and never touch the data directory — so D12
+still holds: a runner is a second process but not a second writer, and D7's trigger does
+not fire.
+
+*Why:* "no built-in CI" is not the same as "no CI story". A forge that can show whether a
+commit passed, block a merge on it, and let any runner report it is the thing an external
+pipeline needs; running build code inside the forge is a different product with a much
+worse blast radius.
+
+*Consequences:* a required check with no result at all **blocks**, because silence is the
+failure mode a required check exists to prevent, and the gate reads the branch's real tip
+rather than the pull record, because a push the hook has not seen yet would otherwise merge
+on an old green build. The rollup has two shapes (`CheckRun` and `StatusContext`) because
+GitHub has two, and the latest result per context decides. One lesson is recorded here
+because it was a real bypass: the GraphQL merge used to re-implement the gate and checked
+approvals but not status checks, so the same rule bound REST callers and not GraphQL ones.
+Merges now go through one function, and a new gate cannot be added to one dialect only.
+
 ### D37 — Email is a queue drained by the writer, and a development sink ships with it
 
 `KORREKT_SMTP_URL` turns on outbound mail. Notifications then do two things: an in-app

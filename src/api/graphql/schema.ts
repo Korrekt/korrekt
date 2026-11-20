@@ -14,6 +14,7 @@ import type { IssueRecord, LabelRecord, MilestoneRecord, PullRecord, RepoStore, 
 import { ConflictError } from "../../store/jsonl";
 import { notify } from "../../policy/notifications";
 import { MergeRefused, squashMerge } from "../../policy/merge";
+import { mergePullRequest } from "../v3/pulls";
 import { evaluateApprovals } from "../../policy/approvals";
 import {
   actorFromClaims,
@@ -1872,6 +1873,67 @@ function field(
   return selected as GraphQLField<unknown, unknown>;
 }
 
+/**
+ * The rollup `gh pr checks` reads (D38). Both shapes appear as themselves, because the
+ * union is what the CLI distinguishes and a fabricated single kind would hide a failure.
+ */
+function rollupFor(
+  ctx: GraphQLContext,
+  key: string,
+  sha: string,
+): { contexts: Record<string, unknown> } {
+  const repo = ctx.deps.store.repo(key);
+  const rule = repo.protections
+    .list()
+    .find((candidate) => candidate.pattern === `refs/heads/${defaultBranchOf(ctx, key)}`);
+  const required = new Set(rule?.requiredStatusChecks ?? []);
+
+  const nodes: Array<Record<string, unknown>> = repo.checkRuns
+    .list()
+    .filter((run) => run.headSha === sha)
+    .map((run) => ({
+      __typename: "CheckRun",
+      name: run.name,
+      status:
+        run.status === "completed"
+          ? "COMPLETED"
+          : run.status === "in_progress"
+            ? "IN_PROGRESS"
+            : "QUEUED",
+      conclusion: run.conclusion
+        ? run.conclusion.toUpperCase()
+        : null,
+      startedAt: run.startedAt ? iso(run.startedAt) : null,
+      completedAt: run.completedAt ? iso(run.completedAt) : null,
+      detailsUrl: run.detailsUrl ?? null,
+      required: required.has(run.name),
+    }));
+
+  for (const status of repo.statuses.list().filter((entry) => entry.sha === sha)) {
+    nodes.push({
+      __typename: "StatusContext",
+      context: status.context,
+      state: status.state.toUpperCase(),
+      targetUrl: status.targetUrl ?? null,
+      createdAt: iso(status.createdAt),
+      description: status.description ?? null,
+      required: required.has(status.context),
+    });
+  }
+
+  return {
+    contexts: {
+      nodes,
+      totalCount: nodes.length,
+      pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
+    },
+  };
+}
+
+function defaultBranchOf(ctx: GraphQLContext, key: string): string {
+  return ctx.deps.store.repositories.get(key)?.defaultBranch ?? "main";
+}
+
 export function createGraphQLSchema(): GraphQLSchema {
   const schema = buildSchema(SDL);
 
@@ -2605,13 +2667,39 @@ export function createGraphQLSchema(): GraphQLSchema {
     return object;
   };
 
-  field(schema, "Commit", "statusCheckRollup").resolve = () => ({
-    contexts: {
-      nodes: [],
-      totalCount: 0,
-      pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
-    },
-  });
+  field(schema, "Commit", "statusCheckRollup").resolve = (source, _args, context) => {
+    const commit = source as {
+      id?: string;
+      oid?: string;
+      sha?: string;
+      key?: string;
+      repository?: { key?: string; nameWithOwner?: string };
+    };
+    // `gh pr checks` reaches the commit through `pullRequest.commits`, whose node carries
+    // `oid` and a `repository` object rather than `id` and `key`.
+    const key = commit.key ?? commit.repository?.key ?? commit.repository?.nameWithOwner ?? "";
+    const sha = commit.id ?? commit.oid ?? commit.sha ?? "";
+    if (!key || !sha) {
+      return {
+        contexts: {
+          nodes: [],
+          totalCount: 0,
+          pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
+        },
+      };
+    }
+    return rollupFor(context as GraphQLContext, key, sha);
+  };
+
+  field(schema, "PullRequest", "statusCheckRollup").resolve = (source, _args, context) => {
+    const pull = source as PullObject;
+    return rollupFor(context as GraphQLContext, pull.key, pull.headSha);
+  };
+
+  field(schema, "CheckRun", "isRequired").resolve = (source) =>
+    Boolean((source as { required?: boolean }).required);
+  field(schema, "StatusContext", "isRequired").resolve = (source) =>
+    Boolean((source as { required?: boolean }).required);
 
   field(schema, "PullRequest", "author").resolve = (source, _args, context) =>
     ownerObject(context as GraphQLContext, (source as PullObject).authorLogin);
@@ -2648,6 +2736,7 @@ export function createGraphQLSchema(): GraphQLSchema {
         {
           commit: {
             __typename: "Commit",
+            key: pull.key,
             oid: pull.headSha,
             abbreviatedOid: pull.headSha.slice(0, 7),
             commitUrl: `${pull.repository.url}/commit/${pull.headSha}`,
@@ -2775,13 +2864,6 @@ export function createGraphQLSchema(): GraphQLSchema {
   };
 
   field(schema, "PullRequest", "reviewRequests").resolve = () => ({ nodes: [], totalCount: 0 });
-  field(schema, "PullRequest", "statusCheckRollup").resolve = () => ({
-    contexts: {
-      nodes: [],
-      totalCount: 0,
-      pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
-    },
-  });
   field(schema, "PullRequest", "assignees").resolve = () => userConnection([]);
   field(schema, "PullRequest", "labels").resolve = () => labelConnection(null as never, "", []);
   field(schema, "PullRequest", "comments").resolve = () => ({
@@ -2917,6 +2999,12 @@ export function createGraphQLSchema(): GraphQLSchema {
     return { pullRequest: pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
   };
 
+  /**
+   * One merge implementation, one set of gates. This used to re-implement the checks —
+   * approvals were copied, required status checks were not — which is precisely how a
+   * GraphQL caller gets to bypass a rule the REST caller cannot. It now calls the same
+   * `mergePullRequest` the REST route and the merge queue use.
+   */
   field(schema, "Mutation", "mergePullRequest").resolve = async (
     _source,
     args: { input: Record<string, any> },
@@ -2926,56 +3014,27 @@ export function createGraphQLSchema(): GraphQLSchema {
     const input = args.input;
     const found = await findPullAsync(ctx, String(input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
+
     const method = String(input.mergeMethod ?? "SQUASH");
-    if (method !== "SQUASH") {
-      throw new Error("Korrekt supports squash merges only");
-    }
-    if (input.expectedHeadOid && input.expectedHeadOid !== found.pull.headSha) {
-      throw new Error("Head branch was modified. Review and try again.");
-    }
-    if (found.pull.state !== "open") throw new Error("Pull request is not open");
+    if (method !== "SQUASH") throw new Error("Korrekt supports squash merges only");
 
-    const repo = ctx.deps.store.repo(found.key);
-    const targetTip = await branchShaFor(ctx, found.key, found.pull.baseRef);
-    if (!targetTip) throw new Error("The base branch no longer exists");
-    const upToDate = await ctx.deps.enroute.isAncestor(found.key, targetTip, found.pull.headSha);
-    if (!upToDate) throw new Error("The head branch is behind the base branch");
-    if (!approvalsSatisfied(ctx, repo, found.pull)) {
-      throw new Error("This pull request does not meet its review requirements yet");
-    }
+    const outcome = await mergePullRequest(
+      ctx.deps,
+      found.key,
+      found.pull,
+      actorFromClaims(ctx.claims, ctx.deps.publicUrl),
+      {
+        ...(input.expectedHeadOid ? { expectedHeadSha: String(input.expectedHeadOid) } : {}),
+        ...(input.commitHeadline ? { commitTitle: String(input.commitHeadline) } : {}),
+        ...(input.commitBody ? { commitMessage: String(input.commitBody) } : {}),
+      },
+    );
+    if (!outcome.ok) throw new Error(outcome.message);
 
-    const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
-    try {
-      const merged = await squashMerge(ctx.deps.enroute, {
-        key: found.key,
-        number: found.pull.number,
-        title: String(input.commitHeadline ?? found.pull.title),
-        body: String(input.commitBody ?? found.pull.body),
-        headSha: found.pull.headSha,
-        targetRef: `refs/heads/${found.pull.baseRef}`,
-        targetTip,
-        author: {
-          name: found.pull.author.name ?? found.pull.author.login,
-          email: found.pull.author.email ?? `${found.pull.author.login}@localhost`,
-        },
-        merger: { name: actor.name ?? actor.login, email: actor.email ?? `${actor.login}@localhost` },
-      });
-      const now = ctx.deps.now();
-      const updated = mutatePullRecord(repo, found.pull.number, (pull) => ({
-        ...pull,
-        state: "merged",
-        mergedBy: actor,
-        mergedAt: now,
-        mergeCommit: merged.commitId,
-        closedAt: now,
-        updatedAt: now,
-      }));
-      if (!updated) throw new Error("Not Found");
-      return { pullRequest: pullObject(ctx, found.repo, updated), clientMutationId: input.clientMutationId ?? null };
-    } catch (error) {
-      if (error instanceof MergeRefused) throw new Error(error.message);
-      throw error;
-    }
+    return {
+      pullRequest: pullObject(ctx, found.repo, outcome.pull),
+      clientMutationId: input.clientMutationId ?? null,
+    };
   };
 
   field(schema, "Mutation", "requestReviews").resolve = async (

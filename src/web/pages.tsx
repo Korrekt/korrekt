@@ -2367,11 +2367,45 @@ export function PullPage(props: {
   mergeable: boolean;
   mergeMessage: string;
   requirements?: Array<{ label: string; need: number; have: number; satisfied: boolean }>;
+  checks?: Array<{
+    name: string;
+    status: string;
+    conclusion: string | null;
+    details_url: string | null;
+  }>;
+  statuses?: Array<{
+    context: string;
+    state: string;
+    description: string | null;
+    target_url: string | null;
+  }>;
   diff?: string;
   queue?: { state: string; error?: string | null };
 }) {
   const base = `/${props.repo.full_name}`;
   const open = props.pull.state === "open";
+  const checkRows = [
+    ...(props.checks ?? []).map((check) => ({
+      name: check.name,
+      state:
+        check.status !== "completed"
+          ? "pending"
+          : check.conclusion === "success" || check.conclusion === "skipped"
+            ? "success"
+            : check.conclusion === "neutral"
+              ? "neutral"
+              : "failure",
+      detail: check.conclusion ?? check.status.replace("_", " "),
+      href: check.details_url,
+    })),
+    ...(props.statuses ?? []).map((entry) => ({
+      name: entry.context,
+      state:
+        entry.state === "success" ? "success" : entry.state === "pending" ? "pending" : "failure",
+      detail: entry.description ?? entry.state,
+      href: entry.target_url,
+    })),
+  ];
   const merged = props.pull.state === "merged";
 
   return (
@@ -2535,6 +2569,36 @@ export function PullPage(props: {
                 Request review
               </button>
             </form>
+          ) : null}
+
+          {checkRows.length > 0 ? (
+            <>
+              <h2>Checks</h2>
+              <ul class="check-list">
+                {checkRows.map((row) => (
+                  <li class={`check ${row.state}`}>
+                    <span class="visually-hidden">{row.state}: </span>
+                    <span aria-hidden="true">
+                      {row.state === "success"
+                        ? "✓"
+                        : row.state === "pending"
+                          ? "○"
+                          : row.state === "neutral"
+                            ? "–"
+                            : "✕"}
+                    </span>
+                    {row.href ? (
+                      <a href={row.href} rel="noopener noreferrer">
+                        {row.name}
+                      </a>
+                    ) : (
+                      <span>{row.name}</span>
+                    )}
+                    <span class="muted">{row.detail}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
           ) : null}
 
           <h2>Merge</h2>

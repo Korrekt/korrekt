@@ -1434,3 +1434,22 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 }
 .check-row input { margin-top: 0.3rem; accent-color: var(--brand); }
 .check-row strong { display: block; }
+
+/* Checks on a pull request (D38) */
+
+.check-list { list-style: none; margin: 0.5rem 0 1rem; padding: 0; display: grid; gap: 0.35rem; }
+.check {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding: 0.45rem 0.6rem;
+  border: 2px solid var(--border);
+  background: var(--surface);
+}
+.check > span[aria-hidden] { font-weight: 800; }
+.check.success > span[aria-hidden] { color: var(--success-solid); }
+.check.failure > span[aria-hidden] { color: var(--danger); }
+.check.pending > span[aria-hidden],
+.check.neutral > span[aria-hidden] { color: var(--muted); }
+.check a { font-weight: 700; }

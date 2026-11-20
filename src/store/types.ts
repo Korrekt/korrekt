@@ -145,6 +145,47 @@ export interface ProtectionRecord extends Versioned {
    * `requiredApprovals`; a rule naming a team that no longer exists blocks the merge.
    */
   approvalRules?: TeamApprovalRuleRecord[];
+  /**
+   * Check names that must end in `success` before a merge (D38). A name with no result at
+   * all blocks: "nobody reported it" is not the same as "it passed".
+   */
+  requiredStatusChecks?: string[];
+}
+
+export type CheckStatus = "queued" | "in_progress" | "completed";
+export type CheckConclusion =
+  | "success"
+  | "failure"
+  | "neutral"
+  | "cancelled"
+  | "timed_out"
+  | "action_required"
+  | "skipped";
+
+/** One check run a runner reported for a commit (D38). */
+export interface CheckRunRecord extends Versioned {
+  name: string;
+  headSha: string;
+  status: CheckStatus;
+  conclusion?: CheckConclusion;
+  externalId?: string;
+  detailsUrl?: string;
+  startedAt?: number;
+  completedAt?: number;
+  output?: { title?: string; summary?: string };
+  /** The runner token's subject, for "who reported this". */
+  runner?: string;
+}
+
+/** One commit status, the older and simpler sibling of a check run (D38). */
+export interface StatusRecord extends Versioned {
+  sha: string;
+  state: "error" | "failure" | "pending" | "success";
+  context: string;
+  description?: string;
+  targetUrl?: string;
+  creator: string;
+  createdAt: number;
 }
 
 /**
@@ -364,6 +405,8 @@ export interface RepoStore {
   readonly webhooks: Collection<WebhookRecord>;
   readonly webhookDeliveries: Collection<WebhookDeliveryRecord>;
   readonly mergeQueue: Collection<MergeQueueRecord>;
+  readonly checkRuns: Collection<CheckRunRecord>;
+  readonly statuses: Collection<StatusRecord>;
   readonly counters: Collection<CounterRecord>;
   /** Allocate the next issue or pull number. Safe with one writer (D7). */
   allocate(kind: "issue" | "pull" | "milestone"): number;

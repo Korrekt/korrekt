@@ -7,6 +7,7 @@ import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import { unifiedDiff } from "../../lib/diff";
 import { MergeRefused, squashMerge } from "../../policy/merge";
 import { evaluateApprovals, type ApprovalRequirement } from "../../policy/approvals";
+import { unsatisfiedChecks } from "../../policy/checks";
 import { ConflictError } from "../../store/jsonl";
 import type {
   Actor,
@@ -273,6 +274,26 @@ async function mergeability(
       mergeable: false,
       state: "blocked",
       message: evaluation.message,
+      requirements: evaluation.requirements,
+    };
+  }
+
+  // Required checks (D38) are as much a gate as a review, and a check with no result at
+  // all blocks: silence is exactly what a required check is for.
+  //
+  // The branch's real tip is what gets gated, not `pull.headSha`: a push that the hook did
+  // not see yet leaves the record stale, and gating the stale commit would let a new push
+  // through on an old green build.
+  const actualHead = (await branchSha(deps, key, pull.headRef)) ?? pull.headSha;
+  const unsatisfied = unsatisfiedChecks(repo, actualHead, rule?.requiredStatusChecks);
+  if (unsatisfied.length > 0) {
+    return {
+      mergeable: false,
+      state: "blocked",
+      message:
+        unsatisfied.length === 1
+          ? `Required check “${unsatisfied[0]}” has not passed on ${actualHead.slice(0, 7)}`
+          : `Required checks have not passed: ${unsatisfied.join(", ")}`,
       requirements: evaluation.requirements,
     };
   }

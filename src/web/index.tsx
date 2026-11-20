@@ -2078,6 +2078,20 @@ export function createWeb(deps: WebDeps): Hono {
         mergeable_state: "unknown",
         message: "Unknown",
       };
+    const checks =
+      (await apiJson<{
+        total_count: number;
+        check_runs: Array<{
+          name: string;
+          status: string;
+          conclusion: string | null;
+          details_url: string | null;
+        }>;
+      }>(c, `/repos/${key}/commits/${pull.head.sha}/check-runs`))?.check_runs ?? [];
+    const statuses =
+      (await apiJson<
+        Array<{ context: string; state: string; description: string | null; target_url: string | null }>
+      >(c, `/repos/${key}/commits/${pull.head.sha}/statuses`)) ?? [];
     const queueEntry = (
       (await apiJson<
         Array<{ pull_number: number; state: string; error?: string | null }>
@@ -2100,6 +2114,8 @@ export function createWeb(deps: WebDeps): Hono {
         mergeable={status.mergeable}
         mergeMessage={status.message}
         requirements={status.requirements ?? []}
+        checks={checks}
+        statuses={statuses}
         diff={diff}
         queue={
           queueEntry

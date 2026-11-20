@@ -5,7 +5,9 @@ import { Bucket, CorruptStoreError } from "./jsonl";
 import { log } from "../lib/logger";
 import type {
   AuditRecord,
+  CheckRunRecord,
   OutboxRecord,
+  StatusRecord,
   Collection,
   CommentRecord,
   CounterRecord,
@@ -185,6 +187,8 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       "webhook-deliveries.jsonl",
     );
     const mergeQueue = bucket.add<MergeQueueRecord>("mergeQueue", "merge-queue.jsonl");
+    const checkRuns = bucket.add<CheckRunRecord>("checkRuns", "check-runs.jsonl");
+    const statuses = bucket.add<StatusRecord>("statuses", "statuses.jsonl");
     const counters = bucket.add<CounterRecord>("counters", "counters.jsonl");
 
     bucket.load();
@@ -205,6 +209,8 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       webhooks,
       webhookDeliveries,
       mergeQueue,
+      checkRuns,
+      statuses,
       counters,
 
       allocate(kind) {

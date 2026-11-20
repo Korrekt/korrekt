@@ -4,6 +4,12 @@ import type { Hono } from "hono";
 import type { EnrouteCommit, FileChange } from "../../enroute/api/objects";
 import type { EnrouteRef } from "../../enroute/api/refs";
 import { EnrouteError } from "../../enroute/grpc/status";
+import {
+  CHECK_CONCLUSIONS,
+  combinedStatus,
+  type ContextResult,
+} from "../../policy/checks";
+import type { CheckRunRecord, StatusRecord } from "../../store/types";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import {
   apiError,
@@ -13,6 +19,7 @@ import {
   commitTimestamp,
   htmlUrl,
   identityJson,
+  iso,
   loadRepo,
   nodeId,
   numericId,
@@ -228,6 +235,51 @@ async function readJson(c: Context): Promise<Record<string, any> | undefined> {
   }
 }
 
+function checkRunJson(
+  deps: ApiDeps,
+  key: string,
+  run: CheckRunRecord,
+): Record<string, unknown> {
+  return {
+    id: numericId(run.id),
+    node_id: nodeId("CheckRun", run.id),
+    name: run.name,
+    head_sha: run.headSha,
+    status: run.status,
+    conclusion: run.conclusion ?? null,
+    external_id: run.externalId ?? null,
+    details_url: run.detailsUrl ?? null,
+    started_at: run.startedAt ? iso(run.startedAt) : null,
+    completed_at: run.completedAt ? iso(run.completedAt) : null,
+    output: {
+      title: run.output?.title ?? null,
+      summary: run.output?.summary ?? null,
+    },
+    check_suite: { id: numericId(`${key}:suite`) },
+    app: { slug: run.runner ? "korrekt-runner" : "korrekt" },
+    url: apiUrl(deps, `/repos/${key}/check-runs/${run.id}`),
+  };
+}
+
+function statusJson(
+  deps: ApiDeps,
+  key: string,
+  status: StatusRecord,
+): Record<string, unknown> {
+  return {
+    id: numericId(status.id),
+    node_id: nodeId("StatusContext", status.id),
+    state: status.state,
+    context: status.context,
+    description: status.description ?? null,
+    target_url: status.targetUrl ?? null,
+    creator: userJson(deps, status.creator),
+    created_at: iso(status.createdAt),
+    updated_at: iso(status.createdAt),
+    url: apiUrl(deps, `/repos/${key}/commits/${status.sha}/statuses`),
+  };
+}
+
 export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   // ── refs ────────────────────────────────────────────────────────────────
   api.get("/repos/:owner/:repo/git/refs", async (c) => {
@@ -415,10 +467,30 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   // ── checks and statuses ────────────────────────────────────────────────
   // Korrekt does not run CI. The shapes are present so `gh pr checks` and
   // editor status views get an empty answer instead of a 404.
+  /** The commit a `/commits/:ref/...` route is about: a sha, a branch or a tag. */
+  const commitShaFor = async (c: Parameters<typeof loadRepo>[0], key: string) => {
+    const requested = c.req.param("ref") ?? "";
+    const resolved = await resolveRef(deps, key, requested).catch(() => undefined);
+    return resolved?.sha ?? requested;
+  };
+
   api.get("/repos/:owner/:repo/commits/:ref/check-runs", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
-    return sendJson(c, { total_count: 0, check_runs: [] });
+
+    const sha = await commitShaFor(c, loaded.key);
+    const repo = deps.store.repo(loaded.key);
+    const runs = repo.checkRuns
+      .list()
+      .filter((run) => run.headSha === sha)
+      .sort((left, right) => (right.startedAt ?? 0) - (left.startedAt ?? 0));
+
+    const filter = c.req.query("check_name");
+    const matching = filter ? runs.filter((run) => run.name === filter) : runs;
+    return sendJson(c, {
+      total_count: matching.length,
+      check_runs: matching.map((run) => checkRunJson(deps, loaded.key, run)),
+    });
   });
 
   api.get("/repos/:owner/:repo/commits/:ref/check-suites", async (c) => {
@@ -430,11 +502,12 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/repos/:owner/:repo/commits/:ref/status", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
+
+    const sha = await commitShaFor(c, loaded.key);
+    const combined = combinedStatus(deps.store.repo(loaded.key), sha);
     return sendJson(c, {
-      state: "success",
-      total_count: 0,
-      statuses: [],
-      sha: c.req.param("ref"),
+      ...combined,
+      sha,
       repository: repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
     });
   });
@@ -442,7 +515,156 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/repos/:owner/:repo/commits/:ref/statuses", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
-    return sendJson(c, []);
+
+    const sha = await commitShaFor(c, loaded.key);
+    const statuses = deps.store
+      .repo(loaded.key)
+      .statuses.list()
+      .filter((status) => status.sha === sha)
+      .sort((left, right) => right.createdAt - left.createdAt);
+    return sendJson(c, statuses.map((status) => statusJson(deps, loaded.key, status)));
+  });
+
+  /**
+   * Reporting a result (D38). Accepted from any caller who may write the repository —
+   * in practice a runner token, which is the same credential with a narrower claim.
+   */
+  api.post("/repos/:owner/:repo/check-runs", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const headSha = typeof body.head_sha === "string" ? body.head_sha.trim() : "";
+    const status = body.status;
+    if (!name || !/^[A-Za-z0-9._ -]{1,100}$/.test(name)) {
+      return unprocessable(c, "A check name is required (letters, digits, dot, dash, space).");
+    }
+    if (!/^[0-9a-f]{7,64}$/i.test(headSha)) {
+      return unprocessable(c, "head_sha must be a commit id.");
+    }
+    if (status !== "queued" && status !== "in_progress" && status !== "completed") {
+      return unprocessable(c, "status must be queued, in_progress or completed.");
+    }
+    const conclusion =
+      typeof body.conclusion === "string" &&
+      (CHECK_CONCLUSIONS as string[]).includes(body.conclusion)
+        ? (body.conclusion as (typeof CHECK_CONCLUSIONS)[number])
+        : undefined;
+    if (status === "completed" && !conclusion) {
+      return unprocessable(c, "A completed check needs a conclusion.");
+    }
+
+    const now = deps.now();
+    const existing =
+      typeof body.external_id === "string"
+        ? deps.store
+            .repo(loaded.key)
+            .checkRuns.list()
+            .find((run) => run.externalId === body.external_id)
+        : undefined;
+
+    const run: CheckRunRecord = {
+      id: existing?.id ?? crypto.randomUUID(),
+      version: (existing?.version ?? 0) + 1,
+      name,
+      headSha,
+      status,
+      ...(conclusion ? { conclusion } : {}),
+      ...(typeof body.external_id === "string" ? { externalId: body.external_id } : {}),
+      ...(typeof body.details_url === "string" ? { detailsUrl: body.details_url } : {}),
+      startedAt: existing?.startedAt ?? now,
+      ...(status === "completed" ? { completedAt: now } : {}),
+      ...(typeof body.output === "object" && body.output !== null
+        ? {
+            output: {
+              ...(typeof body.output.title === "string"
+                ? { title: body.output.title.slice(0, 200) }
+                : {}),
+              ...(typeof body.output.summary === "string"
+                ? { summary: body.output.summary.slice(0, 2000) }
+                : {}),
+            },
+          }
+        : {}),
+      runner: loaded.claims.login,
+    };
+    deps.store.repo(loaded.key).checkRuns.put(run, existing?.version ?? 0);
+
+    return sendJson(c, checkRunJson(deps, loaded.key, run), 201);
+  });
+
+  api.patch("/repos/:owner/:repo/check-runs/:check_run_id", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const repo = deps.store.repo(loaded.key);
+    const requested = c.req.param("check_run_id") ?? "";
+    // The JSON id is the numeric one `gh` sees; accept either that or the record id.
+    const run =
+      repo.checkRuns.get(requested) ??
+      repo.checkRuns.list().find((candidate) => String(numericId(candidate.id)) === requested);
+    if (!run) return c.json({ message: "Not Found" }, 404);
+
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const status =
+      body.status === "queued" || body.status === "in_progress" || body.status === "completed"
+        ? body.status
+        : run.status;
+    const conclusion =
+      typeof body.conclusion === "string" &&
+      (CHECK_CONCLUSIONS as string[]).includes(body.conclusion)
+        ? (body.conclusion as (typeof CHECK_CONCLUSIONS)[number])
+        : run.conclusion;
+    if (status === "completed" && !conclusion) {
+      return unprocessable(c, "A completed check needs a conclusion.");
+    }
+
+    const updated: CheckRunRecord = {
+      ...run,
+      status,
+      ...(conclusion ? { conclusion } : {}),
+      ...(typeof body.details_url === "string" ? { detailsUrl: body.details_url } : {}),
+      ...(status === "completed" ? { completedAt: deps.now() } : {}),
+      version: run.version + 1,
+    };
+    repo.checkRuns.put(updated, run.version);
+    return sendJson(c, checkRunJson(deps, loaded.key, updated));
+  });
+
+  api.post("/repos/:owner/:repo/statuses/:sha", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const state = body.state;
+    const context = typeof body.context === "string" ? body.context.trim() : "default";
+    if (state !== "error" && state !== "failure" && state !== "pending" && state !== "success") {
+      return unprocessable(c, "state must be error, failure, pending or success.");
+    }
+    if (!context) return unprocessable(c, "A context is required.");
+
+    const status: StatusRecord = {
+      id: crypto.randomUUID(),
+      version: 1,
+      sha: c.req.param("sha") ?? "",
+      state,
+      context,
+      ...(typeof body.description === "string"
+        ? { description: body.description.slice(0, 140) }
+        : {}),
+      ...(typeof body.target_url === "string" ? { targetUrl: body.target_url } : {}),
+      creator: loaded.claims.login,
+      createdAt: deps.now(),
+    };
+    deps.store.repo(loaded.key).statuses.put(status, 0);
+    return sendJson(c, statusJson(deps, loaded.key, status), 201);
   });
 
   // ── trees and blobs ─────────────────────────────────────────────────────
