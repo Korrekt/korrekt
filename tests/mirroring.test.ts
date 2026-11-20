@@ -61,6 +61,10 @@ function harness(): Harness {
     { ref: "refs/heads/main", status: "STATUS_UPDATED" },
   ];
 
+  // The refs a fetch actually landed. A fresh repository holds none: the branches only
+  // exist because an upstream brought them, which is the case adoption is about.
+  const refs = new Set<string>();
+
   const enroute = {
     async getRepository(key: string) {
       return {
@@ -70,9 +74,23 @@ function harness(): Harness {
         objectFormat: "sha1" as const,
       };
     },
+    async listRefs(_key: string, prefixes?: string[]) {
+      const matching = [...refs].filter(
+        (ref) => !prefixes || prefixes.some((prefix) => ref.startsWith(prefix)),
+      );
+      return {
+        defaultBranch: "refs/heads/main",
+        refs: matching.map((name) => ({ name, objectId: "f".repeat(40) })),
+      };
+    },
     async fetchFromRemote(input: FetchFromRemoteInput) {
       calls.push(input);
-      return fetchImpl(input);
+      const outcomes = await fetchImpl(input);
+      for (const outcome of outcomes) {
+        if (outcome.status === "STATUS_UPDATED") refs.add(outcome.ref);
+        if (outcome.status === "STATUS_DELETED") refs.delete(outcome.ref);
+      }
+      return outcomes;
     },
   } as unknown as EnrouteClient;
 

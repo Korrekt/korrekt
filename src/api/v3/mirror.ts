@@ -342,9 +342,10 @@ export async function runMirror(deps: MirrorDeps, key: string): Promise<MirrorOu
 
     // Enroute's fetch does not change the default branch, and a repository created as
     // `main` mirroring an upstream that has only `master` would otherwise be unusable: the
-    // clone finds HEAD pointing at a ref that does not exist. Adopting the branch the fetch
-    // actually brought is the difference between a mirror and an empty page.
-    const adopted = adoptDefaultBranch(deps.store, key, changes);
+    // clone finds HEAD pointing at a ref that does not exist. Checked against the refs
+    // rather than this pass's changes, because a second fetch changes nothing and the
+    // problem would still be there.
+    const adopted = await adoptDefaultBranch(deps, key);
 
     const finishedAt = deps.now();
     const oversized = changes.length > MAX_RECORDED_REFS || rejected.length > MAX_RECORDED_REFS;
@@ -440,18 +441,23 @@ export function isDue(mirror: MirrorRecord, now: number): boolean {
  * exist here. Only `main` and `master` are candidates: guessing louder than that would
  * rename a repository's default branch because an upstream happened to have a `develop`.
  */
-function adoptDefaultBranch(
-  store: Store,
-  key: string,
-  changes: MirrorRefChange[],
-): string | undefined {
+async function adoptDefaultBranch(deps: MirrorDeps, key: string): Promise<string | undefined> {
+  const store = deps.store;
   const meta = store.repositories.get(key);
   if (!meta) return undefined;
-  const brought = new Set(changes.map((change) => change.ref));
-  if (brought.has(`refs/heads/${meta.defaultBranch}`)) return undefined;
 
-  const candidate = ["main", "master"].find((branch) => brought.has(`refs/heads/${branch}`));
-  if (!candidate || candidate === meta.defaultBranch) return undefined;
+  let existing: Set<string>;
+  try {
+    const listed = await deps.enroute.listRefs(key, ["refs/heads/"]);
+    existing = new Set(listed.refs.map((ref) => ref.name));
+  } catch {
+    // The refs cannot be read, so nothing is claimed about them.
+    return undefined;
+  }
+  if (existing.has(`refs/heads/${meta.defaultBranch}`)) return undefined;
+
+  const candidate = ["main", "master"].find((branch) => existing.has(`refs/heads/${branch}`));
+  if (!candidate) return undefined;
 
   try {
     store.repositories.put({ ...meta, defaultBranch: candidate, version: meta.version + 1 }, meta.version);
