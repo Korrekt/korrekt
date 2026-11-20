@@ -87,6 +87,7 @@ import {
   SettingsProfilePage,
   StatusPage,
   TermsPage,
+  ExplorePage,
   SearchPage,
   TokensPage,
   TreePage,
@@ -3115,6 +3116,26 @@ export function createWeb(deps: WebDeps): Hono {
    * record would then shadow the person it is named after. Groups live under `/groups`,
    * where every link in the UI already points.
    */
+  /**
+   * Registered before `/:login`, or the catch-all claims the address and renders a person
+   * called "explore". Public repositories only: this page is for anyone, signed in or not.
+   */
+  web.get("/explore", async (c) => {
+    const login = await viewer(c);
+    const all = (await apiJson<RepoJson[]>(c, "/repositories?per_page=100")) ?? [];
+    const repos = all
+      .filter((repo) => !repo.private)
+      .sort((left, right) =>
+        (right.pushed_at ?? right.updated_at ?? "").localeCompare(
+          left.pushed_at ?? left.updated_at ?? "",
+        ),
+      );
+    return c.render(<ExplorePage repos={repos} viewer={login} />, {
+      title: "Explore",
+      viewer: login ? { login } : null,
+    });
+  });
+
   web.get("/:login", (c) => profilePage(c, c.req.param("login")));
 
 
