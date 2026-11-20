@@ -31,11 +31,11 @@ export function SiteFooter(props: { docsUrl?: string; contactUrl?: string }) {
       <nav class="footer-nav" aria-label="Site">
         <ul>
           <li>
-            <a class="footer-brand" href="/">
+            <a class="footer-brand" href="https://gitkorrekt.com" rel="noreferrer">
               <span class="footer-mark" aria-hidden="true">
                 K
               </span>
-              <span>Korrekt, gitkorrekt.com</span>
+              <span>Korrekt</span>
             </a>
           </li>
           {links.map((link) => (

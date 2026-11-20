@@ -1199,7 +1199,7 @@ describe("the footer", () => {
     for (const label of ["Terms", "Security", "Status", "Docs", "Contact"]) {
       expect(home).toContain(`>${label}<`);
     }
-    expect(home).toContain("Korrekt, gitkorrekt.com");
+    expect(home).toContain('href="https://gitkorrekt.com"');
     // The footer is navigation, not decoration: every entry must resolve.
     expect(home).toContain('href="/terms"');
     expect(home).toContain('href="/security"');
