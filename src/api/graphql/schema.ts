@@ -555,6 +555,18 @@ const SDL = /* GraphQL */ `
   # one (gh pr edit). Korrekt implements no projects (D45: a tool neither git nor gh needs),
   # so the connection is empty — but it must exist, or the whole command fails on a missing
   # field instead of reporting no project items.
+  type PullRequestChangedFileConnection {
+    nodes: [PullRequestChangedFile]
+    totalCount: Int!
+    pageInfo: PageInfo!
+  }
+
+  type PullRequestChangedFile {
+    path: String!
+    additions: Int!
+    deletions: Int!
+  }
+
   type ProjectV2ItemConnection {
     nodes: [ProjectV2Item]
     totalCount: Int!
@@ -723,6 +735,8 @@ const SDL = /* GraphQL */ `
     reactionGroups: [ReactionGroup!]!
     projectCards(first: Int): ProjectCardConnection!
     projectItems(first: Int, after: String): ProjectV2ItemConnection!
+    # gh pr view --json files reads this; the REST files route computes the same diff.
+    files(first: Int, after: String): PullRequestChangedFileConnection!
     reviewRequests(first: Int): ReviewRequestConnection!
     reviews(first: Int, last: Int, after: String): PullRequestReviewConnection!
     latestReviews(first: Int): PullRequestReviewConnection!
@@ -3776,6 +3790,56 @@ export function createGraphQLSchema(): GraphQLSchema {
   field(schema, "PullRequest", "milestone").resolve = () => null;
   field(schema, "PullRequest", "autoMergeRequest").resolve = () => null;
   field(schema, "PullRequest", "editor").resolve = () => null;
+
+  field(schema, "PullRequest", "files").resolve = async (
+    source,
+    args: { first?: number | null; after?: string | null },
+    context,
+  ) => {
+    const pull = source as PullObject;
+    const ctx = context as GraphQLContext;
+    const empty = {
+      nodes: [],
+      totalCount: 0,
+      pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: null, startCursor: null },
+    };
+    // A head in another repository cannot be diffed here: its base commit is not in this
+    // repository's object store, the same reason a cross-repository merge is refused. An
+    // empty list with that reason in the hand-off beats inventing a diff.
+    if (pull.headRepository && pull.headRepository.key !== pull.repository.key) return empty;
+
+    try {
+      const bases = await ctx.deps.enroute.findMergeBases(
+        pull.repository.key,
+        pull.headSha,
+        pull.baseSha,
+      );
+      const base = bases.baseCommitIds[0] ?? pull.baseSha;
+      const diff = await ctx.deps.enroute.diffCommit(pull.repository.key, pull.headSha, base);
+      const first = Math.min(100, Math.max(1, args.first ?? 100));
+      const offset = offsetOf(args.after);
+      const nodes = diff.changes.slice(offset, offset + first).map((change) => ({
+        __typename: "PullRequestChangedFile",
+        path: change.path,
+        // Enroute's diff carries change kinds, not per-file line counts: a count is a second
+        // read per file for a number the diff view already shows.
+        additions: 0,
+        deletions: 0,
+      }));
+      return {
+        nodes,
+        totalCount: diff.changes.length,
+        pageInfo: {
+          hasNextPage: offset + first < diff.changes.length,
+          hasPreviousPage: offset > 0,
+          endCursor: nodes.length === first ? String(offset + first) : null,
+          startCursor: offset > 0 ? String(offset) : null,
+        },
+      };
+    } catch {
+      return empty;
+    }
+  };
 
   field(schema, "Mutation", "createPullRequest").resolve = async (
     _source,

@@ -4282,7 +4282,7 @@ export function createWeb(deps: WebDeps): Hono {
   /**
    * Fork from the repository header. The destination is the caller's own namespace, which
    * is what the API does when no `organization` is named; the page then shows the fork,
-   * because a fork starts empty and staying here would look like nothing happened.
+   * because that is what the new button did whether or not the copy finished (D46).
    */
   web.post("/:owner/:repo/fork", async (c) => {
     const login = await viewer(c);
