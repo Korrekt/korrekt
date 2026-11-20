@@ -51,7 +51,7 @@ and that is a documented divergence rather than an oversight.
 
 ### D2 — Everything containerized, image versions pinned
 
-Enroute runs from `ghcr.io/enroute-sh/enroute`, pinned to the tag in `docker-compose.yml` —
+Enroute runs from `ghcr.io/enroute-sh/enroute`, pinned to the tag in `compose.yaml` —
 never `latest` and never `curl | sh`. Compose from the first commit, not at deployment time.
 A version literal lives in the file that consumes it, and prose refers to that file rather
 than copying the number.
@@ -66,7 +66,7 @@ ports reach a loopback-bound listener. Port 50051 (gRPC) is never published, bec
 Enroute does not terminate TLS or authenticate API callers.
 
 The rule covers every service, not only Enroute: the proxy and the app service are pinned
-in `docker-compose.yml`, the app's base image in `Dockerfile`, and the default image for
+in `compose.yaml`, the app's base image in `Dockerfile`, and the default image for
 `.korrekt/ci.yml` in `src/ci/config.ts`. A bump is an edit there; these documents follow by
 reference. `docs/0006-ci.md` is the one place that names the CI default, because a pipeline
 author has to know what the parser will run when `image` is omitted.

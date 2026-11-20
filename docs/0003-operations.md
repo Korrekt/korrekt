@@ -57,7 +57,7 @@ After restoring:
 
 ## Upgrade
 
-Enroute is pinned to the tag in `docker-compose.yml` (D2) and has no rolling
+Enroute is pinned to the tag in `compose.yaml` (D2) and has no rolling
 upgrade. Treat a Korrekt upgrade as a short maintenance window, not a rolling
 deployment.
 

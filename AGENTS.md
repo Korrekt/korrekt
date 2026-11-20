@@ -25,7 +25,7 @@ Each of these has a silent failure mode. They are not stylistic.
 
 | # | Rule | Why |
 |---|---|---|
-| 1 | Never install Enroute on the host. Containers only, tag pinned in `docker-compose.yml`, never `latest`. | `latest` moves and is rebuilt; `0.x` can change the storage format |
+| 1 | Never install Enroute on the host. Containers only, tag pinned in `compose.yaml`, never `latest`. | `latest` moves and is rebuilt; `0.x` can change the storage format |
 | 2 | Never publish Enroute's ports `8080` or `50051`. | It does not terminate TLS and does not authenticate API callers |
 | 3 | Read the hook body **once** as bytes: `new Uint8Array(await c.req.arrayBuffer())` | The signature covers the exact bytes that arrived; re-encoding breaks every call |
 | 4 | Never `c.req.json()` on the hook route | Same reason, and it fails as a 400 with no clue |
@@ -64,7 +64,7 @@ codegen (D14/D15). When the contract changes, update the field numbers in
 ## Reference material
 
 `.reference/enroute/` is a shallow clone of `enroute-sh/enroute` at the tag pinned in
-`docker-compose.yml`. **Read it instead of fetching from the web.**
+`compose.yaml`. **Read it instead of fetching from the web.**
 
 | Path | Contains |
 |---|---|
@@ -95,7 +95,7 @@ codegen (D14/D15). When the contract changes, update the field numbers in
 It is gitignored. Recreate with:
 
 ```sh
-# The branch is the tag `docker-compose.yml` pins; bump both together.
+# The branch is the tag `compose.yaml` pins; bump both together.
 git clone --depth 1 --branch v0.4.1 \
   https://github.com/enroute-sh/enroute.git .reference/enroute
 ```

@@ -40,13 +40,13 @@ Prod: one hostname, e.g. `git.korrekt.example`. `gh` will derive `/api/v3/` and
 
 ### 0.2 Compose: Enroute, pinned and unpublished
 
-The service is the one in `docker-compose.yml`; the snippet repeats its shape, not its tag,
+The service is the one in `compose.yaml`; the snippet repeats its shape, not its tag,
 because the tag is written in that file and nowhere else (D2).
 
 ```yaml
 services:
   enroute:
-    # image: the tag pinned in docker-compose.yml (D2) — the one place it is written
+    # image: the tag pinned in compose.yaml (D2) — the one place it is written
     command: >
       dev --dir /data --host 0.0.0.0 ${ENROUTE_HOOKS_FLAGS:-}
     volumes: ["enroute-data:/data"]
@@ -61,7 +61,7 @@ ENROUTE_HOOKS_FLAGS="--hooks http://app:3000/api/enroute/hooks --enable authoriz
 
 A failing hook fails *every* Git request, so debugging hooks and Git together wastes a day.
 
-- [ ] Image tag is the pin from `docker-compose.yml` (D2), not `latest`, not `curl | sh`.
+- [ ] Image tag is the pin from `compose.yaml` (D2), not `latest`, not `curl | sh`.
 - [ ] `--host 0.0.0.0` present.
 - [ ] No `ports:` for 8080 or 50051 on the enroute service. Nothing outside compose reaches
       either port; the proxy is the only public entry.
