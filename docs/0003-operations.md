@@ -167,3 +167,37 @@ changed while queued`; enqueue it again after review.
 Exactly one Korrekt process may run (D12). Two processes would have two queues
 and two JSONL writers, and the store's writer lock is a deliberate refusal,
 not a cluster coordinator.
+
+## Pipelines and runners (D38, D39, D41)
+
+Runs, jobs and log chunks live under the repository's data directory
+(`<data>/<owner>/<repo>/runs/<run-id>/`), so they are covered by the same backup as
+everything else. A job's log is capped at 4 MiB; the run page shows the tail of each job.
+
+The forge never executes build code. A worker leases one job, runs it in a container on its
+own Docker socket, and reports the result. Nothing needs to be installed on the forge host
+for CI to work — if workers are unreachable, runs stay queued and the checks they would
+report stay missing, which **blocks** a required check rather than passing it.
+
+```sh
+docker compose --profile runner up -d runner    # one long-lived worker
+KORREKT_URL=… KORREKT_TOKEN=… KORREKT_RUNNER_REPO=owner/repo bun run runner --ephemeral
+```
+
+Notes for operating it:
+
+- **Leases are 120 seconds and renewed every 30.** A worker that dies mid-job is detected
+  on the next lease request: the job is re-queued, up to three attempts, then failed with
+  `no worker reported within the lease`. Nothing has to be done by hand.
+- **A worker's token is an ordinary write token.** Rotate it like any credential; scoped
+  runner registration is not implemented yet, so give a worker the narrowest token that
+  can write the repositories it serves.
+- **The Docker socket mount is root-equivalent.** Keep it in the runner container only.
+  On a shared host, run workers on ephemeral machines instead — one machine per job, which
+  is what `--ephemeral` exists for.
+- **Scaling out** is `--ephemeral` plus whatever starts machines: an ASG with a
+  one-job-per-instance launch template, an ECS/K8s job, or a cron that tops up workers.
+  Korrekt has no cloud driver and does not want one.
+- **Interrupted runs.** Restarting Korrekt does not lose runs; restarting a runner leaves
+  its leases to expire. A run whose jobs are all reaped rolls up to `failure` and the
+  checks say so.

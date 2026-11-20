@@ -6,6 +6,8 @@ import { log } from "../lib/logger";
 import type {
   AuditRecord,
   AvatarRecord,
+  JobRecord,
+  RunRecord,
   CheckRunRecord,
   FollowRecord,
   SessionRecord,
@@ -195,6 +197,8 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     const mergeQueue = bucket.add<MergeQueueRecord>("mergeQueue", "merge-queue.jsonl");
     const checkRuns = bucket.add<CheckRunRecord>("checkRuns", "check-runs.jsonl");
     const statuses = bucket.add<StatusRecord>("statuses", "statuses.jsonl");
+    const runs = bucket.add<RunRecord>("runs", "runs.jsonl");
+    const jobs = bucket.add<JobRecord>("jobs", "jobs.jsonl");
     const counters = bucket.add<CounterRecord>("counters", "counters.jsonl");
 
     bucket.load();
@@ -217,6 +221,8 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       mergeQueue,
       checkRuns,
       statuses,
+      runs,
+      jobs,
       counters,
 
       allocate(kind) {
@@ -233,6 +239,12 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
         );
 
         return next;
+      },
+
+      runDir(runId) {
+        const dir = join(repoDir(dataDir, key), "runs", runId);
+        mkdirSync(dir, { recursive: true });
+        return dir;
       },
 
       assetsDir(releaseId) {

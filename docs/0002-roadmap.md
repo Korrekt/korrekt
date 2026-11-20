@@ -200,6 +200,13 @@ create` (REST path).
 - Admin surface, backup and restore with a tested rehearsal, metrics, structured logs and
   the upgrade procedure.
 
+### Phase 10 — Pipelines *(landed: forge side and the runner)*
+
+- `.korrekt/ci.yml`, runs and jobs, leases with heartbeats and a reaper, a Docker worker
+  with `--ephemeral`, and a check run per job so required checks gate the merge.
+- Still open: push-triggered runs, artifact upload, scoped runner registration, and
+  `.github/workflows` execution by a client (D39).
+
 ## Known divergences from Forgejo
 
 These are not bugs; they are consequences of the substrate, and they belong in the README
@@ -209,7 +216,8 @@ so nobody discovers them by surprise.
 |---|---|---|
 | No SSH clone | By decision (D1, D20): Enroute serves smart HTTP only | Documented; reopening needs a new decision |
 | No Git LFS | By decision (D20): Enroute has no LFS | Documented; reopening needs a new decision |
-| No built-in CI runner (yet) | D38: the forge owns results, not execution | Check runs, statuses and required checks are real, so any external runner can report; a native runner is the next phase (D39) |
+| No `.github/workflows` execution | D39: GitHub Actions is an expression language and an action marketplace, not a schema | `.korrekt/ci.yml` is the native format; a client may translate or execute workflows (docs/0006-ci.md) |
+| No GitLab API or `glab` | D40: one compatibility surface | GitHub REST, GraphQL and `gh` are the promise |
 | No rolling upgrade | Enroute requires all nodes on one release | Pin versions; migrate by copying repos |
 | Single writer process | D7's JSONL projection | SQLite escape hatch; no horizontal scaling yet |
 

@@ -209,6 +209,63 @@ export interface CheckRunRecord extends Versioned {
   runner?: string;
 }
 
+export type RunStatus = "queued" | "running" | "success" | "failure" | "cancelled";
+
+/** One pipeline run for a commit (D39). */
+export interface RunRecord extends Versioned {
+  repo: string;
+  /** Short, human-quotable number, per repository. */
+  number: number;
+  sha: string;
+  ref: string;
+  event: "push" | "pull_request" | "workflow_dispatch";
+  status: RunStatus;
+  createdAt: number;
+  startedAt?: number;
+  completedAt?: number;
+  createdBy: string;
+  jobCount: number;
+}
+
+export type JobStatus = "queued" | "running" | "success" | "failure" | "cancelled";
+
+/**
+ * One job of a run, and the lease that makes a worker disposable (D41): a worker claims a
+ * job for a while, renews it, and if it dies the reaper hands the job back.
+ */
+export interface JobRecord extends Versioned {
+  repo: string;
+  runId: string;
+  runNumber: number;
+  name: string;
+  sha: string;
+  ref: string;
+  image: string;
+  steps: Array<{ run: string; name?: string }>;
+  env: Record<string, string>;
+  needs: string[];
+  timeoutSeconds: number;
+  artifacts: string[];
+  status: JobStatus;
+  attempts: number;
+  /** Set while a worker holds the job. */
+  leaseExpiresAt?: number;
+  /** The worker's chosen name, for display and logs. */
+  runner?: string;
+  /**
+   * The account that holds the lease. Ownership is checked against this rather than
+   * `runner`, because a worker names itself and could otherwise claim another's job.
+   */
+  leasedBy?: string;
+  startedAt?: number;
+  completedAt?: number;
+  conclusion?: "success" | "failure" | "cancelled";
+  exitCode?: number;
+  error?: string;
+  /** Log chunks are files; the record holds the name. */
+  logFile?: string;
+}
+
 /** One commit status, the older and simpler sibling of a check run (D38). */
 export interface StatusRecord extends Versioned {
   sha: string;
@@ -452,9 +509,13 @@ export interface RepoStore {
   readonly mergeQueue: Collection<MergeQueueRecord>;
   readonly checkRuns: Collection<CheckRunRecord>;
   readonly statuses: Collection<StatusRecord>;
+  readonly runs: Collection<RunRecord>;
+  readonly jobs: Collection<JobRecord>;
+  /** Directory for job logs and artifacts, created on demand. */
+  runDir(runId: string): string;
   readonly counters: Collection<CounterRecord>;
   /** Allocate the next issue or pull number. Safe with one writer (D7). */
-  allocate(kind: "issue" | "pull" | "milestone"): number;
+  allocate(kind: "issue" | "pull" | "milestone" | "run"): number;
   /** Directory for release assets, created on demand. */
   assetsDir(releaseId: string): string;
   flush(): void;
@@ -475,6 +536,7 @@ export type AuditAction =
   | "email.verify"
   | "session.revoke"
   | "user.follow"
+  | "run.create"
   | "token.create"
   | "token.revoke"
   | "repo.create"

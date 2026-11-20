@@ -65,6 +65,26 @@ services:
       - app
       - enroute
 
+  # A worker for `.korrekt/ci.yml` (D39): leases one job, runs each step in a container on
+  # this socket, reports back. Started only with `--profile runner`.
+  #
+  # Mounting the Docker socket hands this container root-equivalent access to the host. That
+  # is the same trust a build needs, and it is why the runner is its own service: Korrekt's
+  # app container never sees this socket.
+  runner:
+    build: .
+    command: ["bun", "src/runner/index.ts"]
+    profiles: ["runner"]
+    environment:
+      KORREKT_URL: http://app:3000
+      KORREKT_TOKEN: ${KORREKT_RUNNER_TOKEN:-}
+      KORREKT_RUNNER_REPO: ${KORREKT_RUNNER_REPO:-}
+      KORREKT_RUNNER_NAME: docker-runner
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - app
+
   # A development identity provider (D3): discovery, authorize, token, jwks, userinfo and
   # end-session on one port, with identities you can switch between. Started only with
   # `--profile idp`; point the app at it with

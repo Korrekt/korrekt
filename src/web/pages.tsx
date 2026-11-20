@@ -1044,6 +1044,7 @@ export function RepoHeader(props: { repo: RepoSummary; active: string }) {
         {tab("branches", `${base}/branches`, "Branches")}
         {tab("tags", `${base}/tags`, "Tags")}
         {tab("releases", `${base}/releases`, "Releases")}
+        {tab("runs", `${base}/runs`, "Actions")}
         {tab("settings", `${base}/settings`, "Settings")}
       </nav>
     </div>
@@ -4041,5 +4042,180 @@ export function SessionsPage(props: {
         </p>
       </section>
     </SettingsLayout>
+  );
+}
+
+export interface RunSummary {
+  number: number;
+  sha: string;
+  ref: string;
+  event: string;
+  status: string;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  created_by: string;
+  job_count: number;
+  jobs?: Array<{
+    id: string;
+    name: string;
+    status: string;
+    conclusion: string | null;
+    attempts: number;
+    runner: string | null;
+    error: string | null;
+    started_at: string | null;
+    completed_at: string | null;
+    image?: string;
+    steps?: Array<{ run: string; name?: string }>;
+  }>;
+}
+
+/** Runs for one repository (D39). The trigger is manual in this version; push is next. */
+export function RunsPage(props: {
+  repo: RepoSummary & { full_name: string };
+  runs: RunSummary[];
+  viewer: string | null;
+  canWrite: boolean;
+  flash?: string;
+}) {
+  const base = `/${props.repo.full_name}`;
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="runs" />
+      <PageHeader
+        title="Runs"
+        description="Pipelines from .korrekt/ci.yml at the commit being tested."
+        actions={
+          props.canWrite ? (
+            <form method="post" action={`${base}/runs`}>
+              <button class="button primary" type="submit">
+                Run pipeline
+              </button>
+            </form>
+          ) : null
+        }
+      />
+      {props.flash ? <StatusMessage>{props.flash}</StatusMessage> : null}
+
+      {props.runs.length === 0 ? (
+        <Empty>
+          <p>No runs yet.</p>
+          <p class="muted">
+            Add <code>.korrekt/ci.yml</code> to the repository, then run the pipeline.
+          </p>
+        </Empty>
+      ) : (
+        <table class="issue-board runs-board">
+          <caption class="visually-hidden">Runs, newest first</caption>
+          <thead>
+            <tr>
+              <th scope="col"><span class="visually-hidden">Status</span></th>
+              <th scope="col">Run</th>
+              <th scope="col" class="col-repo">Commit</th>
+              <th scope="col" class="col-assignee">Event</th>
+              <th scope="col" class="col-updated">Started</th>
+            </tr>
+          </thead>
+          <tbody>
+            {props.runs.map((run) => (
+              <tr>
+                <td class="col-state">
+                  <span class={`issue-state ${run.status === "success" ? "closed" : "open"}`}>
+                    <span aria-hidden="true">
+                      {run.status === "success" ? "✓" : run.status === "failure" ? "✕" : "◉"}
+                    </span>
+                    <span class="visually-hidden">{run.status}</span>
+                  </span>
+                </td>
+                <td>
+                  <a class="issue-title" href={`${base}/runs/${run.number}`}>
+                    #{run.number} {run.status}
+                  </a>
+                  <div class="muted">
+                    {run.job_count} {run.job_count === 1 ? "job" : "jobs"} · {run.created_by}
+                  </div>
+                </td>
+                <td class="col-repo">
+                  <code>{run.sha.slice(0, 7)}</code> {run.ref.replace("refs/heads/", "")}
+                </td>
+                <td class="col-assignee">{run.event}</td>
+                <td class="col-updated">
+                  <RelativeTime value={run.started_at ?? run.created_at} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+/** One run: its jobs, their steps and the tail of the log. */
+export function RunPage(props: {
+  repo: RepoSummary & { full_name: string };
+  run: RunSummary;
+  log: string;
+  accent: string;
+}) {
+  const base = `/${props.repo.full_name}`;
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="runs" />
+      <PageHeader
+        title={`Run #${props.run.number} · ${props.run.status}`}
+        description={`${props.run.sha.slice(0, 7)} on ${props.run.ref.replace("refs/heads/", "")} · ${props.run.event}`}
+        actions={
+          <a class="button" href={`${base}/runs`}>
+            All runs
+          </a>
+        }
+      />
+
+      <h2>Jobs</h2>
+      {props.run.jobs && props.run.jobs.length > 0 ? (
+        <ul class="simple-list">
+          {props.run.jobs.map((job) => (
+            <li>
+              <div>
+                <strong>{job.name}</strong>
+                <div class="muted">
+                  {job.status}
+                  {job.conclusion ? ` · ${job.conclusion}` : ""}
+                  {job.attempts > 1 ? ` · attempt ${job.attempts}` : ""}
+                  {job.runner ? ` · ${job.runner}` : ""}
+                  {job.image ? ` · ${job.image}` : ""}
+                </div>
+                {job.error ? <div class="muted">{job.error}</div> : null}
+                {job.steps ? (
+                  <ol class="run-steps">
+                    {job.steps.map((step) => (
+                      <li>
+                        <code>{step.run}</code>
+                      </li>
+                    ))}
+                  </ol>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="muted">No jobs recorded.</p>
+      )}
+
+      <h2>Log</h2>
+      {props.log ? (
+        <pre class="run-log" tabIndex={0} aria-label={`Log for run ${props.run.number}`}>
+          {props.log}
+        </pre>
+      ) : (
+        <p class="muted">
+          Nothing yet. A leased job writes its log here in chunks; the worker that holds it
+          is {props.accent}.
+        </p>
+      )}
+    </>
   );
 }

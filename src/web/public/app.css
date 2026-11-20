@@ -1473,3 +1473,18 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0
 /* Profile README and follow actions */
 .profile-readme { margin-top: 1.25rem; }
 .profile-readme .readme-header { font: 800 0.75rem/1.2 var(--font-mono); letter-spacing: 0.05em; text-transform: uppercase; }
+
+/* Runs (D39) */
+.run-log {
+  max-height: 32rem;
+  overflow: auto;
+  padding: 1rem;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  font: 0.9375rem/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.run-steps { margin: 0.35rem 0 0; padding-left: 1.2rem; }
+.run-steps code { font-size: 0.9375rem; }
+.runs-board .col-repo code { font-size: 0.9375rem; }

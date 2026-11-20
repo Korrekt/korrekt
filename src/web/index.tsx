@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Hono, type Context } from "hono";
 import { jsxRenderer } from "hono/jsx-renderer";
 
-import { canRead, type ApiDeps, type ApiEnv } from "../api/v3/helpers";
+import { canRead, canWrite, type ApiDeps, type ApiEnv } from "../api/v3/helpers";
 import { isGroupAdmin as isGroupAdminAccess } from "../api/v3/teams";
 import { accessFromClaims, canRead as canReadAccess, isAdmin as isAdminAccess, type Access } from "../policy/access";
 import { ANONYMOUS_CLAIMS } from "../auth/authenticate";
@@ -30,7 +30,10 @@ import {
   AuditLogPage,
   EmailSettingsPage,
   GroupIssuesPage,
+  RunPage,
+  RunsPage,
   SessionsPage,
+  type RunSummary,
   NotificationSettingsPage,
   AppearancePage,
   BlamePage,
@@ -2745,6 +2748,81 @@ export function createWeb(deps: WebDeps): Hono {
       });
     }
     return c.redirect(`/${key}/pull/${number}`, 303);
+  });
+
+  web.get("/:owner/:repo/runs", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+
+    const runs =
+      (await apiJson<{ runs: RunSummary[] }>(c, `/repos/${key}/runs`))?.runs ?? [];
+    const claims = (await sessionClaims(c)) ?? ANONYMOUS_CLAIMS;
+
+    return c.render(
+      <RunsPage
+        repo={repo}
+        runs={runs}
+        viewer={login}
+        canWrite={canWrite(accessOf(claims), key)}
+        flash={
+          c.req.query("status") === "queued"
+            ? "Pipeline queued. A runner picks it up when it next polls."
+            : undefined
+        }
+      />,
+      { title: `${key} runs`, viewer: login ? { login } : null },
+    );
+  });
+
+  web.post("/:owner/:repo/runs", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const response = await apiCall(c, `/repos/${key}/runs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as {
+        message?: string;
+        errors?: string[];
+      };
+      const detail = body.errors?.length ? `\n${body.errors.join("\n")}` : "";
+      return c.text(`${body.message ?? "Could not start the pipeline."}${detail}\n`, response.status as never);
+    }
+    return c.redirect(`/${key}/runs?status=queued`, 303);
+  });
+
+  web.get("/:owner/:repo/runs/:number", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    const run = await apiJson<RunSummary & { jobs: NonNullable<RunSummary["jobs"]> }>(
+      c,
+      `/repos/${key}/runs/${c.req.param("number")}`,
+    );
+    if (!repo || !run) return c.notFound();
+
+    // The log is read straight off the data volume: the API has no streaming endpoint yet,
+    // and a tail is what a person looks at first.
+    const store = deps.deps.store.repo(key);
+    const record = store.runs.list().find((candidate) => candidate.number === run.number);
+    let log = "";
+    if (record) {
+      const dir = store.runDir(record.id);
+      for (const job of store.jobs.list().filter((candidate) => candidate.runId === record.id)) {
+        const file = Bun.file(`${dir}/${job.id}.log`);
+        if (!(await file.exists())) continue;
+        log += `== ${job.name} ==\n${(await file.text()).slice(-40_000)}\n`;
+      }
+    }
+
+    return c.render(
+      <RunPage repo={repo} run={run} log={log} accent="the runner" />,
+      { title: `Run #${run.number}`, viewer: login ? { login } : null },
+    );
   });
 
   web.get("/:owner/:repo/merge-queue", async (c) => {

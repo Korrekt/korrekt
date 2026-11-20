@@ -732,6 +732,58 @@ outage and would still not have recorded anything. Merges are recorded inside
 missed or double-counted. Reads are filtered views over the same bucket
 (`GET /admin/audit`, `GET /orgs/:org/audit-log`), exportable as JSONL-shaped JSON or CSV.
 
+### D39 — Korrekt reads one pipeline format first, and it is not GitHub's
+
+`.korrekt/ci.yml` is the native pipeline: jobs with an image, steps, `needs`, `env`,
+`timeout_seconds` and `artifacts`. It is read from the commit being tested, so a run always
+describes the pipeline that shipped with the code. `.github/workflows` is not read by the
+forge; it is translated or executed by a client later (D41), where its semantics can be
+implemented honestly instead of partially.
+
+*Why:* GitHub Actions is not a YAML schema, it is an expression language, a marketplace of
+`uses:` actions, a service-container model, a matrix expander and a cache protocol. A
+half-implementation of it is worse than none: it accepts people's workflows and then fails
+them on the third step for a reason they cannot diagnose. A small format that Korrekt owns
+can be complete.
+
+*Consequences:* the parser refuses unknown keys **by name**, so a typo is an error at
+trigger time rather than a silently ignored step, and it validates `needs` (exists, no
+cycles) before a run starts. Jobs are independent containers; there is no shared workspace
+between jobs, so a pipeline that needs an artifact has to declare one — the honest shape
+for a scheduler that may run each job on a different machine.
+
+### D40 — There is no GitLab API, and no `glab`
+
+Korrekt is not a GitLab drop-in. `/api/v4`, `glab`, and the GitLab pipeline schema are out
+of scope, permanently. GitHub compatibility (REST, GraphQL, `gh`) is the product.
+
+*Why:* two compatibility surfaces mean twice the gates, twice the failure modes, and two
+answers to "who merged this". The audience moving off GitLab is moving to a forge their
+existing `gh`, editor and scripts already speak.
+
+*Consequences:* a GitLab-shaped pipeline can still **run**, because a client may translate
+it (D41), but nothing GitLab-branded is served or promised. The roadmap lists the gap
+rather than hiding it.
+
+### D41 — Jobs are leased, workers are disposable, and Korrekt ships its own runner
+
+The forge stores runs and jobs. A worker leases one job at a time over
+`POST /repos/:o/:r/runner/lease`, renews the lease with a heartbeat, streams log chunks,
+and reports a result. A lease that expires is re-queued, up to three attempts. The worker
+does not need to be Korrekt's: the protocol is four endpoints and a token.
+
+*Why:* the forge must not run build code — a pipeline is untrusted input, and the process
+that holds the data directory (D12) is the worst possible place to evaluate it. Leases
+rather than a queue daemon mean nothing new to operate, and a worker that dies does not
+take a job with it.
+
+*Consequences:* `bun run runner` is a Docker executor with `--ephemeral`, which claims one
+job and exits — that is the unit an autoscaler scales, so Korrekt does not need a cloud
+driver, only a machine image. A worker's token is currently an ordinary write-scoped
+token; scoped runner registration is the next step and is not pretended here. Lease
+ownership is checked against the **account** that leased the job, not the name the worker
+chose for itself, because a self-assigned name is not a credential.
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
@@ -788,7 +840,9 @@ a rehearsed restore (D28, Phase 9). ~~Anonymous read~~ — public repositories a
 cloneable without a credential; private ones stay claims-only (D31). ~~Organisations and
 teams~~ — stored groups and teams, one level, claims still decide access (D32). ~~Review
 requirements~~ — a flat count plus team rules, additive and free (D33). ~~CLI sign-in~~ — the
-OAuth device flow, as GHES serves it (D34).
+OAuth device flow, as GHES serves it (D34). ~~CI~~ — the forge stores results and leases
+jobs; Korrekt ships a Docker runner, and `.github/workflows` execution is a client concern
+(D39, D41). ~~GitLab compatibility~~ — none, permanently (D40).
 
 ## Verification log
 

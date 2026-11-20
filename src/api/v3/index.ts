@@ -22,6 +22,7 @@ import { registerMergeQueueRoutes } from "./queue";
 import { registerBlameRoutes } from "./blame";
 import { registerRepositoryRoutes } from "./repos";
 import { registerTeamRoutes } from "./teams";
+import { registerRunRoutes } from "./runs";
 import { registerUserRoutes } from "./users";
 import { log } from "../../lib/logger";
 
@@ -103,6 +104,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   registerUserRoutes(api, deps);
   registerRepositoryRoutes(api, deps);
   registerTeamRoutes(api, deps);
+  registerRunRoutes(api, deps);
   registerGitDataRoutes(api, deps);
   registerContentsRoutes(api, deps);
   registerIssueRoutes(api, deps);
