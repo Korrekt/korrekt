@@ -71,36 +71,70 @@
     };
   }
   var TAU = Math.PI * 2;
+  /* Avatars: one superformula generator, five parameter families chosen by the seed.
+     One or two background carves, no core. The product uses the same algorithm. */
+  var FAMILIES = [
+    { petals: [5, 12], round: [0.2, 1.1], width: [0.3, 3.5], axis: [0.7, 1.6], spread: [0.22, 0.62], shift: 3, carves: [0.64] },
+    { petals: [10, 17], round: [0.5, 1.2], width: [0.4, 2.0], axis: [0.8, 1.4], spread: [0.18, 0.5], shift: 2, carves: [0.62] },
+    { petals: [5, 10], round: [0.15, 0.45], width: [1.8, 3.8], axis: [0.7, 1.3], spread: [0.24, 0.7], shift: 2, carves: [0.66] },
+    { petals: [4, 9], round: [1.0, 1.9], width: [0.3, 1.1], axis: [0.6, 1.7], spread: [0.16, 0.42], shift: 4, carves: [0.6] },
+    { petals: [6, 13], round: [0.3, 1.0], width: [0.4, 2.6], axis: [0.7, 1.5], spread: [0.2, 0.55], shift: 3, carves: [0.7, 0.42] },
+  ];
+
   function faceSVG(login) {
-    var rand = stream(seedOf(String(login).toLowerCase()));
-    var p = PALETTES[Math.floor(rand() * PALETTES.length)];
-    var bg = p[0], fg = p[1];
-    var m = 3 + Math.floor(rand() * 7);
-    var n1 = 0.4 + rand() * 1.6, n2 = 0.6 + rand() * 2.4, n3 = 0.6 + rand() * 2.4;
-    function radius(t) {
-      var p1 = Math.pow(Math.abs(Math.cos((m * t) / 4)), n2);
-      var p2 = Math.pow(Math.abs(Math.sin((m * t) / 4)), n3);
-      return Math.pow(p1 + p2, -1 / n1);
+    var random = stream(seedOf(String(login).toLowerCase()));
+    var pal = PALETTES[Math.floor(random() * PALETTES.length)];
+    var bg = pal[0], fg = pal[1];
+    var family = FAMILIES[Math.floor(random() * FAMILIES.length)];
+    var radii = [], max = 0;
+
+    for (var attempt = 0; attempt < 80; attempt++) {
+      var petals = Math.floor(family.petals[0] + random() * (family.petals[1] - family.petals[0]));
+      var round = family.round[0] + random() * (family.round[1] - family.round[0]);
+      var width = family.width[0] + random() * (family.width[1] - family.width[0]);
+      var axisA = family.axis[0] + random() * (family.axis[1] - family.axis[0]);
+      var axisB = family.axis[0] + random() * (family.axis[1] - family.axis[0]);
+      radii = [];
+      max = 0;
+      for (var i = 0; i < 240; i++) {
+        var t = (i / 240) * TAU;
+        var first = Math.pow(Math.abs(Math.cos((petals * t) / 4) / axisA), width);
+        var second = Math.pow(Math.abs(Math.sin((petals * t) / 4) / axisB), width);
+        var r = Math.pow(first + second, -1 / round);
+        var value = isFinite(r) ? r : 0;
+        radii.push(value);
+        if (value > max) max = value;
+      }
+      var mean = 0, k;
+      for (k = 0; k < radii.length; k++) mean += radii[k];
+      mean /= radii.length;
+      var variance = 0;
+      for (k = 0; k < radii.length; k++) variance += (radii[k] - mean) * (radii[k] - mean);
+      var spread = Math.sqrt(variance / radii.length) / mean;
+      if (max > 0 && spread > family.spread[0] && spread < family.spread[1] && mean > max * 0.2) break;
     }
-    var max = 0, i;
-    for (i = 0; i < 240; i++) max = Math.max(max, radius((i / 240) * TAU));
+
     function path(scale) {
       var d = "";
       for (var j = 0; j <= 240; j++) {
-        var t = (j / 240) * TAU;
-        // a floor on the radius keeps the arms from thinning into spider legs
-        var r = Math.max((radius(t) / max) * scale, scale * 0.22);
-        d += (j ? "L" : "M") + (50 + Math.cos(t) * r).toFixed(1) + " " + (50 + Math.sin(t) * r).toFixed(1);
+        var r = Math.max(Math.min((radii[j % radii.length] / max) * scale, 58), scale * 0.18);
+        var a = (j / 240) * TAU;
+        d += (j ? "L" : "M") + (50 + Math.cos(a) * r).toFixed(1) + " " + (50 + Math.sin(a) * r).toFixed(1);
       }
       return d + "Z";
     }
-    var rot = (rand() * 360).toFixed(0);
+
+    var dx = ((random() * 2 - 1) * family.shift).toFixed(1);
+    var dy = ((random() * 2 - 1) * family.shift).toFixed(1);
+    var shapes = '<path d="' + path(44) + '" fill="' + fg + '" transform="translate(' + dx + " " + dy + ')"/>';
+    family.carves.forEach(function (carve) {
+      shapes += '<path d="' + path(44 * carve) + '" fill="' + bg + '" transform="rotate(' + (random() * 360).toFixed(0) + ' 50 50)"/>';
+    });
+
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="' + login + '">' +
-      '<rect width="100" height="100" fill="' + bg + '"/>' +
-      '<path d="' + path(44) + '" fill="' + fg + '"/>' +
-      (rand() < 0.34 ? "" : '<path d="' + path(44 * (0.24 + rand() * 0.12)) + '" fill="' + bg + '" transform="rotate(' + rot + ' 50 50)"/>') +
-      "</svg>";
+      '<rect width="100" height="100" fill="' + bg + '"/>' + shapes + "</svg>";
   }
+
   function seedAvatars(root) {
     var nodes = (root || document).querySelectorAll("[data-user]");
     for (var i = 0; i < nodes.length; i++) {

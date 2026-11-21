@@ -166,12 +166,16 @@ for people who have not learned the shortcut.
 
 ## Generated avatars
 
-The fallback face is a mirrored 7×7 field of full-cell blocks, not a spiral: distance from
-the centre decides how likely a block is empty, so the shape has a solid middle and a ragged
-edge. Two flat colours from twelve pairs, both drawn from the login's seed. Cells are large
-on purpose — the same face is drawn at 24px in a table and at 160px on a profile, and a
-field of small pixels turns to mush at the small end. The algorithm is duplicated in
-`src/web/avatar.ts` and the design framework's `avatar.js`; both must change together.
+The fallback face is one closed superformula curve, cut one or two times by rotated copies
+in the background colour. The seed picks both the palette and one of five parameter
+families — plain carve, many petals, sharp, soft lobes, double carve — so a list of people
+has range rather than one silhouette repeated. Each family is gated on radial spread: a
+curve that comes out a disc, or a set of spider legs, is re-rolled.
+
+Two flat colours, both from the login's seed, no core and no ring. The carve is the whole
+composition. At 24px the silhouette survives and the carve becomes a notch, which is what
+keeps a table readable. The algorithm is duplicated in `src/web/avatar.ts` and
+`docs/design/mocks/avatars/avatar-systems.js`; both must change together.
 
 ## Theme
 

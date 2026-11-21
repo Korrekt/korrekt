@@ -1,151 +1,105 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Avatar systems — four options</title>
+<title>Avatars — one system, five families</title>
 <style>
-  :root {
-    --ground: #f6f5f1;
-    --surface: #ffffff;
-    --ink: #14181f;
-    --muted: #5c6470;
-    --line: #e2e0d9;
-    --accent: #c2410c;
-    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
-    --space-5: 24px; --space-6: 32px; --space-7: 48px; --space-8: 64px;
-    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  }
+  :root { --ink:#11161c; --muted:#57606c; --line:#dfe3e8; --brand:#1b4dd6;
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --mono: ui-monospace, Menlo, Consolas, monospace; }
   * { box-sizing: border-box; }
-  html { background: var(--ground); }
-  body {
-    margin: 0;
-    font-family: var(--font);
-    font-size: 16px;
-    line-height: 1.5;
-    color: var(--ink);
-    -webkit-font-smoothing: antialiased;
-  }
-  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-7) var(--space-5) var(--space-8); }
-
-  .masthead { border-bottom: 2px solid var(--ink); padding-bottom: var(--space-4); margin-bottom: var(--space-6); }
-  .eyebrow { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 650; margin: 0 0 var(--space-2); }
-  h1 { font-size: 34px; line-height: 1.15; letter-spacing: -.015em; margin: 0 0 var(--space-3); font-weight: 700; }
-  .lede { font-size: 17px; color: var(--muted); margin: 0; max-width: 62ch; }
-
-  .systems { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-5); margin-bottom: var(--space-7); }
-  .system { background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
-  .system__head { padding: var(--space-4); border-bottom: 1px solid var(--line); }
-  .system__name { font-size: 18px; font-weight: 680; margin: 0 0 var(--space-1); letter-spacing: -.01em; }
-  .system__note { font-size: 13.5px; color: var(--muted); margin: 0; min-height: 3.6em; }
-  .system__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); padding: var(--space-4); align-items: start; }
-  .face { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .face__art { display: block; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; background: var(--line); }
-  .face__art svg { display: block; }
-  .face__who { display: block; font-size: 11.5px; color: var(--muted); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-  .strip { background: var(--surface); border: 1px solid var(--line); padding: var(--space-4); margin-bottom: var(--space-7); }
-  .strip__head { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 650; margin: 0 0 var(--space-3); }
-  .strip__row { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; padding: var(--space-3) 0; border-top: 1px solid var(--line); }
-  .strip__row:first-of-type { border-top: 0; padding-top: 0; }
-  .strip__label { width: 9.5rem; flex: none; font-size: 14px; font-weight: 600; }
-  .strip__sizes { display: flex; align-items: center; gap: var(--space-4); }
-  .s16 { width: 16px; height: 16px; overflow: hidden; flex: none; }
-  .s24 { width: 24px; height: 24px; overflow: hidden; flex: none; }
-  .s32 { width: 32px; height: 32px; overflow: hidden; flex: none; }
-  .s48 { width: 48px; height: 48px; overflow: hidden; flex: none; }
-  .s24 svg, .s32 svg, .s48 svg, .s16 svg { display: block; }
-  .size-tag { font-family: var(--mono); font-size: 11px; color: var(--muted); }
-
-  .notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); }
-  .note { background: var(--surface); border: 1px solid var(--line); padding: var(--space-4); }
-  .note h3 { font-size: 15px; margin: 0 0 var(--space-2); }
-  .note p { font-size: 14px; color: var(--muted); margin: 0; }
-  .note ul { margin: 0; padding-left: 1.1em; font-size: 14px; color: var(--muted); }
-  .note li { margin-bottom: var(--space-1); }
-
-  footer { margin-top: var(--space-7); padding-top: var(--space-4); border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
+  body { margin:0; background:#fff; color:var(--ink); font:16px/1.5 var(--font); -webkit-font-smoothing:antialiased; }
+  .page { max-width: 1180px; margin:0 auto; padding:40px 24px 56px; }
+  .eyebrow { margin:0 0 6px; font:700 12px var(--font); letter-spacing:.09em; text-transform:uppercase; color:var(--muted); }
+  h1 { margin:0 0 10px; font-size:34px; letter-spacing:-.02em; }
+  .lede { margin:0 0 28px; color:var(--muted); max-width:82ch; }
+  h2 { margin:0 0 14px; padding-bottom:8px; border-bottom:1px solid var(--line);
+    font:700 12px var(--font); letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  .grid { display:grid; grid-template-columns:repeat(8, minmax(0,1fr)); gap:18px; }
+  .cell { display:grid; gap:6px; }
+  .art { aspect-ratio:1; overflow:hidden; }
+  .art svg { display:block; width:100%; height:100%; }
+  .meta { display:flex; justify-content:space-between; gap:8px; font:600 10.5px var(--mono); color:var(--muted); }
+  .meta b { color:var(--ink); }
+  .strip { display:flex; align-items:center; gap:14px; padding:12px 0; border-top:1px solid var(--line); flex-wrap:wrap; }
+  .strip:first-of-type { border-top:0; }
+  .label { width:5rem; font:600 13.5px var(--font); }
+  .t { overflow:hidden; flex:none; }
+  .t svg { display:block; width:100%; height:100%; }
+  .s16{width:16px;height:16px}.s24{width:24px;height:24px}.s32{width:32px;height:32px}.s48{width:48px;height:48px}
+  .legend { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px,1fr)); gap:16px; margin:8px 0 28px; }
+  .legend div { border:1px solid var(--line); padding:12px; font-size:14px; color:var(--muted); }
+  .legend b { display:block; color:var(--ink); font:700 12px var(--mono); margin-bottom:4px; }
+  .notes { display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-top:32px; }
+  .note { border-top:2px solid var(--ink); padding-top:10px; }
+  .note h3 { margin:0 0 6px; font-size:15px; }
+  .note ul { margin:0; padding-left:1.1em; font-size:14.5px; color:var(--muted); }
+  .note li + li { margin-top:4px; }
+  a { color:var(--brand); }
+  @media (max-width:860px){ .grid { grid-template-columns:repeat(4, minmax(0,1fr)); } .notes { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
 <div class="page">
-  <header class="masthead">
-    <p class="eyebrow">Korrekt · design v2 · study 1</p>
-    <h1>Four procedural avatar systems</h1>
-    <p class="lede">Same sixteen handles for every system. Each face is drawn from the handle alone — no image, no colour chosen by hand — and uses exactly two flat colours. Rose and Superformula are the second pass; the two pixel systems are new and coarse on purpose. Arcs and mirrored dots are gone.</p>
-  </header>
+  <p class="eyebrow">Korrekt design framework · avatars</p>
+  <h1>One system, five families</h1>
+  <p class="lede">One superformula generator. The seed picks a parameter family, then a closed curve, then one or two rotated copies in the background colour cut into it. Two flat colours, no core, nothing stored. The letter under each face is the family that handle drew. <a href="grid.html">One hundred handles →</a></p>
 
-  <div class="systems" id="systems"></div>
+  <div class="legend">
+    <div><b>B · plain carve</b>Balanced lobes, one cut. The quiet default.</div>
+    <div><b>C · many petals</b>High petal count with restrained exponents. Rosettes.</div>
+    <div><b>D · sharp</b>Low roundness, wide arms. Thin points, high contrast.</div>
+    <div><b>E · soft lobes</b>Roundness above 1. Rounded arms, the carve stops them being discs.</div>
+    <div><b>F · double carve</b>Two cuts. Layered, almost faceted.</div>
+  </div>
 
-  <section class="strip">
-    <p class="strip__head">Do they survive at real sizes?</p>
-    <div id="strip"></div>
-  </section>
+  <h2>Twenty-four handles</h2>
+  <div class="grid" id="grid"></div>
 
-  <section class="notes">
+  <h2 style="margin-top:32px">At real sizes</h2>
+  <div id="strip"></div>
+
+  <div class="notes">
     <div class="note">
-      <h3>What the constraint is</h3>
+      <h3>The constraint</h3>
       <ul>
-        <li>Two flat colours, no gradient, no shadow.</li>
-        <li>Same handle ⇒ same face, forever, on every machine.</li>
+        <li>Two flat colours; no gradient, no shadow, no image.</li>
+        <li>Same handle ⇒ same face, in every process.</li>
         <li>Nothing from the login appears in the markup.</li>
-        <li>Must still read as a distinct object at 24 px in a table row.</li>
+        <li>Must read as a distinct object at 24px in a table.</li>
       </ul>
     </div>
     <div class="note">
-      <h3>My read on each</h3>
+      <h3>Why five families</h3>
       <ul>
-        <li><b>Rose</b> — the ring is gone; the shape now reads as a flower.</li>
-        <li><b>Superformula</b> — circular results are rejected outright, so it stays spiky.</li>
-        <li><b>Pixel field</b> — seven cells across, full blocks, so it survives 16 px without mush.</li>
-        <li><b>Pixel glyph</b> — the loudest of the four; the slip reads as craft.</li>
+        <li>One envelope gives one silhouette; a list of people looked like a pattern.</li>
+        <li>The spread gate rejects both discs and spider legs inside each family.</li>
+        <li>No core or ring: the carve carries the composition.</li>
+        <li>At 24px the silhouette survives; the carve becomes a notch.</li>
       </ul>
     </div>
-  </section>
+  </div>
 </div>
 
 <script src="avatar-systems.js"></script>
 <script>
-  var SYSTEMS = [
-    ["rose", "Rose, layered", "r = cos(kθ) with a slow radial wobble, cut fill → carve → fill. Petals are never quite equal, and there is no ring."],
-    ["superformula", "Superformula, doubled", "Parameters are re-rolled until the curve is measurably non-circular, then a second copy is cut into the first."],
-    ["pixelField", "Pixel field", "A mirrored 7×7 of full-cell blocks. The pixel is the motif, not a texture — blocks run clean to the edges."],
-    ["pixelGlyph", "Pixel glyph", "The same coarse grid with one row slipped a whole cell and one column dropped — a sprite with a read error."]
-  ];
-  var HANDLES = ["octocat", "korrekt", "enroute", "sefax", "anner", "bjorn", "chris", "dana",
-                 "elin", "farid", "greta", "hakon", "ines", "jonas", "kaisa", "lars"];
+  var HANDLES = ["octocat","korrekt","enroute","sefax","anner","bjorn","greta","hakon",
+                 "ines","jonas","kaisa","lars","elin","farid","dana","chris",
+                 "mira","oskar","petra","rune","saga","tobias","ulla","viktor"];
+  function cell(h) {
+    return '<div class="cell"><div class="art">' + window.avatarSystems.avatar(h) + '</div>' +
+      '<div class="meta"><span>' + h + '</span><b>' + window.avatarSystems.family(h) + '</b></div></div>';
+  }
+  document.getElementById("grid").innerHTML = HANDLES.map(cell).join("");
 
-  var systems = document.getElementById("systems");
-  SYSTEMS.forEach(function (s) {
-    var box = document.createElement("div");
-    box.className = "system";
-    var grid = HANDLES.map(function (login) {
-      return '<span class="face"><span class="face__art" data-system="' + s[0] + '" data-user="' + login + '"></span>' +
-             '<span class="face__who">' + login + "</span></span>";
-    }).join("");
-    box.innerHTML = '<div class="system__head"><h2 class="system__name">' + s[1] + '</h2><p class="system__note">' + s[2] + "</p></div>" +
-                    '<div class="system__grid">' + grid + "</div>";
-    systems.appendChild(box);
-  });
-
-  var strip = document.getElementById("strip");
-  var SIZES = [["s16", 16], ["s24", 24], ["s32", 32], ["s48", 48]];
-  SYSTEMS.forEach(function (s) {
-    var row = document.createElement("div");
-    row.className = "strip__row";
-    var sizes = SIZES.map(function (z) {
-      var cells = HANDLES.slice(0, 6).map(function (login) {
-        return '<span class="' + z[0] + '" data-system="' + s[0] + '" data-user="' + login + '"></span>';
-      }).join("");
-      return '<span class="strip__sizes"><span class="size-tag">' + z[1] + '</span>' + cells + "</span>";
-    }).join("");
-    row.innerHTML = '<span class="strip__label">' + s[1] + "</span>" + sizes;
-    strip.appendChild(row);
-  });
-
-  // The specimen script ran on DOMContentLoaded, before these nodes existed.
-  document.dispatchEvent(new Event("DOMContentLoaded"));
+  var sizes = [[16,"s16"],[24,"s24"],[32,"s32"],[48,"s48"]];
+  document.getElementById("strip").innerHTML = sizes.map(function (s) {
+    return '<div class="strip"><span class="label">' + s[0] + ' px</span>' +
+      HANDLES.slice(0, 10).map(function (h) {
+        return '<span class="t ' + s[1] + '">' + window.avatarSystems.avatar(h) + '</span>';
+      }).join("") + '</div>';
+  }).join("");
 </script>
 </body>
 </html>

@@ -22,7 +22,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 4. **System UI type stack**; no webfont is bundled.
 5. White ground in light, `#0E1116` in dark; the masthead is black in both.
 6. Square geometry; 4px radius on fields only; pills for badges.
-7. Pixel-field avatars.
+7. Superformula avatars: one generator, five families, one or two carves.
 
 ## Product implementation
 
@@ -30,7 +30,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 |---|---|---|
 | Design tokens, light/dark, squares, black masthead | Yes | **Implemented** in `src/web/public/app.css` |
 | Masthead (two rows, context, search, tools, section menu) | Yes | **Implemented**, including the yellow current marker |
-| Generated avatars | Yes | **Implemented**; pixel field, tests for grid and colours |
+| Generated avatars | Yes | **Implemented**; five-family superformula, deterministic, two-colour and bound tests |
 | Command palette | Yes | **Implemented**; `Ctrl/⌘ K`, `/`, local filter |
 | Issues, console view | Yes | **Implemented**; `?view=console`, selection in the URL |
 | Pull requests, console view | Yes | **Implemented** |

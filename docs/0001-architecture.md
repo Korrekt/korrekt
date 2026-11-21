@@ -1005,26 +1005,29 @@ asking `sessionClaims` and get the same answer without a second cryptographic ve
 
 ### D50 — Avatars are generated from the login
 
-A person, group or team has a face whether or not they uploaded one: `/avatars/:login`
-computes an SVG from the handle. FNV-1a seeds a mulberry32 stream, one of twelve flat colour
-pairs is drawn, and six to nine circles are placed on a sunflower spiral — the golden angle —
-inside a 100×100 box, with alternate circles filled in the background colour so they carve
-into the ones underneath. One ring is drawn on top. An uploaded avatar still wins: the same
-route serves the stored bytes when there are any.
+A person has a face whether or not they uploaded one: `/avatars/:login` computes an SVG
+from the handle. FNV-1a seeds a mulberry32 stream; one of twelve flat colour pairs is drawn;
+then one of five parameter families is drawn, and a closed Gielis superformula curve is
+built in that family — plain carve, many petals, sharp, soft lobes, or double carve. The
+curve is drawn once in the foreground and cut one or two times by rotated copies in the
+background colour. An uploaded avatar still wins: the same route serves the stored bytes
+when there are any.
 
-*Why:* the fallback was a solid hue with an initial, which reads as a placeholder and makes
-a list of collaborators look like a list of failures. It was also computed from a SHA-256
-prefix, so the colour of a person changed if the hashing ever changed. And it could not be
-reviewed: the picture had no rule behind it.
+*Why:* the first fallback was a solid hue with an initial, which reads as a placeholder and
+makes a list of collaborators look like a list of failures. The second was a sunflower
+spiral of circles, which read as a diagram at 160px and as a smudge at 24px. One
+superformula envelope fixed the smudge but made every face a variation of one silhouette;
+five envelopes give a field range without any of them collapsing into a disc.
 
 *Consequences:* two colours, flat, no gradient, no text, and nothing from the login is
 interpolated into the markup — the handle only reaches the seed, so there is no string to
 escape in an SVG response. Determinism is a contract: the same login must give the same
-face in every process, because these are never stored. The mock framework carries the same
-algorithm in `avatar.js`; a mock that disagreed with the product would be worse than none.
-The shapes are few and large on purpose, because the same face is drawn at 24px in a table
-and at 160px on a profile.
-
+face in every process, because these are never stored. Each family is gated on radial
+spread, rejecting both the near-circle and the spider-leg extremes; without that gate the
+generator drifts toward discs at random. There is no core and no ring: the carved copies
+are the whole composition. The mock framework carries the same algorithm in
+`docs/design/mocks/avatars/avatar-systems.js`; a mock that disagreed with the product would
+be worse than none.
 
 ### D51 — The console is a view, and every page can have it
 
@@ -1054,8 +1057,9 @@ every page; the markup is server-rendered and the filter is local, so it opens i
 survives a slow API. It is navigation and actions, not search-as-you-type against the
 projection — the header search already owns that job.
 
-The same change revised D50's avatar: the spiral of circles became a mirrored 7×7 field of
-full-cell blocks, because the spiral read as a diagram at 160px and as a smudge at 24px.
+D50 was revised at the same time: the spiral became a superformula curve, and then five
+parameter families of it. The avatar is the one place a component was allowed to change
+twice in a week, because a face that reads as a smudge in a table is not a face.
 
 
 ## Rejected alternatives

@@ -21,7 +21,7 @@ one script, plain HTML mocks, no build step.
 | Identity colour | Yellow `#FFE629` — the K, the current section, one primary action in a view | It is the sign-in's one accent; using it elsewhere would dilute it. |
 | Action/link colour | Blue `#1B4DD6` on white, `#7BA2FF` on dark | Yellow cannot be link text on white (1.26:1). |
 | State colours | Green open/healthy, purple closed, violet merged, amber warning, red failure | State is never decoration. |
-| Avatars | Mirrored 7×7 pixel field, two flat colours, seeded by the handle | Legible at 24px, distinct at 160px, nothing to store. |
+| Avatars | One superformula generator, five parameter families chosen by the seed, one or two background carves | One envelope gave one silhouette; five give a field range. Each family is gated against both discs and spider legs. No core, no ring: the carve is the composition. |
 | Console default | Console on wide screens for issues and pulls; page view below 75rem | The console is for working; the page is for reading one thing. |
 | Density | Dense 36px rows by default, Comfortable 44px as a setting | Console for triage, comfortable for reading. |
 | Typeface | System UI stack, no webfont | Bundle weight buys nothing on a self-hosted forge. |
@@ -154,7 +154,7 @@ Every component is demonstrated with its states in [`mocks/components.html`](moc
 | `.table` | 48px rows | 13px caps head on `--surface-2`; numbers right-aligned and tabular. |
 | `.card` | 56px head, 16px body | A boundary, not a decoration. No radius, no shadow. |
 | Pills and labels | 24px | A pill is a word. A label carries its own colour dot or tint. |
-| `.avatar` | 24 / 32 / 56 / 220 | Square, generated. Never a letter bubble. |
+| `.avatar` | 24 / 32 / 56 / 220 | Square, generated superformula. Never a letter bubble. |
 | `.notice` | 16px inset | Fact plus consequence; `--brand` for a hint, default for a warning. |
 | `.empty` | 48px inset | Says what is empty, then what to do. |
 | `.timeline` | 32px avatar column | Header strip, body; the rule is implied by the avatar column. |
@@ -204,15 +204,14 @@ first one already names; hide a setting behind a permission the user cannot see.
 
 | Path | What |
 |---|---|
-| `index.html` | Gallery: every screen, one link each |
+| `index.html` | Gallery: every screen, one link each — no images |
 | `mocks/components.html` | Token and component catalogue |
 | `mocks/login.html` | The approved sign-in, reproduced exactly |
 | `mocks/repo.html`, `mocks/issues.html`, `mocks/profile.html`, `mocks/settings.html` | Page layouts |
 | `mocks/console-issues.html`, `console-pull.html`, `console-code.html`, `console-palette.html` | The console view |
-| `mocks/avatars/` | Four avatar systems, the chosen one, and one hundred handles |
+| `mocks/avatars/` | The avatar system, its five families, sizes, and one hundred handles |
 | `framework.css` | The reference implementation; the product uses the same class names |
 | `framework.js` | Header from a context description, avatars, theme, icon set |
-| `screens/` | PNGs used by the gallery |
 | `STATUS.md` | What is implemented in the product, and what is next |
 
 Mocks are deliberately vanilla: no framework, no build, no dependencies. A mock that needs a

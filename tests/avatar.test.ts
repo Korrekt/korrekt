@@ -36,23 +36,30 @@ describe("generated avatars", () => {
     }
   });
 
-  test("the field is a mirrored 7x7 of full cells", () => {
+  test("one curve and one or two carves, all inside the box", () => {
     const svg = generatedAvatar("octocat");
-    const rects = [...svg.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)];
-    // One background rect plus at least a handful of cells.
-    expect(rects.length).toBeGreaterThan(4);
-    const cell = 100 / 7;
-    for (const [, x, y, w, h] of rects.slice(1)) {
-      // Every cell sits on the grid and is exactly one cell wide and tall.
-      expect(Number(w)).toBeCloseTo(cell, 1);
-      expect(Number(h)).toBeCloseTo(cell, 1);
-      expect(Math.abs(Number(x) / cell - Math.round(Number(x) / cell))).toBeLessThan(0.01);
-      expect(Math.abs(Number(y) / cell - Math.round(Number(y) / cell))).toBeLessThan(0.01);
+    const paths = [...svg.matchAll(/<path d="([^"]+)"/g)];
+    // Every family draws the curve, then one carve; the double-carve family adds a second.
+    expect(paths.length === 2 || paths.length === 3).toBe(true);
+    expect(svg).not.toContain("<circle");
+    for (const [, d] of paths) {
+      for (const pair of d!.matchAll(/([\d.]+) ([\d.]+)/g)) {
+        const x = Number(pair[1]);
+        const y = Number(pair[2]);
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThanOrEqual(100);
+        expect(y).toBeGreaterThanOrEqual(0);
+        expect(y).toBeLessThanOrEqual(100);
+      }
     }
   });
 
-  test("no circles: this face is made of pixels", () => {
-    expect(generatedAvatar("grace")).not.toContain("<circle");
+  test("the curve is the foreground and every carve is the background", () => {
+    const svg = generatedAvatar("grace");
+    const fills = [...svg.matchAll(/<path d="[^"]+" fill="([^"]+)"/g)].map((m) => m[1]);
+    expect(fills.length >= 2).toBe(true);
+    expect(fills[0]).not.toBe(fills[1]);
+    for (const fill of fills.slice(1)) expect(fill).toBe(fills[1]);
   });
 
   test("nothing typed into the login reaches the markup", () => {
