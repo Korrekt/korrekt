@@ -1295,6 +1295,10 @@ describe("profiles and appearance", () => {
     expect(api.name).toBe("Dana");
     expect(api.bio).toBe("Builds things");
     expect(api.blog).toBe("https://example.com");
+    // A Promise in a payload serialises as {} — which a client reads as a broken
+    // avatar rather than as an error, so this is asserted as a value, not a shape.
+    expect(typeof api.avatar_url).toBe("string");
+    expect(api.avatar_url).toContain("http");
   });
 
   test("a profile without a custom display name falls back to the login", async () => {

@@ -368,7 +368,9 @@ export async function userJson(
     login,
     id,
     node_id: nodeId("User", login),
-    avatar_url: avatarUrl(deps, login),
+    // Awaited: a Promise in a payload serialises as {} and a client reads that as a
+    // broken avatar, not as an error.
+    avatar_url: await avatarUrl(deps, login),
     gravatar_id: "",
     url,
     html_url: htmlUrl(deps, `/${login}`),
