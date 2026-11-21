@@ -79,7 +79,10 @@ function deliveryJson(deps: ApiDeps, key: string, delivery: WebhookDeliveryRecor
       new Bun.CryptoHasher("sha256").update(delivery.id).digest("hex").slice(0, 8),
       16,
     ),
-    guid: delivery.id,
+    // The GUID is stable across retries, so the log groups a delivery's attempts the way
+    // a receiver deduplicating on this header sees them.
+    guid: delivery.deliveryId ?? delivery.id,
+    ...(delivery.attempt !== undefined ? { attempt: delivery.attempt } : {}),
     status: delivery.ok ? "OK" : "failed",
     status_code: delivery.status,
     event: delivery.event,

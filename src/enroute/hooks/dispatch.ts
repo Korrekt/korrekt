@@ -1,6 +1,14 @@
 import type { ProtectionRecord } from "../../store/types";
+import { parseCapabilityActor } from "../../ci/capability";
+import { judgeCiPush, type CiPushPolicy } from "../../ci/policy";
+import { isProposalRef, type ProposalPolicy } from "../../policy/proposals";
 import { log } from "../../lib/logger";
-import { decideAuthorize, type AuthorizeDeps } from "./authorize";
+import {
+  decideAuthorize,
+  judgeProposalPush,
+  readProposalGrant,
+  type AuthorizeDeps,
+} from "./authorize";
 import {
   encodePostReceiveResponse,
   encodePreReceiveResponse,
@@ -14,6 +22,17 @@ export interface PolicyDeps {
   /** The branch a first push may create without a pull request. */
   defaultBranch?: (repoKey: string) => string | undefined | Promise<string | undefined>;
   publicUrl: string;
+  /**
+   * Proposal branches (0049–0057). Absent means the deployment has not wired the proposal
+   * lifecycle: a reader's push is still refused a create it cannot be counted against,
+   * and nothing opens, updates or closes a pull request.
+   */
+  proposals?: ProposalPolicy;
+  /**
+   * The repository's CI push policy (0046). Absent means CI may push nothing: a capability
+   * still reaches `pre_receive` — that is the point — and is refused here.
+   */
+  ciPushPolicy?: (repoKey: string) => CiPushPolicy | undefined | Promise<CiPushPolicy | undefined>;
 }
 
 export interface DispatchDeps {
@@ -33,6 +52,12 @@ function judge(
   rules: ProtectionRecord[],
   command: RefCommand,
 ): { judgement: "JUDGEMENT_ALLOW" | "JUDGEMENT_REFUSE"; reason?: string } {
+  // 0050: protection rules must never match `pr/*`, however broadly they are written.
+  // A proposal branch is already governed by its owner and the repository's maintainers,
+  // and a `refs/heads/*` rule that swallowed it would make every proposal unmergeable or
+  // undeletable, taking the 1:1 mapping with it (0054, 0056).
+  if (isProposalRef(command.refname)) return { judgement: "JUDGEMENT_ALLOW" };
+
   const rule = rules.find((candidate) => matches(candidate.pattern, command.refname));
   if (!rule) return { judgement: "JUDGEMENT_ALLOW" };
 
@@ -110,11 +135,50 @@ export async function dispatchHook(call: HookCall, deps: DispatchDeps): Promise<
       }
 
       const rules = await deps.policy.protections(call.repoKey);
+
+      // A contributor grant carries the login whose `pr/<login>/` namespace this push may
+      // touch (0049–0052). Everything else in the push — protection rules, a maintainer's
+      // ordinary push — is judged exactly as before.
+      const contributor = readProposalGrant(call.context);
+      // A CI job's capability never carries a contributor grant: `authorize` produced a
+      // writer grant for it. So this branch is only for people, and the capability is
+      // judged below by the repository's CI push policy on top of branch protection.
+      if (contributor !== undefined) {
+        const quota = {
+          open: deps.policy.proposals
+            ? await deps.policy.proposals.openCount(call.repoKey, contributor)
+            : undefined,
+        };
+        return encodePreReceiveResponse(
+          call.commands.map((command) => ({
+            refname: command.refname,
+            ...judgeProposalPush(command, contributor, quota),
+          })),
+        );
+      }
+
+      const capability = parseCapabilityActor(call.actor);
+      const ciPolicy = capability
+        ? await deps.policy.ciPushPolicy?.(call.repoKey)
+        : undefined;
+
       return encodePreReceiveResponse(
-        call.commands.map((command) => ({
-          refname: command.refname,
-          ...judge(rules, command),
-        })),
+        call.commands.map((command) => {
+          // 0046: a capability is not a policy bypass. Branch protection decides first;
+          // the CI policy only narrows what it already allowed.
+          const protective = judge(rules, command);
+          if (protective.judgement === "JUDGEMENT_REFUSE" || !capability) {
+            return { refname: command.refname, ...protective };
+          }
+          if (capability.repo !== call.repoKey) {
+            return {
+              refname: command.refname,
+              judgement: "JUDGEMENT_REFUSE" as const,
+              reason: `${command.refname} may not be pushed by another repository's job`,
+            };
+          }
+          return { refname: command.refname, ...judgeCiPush(ciPolicy, capability, command) };
+        }),
       );
     }
 
@@ -127,20 +191,44 @@ export async function dispatchHook(call: HookCall, deps: DispatchDeps): Promise<
 
       if (!deps.policy) return encodePostReceiveResponse([]);
 
+      const messages: string[] = [];
+
+      if (deps.policy.proposals) {
+        // 0054: the branch and its pull request are created, moved and closed together.
+        // The login is known when `authorize` issued a contributor grant; a maintainer's
+        // push into the namespace carries the subject alone, and the branch name is the
+        // owner either way. Best effort, like `post_receive` itself: a failure here is
+        // logged by the policy and the push stands.
+        const login = readProposalGrant(call.context);
+        messages.push(
+          ...(await deps.policy.proposals.afterPush({
+            repoKey: call.repoKey,
+            actor: { sub: call.actor, ...(login !== undefined ? { login } : {}) },
+            commands: call.commands,
+            now: deps.now,
+          })),
+        );
+      }
+
       const branches = deps.policy.defaultBranch
         ? await deps.policy.defaultBranch(call.repoKey)
         : undefined;
-      const messages = call.commands
-        .filter(
-          (command) =>
-            command.newObjectId !== undefined &&
-            command.refname.startsWith("refs/heads/") &&
-            command.refname !== `refs/heads/${branches}`,
-        )
-        .map((command) => {
-          const branch = command.refname.slice("refs/heads/".length);
-          return `Open a pull request: ${deps.policy?.publicUrl}/${call.repoKey}/compare/${branch}`;
-        });
+      messages.push(
+        ...call.commands
+          .filter(
+            (command) =>
+              command.newObjectId !== undefined &&
+              command.refname.startsWith("refs/heads/") &&
+              // A proposal already has its pull request (0054); pointing at the compare
+              // page would ask for a second one.
+              !isProposalRef(command.refname) &&
+              command.refname !== `refs/heads/${branches}`,
+          )
+          .map((command) => {
+            const branch = command.refname.slice("refs/heads/".length);
+            return `Open a pull request: ${deps.policy?.publicUrl}/${call.repoKey}/compare/${branch}`;
+          }),
+      );
 
       return encodePostReceiveResponse(messages);
     }

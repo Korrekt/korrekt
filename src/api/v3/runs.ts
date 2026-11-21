@@ -16,7 +16,18 @@ import {
   type LoadedRepo,
 } from "./helpers";
 import { loadPipelineAt } from "../../ci/source";
-import { RUNNER_TOKEN_LIFETIME_SECONDS, mintRunnerToken } from "../../auth/runner";
+import {
+  RUNNER_TOKEN_LIFETIME_SECONDS,
+  capabilityProtocolPath,
+  mintRunnerToken,
+  runnerScopeOf,
+} from "../../auth/runner";
+import {
+  CAPABILITY_LIFETIME_SECONDS,
+  CAPABILITY_MAX_LIFETIME_SECONDS,
+  mintCapability,
+} from "../../ci/capability";
+import { isProtectedRef } from "../../ci/policy";
 import { pullCoordinatesOf } from "../../ci/trigger";
 import { createZip } from "../../ci/zip";
 import {
@@ -45,6 +56,29 @@ async function readJson(c: ApiContext): Promise<Record<string, any> | undefined>
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A job capability may act for the one job it names and no other (0046).
+ *
+ * The path helper already keeps it inside the runner protocol; this is the second half:
+ * between two jobs of the same repository the only difference is the id in the path, and a
+ * leaked capability must not be able to report or overwrite its neighbour's result. 404,
+ * not 403, so a job id is not an oracle.
+ */
+function capabilityJobRefusal(c: ApiContext, jobId: string): Response | undefined {
+  const scope = runnerScopeOf(c.get("claims"));
+  if (scope.kind !== "runner" || !scope.capability) return undefined;
+  const allowedPath = capabilityProtocolPath(
+    c.req.method,
+    c.req.path,
+    scope.repo,
+    scope.capability.job,
+  );
+  if (!allowedPath || scope.capability.job !== jobId) {
+    return c.json({ message: "Not Found" }, 404);
+  }
+  return undefined;
 }
 
 function runJson(deps: ApiDeps, run: Run): Record<string, unknown> {
@@ -629,6 +663,8 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.post("/repos/:owner/:repo/runner/jobs/:id/artifacts", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
+    const denied = capabilityJobRefusal(c, c.req.param("id") ?? "");
+    if (denied) return denied;
     const found = await running(c);
     if (found instanceof Response) return found;
 
@@ -789,6 +825,13 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
 
+    const scope = runnerScopeOf(loaded.claims);
+    if (scope.kind === "runner" && scope.capability) {
+      // Leasing is the worker's own operation: a capability is already bound to one job
+      // and has no business asking for a second (0046).
+      return c.json({ message: "A job capability cannot lease another job." }, 403);
+    }
+
     const body = (await readJson(c)) ?? {};
     const runner = typeof body.runner === "string" && body.runner ? body.runner.slice(0, 80) : loaded.claims.login;
     const store = repoStore(loaded.key);
@@ -803,6 +846,42 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     });
     if (!job) return c.body(null, 204);
 
+    // The job's credential (0046): normal token format, same secret, but bound to this
+    // job and expiring with its timeout. The worker stops using its own credential for
+    // everything the untrusted build can see.
+    let capability:
+      | { token: string; expiresAt: number; ref: string; refProtected: boolean }
+      | undefined;
+    if (deps.tokenSecret) {
+      const rules = await store.protections.list();
+      const refProtected = isProtectedRef(rules, job.ref, loaded.meta.defaultBranch);
+      const minted = mintCapability({
+        secret: deps.tokenSecret,
+        repo: loaded.key,
+        sha: job.sha,
+        ref: job.ref,
+        refProtected,
+        pipeline: job.runId,
+        pipelineNumber: job.runNumber,
+        job: job.id,
+        jobName: job.name,
+        login: loaded.claims.login,
+        now: deps.now(),
+        // Never outlive the job's own timeout, never be so short that a long job loses
+        // it mid-step.
+        lifetimeSeconds: Math.min(
+          CAPABILITY_MAX_LIFETIME_SECONDS,
+          Math.max(CAPABILITY_LIFETIME_SECONDS, job.timeoutSeconds + 60),
+        ),
+      });
+      capability = {
+        token: minted.token,
+        expiresAt: minted.expiresAt,
+        ref: job.ref,
+        refProtected,
+      };
+    }
+
     return sendJson(c, {
       job: jobJson(deps, job, true),
       lease_seconds: LEASE_SECONDS,
@@ -812,6 +891,17 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         sha: job.sha,
         ref: job.ref,
       },
+      ...(capability
+        ? {
+            capability: {
+              token: capability.token,
+              expires_at: iso(capability.expiresAt),
+              job_id: job.id,
+              ref: capability.ref,
+              ref_protected: capability.refProtected,
+            },
+          }
+        : {}),
     });
   });
 
@@ -829,6 +919,8 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.post("/repos/:owner/:repo/runner/jobs/:id/heartbeat", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
+    const denied = capabilityJobRefusal(c, c.req.param("id") ?? "");
+    if (denied) return denied;
     const found = await running(c);
     if (found instanceof Response) return found;
 
@@ -839,6 +931,8 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.post("/repos/:owner/:repo/runner/jobs/:id/logs", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
+    const denied = capabilityJobRefusal(c, c.req.param("id") ?? "");
+    if (denied) return denied;
     const found = await running(c);
     if (found instanceof Response) return found;
 
@@ -863,6 +957,9 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.post("/repos/:owner/:repo/runner/jobs/:id/complete", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
+
+    const denied = capabilityJobRefusal(c, c.req.param("id") ?? "");
+    if (denied) return denied;
 
     const wanted = await repoStore(loaded.key).jobs.get(c.req.param("id") ?? "");
     if (!wanted) return c.json({ message: "Not Found" }, 404);

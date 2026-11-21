@@ -64,17 +64,42 @@ const PROTECTED_B64 = PROTECTED.toBase64()
   .replace(/=+$/, "");
 const MAX_AGE = 8 * 60 * 60;
 /**
- * The token is replaced once it is older than this: a person who works through the day is
- * no longer signed out mid-action, while a browser left alone still dies within `MAX_AGE`.
- */
-const RENEW_AFTER = MAX_AGE / 2;
-/**
  * The ceiling from first sign-in. A sliding window must still end, or a stolen cookie is
  * valid for as long as its thief keeps using it. Thirty days matches the access-token
  * default and the revocation records the store already writes.
  */
 export const ABSOLUTE_MAX_AGE = 30 * 86_400;
 const TAG_BYTES = 16;
+
+/**
+ * The two lifetimes an administrator can set (0003). `idleSeconds` is how long a
+ * browser may sit unused — it is the cookie's `exp` and its `Max-Age`; `absoluteSeconds`
+ * is the ceiling from first sign-in that renewal cannot pass. The decision's defaults
+ * are seven days and thirty days; a caller that does not pass a policy keeps the
+ * historic eight-hour window, and the identity service supplies the configured values.
+ */
+export interface SessionLifetime {
+  idleSeconds: number;
+  absoluteSeconds: number;
+}
+
+const BUILT_IN_LIFETIME: SessionLifetime = {
+  idleSeconds: MAX_AGE,
+  absoluteSeconds: ABSOLUTE_MAX_AGE,
+};
+
+function saneLifetime(value: SessionLifetime | undefined): SessionLifetime {
+  if (!value) return BUILT_IN_LIFETIME;
+  const idle =
+    Number.isFinite(value.idleSeconds) && value.idleSeconds > 0
+      ? Math.floor(value.idleSeconds)
+      : BUILT_IN_LIFETIME.idleSeconds;
+  const absolute =
+    Number.isFinite(value.absoluteSeconds) && value.absoluteSeconds >= idle
+      ? Math.floor(value.absoluteSeconds)
+      : Math.max(idle, BUILT_IN_LIFETIME.absoluteSeconds);
+  return { idleSeconds: idle, absoluteSeconds: absolute };
+}
 
 function b64url(bytes: Uint8Array): string {
   return bytes.toBase64().replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -105,6 +130,12 @@ export function createSessionService(input: {
   publicUrl: string;
   /** Revoked `jti`s, shared with access tokens (D24). */
   isRevoked?: (jti: string) => boolean | Promise<boolean>;
+  /**
+   * Static lifetime, or a reader that is consulted per request. A function is what an
+   * administrator's settings change needs: the next request sees the new window without
+   * a restart, and existing cookies keep the `exp` they were issued with.
+   */
+  lifetime?: SessionLifetime | (() => SessionLifetime | Promise<SessionLifetime>);
 }): SessionService {
   const enabled = typeof input.secret === "string" && input.secret !== "";
   const key = enabled
@@ -114,22 +145,33 @@ export function createSessionService(input: {
     : undefined;
   const secure = input.publicUrl.startsWith("https://");
 
+  // The most recently resolved window. `shouldRenew` is synchronous and runs after
+  // `verify` in every request path, so it reads the policy `verify` just refreshed.
+  let current = saneLifetime(typeof input.lifetime === "function" ? undefined : input.lifetime);
+
+  async function resolveLifetime(): Promise<SessionLifetime> {
+    const value = typeof input.lifetime === "function" ? await input.lifetime() : input.lifetime;
+    current = saneLifetime(value);
+    return current;
+  }
+
   return {
     enabled,
 
-    async issue(claims, now, maxAgeSeconds = MAX_AGE) {
+    async issue(claims, now, maxAgeSeconds) {
       if (!key) return undefined;
 
+      const policy = await resolveLifetime();
       const signedInAt = claims.signedInAt ?? now;
-      const lifetime = Math.min(maxAgeSeconds, signedInAt + ABSOLUTE_MAX_AGE - now);
-      if (lifetime <= 0) return undefined;
+      const window = Math.min(maxAgeSeconds ?? policy.idleSeconds, signedInAt + policy.absoluteSeconds - now);
+      if (window <= 0) return undefined;
 
       const payload: SessionClaims = {
         ...claims,
         signedInAt,
         jti: (claims as { jti?: string }).jti ?? crypto.randomUUID(),
         iat: now,
-        exp: now + lifetime,
+        exp: now + window,
       };
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const sealed = new Uint8Array(
@@ -147,6 +189,7 @@ export function createSessionService(input: {
 
     async verify(token, now) {
       if (!key) return undefined;
+      await resolveLifetime();
 
       const parts = token.split(".");
       if (parts.length !== 5 || parts[0] !== "v1") return undefined;
@@ -193,19 +236,23 @@ export function createSessionService(input: {
     },
 
     shouldRenew(claims, now) {
-      if (now - claims.iat < RENEW_AFTER) return false;
+      if (now - claims.iat < current.idleSeconds / 2) return false;
       // Rotate only when the replacement actually buys more time: near the ceiling it would
       // revoke a live `jti` for a cookie that expires at the same moment.
-      return Math.min(now + MAX_AGE, claims.signedInAt + ABSOLUTE_MAX_AGE) > claims.exp;
+      return (
+        Math.min(now + current.idleSeconds, claims.signedInAt + current.absoluteSeconds) >
+        claims.exp
+      );
     },
 
     async renew(claims, now) {
-      const remaining = claims.signedInAt + ABSOLUTE_MAX_AGE - now;
+      const policy = await resolveLifetime();
+      const remaining = claims.signedInAt + policy.absoluteSeconds - now;
       if (remaining <= 0) return undefined;
 
       // Near the ceiling the replacement is shorter than a full window; at it, none is
       // issued and the session ends with its current `exp`.
-      const lifetime = Math.min(MAX_AGE, remaining);
+      const lifetime = Math.min(policy.idleSeconds, remaining);
       const { iat: _iat, exp: _exp, jti: _jti, ...rest } = claims;
       const jti = crypto.randomUUID();
       const token = await this.issue({ ...rest, jti }, now, lifetime);
@@ -214,7 +261,7 @@ export function createSessionService(input: {
       return { token, claims: { ...rest, jti, iat: now, exp: now + lifetime } };
     },
 
-    cookie(token, maxAgeSeconds = MAX_AGE) {
+    cookie(token, maxAgeSeconds = current.idleSeconds) {
       return [
         `${COOKIE}=${token}`,
         "Path=/",

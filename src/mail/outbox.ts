@@ -9,9 +9,11 @@
  * relay said never, and a queue that keeps asking is a queue that never drains.
  */
 
-import type { OutboxRecord, Store } from "../store/types";
+import type { LeaseQueue, OutboxRecord, Store } from "../store/types";
 import { log } from "../lib/logger";
 import { metrics } from "../lib/metrics";
+import { leasesOf } from "../delivery/lease";
+import { createMailQueue, enqueueMailLease } from "./queue";
 import { sendMail, type SmtpConfig } from "./smtp";
 
 const MAX_ATTEMPTS = 5;
@@ -21,6 +23,8 @@ export interface OutboxDeps {
   store: Store;
   config: SmtpConfig;
   now: () => number;
+  /** The store's lease table; normally discovered from the store (0040). */
+  leases?: LeaseQueue;
 }
 
 export async function enqueueMail(
@@ -51,6 +55,17 @@ export async function enqueueMail(
   try {
     await store.outbox.put(record, 0);
     metrics.increment("korrekt_mail_queued_total");
+
+    // The record is the delivery log; the lease is what any replica can claim. A lease
+    // write that fails leaves a queued record, which the drain adopts rather than loses.
+    const leases = leasesOf(store);
+    if (leases) {
+      try {
+        await enqueueMailLease(leases, record, input.at);
+      } catch (error) {
+        log.warn("could not lease a queued mail record", { outbox: record.id, error });
+      }
+    }
     return record;
   } catch (error) {
     // Mail is advisory, exactly like an in-app notification: the action that caused it
@@ -69,6 +84,19 @@ export async function drainOutbox(
   deps: OutboxDeps,
   limit = 10,
 ): Promise<{ sent: number; retried: number; failed: number }> {
+  const leases = deps.leases ?? leasesOf(deps.store);
+  if (leases) {
+    // The lease path (0040). The JSONL fallback below remains for the store tests use and
+    // for a deployment whose data volume has not moved to SQL yet.
+    const result = await createMailQueue({
+      store: deps.store,
+      leases,
+      send: (mail) => sendMail(deps.config, mail),
+      now: deps.now,
+    }).drain(limit);
+    return { sent: result.sent, retried: result.retried, failed: result.failed };
+  }
+
   const now = deps.now();
   const due = (await deps.store.outbox.list())
     .filter((record) => record.status === "queued" && record.nextAttemptAt <= now)

@@ -108,6 +108,26 @@ describe("migrations", () => {
     driver.close();
   });
 
+  test("a missing migration file stops the boot instead of skipping its tables", async () => {
+    const driver = sqliteDriver();
+    // Version 2 is expected but its file is absent: applying 1 and 3 would leave the
+    // store without whatever 2 created, and nothing would say so later.
+    await expect(
+      migrate({
+        driver,
+        owner: "a",
+        now: NOW,
+        expectedVersion: 3,
+        migrations: [
+          MIGRATIONS[0] as Migration,
+          { version: 3, name: "0003-later.sql", statements: ["SELECT 1"] },
+        ],
+        waitMs: 100,
+      }),
+    ).rejects.toBeInstanceOf(SchemaMismatchError);
+    driver.close();
+  });
+
   test("a held lock is reported rather than waited on forever", async () => {
     const driver = sqliteDriver();
     await migrate({

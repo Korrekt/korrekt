@@ -25,6 +25,36 @@ export interface RunnerClaim {
   repo: string;
 }
 
+/**
+ * The facts a CI job's capability is bound to (0046).
+ *
+ * A capability is not a weaker runner token: it is a credential for one job, and every
+ * field here is part of what it may do. `refProtected` is recorded at mint time so a policy
+ * can say "protected refs of this repository only" without trusting whatever the branch
+ * looks like when the push arrives.
+ *
+ * It is a closed shape, like every other claim: a field this version does not understand
+ * invalidates the token rather than being ignored (see `isJobCapabilityClaim`).
+ */
+export interface JobCapabilityClaim {
+  /** The one repository, `owner/name`. */
+  repo: string;
+  /** The commit the job was queued for. */
+  sha: string;
+  /** The ref the job builds, e.g. `refs/heads/main`. */
+  ref: string;
+  /** Whether `ref` was protected when the capability was minted. */
+  refProtected: boolean;
+  /** The pipeline (run) the job belongs to. */
+  pipeline: string;
+  /** The human-quotable run number. */
+  pipelineNumber: number;
+  /** The job's id. */
+  job: string;
+  /** The job's name, as the pipeline declared it. */
+  jobName: string;
+}
+
 export interface TokenClaims {
   /** Stable subject from the IdP. Becomes `Granted.actor`. */
   sub: string;
@@ -47,6 +77,11 @@ export interface TokenClaims {
    * and forbids every write; a token without it is unaffected.
    */
   runner?: RunnerClaim;
+  /**
+   * Present only on a CI job's capability (0046). It narrows the token to one job, and
+   * what it may push is decided by the repository's CI push policy at `pre_receive`.
+   */
+  capability?: JobCapabilityClaim;
 }
 
 export interface VerifyOptions {
@@ -169,7 +204,13 @@ function isClaims(value: unknown): value is TokenClaims {
       (typeof claims.iat === "number" && Number.isFinite(claims.iat))) &&
     (claims.jti === undefined || typeof claims.jti === "string") &&
     (claims.runner === undefined ||
-      (isRunnerClaim(claims.runner) && claims.groups.length === 0))
+      (isRunnerClaim(claims.runner) &&
+        claims.groups.length === 0 &&
+        claims.capability === undefined)) &&
+    (claims.capability === undefined ||
+      (isJobCapabilityClaim(claims.capability) &&
+        claims.groups.length === 0 &&
+        claims.runner === undefined))
   );
 }
 
@@ -191,4 +232,62 @@ export function isRunnerClaim(value: unknown): value is RunnerClaim {
   if (parts.length !== 2) return false;
 
   return parts.every((part) => /^[A-Za-z0-9._-]+$/.test(part) && part !== "." && part !== "..");
+}
+
+const CAPABILITY_FIELDS = [
+  "repo",
+  "sha",
+  "ref",
+  "refProtected",
+  "pipeline",
+  "pipelineNumber",
+  "job",
+  "jobName",
+] as const;
+
+/**
+ * The capability claim's shape, checked field by field.
+ *
+ * A capability carries permission, so an unreadable one must invalidate the token. Falling
+ * back to "no capability" would hand a job's credential the person permissions its empty
+ * group list never had, which is the failure `isRunnerClaim` already exists to prevent.
+ */
+export function isJobCapabilityClaim(value: unknown): value is JobCapabilityClaim {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+
+  const claim = value as Record<string, unknown>;
+  if (Object.keys(claim).length !== CAPABILITY_FIELDS.length) return false;
+  if (!CAPABILITY_FIELDS.every((field) => field in claim)) return false;
+
+  const repo = claim.repo;
+  if (typeof repo !== "string") return false;
+  const parts = repo.split("/");
+  if (parts.length !== 2) return false;
+  if (!parts.every((part) => /^[A-Za-z0-9._-]+$/.test(part) && part !== "." && part !== "..")) {
+    return false;
+  }
+
+  // SHA-1 and SHA-256 object ids are both in use; anything else is not a commit.
+  if (typeof claim.sha !== "string" || !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(claim.sha)) {
+    return false;
+  }
+  if (typeof claim.ref !== "string" || !claim.ref.startsWith("refs/")) return false;
+  if (claim.ref.length > 1000) return false;
+  if (typeof claim.refProtected !== "boolean") return false;
+  if (typeof claim.pipeline !== "string" || claim.pipeline === "" || claim.pipeline.length > 200) {
+    return false;
+  }
+  if (
+    typeof claim.pipelineNumber !== "number" ||
+    !Number.isInteger(claim.pipelineNumber) ||
+    claim.pipelineNumber < 1
+  ) {
+    return false;
+  }
+  if (typeof claim.job !== "string" || claim.job === "" || claim.job.length > 200) return false;
+  if (typeof claim.jobName !== "string" || claim.jobName === "" || claim.jobName.length > 200) {
+    return false;
+  }
+
+  return true;
 }

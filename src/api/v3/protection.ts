@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 
+import { approvalStoreFor, type ApprovalRuleStore } from "../../policy/approval-rules";
 import type { ProtectionRecord } from "../../store/types";
 import {
   apiUrl,
@@ -32,7 +33,20 @@ function branchFromPath(c: ApiContext): string {
   );
 }
 
-function ruleJson(deps: ApiDeps, key: string, branch: string, rule?: ProtectionRecord) {
+interface Projection {
+  /** The repository floor, when approval rules are the model (0032, 0034). */
+  floor?: number;
+  /** True when any path or exclusive rule exists, so code-owner review is required. */
+  hasPathRules?: boolean;
+}
+
+function ruleJson(
+  deps: ApiDeps,
+  key: string,
+  branch: string,
+  rule?: ProtectionRecord,
+  projection?: Projection,
+) {
   const base = apiUrl(deps, `/repos/${key}/branches/${branch}/protection`);
 
   return {
@@ -50,8 +64,8 @@ function ruleJson(deps: ApiDeps, key: string, branch: string, rule?: ProtectionR
       ? {
           url: `${base}/required_pull_request_reviews`,
           dismiss_stale_reviews: rule.dismissStale,
-          require_code_owner_reviews: false,
-          required_approving_review_count: rule.requiredApprovals,
+          require_code_owner_reviews: projection?.hasPathRules ?? false,
+          required_approving_review_count: projection?.floor ?? rule.requiredApprovals,
           require_last_push_approval: false,
           // Korrekt extension (D33): additive team rules, every one of them required.
           approval_rules: (rule.approvalRules ?? []).map((approval) => ({
@@ -71,6 +85,18 @@ function ruleJson(deps: ApiDeps, key: string, branch: string, rule?: ProtectionR
     allow_fork_syncing: { enabled: false },
     // A Korrekt extension: whether an ordinary writer may push directly.
     allow_direct_push: rule ? rule.allowDirectPush : false,
+  };
+}
+
+async function projectionFor(deps: ApiDeps, key: string): Promise<Projection | undefined> {
+  const store: ApprovalRuleStore | undefined = approvalStoreFor(deps);
+  if (!store) return undefined;
+  const rules = await store.loadRules(key);
+  return {
+    floor: rules.find((rule) => rule.mode === "floor")?.count ?? 0,
+    hasPathRules: rules.some(
+      (rule) => rule.mode === "path" || rule.mode === "exclusive",
+    ),
   };
 }
 
@@ -190,7 +216,8 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
         ? refname.startsWith(candidate.pattern.slice(0, -1))
         : candidate.pattern === refname,
     );
-    return sendJson(c, ruleJson(deps, loaded.key, branch, rule));
+    const projection = await projectionFor(deps, loaded.key);
+    return sendJson(c, ruleJson(deps, loaded.key, branch, rule, projection));
   });
 
   api.put("/repos/:owner/:repo/branches/:branch/protection", async (c) => {
@@ -231,7 +258,8 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
         approval_rules: (rule.approvalRules ?? []).length,
       },
     });
-    return sendJson(c, ruleJson(deps, loaded.key, branch, rule));
+    const projection = await projectionFor(deps, loaded.key);
+    return sendJson(c, ruleJson(deps, loaded.key, branch, rule, projection));
   });
 
   api.delete("/repos/:owner/:repo/branches/:branch/protection", async (c) => {

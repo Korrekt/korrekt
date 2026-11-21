@@ -31,13 +31,15 @@ export interface WebhookSecretBox {
   open(ciphertext: string): Promise<string | undefined>;
 }
 
-export function createWebhookSecretBox(secret: string | undefined): WebhookSecretBox {
+/**
+ * A domain label per kind of secret. Leaking a session key must not directly yield any of
+ * these, and the same key material must not decrypt a value written for another purpose.
+ */
+function secretBox(label: string, secret: string | undefined): WebhookSecretBox {
   const enabled = typeof secret === "string" && secret !== "";
   const key = enabled
     ? (new Uint8Array(
-        new Bun.CryptoHasher("sha256")
-          .update(`korrekt-webhook-secret:${secret}`)
-          .digest(),
+        new Bun.CryptoHasher("sha256").update(`korrekt-${label}:${secret}`).digest(),
       ) as Uint8Array<ArrayBuffer>)
     : undefined;
 
@@ -45,7 +47,7 @@ export function createWebhookSecretBox(secret: string | undefined): WebhookSecre
     enabled,
 
     async seal(plaintext) {
-      if (!key) throw new Error("webhook secret encryption is not configured");
+      if (!key) throw new Error(`${label} encryption is not configured`);
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const sealed = new Uint8Array(
         await crypto.subtle.encrypt(
@@ -82,4 +84,17 @@ export function createWebhookSecretBox(secret: string | undefined): WebhookSecre
       }
     },
   };
+}
+
+/** Repository and group webhook signing secrets (0025). */
+export function createWebhookSecretBox(secret: string | undefined): WebhookSecretBox {
+  return secretBox("webhook-secret", secret);
+}
+
+/**
+ * Push-mirror credentials (0048). A separate label because a write credential to somebody
+ * else's server is a different class of secret from a webhook signing key.
+ */
+export function createMirrorCredentialBox(secret: string | undefined): WebhookSecretBox {
+  return secretBox("mirror-credential", secret);
 }

@@ -26,7 +26,14 @@ import {
 } from "./helpers";
 import type { RepositoryMeta } from "../../store/types";
 import { removeRepositoryDirectory } from "../../store/store";
-import { mirrorJson, mirrorOf, parseMirrorInput, runMirror, type MirrorDeps } from "./mirror";
+import {
+  mirrorJson,
+  mirrorOf,
+  parseMirrorInput,
+  parsePushMirrorInput,
+  runMirror,
+  type MirrorDeps,
+} from "./mirror";
 import { log } from "../../lib/logger";
 
 async function readJson(c: Parameters<typeof apiError>[0]): Promise<Record<string, unknown> | undefined> {
@@ -386,6 +393,9 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     enroute: deps.enroute,
     store: deps.store,
     now: deps.now,
+    ...(deps.webhooks
+      ? { openCredential: (ciphertext) => deps.webhooks!.openMirrorCredential(ciphertext) }
+      : {}),
   };
 
   api.get("/repos/:owner/:repo/mirror", async (c) => {
@@ -405,12 +415,23 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     if (!body) return unprocessable(c, "A JSON body is required.");
 
     const existing = loaded.meta.mirror;
-    const parsed = parseMirrorInput(
-      body,
-      existing,
-      actorFromClaims(loaded.claims, deps.publicUrl),
-      deps.now(),
-    );
+    const actor = actorFromClaims(loaded.claims, deps.publicUrl);
+    const direction = body.direction ?? existing?.direction ?? "pull";
+    if (direction !== "pull" && direction !== "push") {
+      return unprocessable(c, 'direction must be "pull" or "push".');
+    }
+    const parsed =
+      direction === "push"
+        ? await parsePushMirrorInput(
+            body,
+            existing,
+            actor,
+            deps.now(),
+            deps.webhooks
+              ? (plaintext) => deps.webhooks!.sealMirrorCredential(plaintext)
+              : undefined,
+          )
+        : parseMirrorInput(body, existing, actor, deps.now());
     if ("message" in parsed) return unprocessable(c, parsed.message);
 
     // Run facts describe one upstream, so pointing at a different one drops them: a
@@ -440,9 +461,14 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       // Never the credential itself: the audit log is not a place to keep one.
       detail: {
         upstream: meta.mirror!.upstream,
+        direction: meta.mirror!.direction ?? "pull",
         prefixes: meta.mirror!.prefixes.length,
+        refs: (meta.mirror!.refs ?? []).length,
+        force: meta.mirror!.force === true,
         interval_seconds: meta.mirror!.intervalSeconds,
-        credentials: meta.mirror!.credentials !== undefined,
+        credentials:
+          meta.mirror!.credentials !== undefined ||
+          meta.mirror!.credentialsCiphertext !== undefined,
       },
     });
     return sendJson(c, mirrorJson(loaded.key, meta.mirror!));
@@ -481,6 +507,13 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     const mirror = loaded.meta.mirror;
     if (!mirror) {
       return apiError(c, 409, "This repository is not mirrored, so there is nothing to fetch.");
+    }
+    if ((mirror.direction ?? "pull") === "push") {
+      return apiError(
+        c,
+        409,
+        "This is a push mirror; it sends its refs to the upstream rather than fetching.",
+      );
     }
 
     const outcome = await runMirror(mirrorDeps, loaded.key);
@@ -526,6 +559,61 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
         // Present only when the fetch had to point the repository at the upstream's
         // default branch; a client watching a new mirror wants to know (D44).
         ...(outcome.defaultBranch ? { default_branch: outcome.defaultBranch } : {}),
+      },
+    });
+  });
+
+  api.post("/repos/:owner/:repo/mirror/push", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const mirror = loaded.meta.mirror;
+    if (!mirror) {
+      return apiError(c, 409, "This repository is not mirrored, so there is nothing to push.");
+    }
+    if ((mirror.direction ?? "pull") !== "push") {
+      return apiError(c, 409, "This is a pull mirror; it never writes to its upstream.");
+    }
+
+    const outcome = await runMirror(mirrorDeps, loaded.key);
+
+    auditRequest(c, deps, {
+      action: "mirror.push",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: loaded.key,
+      detail: {
+        upstream: mirror.upstream,
+        status: outcome.status,
+        changed: outcome.changes.length,
+        rejected: outcome.rejected.length,
+        force: mirror.force === true,
+      },
+    });
+
+    if (outcome.status === "busy") {
+      return apiError(
+        c,
+        409,
+        `A push to ${mirror.upstream} is already running for this repository.`,
+      );
+    }
+    if (outcome.status === "failed") {
+      return apiError(
+        c,
+        UPSTREAM_UNAVAILABLE,
+        `The push to ${mirror.upstream} failed: ${outcome.error ?? "unknown reason"}`,
+        { mirror: mirrorJson(loaded.key, (await mirrorOf(deps.store, loaded.key)) ?? mirror) },
+      );
+    }
+
+    const state = (await mirrorOf(deps.store, loaded.key)) ?? mirror;
+    return sendJson(c, {
+      ...mirrorJson(loaded.key, state),
+      outcome: {
+        status: outcome.status,
+        changed: outcome.changes,
+        rejected: outcome.rejected,
       },
     });
   });

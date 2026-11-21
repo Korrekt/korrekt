@@ -17,6 +17,8 @@ import { notify } from "../../policy/notifications";
 import { MergeRefused, squashMerge } from "../../policy/merge";
 import { mergePullRequest, resolvePullHead } from "../v3/pulls";
 import { evaluateApprovals } from "../../policy/approvals";
+import { deleteProposalBranch, isProposalRef, proposalRef } from "../../policy/proposals";
+import { evaluatePullApprovals } from "../../policy/approval-rules";
 import { listTreeBlobs } from "../../enroute/git/tree";
 import {
   actorFromClaims,
@@ -1974,6 +1976,11 @@ async function approvalsSatisfied(
   repo: RepoStore,
   pull: PullRecord,
 ): Promise<boolean> {
+  // The per-path evaluator (0034) is the model when the deployment has rules; the
+  // branch rule stays as the fallback so an upgrade never widens a merge gate.
+  const configured = await evaluatePullApprovals(ctx.deps, repo.key, pull);
+  if (configured) return configured.satisfied;
+
   const rule = await protectionRule(repo, `refs/heads/${pull.baseRef}`);
   const reviews = await repo.reviews.list();
   const evaluation = await evaluateApprovals({
@@ -3957,6 +3964,10 @@ export function createGraphQLSchema(): GraphQLSchema {
       updatedAt: ctx.deps.now(),
     }));
     if (!updated) throw new Error("Not Found");
+    // 0056: `gh pr close` arrives here, so this is the close path a proposal actually
+    // takes. The branch and the pull request are closed together, or the 1:1 mapping
+    // (0054) leaves a branch nobody owns and a quota slot nobody freed.
+    await deleteProposalBranch(ctx.deps.enroute, found.key, updated);
     return { pullRequest: await pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
   };
 
@@ -3969,6 +3980,10 @@ export function createGraphQLSchema(): GraphQLSchema {
     const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
     if (found.pull.state === "merged") throw new Error("A merged pull request cannot be reopened");
+    // 0056: closing a proposal deleted its branch, so there is nothing to reopen.
+    if (isProposalRef(proposalRef(found.pull.headRef))) {
+      throw new Error("A closed proposal cannot be reopened; push the branch again to open a new one");
+    }
     const repo = ctx.deps.store.repo(found.key);
     const updated = await mutatePullRecord(repo, found.pull.number, (pull) => ({
       ...pull,

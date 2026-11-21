@@ -17,6 +17,7 @@ import type {
   MirrorRecord,
   MirrorRefChange,
   MirrorRefRejection,
+  MirrorRefSpec,
   MirrorRunRecord,
   Store,
 } from "../../store/types";
@@ -30,6 +31,8 @@ const MAX_INTERVAL_SECONDS = 7 * 24 * 3600;
 /** `refs/pull/` is deliberately not here: an upstream can hold more of those than a mirror wants. */
 const DEFAULT_PREFIXES = ["refs/heads/", "refs/tags/"];
 const MAX_PREFIXES = 20;
+/** A ref list long enough for every branch a small forge has, short enough to read. */
+const MAX_PUSH_REFS = 50;
 /** How many ref names one run keeps in the record; the same run reports all of them. */
 const MAX_RECORDED_REFS = 200;
 
@@ -37,6 +40,11 @@ export interface MirrorDeps {
   enroute: EnrouteClient;
   store: Store;
   now: () => number;
+  /**
+   * Opens a push mirror's encrypted credential (0048). Absent means push mirrors cannot
+   * run at all, which is reported as a failed run rather than attempted without auth.
+   */
+  openCredential?: (ciphertext: string) => Promise<string | undefined>;
 }
 
 export type MirrorStatus = "ok" | "failed" | "busy" | "not_configured";
@@ -89,19 +97,30 @@ export async function mirrorOf(
 
 /** The public shape of a mirror. Credentials are never part of it (D44). */
 export function mirrorJson(key: string, mirror: MirrorRecord): Record<string, unknown> {
+  const direction = mirror.direction ?? "pull";
   return {
     repository: key,
     upstream: mirror.upstream,
+    direction,
     prefixes: mirror.prefixes,
+    // Explicit even for a pull mirror, so a client reading the shape does not have to
+    // guess what an absent list means. The objects are what the put accepts back.
+    refs: (mirror.refs ?? []).map((ref) => ({
+      source: ref.source,
+      destination: ref.destination ?? ref.source,
+    })),
+    force: mirror.force === true,
     interval_seconds: mirror.intervalSeconds,
-    has_credentials: mirror.credentials !== undefined,
+    has_credentials:
+      mirror.credentials !== undefined || mirror.credentialsCiphertext !== undefined,
     created_at: mirror.createdAt,
     updated_at: mirror.updatedAt,
     created_by: mirror.createdBy.login,
     consecutive_failures: mirror.consecutiveFailures ?? 0,
-    // The mirror makes the repository read-only for clients, which is worth stating in the
-    // state rather than leaving to documentation (D44).
-    read_only: true,
+    // A pull mirror makes the repository read-only for clients, which is worth stating in
+    // the state rather than leaving to documentation (D44). A push mirror leaves this
+    // repository writable: it is the source of truth.
+    read_only: direction === "pull",
     last_run: mirror.lastRun
       ? {
           started_at: mirror.lastRun.startedAt,
@@ -139,6 +158,31 @@ export function parseMirrorInput(
   actor: Actor,
   now: number,
 ): MirrorInput {
+  if (existing?.direction === "push") {
+    return {
+      message:
+        "This repository has a push mirror. Remove it before configuring a pull mirror: " +
+        "changing direction in place would invert which side is the source of truth.",
+    };
+  }
+  if (body.direction !== undefined && body.direction !== "pull") {
+    return { message: "direction must be \"pull\" or \"push\"." };
+  }
+  if (body.refs !== undefined) {
+    return {
+      message:
+        "refs describes a push mirror. Set direction to push, or omit refs: a pull " +
+        "mirror names prefixes.",
+    };
+  }
+  if (body.force !== undefined) {
+    return {
+      message:
+        "force describes a push mirror. A pull mirror never overwrites the upstream, so " +
+        "the setting would do nothing.",
+    };
+  }
+
   const upstream = parseUpstream(
     body.upstream === undefined ? existing?.upstream : body.upstream,
   );
@@ -276,6 +320,193 @@ function parseCredentials(value: unknown): Parsed<MirrorCredentials> {
   };
 }
 
+/**
+ * A push mirror's configuration (0048).
+ *
+ * Sealing is asynchronous, so this parser is too. Everything destructive is refused
+ * rather than accepted and normalised: a direction change in place, a ref list that is
+ * absent or names a wildcard, a source that would delete a remote ref, and `force`
+ * without an explicit acknowledgement.
+ */
+export async function parsePushMirrorInput(
+  body: Record<string, unknown>,
+  existing: MirrorRecord | undefined,
+  actor: Actor,
+  now: number,
+  seal?: (plaintext: string) => Promise<string | undefined>,
+): Promise<MirrorInput> {
+  if (existing && (existing.direction ?? "pull") !== "push") {
+    return {
+      message:
+        "This repository already has a pull mirror. Remove it before configuring a push " +
+        "mirror: changing direction in place would silently invert which side is the " +
+        "source of truth.",
+    };
+  }
+  if (body.direction !== undefined && body.direction !== "push") {
+    return { message: "direction must be \"push\" for this configuration." };
+  }
+  if (
+    body.prefixes !== undefined &&
+    body.prefixes !== null &&
+    !(Array.isArray(body.prefixes) && body.prefixes.length === 0)
+  ) {
+    return {
+      message:
+        "A push mirror names refs, not prefixes: prefixes would select a moving set of " +
+        "refs, and what leaves this repository must be explicit.",
+    };
+  }
+
+  const upstream = parseUpstream(body.upstream === undefined ? existing?.upstream : body.upstream);
+  if ("error" in upstream) return { message: upstream.error };
+
+  const refs = parsePushRefs(body.refs === undefined ? existing?.refs : body.refs);
+  if ("error" in refs) return { message: refs.error };
+
+  const interval = parseInterval(
+    body.interval_seconds === undefined ? existing?.intervalSeconds : body.interval_seconds,
+  );
+  if ("error" in interval) return { message: interval.error };
+
+  let force = existing?.force === true;
+  if (body.force !== undefined) {
+    if (typeof body.force !== "boolean") {
+      return { message: "force must be true or false." };
+    }
+    force = body.force;
+    // Turning force on discards whatever only the remote holds. A field that is easy to
+    // send by accident must not be the only thing standing between a mirror and that.
+    if (force && body.acknowledge_force !== true) {
+      return {
+        message:
+          "force discards commits the remote holds and this repository does not. Send " +
+          "acknowledge_force: true with force: true to confirm.",
+      };
+    }
+  }
+
+  let credentialsCiphertext: string | undefined = existing?.credentialsCiphertext;
+  if (body.credentials !== undefined) {
+    if (body.credentials === null) {
+      credentialsCiphertext = undefined;
+    } else {
+      const parsed = parseCredentials(body.credentials);
+      if ("error" in parsed) return { message: parsed.error };
+      if (!seal) {
+        return {
+          message:
+            "Credential encryption is not configured, so a push-mirror credential " +
+            "cannot be stored. Refusing rather than keeping it in plaintext.",
+        };
+      }
+      const sealed = await seal(JSON.stringify(parsed.value));
+      if (!sealed) {
+        return {
+          message:
+            "Credential encryption is not configured, so a push-mirror credential " +
+            "cannot be stored. Refusing rather than keeping it in plaintext.",
+        };
+      }
+      credentialsCiphertext = sealed;
+    }
+  }
+
+  return {
+    mirror: {
+      upstream: upstream.value,
+      direction: "push",
+      prefixes: [],
+      refs: refs.value,
+      force,
+      intervalSeconds: interval.value,
+      ...(credentialsCiphertext ? { credentialsCiphertext } : {}),
+      createdBy: existing?.createdBy ?? actor,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    },
+  };
+}
+
+function parsePushRefs(value: unknown): Parsed<MirrorRefSpec[]> {
+  if (!Array.isArray(value)) {
+    return {
+      error:
+        "A push mirror needs an explicit refs list, for example [\"refs/heads/main\"].",
+    };
+  }
+
+  const refs: MirrorRefSpec[] = [];
+  const destinations = new Set<string>();
+
+  for (const entry of value) {
+    let source: unknown;
+    let destination: unknown;
+    if (typeof entry === "string") {
+      source = entry;
+    } else if (typeof entry === "object" && entry !== null) {
+      const record = entry as Record<string, unknown>;
+      source = record.source;
+      destination = record.destination;
+    } else {
+      return { error: "Every ref must be a name or { source, destination }." };
+    }
+
+    if (typeof source !== "string" || source.trim() === "") {
+      // An empty source is the contract's delete form. A mirror pushes content.
+      return {
+        error:
+          "A ref needs a source. An empty source would delete a ref on the remote, " +
+          "which a mirror configuration may not do.",
+      };
+    }
+    const checkedSource = checkRefName(source, "source");
+    if ("error" in checkedSource) return { error: checkedSource.error };
+
+    let checkedDestination = checkedSource.value;
+    if (destination !== undefined) {
+      if (typeof destination !== "string") {
+        return { error: "A destination must be a ref name." };
+      }
+      const checked = checkRefName(destination, "destination");
+      if ("error" in checked) return { error: checked.error };
+      checkedDestination = checked.value;
+    }
+
+    if (destinations.has(checkedDestination)) {
+      return {
+        error: `Two refs would move ${checkedDestination}; a destination may appear once.`,
+      };
+    }
+    destinations.add(checkedDestination);
+    refs.push({
+      source: checkedSource.value,
+      ...(checkedDestination !== checkedSource.value
+        ? { destination: checkedDestination }
+        : {}),
+    });
+  }
+
+  if (refs.length === 0) {
+    return { error: "A push mirror needs at least one ref; an empty list pushes nothing." };
+  }
+  if (refs.length > MAX_PUSH_REFS) {
+    return { error: `At most ${MAX_PUSH_REFS} refs.` };
+  }
+  return { value: refs };
+}
+
+function checkRefName(value: string, role: string): Parsed<string> {
+  const ref = value.trim();
+  if (!ref.startsWith("refs/") || ref.length <= "refs/".length) {
+    return { error: `The ${role} "${value}" must be fully qualified, for example refs/heads/main.` };
+  }
+  if (ref.includes("*") || ref.includes("..") || !/^refs\/[A-Za-z0-9._/-]+$/.test(ref)) {
+    return { error: `The ${role} "${value}" is not a valid ref name.` };
+  }
+  return { value: ref };
+}
+
 export interface FetchIntoInput {
   /** The repository the refs land in. */
   key: string;
@@ -360,6 +591,151 @@ export async function fetchInto(
 }
 
 /**
+ * One push (0048): `SyncService.PushToRemote` with this mirror's explicit ref list.
+ *
+ * The remote is not this repository, so the run has to fail legibly rather than leave a
+ * mirror that looks current. A ref Enroute refuses (most often a non-fast-forward while
+ * `force` is off) is an outcome, not a call failure: the other refs still landed, and the
+ * rejection is what an operator reads to decide whether force is what they actually want.
+ */
+async function runPushMirror(
+  deps: MirrorDeps,
+  key: string,
+  mirror: MirrorRecord,
+): Promise<MirrorOutcome> {
+  const startedAt = deps.now();
+  const pushToRemote = deps.enroute.pushToRemote;
+
+  if (!pushToRemote) {
+    return await pushFailed(deps, key, mirror, startedAt, "this Enroute client cannot push to a remote");
+  }
+  const refs = mirror.refs ?? [];
+  if (refs.length === 0) {
+    return await pushFailed(
+      deps,
+      key,
+      mirror,
+      startedAt,
+      "the push mirror has no refs, so there is nothing to send",
+    );
+  }
+
+  let credentials: MirrorCredentials | undefined;
+  if (mirror.credentialsCiphertext) {
+    const plaintext = await deps.openCredential?.(mirror.credentialsCiphertext);
+    if (!plaintext) {
+      return await pushFailed(
+        deps,
+        key,
+        mirror,
+        startedAt,
+        "the stored mirror credential could not be decrypted; re-enter it",
+      );
+    }
+    try {
+      const parsed: unknown = JSON.parse(plaintext);
+      if (!isMirrorCredentials(parsed)) throw new Error("not a credential");
+      credentials = parsed;
+    } catch {
+      return await pushFailed(
+        deps,
+        key,
+        mirror,
+        startedAt,
+        "the stored mirror credential is not readable; re-enter it",
+      );
+    }
+  }
+
+  inFlight.add(key);
+  try {
+    const force = mirror.force === true;
+    const outcomes = await pushToRemote.call(deps.enroute, {
+      key,
+      upstream: mirror.upstream,
+      refs: refs.map((ref) => ({
+        source: ref.source,
+        ...(ref.destination !== undefined ? { destination: ref.destination } : {}),
+        force,
+      })),
+      ...(credentials ? { credentials: credentialsForCall(credentials) } : {}),
+      atomic: false,
+    });
+
+    const changes: MirrorRefChange[] = [];
+    const rejected: MirrorRefRejection[] = [];
+    for (const outcome of outcomes) {
+      if (outcome.status === "STATUS_UPDATED") {
+        changes.push({ ref: outcome.destination, change: "updated" });
+      } else if (outcome.status === "STATUS_DELETED") {
+        changes.push({ ref: outcome.destination, change: "deleted" });
+      } else if (outcome.status === "STATUS_REJECTED") {
+        rejected.push({
+          ref: outcome.destination,
+          message: outcome.message ?? "the remote refused the ref",
+        });
+      }
+    }
+
+    const finishedAt = deps.now();
+    const oversized = changes.length > MAX_RECORDED_REFS || rejected.length > MAX_RECORDED_REFS;
+    await recordRun(deps.store, key, mirror.upstream, {
+      startedAt,
+      finishedAt,
+      changes: changes.slice(0, MAX_RECORDED_REFS),
+      rejected: rejected.slice(0, MAX_RECORDED_REFS),
+      ...(oversized ? { truncated: true } : {}),
+    });
+
+    if (rejected.length > 0) {
+      // A non-fast-forward while force is off is the ordinary, correct outcome of pointing
+      // a mirror at a remote somebody else also writes to. Say so rather than burying it.
+      log.warn("push mirror left refs behind", {
+        repo: key,
+        upstream: mirror.upstream,
+        rejected: rejected.length,
+        force,
+      });
+    }
+
+    return { key, status: "ok", changes, rejected, startedAt, finishedAt };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const finishedAt = deps.now();
+    await recordRun(deps.store, key, mirror.upstream, {
+      startedAt,
+      finishedAt,
+      changes: [],
+      rejected: [],
+      error: message,
+    });
+    log.error("mirror push failed", { repo: key, upstream: mirror.upstream, error: message });
+    return { key, status: "failed", changes: [], rejected: [], error: message, startedAt, finishedAt };
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+async function pushFailed(
+  deps: MirrorDeps,
+  key: string,
+  mirror: MirrorRecord,
+  startedAt: number,
+  error: string,
+): Promise<MirrorOutcome> {
+  const finishedAt = deps.now();
+  await recordRun(deps.store, key, mirror.upstream, {
+    startedAt,
+    finishedAt,
+    changes: [],
+    rejected: [],
+    error,
+  });
+  log.error("mirror push failed", { repo: key, upstream: mirror.upstream, error });
+  return { key, status: "failed", changes: [], rejected: [], error, startedAt, finishedAt };
+}
+
+/**
  * One fetch, from wherever it was asked for — the timer or the route (D44: the same code
  * path, so a manual run is never a different kind of run).
  *
@@ -376,6 +752,9 @@ export async function runMirror(deps: MirrorDeps, key: string): Promise<MirrorOu
   }
   if (inFlight.has(key)) {
     return { key, status: "busy", changes: [], rejected: [] };
+  }
+  if ((mirror.direction ?? "pull") === "push") {
+    return runPushMirror(deps, key, mirror);
   }
 
   const fetchFromRemote = deps.enroute.fetchFromRemote;
@@ -465,6 +844,16 @@ export async function runMirror(deps: MirrorDeps, key: string): Promise<MirrorOu
   } finally {
     inFlight.delete(key);
   }
+}
+
+function isMirrorCredentials(value: unknown): value is MirrorCredentials {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  if (record.kind === "bearer") return typeof record.token === "string" && record.token !== "";
+  if (record.kind === "basic") {
+    return typeof record.username === "string" && typeof record.password === "string";
+  }
+  return false;
 }
 
 /** Enroute takes one credential shape per call; the record keeps the variant. */

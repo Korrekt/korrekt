@@ -11,6 +11,11 @@ import { EXPECTED_SCHEMA_VERSION } from "./store/schema";
 import { rqliteDriver } from "./store/sql";
 import { createSqlStore } from "./store/sql-store";
 import { createMergeQueue } from "./policy/merge-queue";
+import { createCiPolicyStore } from "./ci/policy";
+import { createProposalPolicy } from "./policy/proposals";
+import { attachIdentity, createIdentityService, createSqlIdentityStore } from "./identity";
+import { createIdentityPublicRouter } from "./api/v3/identity";
+import { registerOidcRoutes } from "./auth/oidc-provider";
 import { reapAll, retentionFromEnv, runRetention } from "./ci/queue";
 import { MIRROR_TICK_SECONDS, runDueMirrors } from "./api/v3/mirror";
 import { createPushTrigger } from "./ci/trigger";
@@ -65,10 +70,32 @@ const apiBaseUrl =
     : `${config.publicUrl}/api/v3`;
 
 const now = () => Math.floor(Date.now() / 1000);
+
+// Identity (0003): passkeys, email codes, providers, recovery. The service reads and
+// writes its own tables through the same driver, so any replica can answer any step.
+const identity = createIdentityService({
+  store,
+  identity: createSqlIdentityStore(storeDriver),
+  now,
+  publicUrl: config.publicUrl,
+  mailFrom: () => smtp?.from,
+});
+attachIdentity(store, identity);
+// The environment's single provider keeps working as one row among however many an
+// operator adds (0003).
+await identity.ensureLegacyProvider({
+  issuer: config.oidc.issuer,
+  clientId: config.oidc.clientId,
+  clientSecret: config.oidc.clientSecret,
+  groupsClaim: config.oidc.groupsClaim,
+  internalUrl: config.oidc.internalUrl,
+});
 const isRevoked = (jti: string) => store.revocations.has(jti);
 const session = createSessionService({
   secret: config.sessionSecret,
   publicUrl: config.publicUrl,
+  // Idle and absolute lifetimes are an admin setting; the default is 7/30 days.
+  lifetime: () => identity.sessionLifetime(),
   // A session and an access token share one revocation list (D24), so "sign out
   // everywhere" and "revoke this token" are the same operation.
   isRevoked,
@@ -130,6 +157,9 @@ const apiDeps: ApiDeps = {
     };
   },
 };
+// The store-backed CI push policy (0046) and the approval rule set (0032) share the one
+// driver: replicas are interchangeable, so policy cannot live in a process.
+const ciPolicies = createCiPolicyStore({ driver: storeDriver, now });
 const mergeQueue = createMergeQueue({ deps: apiDeps });
 const pushTrigger = createPushTrigger(apiDeps);
 apiDeps.mergeQueue = mergeQueue;
@@ -144,13 +174,27 @@ export const app = createApp({
     registryReady: () => registry.ready(),
     isRevoked,
     isPublic: async (repoKey) => (await store.repositories.get(repoKey))?.private === false,
-    mirrorUpstream: async (repoKey) => (await store.repositories.get(repoKey))?.mirror?.upstream,
+    // Only a pull mirror is read-only to clients. A push mirror is ours to write and
+    // somebody else's to receive; refusing client pushes there would be wrong.
+    mirrorUpstream: async (repoKey) => {
+      const mirror = (await store.repositories.get(repoKey))?.mirror;
+      if (!mirror) return undefined;
+      return mirror.direction === "push" ? undefined : mirror.upstream;
+    },
+    // Outside contributions are on unless a repository turned them off (0052).
+    acceptsContributions: async (repoKey) =>
+      (await store.repositories.get(repoKey))?.acceptOutsideContributions !== false,
     accessFor: (claims) => accessFromClaims(store, claims),
   },
   policy: {
     protections: (repoKey) => store.repo(repoKey).protections.list(),
     defaultBranch: async (repoKey) => (await store.repositories.get(repoKey))?.defaultBranch,
     publicUrl: config.publicUrl,
+    // Absent policy means CI may push nothing: a capability still reaches pre_receive,
+    // and is refused there rather than being trusted.
+    ciPushPolicy: (repoKey) => ciPolicies.get(repoKey),
+    // Unwired, readers would be refused: the policy fails closed on purpose.
+    proposals: createProposalPolicy({ store, enroute, publicUrl: config.publicUrl }),
   },
   api: {
     deps: apiDeps,
@@ -178,6 +222,25 @@ export const app = createApp({
     publicUrl: config.publicUrl,
     now,
   },
+});
+
+// Job identity tokens (0047): discovery and JWKS are public by design — a third party
+// verifies a token offline against them. Both keys are published so a rotation does not
+// invalidate tokens minted minutes earlier.
+// The unauthenticated half of identity: passkey ceremonies, email sign-in, recovery and
+// the OIDC start/callback. It lives under /auth so no API route is reachable without a
+// credential.
+app.route("/auth", createIdentityPublicRouter(apiDeps));
+
+registerOidcRoutes(app, {
+  issuer: config.oidcProvider.issuer,
+  signingKeys: [config.oidcProvider.signingKey, config.oidcProvider.previousSigningKey].filter(
+    (key): key is string => typeof key === "string" && key.trim() !== "",
+  ),
+  store,
+  tokenSecret: config.tokenSecret,
+  isRevoked,
+  now,
 });
 
 void mergeQueue.start();

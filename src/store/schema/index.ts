@@ -6,4 +6,4 @@
  *
  * Bump it in the same commit that adds `NNNN-*.sql`.
  */
-export const EXPECTED_SCHEMA_VERSION = 1;
+export const EXPECTED_SCHEMA_VERSION = 5;

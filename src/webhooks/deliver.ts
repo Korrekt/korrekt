@@ -1,9 +1,11 @@
 /**
  * Webhook fan-out and delivery.
  *
- * Delivery is best effort and fire-and-forget from the request that caused it:
- * a slow subscriber must not slow down a push or an issue edit. Every attempt
- * is recorded so a failure can be inspected and replayed.
+ * Delivery never happens on the request that caused it: a slow subscriber must not slow
+ * down a push or an issue edit. Where the store offers leases, `emit` enqueues a durable
+ * row and a worker drains it with retries (0025); without them — the JSONL store tests use
+ * — it falls back to one best-effort attempt. Either way every attempt is recorded, so a
+ * failure can be inspected and replayed.
  */
 
 import { lookup } from "node:dns/promises";
@@ -11,12 +13,24 @@ import { isIP } from "node:net";
 
 import type {
   Actor,
+  LeaseQueue,
   RepositoryMeta,
   Store,
   WebhookDeliveryRecord,
   WebhookRecord,
 } from "../store/types";
-import { createWebhookSecretBox, type WebhookSecretBox } from "./secrets";
+import {
+  createMirrorCredentialBox,
+  createWebhookSecretBox,
+  type WebhookSecretBox,
+} from "./secrets";
+import {
+  createWebhookQueue,
+  type WebhookDrainResult,
+  type WebhookJob,
+  type WebhookQueue,
+} from "./queue";
+import { leasesOf } from "../delivery/lease";
 import { log } from "../lib/logger";
 
 const MAX_RESPONSE_BYTES = 4000;
@@ -33,6 +47,10 @@ export interface WebhookEventInput {
   /** Used by redelivery to send exactly the bytes that were sent before. */
   rawBody?: string;
   redeliveryOf?: string;
+  /** Stable GUID across retries; generated for a direct delivery that does not have one. */
+  deliveryId?: string;
+  /** 1-based attempt number when this delivery came from the queue. */
+  attempt?: number;
 }
 
 export interface WebhookDeliveryInput extends WebhookEventInput {
@@ -48,6 +66,13 @@ export interface WebhookDispatcher {
   validateUrl(raw: string): Promise<string | undefined>;
   /** Encrypts a signing secret, or undefined when no key is configured. */
   sealSecret(plaintext: string): Promise<string | undefined>;
+  /** Encrypts a push-mirror credential (D44), or undefined when no key is configured. */
+  sealMirrorCredential(plaintext: string): Promise<string | undefined>;
+  openMirrorCredential(ciphertext: string): Promise<string | undefined>;
+  /** The durable queue, present only when the store offers leases (0025). */
+  readonly queue?: WebhookQueue;
+  /** One worker pass. A no-op when the store has no leases. */
+  drain(limit?: number): Promise<WebhookDrainResult>;
 }
 
 export interface WebhookDispatcherOptions {
@@ -63,6 +88,24 @@ export interface WebhookDispatcherOptions {
    */
   now?: () => number;
   fetch?: typeof fetch;
+  /**
+   * The store's lease table. Normally discovered from the store; injectable so a test can
+   * drive the queue without a SQL store.
+   */
+  leases?: LeaseQueue;
+  /** Attempts before a delivery is abandoned. Six is about half an hour of backoff. */
+  maxAttempts?: number;
+  baseDelaySeconds?: number;
+  maxDelaySeconds?: number;
+  leaseSeconds?: number;
+  /**
+   * How often the worker runs when the store has leases. Defaults to 15 seconds, which is
+   * also the shortest backoff: a delivery attempted now is retried on the next pass rather
+   * than waiting for another event to wake the queue. `0` disables the timer (tests).
+   */
+  queueIntervalSeconds?: number;
+  /** Overrides the replica identity in lease rows; tests use it to model two replicas. */
+  queueOwner?: string;
 }
 
 function hashId(value: string): number {
@@ -200,6 +243,7 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
   const now = options.now ?? (() => Math.floor(Date.now() / 1000));
   const fetchImpl = options.fetch ?? fetch;
   const secrets: WebhookSecretBox = createWebhookSecretBox(options.secretKey);
+  const mirrorSecrets: WebhookSecretBox = createMirrorCredentialBox(options.secretKey);
 
   /**
    * Where a hook's deliveries and status live. A repository hook is scoped to its
@@ -278,36 +322,68 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
     }
   }
 
-  async function perform(input: WebhookDeliveryInput): Promise<WebhookDeliveryRecord> {
-    const { repo, webhook, group, event, action, actor, data, rawBody, redeliveryOf } = input;
-    const scope = scopeFor(repo, group);
-    const deliveryId = crypto.randomUUID();
-    const at = now();
-    const repoMeta = await store.repositories.get(repo);
-    if (!repoMeta) {
-      throw new Error(`unknown repository ${repo}`);
-    }
+  /**
+   * The bytes one event sends. Built once, before the delivery is queued, so every retry
+   * sends exactly what the first attempt sent: a receiver that deduplicates on
+   * `x-github-delivery` must not see a different body under the same GUID because the
+   * repository's description changed between attempts.
+   */
+  async function payloadFor(input: WebhookEventInput & { group?: string }): Promise<string> {
+    if (input.rawBody !== undefined) return input.rawBody;
+    const repoMeta = await store.repositories.get(input.repo);
+    if (!repoMeta) throw new Error(`unknown repository ${input.repo}`);
 
-    let body = rawBody;
-    if (body === undefined) {
-      const payload: Record<string, unknown> = {
-        ...(action ? { action } : {}),
-        ...(data ?? {}),
-        repository: repositoryJson(options.publicUrl, repoMeta),
-        // A group hook sees the same event, and the group is what it was installed for.
-        ...(group ? { organization: organizationJson(options.publicUrl, group) } : {}),
-      };
-      const sender = senderJson(actor);
-      if (sender) payload.sender = sender;
-      body = JSON.stringify(payload);
-    }
+    const payload: Record<string, unknown> = {
+      ...(input.action ? { action: input.action } : {}),
+      ...(input.data ?? {}),
+      repository: repositoryJson(options.publicUrl, repoMeta),
+      // A group hook sees the same event, and the group is what it was installed for.
+      ...(input.group ? { organization: organizationJson(options.publicUrl, input.group) } : {}),
+    };
+    const sender = senderJson(input.actor);
+    if (sender) payload.sender = sender;
+    return JSON.stringify(payload);
+  }
+
+  async function perform(input: WebhookDeliveryInput): Promise<WebhookDeliveryRecord> {
+    const {
+      repo,
+      webhook,
+      group,
+      event,
+      action,
+      actor,
+      data,
+      rawBody,
+      redeliveryOf,
+      attempt,
+    } = input;
+    const scope = scopeFor(repo, group);
+    // The GUID is stable across retries, so a receiver can deduplicate; the record id is
+    // per attempt, because the delivery log is a list of attempts and versions do not
+    // rewrite history here.
+    const deliveryId = input.deliveryId ?? crypto.randomUUID();
+    const recordId = attempt === undefined ? deliveryId : `${deliveryId}-${attempt}`;
+    const audit = {
+      ...(attempt !== undefined ? { deliveryId, attempt } : {}),
+    };
+    const at = now();
+    const body = await payloadFor({
+      repo,
+      event,
+      ...(group ? { group } : {}),
+      ...(action ? { action } : {}),
+      ...(actor ? { actor } : {}),
+      ...(data ? { data } : {}),
+      ...(rawBody !== undefined ? { rawBody } : {}),
+    });
 
     let secret: string | undefined;
     if (webhook.secretCiphertext !== "") {
       secret = await secrets.open(webhook.secretCiphertext);
       if (secret === undefined) {
         const failed: WebhookDeliveryRecord = {
-          id: deliveryId,
+          id: recordId,
           webhookId: webhook.id,
           event,
           ...(action ? { action } : {}),
@@ -318,6 +394,8 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
           responseBody: "",
           error: "signing secret could not be decrypted",
           ...(redeliveryOf ? { redeliveryOf } : {}),
+          permanent: true,
+          ...audit,
           createdAt: at,
           version: 1,
         };
@@ -332,7 +410,7 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
       url = new URL(webhook.url);
     } catch {
       const failed: WebhookDeliveryRecord = {
-        id: deliveryId,
+        id: recordId,
         webhookId: webhook.id,
         event,
         ...(action ? { action } : {}),
@@ -343,6 +421,8 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
         responseBody: "",
         error: "webhook URL is invalid",
         ...(redeliveryOf ? { redeliveryOf } : {}),
+        permanent: true,
+        ...audit,
         createdAt: at,
         version: 1,
       };
@@ -353,7 +433,7 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
     const refusal = await privateTargetReason(url, options.allowPrivate);
     if (refusal) {
       const failed: WebhookDeliveryRecord = {
-        id: deliveryId,
+        id: recordId,
         webhookId: webhook.id,
         event,
         ...(action ? { action } : {}),
@@ -364,6 +444,8 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
         responseBody: "",
         error: refusal,
         ...(redeliveryOf ? { redeliveryOf } : {}),
+        permanent: true,
+        ...audit,
         createdAt: at,
         version: 1,
       };
@@ -405,7 +487,7 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
 
     const completedAt = now();
     const record: WebhookDeliveryRecord = {
-      id: deliveryId,
+      id: recordId,
       webhookId: webhook.id,
       event,
       ...(action ? { action } : {}),
@@ -416,6 +498,7 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
       responseBody,
       ...(error ? { error } : {}),
       ...(redeliveryOf ? { redeliveryOf } : {}),
+      ...audit,
       createdAt: completedAt,
       version: 1,
     };
@@ -424,27 +507,159 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
     return record;
   }
 
-  return {
-    async emit(input) {
-      const wants = (hook: WebhookRecord) =>
-        hook.active &&
-        (hook.events.includes("*") || hook.events.includes(input.event));
+  const leases = options.leases ?? leasesOf(store);
+  const queue: WebhookQueue | undefined = leases
+    ? createWebhookQueue({
+        store,
+        leases,
+        deliver: (job) =>
+          perform({
+            repo: job.repo,
+            ...(job.group ? { group: job.group } : {}),
+            webhook: job.webhook,
+            event: job.event,
+            ...(job.action ? { action: job.action } : {}),
+            ...(job.actor ? { actor: job.actor } : {}),
+            ...(job.data ? { data: job.data } : {}),
+            ...(job.rawBody !== undefined ? { rawBody: job.rawBody } : {}),
+            ...(job.redeliveryOf ? { redeliveryOf: job.redeliveryOf } : {}),
+            deliveryId: job.deliveryId,
+            attempt: job.attempt,
+          }),
+        now,
+        ...(options.queueOwner ? { owner: options.queueOwner } : {}),
+        ...(options.maxAttempts !== undefined ? { maxAttempts: options.maxAttempts } : {}),
+        ...(options.baseDelaySeconds !== undefined
+          ? { baseDelaySeconds: options.baseDelaySeconds }
+          : {}),
+        ...(options.maxDelaySeconds !== undefined
+          ? { maxDelaySeconds: options.maxDelaySeconds }
+          : {}),
+        ...(options.leaseSeconds !== undefined
+          ? { leaseSeconds: options.leaseSeconds }
+          : {}),
+      })
+    : undefined;
 
-      for (const webhook of await store.repo(input.repo).webhooks.list()) {
-        if (!wants(webhook)) continue;
-        void perform({ ...input, webhook }).catch((error) => {
-          log.warn("webhook delivery failed", { webhook: webhook.id, error });
+  let draining: Promise<WebhookDrainResult> | undefined;
+  function drain(limit = 10): Promise<WebhookDrainResult> {
+    if (!queue) return Promise.resolve({ delivered: 0, retried: 0, failed: 0, dropped: 0 });
+    // One drain at a time per process. The lease is what makes two *replicas* safe; this
+    // stops one replica from spending its own attempts racing itself.
+    if (draining) return draining;
+    draining = queue
+      .drain(limit)
+      .finally(() => {
+        draining = undefined;
+      });
+    return draining;
+  }
+
+  const interval = options.queueIntervalSeconds ?? 15;
+  if (queue && interval > 0) {
+    const timer = setInterval(() => {
+      void drain().catch((error: unknown) => {
+        log.warn("webhook queue pass failed", { error });
+      });
+    }, interval * 1000);
+    timer.unref?.();
+  }
+
+  /** Jobs for every hook that wants this event, repository hooks first. */
+  async function fanout(input: WebhookEventInput): Promise<WebhookJob[]> {
+    const wants = (hook: WebhookRecord) =>
+      hook.active && (hook.events.includes("*") || hook.events.includes(input.event));
+
+    // The body is fixed here, before the row exists: a retry must send the bytes the first
+    // attempt signed, not a fresh rendering of whatever the repository says later.
+    const repositoryBody = await payloadFor(input);
+
+    const jobs: WebhookJob[] = [];
+    for (const webhook of await store.repo(input.repo).webhooks.list()) {
+      if (!wants(webhook)) continue;
+      jobs.push({
+        deliveryId: crypto.randomUUID(),
+        repo: input.repo,
+        webhookId: webhook.id,
+        event: input.event,
+        rawBody: repositoryBody,
+        ...(input.action ? { action: input.action } : {}),
+        ...(input.actor ? { actor: input.actor } : {}),
+        ...(input.data ? { data: input.data } : {}),
+        ...(input.redeliveryOf ? { redeliveryOf: input.redeliveryOf } : {}),
+      });
+    }
+
+    // A group hook receives every event from the repositories the group owns.
+    const owner = input.repo.split("/")[0]?.toLowerCase() ?? "";
+    const groupHooks = (await store.groupWebhooks.list()).filter(
+      (hook) => hook.group === owner && wants(hook),
+    );
+    if (groupHooks.length > 0) {
+      const groupBody = await payloadFor({ ...input, group: owner });
+      for (const hook of groupHooks) {
+        jobs.push({
+          deliveryId: crypto.randomUUID(),
+          repo: input.repo,
+          group: owner,
+          webhookId: hook.id,
+          event: input.event,
+          rawBody: groupBody,
+          ...(input.action ? { action: input.action } : {}),
+          ...(input.actor ? { actor: input.actor } : {}),
+          ...(input.data ? { data: input.data } : {}),
+          ...(input.redeliveryOf ? { redeliveryOf: input.redeliveryOf } : {}),
         });
       }
+    }
+    return jobs;
+  }
 
-      // A group hook receives every event from the repositories the group owns.
-      const owner = input.repo.split("/")[0]?.toLowerCase() ?? "";
-      for (const hook of await store.groupWebhooks.list()) {
-        if (hook.group !== owner || !wants(hook)) continue;
-        void perform({ ...input, webhook: hook, group: owner }).catch((error) => {
-          log.warn("group webhook delivery failed", { webhook: hook.id, group: owner, error });
-        });
-      }
+  const dispatcher: WebhookDispatcher = {
+    emit(input) {
+      // Deliberately returns before anything is written or sent: `emit` sits on the
+      // request path for a push, and a queue write is not something a push should wait for.
+      void (async () => {
+        const jobs = await fanout(input);
+        if (queue) {
+          for (const job of jobs) {
+            try {
+              await queue.enqueue(job);
+            } catch (error) {
+              // The event already happened; losing the queue row is logged rather than
+              // turned into a failed push or issue edit.
+              log.warn("could not queue webhook delivery", { repo: job.repo, error });
+            }
+          }
+          void drain().catch((error: unknown) => {
+            log.warn("webhook queue pass failed", { error });
+          });
+          return;
+        }
+
+        for (const job of jobs) {
+          const webhook = job.group
+            ? await store.groupWebhooks.get(job.webhookId)
+            : await store.repo(job.repo).webhooks.get(job.webhookId);
+          if (!webhook) continue;
+          void perform({
+            repo: job.repo,
+            ...(job.group ? { group: job.group } : {}),
+            webhook,
+            event: job.event,
+            ...(job.action ? { action: job.action } : {}),
+            ...(job.actor ? { actor: job.actor } : {}),
+            ...(job.data ? { data: job.data } : {}),
+            ...(job.rawBody !== undefined ? { rawBody: job.rawBody } : {}),
+            ...(job.redeliveryOf ? { redeliveryOf: job.redeliveryOf } : {}),
+            deliveryId: job.deliveryId,
+          }).catch((error) => {
+            log.warn("webhook delivery failed", { webhook: job.webhookId, error });
+          });
+        }
+      })().catch((error: unknown) => {
+        log.warn("webhook fan-out failed", { repo: input.repo, error });
+      });
     },
 
     deliver: perform,
@@ -464,5 +679,20 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
       if (!secrets.enabled) return undefined;
       return secrets.seal(plaintext);
     },
+
+    async sealMirrorCredential(plaintext) {
+      if (!mirrorSecrets.enabled) return undefined;
+      return mirrorSecrets.seal(plaintext);
+    },
+
+    async openMirrorCredential(ciphertext) {
+      if (!mirrorSecrets.enabled) return undefined;
+      return mirrorSecrets.open(ciphertext);
+    },
+
+    ...(queue ? { queue } : {}),
+    drain,
   };
+
+  return dispatcher;
 }

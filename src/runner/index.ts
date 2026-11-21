@@ -142,9 +142,16 @@ interface LeaseResponse {
   job: LeasedJob;
   lease_seconds: number;
   checkout: { url: string; sha: string; ref: string };
+  /**
+   * The job's own credential (0046). Everything the untrusted build can see uses this and
+   * not the worker's enrolment token: it names this job, expires with the job's timeout,
+   * and what it may push is decided by the repository's CI push policy.
+   */
+  capability?: { token: string; expires_at: string; job_id: string };
 }
 
-async function api(
+async function apiWith(
+  credential: string,
   repoKey: string,
   path: string,
   init: RequestInit = {},
@@ -152,11 +159,16 @@ async function api(
   return fetch(`${url}/api/v3/repos/${repoKey}${path}`, {
     ...init,
     headers: {
-      authorization: `Bearer ${token}`,
+      authorization: `Bearer ${credential}`,
       "user-agent": `korrekt-runner/1 ${runnerName}`,
       ...(init.headers as Record<string, string> | undefined),
     },
   });
+}
+
+/** The worker's own (enrolment) credential: lease and discovery only. */
+function api(repoKey: string, path: string, init: RequestInit = {}): Promise<Response> {
+  return apiWith(token, repoKey, path, init);
 }
 
 /**
@@ -279,9 +291,14 @@ async function nextLease(): Promise<{ repo: string; lease: LeaseResponse } | und
   return undefined;
 }
 
-async function sendLog(repoKey: string, jobId: string, chunk: string): Promise<void> {
+async function sendLog(
+  credential: string,
+  repoKey: string,
+  jobId: string,
+  chunk: string,
+): Promise<void> {
   if (!chunk) return;
-  await api(repoKey, `/runner/jobs/${jobId}/logs`, {
+  await apiWith(credential, repoKey, `/runner/jobs/${jobId}/logs`, {
     method: "POST",
     headers: { "content-type": "text/plain; charset=utf-8" },
     body: chunk,
@@ -293,11 +310,12 @@ async function sendLog(repoKey: string, jobId: string, chunk: string): Promise<v
  * "succeeded" locally while the server never heard it is worse than one that fails loudly.
  */
 async function complete(
+  credential: string,
   repoKey: string,
   jobId: string,
   body: { conclusion: string; exit_code?: number; error?: string },
 ): Promise<void> {
-  const response = await api(repoKey, `/runner/jobs/${jobId}/complete`, {
+  const response = await apiWith(credential, repoKey, `/runner/jobs/${jobId}/complete`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -308,9 +326,11 @@ async function complete(
 }
 
 /** Keeps the lease alive while a slow step runs; the server reclaims the job otherwise. */
-function startHeartbeat(repoKey: string, jobId: string): () => void {
+function startHeartbeat(credential: string, repoKey: string, jobId: string): () => void {
   const timer = setInterval(() => {
-    void api(repoKey, `/runner/jobs/${jobId}/heartbeat`, { method: "POST" }).catch(() => undefined);
+    void apiWith(credential, repoKey, `/runner/jobs/${jobId}/heartbeat`, {
+      method: "POST",
+    }).catch(() => undefined);
   }, 30_000);
   timer.unref?.();
   return () => clearInterval(timer);
@@ -332,8 +352,10 @@ async function prepareWorkspace(leaseResponse: LeaseResponse): Promise<string> {
   const target = cloneBase
     ? leaseResponse.checkout.url.replace(/^[a-z]+:\/\/[^/]+/i, cloneBase)
     : leaseResponse.checkout.url;
-  // Basic credentials with a token as the password: the same shape a person uses.
-  const checkoutUrl = target.replace("://", `://x-access-token:${token}@`);
+  // The job's capability, not the worker's token: the checkout is inside the untrusted
+  // process, and the credential it can copy from `.git/config` must name one job (0046).
+  const credential = leaseResponse.capability?.token ?? token;
+  const checkoutUrl = target.replace("://", `://x-access-token:${credential}@`);
   await Bun.$`git clone --quiet --no-checkout ${checkoutUrl} ${workspace}`.quiet();
   await Bun.$`git -C ${workspace} checkout --quiet ${leaseResponse.checkout.sha}`.quiet();
   return workspace;
@@ -349,6 +371,7 @@ async function runStep(
   job: LeasedJob,
   step: { run: string; name?: string },
   workspace: string,
+  credential: string,
   onOutput: (chunk: string) => void,
 ): Promise<number> {
   const args = ["run", "--rm", "-v", `${workspace}:/workspace`, "-w", "/workspace"];
@@ -360,6 +383,12 @@ async function runStep(
     `KORREKT_REF=${job.ref}`,
     "-e",
     `KORREKT_REPO=${repoKey}`,
+    // The job credential and where to exchange it for an OIDC token (0046, 0047). A step
+    // pushes with the first and authenticates to a vault or cloud with the second.
+    "-e",
+    `KORREKT_CAPABILITY=${credential}`,
+    "-e",
+    `KORREKT_OIDC_TOKEN_URL=${url}/.well-known/ci/token`,
     // Tools behave better when they know they are in CI; every other forge sets this.
     "-e",
     "CI=true",
@@ -396,6 +425,7 @@ async function runStep(
  * repository, not a build output.
  */
 async function uploadArtifacts(
+  credential: string,
   repoKey: string,
   job: LeasedJob,
   workspace: string,
@@ -433,11 +463,16 @@ async function uploadArtifacts(
     }
 
     const zip = createZip(entries);
-    const response = await api(repoKey, `/runner/jobs/${job.id}/artifacts?name=${encodeURIComponent(declared)}`, {
-      method: "POST",
-      headers: { "content-type": "application/zip" },
-      body: zip.buffer as ArrayBuffer,
-    });
+    const response = await apiWith(
+      credential,
+      repoKey,
+      `/runner/jobs/${job.id}/artifacts?name=${encodeURIComponent(declared)}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/zip" },
+        body: zip.buffer as ArrayBuffer,
+      },
+    );
     if (!response.ok) {
       onOutput(`artifact ${declared}: upload failed (${response.status})\n`);
       continue;
@@ -451,7 +486,9 @@ async function uploadArtifacts(
 async function runJob(repoKey: string, leaseResponse: LeaseResponse): Promise<boolean> {
   let reported = false;
   const { job } = leaseResponse;
-  const stopHeartbeat = startHeartbeat(repoKey, job.id);
+  // The job's capability is what the build sees; the enrolment token only leases (0046).
+  const jobCredential = leaseResponse.capability?.token ?? token;
+  const stopHeartbeat = startHeartbeat(jobCredential, repoKey, job.id);
   let workspace: string | undefined;
   let buffered = "";
 
@@ -462,7 +499,9 @@ async function runJob(repoKey: string, leaseResponse: LeaseResponse): Promise<bo
     if (!buffered) return pending;
     const chunk = buffered;
     buffered = "";
-    pending = pending.then(() => sendLog(repoKey, job.id, chunk).catch(() => undefined));
+    pending = pending.then(() =>
+      sendLog(jobCredential, repoKey, job.id, chunk).catch(() => undefined),
+    );
     return pending;
   };
 
@@ -484,11 +523,11 @@ async function runJob(repoKey: string, leaseResponse: LeaseResponse): Promise<bo
         throw new Error(`timed out after ${job.timeout_seconds}s`);
       }
       onOutput(`\n$ ${step.name ?? `step ${index + 1}`}\n`);
-      const exitCode = await runStep(repoKey, job, step, workspace, onOutput);
+      const exitCode = await runStep(repoKey, job, step, workspace, jobCredential, onOutput);
       if (exitCode !== 0) {
         await flush();
         reported = true;
-        await complete(repoKey, job.id, {
+        await complete(jobCredential, repoKey, job.id, {
           conclusion: "failure",
           exit_code: exitCode,
           error: `step ${index + 1} exited ${exitCode}`,
@@ -499,15 +538,17 @@ async function runJob(repoKey: string, leaseResponse: LeaseResponse): Promise<bo
 
     if (job.artifacts.length > 0) {
       onOutput("\n$ collect artifacts\n");
-      await uploadArtifacts(repoKey, job, workspace, onOutput).catch((error: unknown) => {
-        // A failed upload must not turn a passing build into a failing one.
-        onOutput(`artifact upload failed: ${(error as Error).message}\n`);
-      });
+      await uploadArtifacts(jobCredential, repoKey, job, workspace, onOutput).catch(
+        (error: unknown) => {
+          // A failed upload must not turn a passing build into a failing one.
+          onOutput(`artifact upload failed: ${(error as Error).message}\n`);
+        },
+      );
     }
 
     await flush();
     reported = true;
-    await complete(repoKey, job.id, { conclusion: "success", exit_code: 0 });
+    await complete(jobCredential, repoKey, job.id, { conclusion: "success", exit_code: 0 });
     return true;
   } catch (error) {
     const message = (error as Error).message;
@@ -515,7 +556,10 @@ async function runJob(repoKey: string, leaseResponse: LeaseResponse): Promise<bo
     if (!reported) {
       onOutput(`\nrunner error: ${message}\n`);
       await flush();
-      await complete(repoKey, job.id, { conclusion: "failure", error: message.slice(0, 500) }).catch(
+      await complete(jobCredential, repoKey, job.id, {
+        conclusion: "failure",
+        error: message.slice(0, 500),
+      }).catch(
         (reportError: unknown) =>
           console.error(`could not report the failure: ${(reportError as Error).message}`),
       );

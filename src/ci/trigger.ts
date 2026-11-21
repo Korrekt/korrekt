@@ -13,6 +13,7 @@
  */
 
 import type { ApiDeps } from "../api/v3/helpers";
+import { dismissOnPush } from "../policy/approval-rules";
 import { log } from "../lib/logger";
 import type { RepoStore, RunRecord } from "../store/types";
 import { BUILD_TARGETS } from "./config";
@@ -238,6 +239,29 @@ export function createPushTrigger(deps: ApiDeps): (input: PushTriggerInput) => P
     if (!input.after || !input.ref.startsWith("refs/heads/")) return;
 
     try {
+      const store = deps.store.repo(input.repoKey);
+      const branch = input.ref.replace(/^refs\/heads\//, "");
+      const pull = (await store.pulls.list()).find(
+        (candidate) => candidate.state === "open" && candidate.headRef === branch,
+      );
+
+      // A push is the only way a head branch moves, so `synchronize` happens here
+      // whether or not a pipeline exists. Targeted dismissal (0037) keeps the
+      // approvals whose paths the push did not touch and drops the rest; a missed
+      // dismissal only fails closed, because a satisfaction from an older head is
+      // not counted for the current one.
+      if (pull) {
+        const previous = pull.headSha;
+        await moveHead(store, pull.id, input.after, deps.now());
+        await dismissOnPush(deps, input.repoKey, pull, previous, input.after).catch((error) => {
+          log.warn("could not dismiss stale approvals", {
+            repo: input.repoKey,
+            pull: pull.number,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
+      }
+
       const found = await loadPipelineAt(deps, input.repoKey, input.after);
       if (found.kind !== "parsed") {
         // A missing pipeline is the normal case; only a broken one is worth a line.
@@ -250,24 +274,15 @@ export function createPushTrigger(deps: ApiDeps): (input: PushTriggerInput) => P
         return;
       }
 
-      const store = deps.store.repo(input.repoKey);
-      const branch = input.ref.replace(/^refs\/heads\//, "");
-
       // A pull request in another repository can name this one's branch as its head. Those
       // heads move here, and the pull lives over there, so the scan is across repositories
       // rather than inside this one.
       await moveForeignHeads(deps, input.repoKey, branch, input.after);
 
-      const pull = (await store.pulls.list()).find(
-        (candidate) => candidate.state === "open" && candidate.headRef === branch,
-      );
-
       // A branch with an open pull request is tested as that pull request, once: two runs of
       // one pipeline on one commit report under the same check names and race to overwrite
-      // each other, and the pull request is the thing a reviewer gates on. This is also
-      // where `synchronize` happens — a push is the only way a head branch moves.
+      // each other, and the pull request is the thing a reviewer gates on.
       if (pull && found.pipeline.builds?.pull_request === BUILD_TARGETS.pull_request) {
-        await moveHead(store, pull.id, input.after, deps.now());
         await startPullRequestRun(deps, {
           repoKey: input.repoKey,
           number: pull.number,

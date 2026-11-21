@@ -13,8 +13,10 @@
  */
 
 import {
+  isJobCapabilityClaim,
   isRunnerClaim,
   mintToken,
+  type JobCapabilityClaim,
   type RunnerClaim,
   type TokenClaims,
 } from "../enroute/hooks/token";
@@ -22,7 +24,14 @@ import {
 export type RunnerScope =
   /** An ordinary person token, which keeps every permission it had before D43. */
   | { kind: "person" }
-  | { kind: "runner"; repo: string }
+  /**
+   * A scoped worker credential. A CI job's capability (0046) is the same scope with a
+   * narrower bound: `capability` names the one job it may act for, while the repository is
+   * all an ordinary runner token (D43) knows. Keeping one kind is deliberate — every
+   * helper that already refuses a runner on a person's route keeps refusing a capability,
+   * so a route cannot widen one by forgetting the other exists.
+   */
+  | { kind: "runner"; repo: string; capability?: JobCapabilityClaim }
   /**
    * A claim `verifyToken` should already have refused. It is carried rather than thrown
    * away so a caller that skipped verification cannot treat a broken claim as a person.
@@ -30,12 +39,25 @@ export type RunnerScope =
   | { kind: "invalid" };
 
 export function runnerScopeOf(
-  claims: Pick<TokenClaims, "runner"> | null | undefined,
+  claims: Pick<TokenClaims, "runner" | "capability"> | null | undefined,
 ): RunnerScope {
+  const capability = claims?.capability;
+  if (capability !== undefined) {
+    if (!isJobCapabilityClaim(capability)) return { kind: "invalid" };
+    return { kind: "runner", repo: capability.repo, capability };
+  }
+
   const runner = claims?.runner;
   if (runner === undefined) return { kind: "person" };
   if (!isRunnerClaim(runner)) return { kind: "invalid" };
   return { kind: "runner", repo: runner.repo };
+}
+
+/** The job a capability is bound to, or `undefined` for a person or an ordinary runner. */
+export function capabilityOf(
+  scope: RunnerScope,
+): JobCapabilityClaim | undefined {
+  return scope.kind === "runner" ? scope.capability : undefined;
 }
 
 /** A credential per machine, not per fleet: long enough to be useful, short enough to retire. */
@@ -122,6 +144,41 @@ export function runnerProtocolPath(method: string, path: string, repo: string): 
     return true;
   }
   return false;
+}
+
+/**
+ * The REST a job capability may reach: its own job's lease and report calls, and nothing
+ * else — not the lease (that is the worker's own credential), not another job in the same
+ * repository, and nothing outside the repository at all.
+ */
+export function capabilityProtocolPath(
+  method: string,
+  path: string,
+  repo: string,
+  jobId: string,
+): boolean {
+  const bare = path.replace(/^\/api\/v3(?=\/|$)/, "");
+  const match = /^\/repos\/([^/]+)\/([^/]+)\/runner(?:\/(.*))?$/.exec(bare);
+  if (!match) return false;
+
+  let owner: string;
+  let name: string;
+  try {
+    owner = decodeURIComponent(match[1] ?? "");
+    name = decodeURIComponent(match[2] ?? "");
+  } catch {
+    return false;
+  }
+  if (`${owner}/${name}` !== repo) return false;
+
+  if (method !== "POST") return false;
+  const rest = match[3] ?? "";
+  return (
+    rest === `jobs/${jobId}/heartbeat` ||
+    rest === `jobs/${jobId}/logs` ||
+    rest === `jobs/${jobId}/complete` ||
+    rest === `jobs/${jobId}/artifacts`
+  );
 }
 
 /** The refusal a runner credential gets anywhere but the runner protocol (D43). */

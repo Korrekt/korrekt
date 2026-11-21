@@ -35,6 +35,20 @@ export interface MirrorRefChange {
   change: "updated" | "deleted";
 }
 
+/**
+ * One ref a push mirror sends (D44). The list is always explicit: which refs leave a
+ * repository is a decision, and a default would make it silently.
+ *
+ * An empty `source` would mean "delete `destination` on the remote", which is refused:
+ * pushing a mirror is about content, not about erasing somebody else's refs.
+ */
+export interface MirrorRefSpec {
+  /** Fully qualified local ref, e.g. `refs/heads/main`. */
+  source: string;
+  /** Fully qualified ref on the remote; defaults to `source`. */
+  destination?: string;
+}
+
 /** A ref Enroute refused during a fetch, with its own words (D44: one bad ref is not the whole mirror). */
 export interface MirrorRefRejection {
   ref: string;
@@ -63,17 +77,37 @@ export interface MirrorRunRecord {
 }
 
 /**
- * A pull mirror (D44): the upstream is the source of truth for the prefixes it names, and
- * clients may not push here. Absent means the repository is an ordinary one.
+ * A mirror (D44). A pull mirror makes the upstream the source of truth for the prefixes
+ * it names and makes clients read-only; a push mirror sends an explicit ref list to the
+ * upstream and leaves this repository writable. Absent means the repository is ordinary.
+ *
+ * `direction` is optional so that records written before push mirrors existed keep the
+ * only behaviour they could have had: pull.
  */
 export interface MirrorRecord {
   /** Smart HTTP git URL, e.g. `https://github.com/acme/widgets.git`. */
   upstream: string;
-  /** Ref name prefixes to mirror, each starting with `refs/`. Never empty. */
+  /** Absent means pull, which is what every pre-existing record is. */
+  direction?: "pull" | "push";
+  /** Pull: ref name prefixes to mirror, each starting with `refs/`. Empty for a push mirror. */
   prefixes: string[];
+  /** Push: the explicit refs to send. Never empty for a push mirror. */
+  refs?: MirrorRefSpec[];
+  /**
+   * Push: send even when the remote holds commits this repository does not. Off unless an
+   * operator set it explicitly, because it is the flag that discards remote history (D44).
+   */
+  force?: boolean;
   /** Seconds between attempts, measured from the last attempt's start. */
   intervalSeconds: number;
+  /** Pull credentials. Still on the record because a fetch needs them per call (D44). */
   credentials?: MirrorCredentials;
+  /**
+   * Push credentials, encrypted with the deployment's secret key. A write credential to
+   * somebody else's server is among the most sensitive values here, so unlike the pull
+   * shape it is never stored in plaintext and never leaves in an API response.
+   */
+  credentialsCiphertext?: string;
   createdBy: Actor;
   createdAt: number;
   updatedAt: number;
@@ -97,6 +131,14 @@ export interface RepositoryMeta extends Versioned {
   createdBy: Actor;
   /** Pull mirror configuration (D44). It rides on the repository record, so there is one place a mirror can be. */
   mirror?: MirrorRecord;
+  /**
+   * Whether someone with read but no write may open a proposal branch (0051).
+   *
+   * Absent means on: 0052 settles the default for a repository that has never been asked,
+   * and it is the same answer `acceptsContributions` gives for a repository Korrekt has no
+   * record of at all. Only an explicit `false` closes the door.
+   */
+  acceptOutsideContributions?: boolean;
 }
 
 export interface IssueRecord extends Versioned {
@@ -162,6 +204,14 @@ export interface PullRecord extends Versioned {
   closedAt?: number;
   createdAt: number;
   updatedAt: number;
+  /**
+   * When the head branch last moved, for a branch that lives here (0053).
+   *
+   * `updatedAt` is also touched by a title edit, so it cannot answer "was this pushed in
+   * the last ninety days". Absent on a pull request whose head is somebody else's branch:
+   * its pushes land in another repository and are recorded there.
+   */
+  lastPushAt?: number;
 }
 
 export type ReviewState = "approved" | "changes_requested" | "commented";
@@ -174,6 +224,13 @@ export interface ReviewRecord extends Versioned {
   /** The head the review saw. A later push makes it stale. */
   commitId: string;
   submittedAt: number;
+  /**
+   * Which requirement an approval satisfies (0030): `floor`, or `rule:<id>`.
+   *
+   * Absent on records written before capacities existed, and on reviews that are
+   * not approvals. It is a Korrekt extension: the GitHub review shape ignores it.
+   */
+  capacity?: string;
 }
 
 export interface ReviewCommentRecord extends Versioned {
@@ -594,6 +651,16 @@ export interface WebhookDeliveryRecord extends Versioned {
   responseBody: string;
   error?: string;
   redeliveryOf?: string;
+  /** The stable delivery GUID shared by every attempt of one queued delivery. */
+  deliveryId?: string;
+  /** 1-based attempt number; absent for a single direct delivery. */
+  attempt?: number;
+  /**
+   * A refusal retrying cannot fix: an SSRF rejection, an invalid URL, an undecryptable
+   * secret, or a 4xx that is not 408/429. The queue stops instead of spending its cap on
+   * a request the receiver has already answered.
+   */
+  permanent?: boolean;
   createdAt: number;
 }
 
@@ -685,8 +752,11 @@ export type AuditAction =
   | "repo.delete"
   | "protection.update"
   | "protection.delete"
+  | "approval_rules.update"
+  | "approval_rules.delete"
   | "mirror.update"
   | "mirror.fetch"
+  | "mirror.push"
   | "pull.merge"
   | "review.submit"
   | "issue.delete"
@@ -704,7 +774,15 @@ export type AuditAction =
   | "webhook.update"
   | "webhook.delete"
   | "webhook.redeliver"
-  | "admin.revoke";
+  | "admin.revoke"
+  | "session.settings"
+  | "passkey.register"
+  | "passkey.delete"
+  | "identity.email_code"
+  | "identity.recovery"
+  | "identity.provider"
+  | "identity.settings"
+  | "identity.link";
 
 /**
  * One audit record. Immutable, append-only, never rewritten: `version` is always 1.
@@ -746,6 +824,68 @@ export interface OutboxRecord extends Versioned {
   about?: string;
 }
 
+/** One queued unit of work claimed under a lease (0007, 0025, 0040). */
+export interface LeaseEntry {
+  id: string;
+  kind: string;
+  scope: string;
+  payload: string;
+  state: string;
+  leaseOwner: string | null;
+  leaseExpiresAt: number | null;
+  attempts: number;
+  dedupeKey: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface LeaseEnqueueInput {
+  kind: string;
+  scope?: string;
+  /** Opaque to the store: a delivery keeps its own job JSON here. */
+  payload: string;
+  /** Defaults to `queued`. */
+  state?: string;
+  dedupeKey?: string;
+  id?: string;
+  now?: number;
+}
+
+export interface LeaseClaimOptions {
+  kind: string;
+  owner: string;
+  now?: number;
+  ttlSeconds?: number;
+  /** Only rows in this state are claimed. Defaults to `queued`. */
+  state?: string;
+  scope?: string;
+}
+
+/**
+ * The lease API the queues need, named structurally so a JSONL-only test store can leave
+ * it out and a SQL store satisfies it without either importing the other.
+ *
+ * Claiming is a conditional UPDATE on the store side, not read-then-write: two replicas
+ * that race for a row both run it and exactly one wins (0026).
+ */
+export interface LeaseQueue {
+  enqueue(input: LeaseEnqueueInput): Promise<LeaseEntry>;
+  claim(options: LeaseClaimOptions): Promise<LeaseEntry | undefined>;
+  renew(
+    id: string,
+    owner: string,
+    options?: { now?: number; ttlSeconds?: number },
+  ): Promise<boolean>;
+  release(
+    id: string,
+    owner: string,
+    options?: { state?: string; now?: number },
+  ): Promise<boolean>;
+  reap(options?: { now?: number; kind?: string; state?: string }): Promise<number>;
+  list(filter?: { kind?: string; scope?: string; state?: string }): Promise<LeaseEntry[]>;
+  get(id: string): Promise<LeaseEntry | undefined>;
+}
+
 export interface Store {
   readonly repositories: Collection<RepositoryMeta>;
   readonly revocations: Collection<RevocationRecord>;
@@ -761,6 +901,11 @@ export interface Store {
   readonly follows: Collection<FollowRecord>;
   readonly groupWebhooks: Collection<GroupWebhookRecord>;
   readonly groupWebhookDeliveries: Collection<GroupWebhookDeliveryRecord>;
+  /**
+   * Queue entries claimed under a lease (0025 webhooks, 0040 mail). Absent on the JSONL
+   * store tests use, which is what keeps those tests from needing a schema migration.
+   */
+  readonly leases?: LeaseQueue;
   /** Directory for uploaded avatars, created on demand. */
   avatarDir(): string;
   repo(key: string): RepoStore;

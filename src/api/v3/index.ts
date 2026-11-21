@@ -12,6 +12,9 @@ import {
 import { registerGitDataRoutes, registerContentsRoutes } from "./git-data";
 import { registerIssueRoutes } from "./issues";
 import { registerPullRoutes } from "./pulls";
+import { registerApprovalRuleRoutes } from "./approval-rules";
+import { registerIdentityRoutes } from "./identity";
+import { registerProposalRoutes } from "./proposals";
 import { registerProtectionRoutes } from "./protection";
 import { registerNotificationRoutes } from "./notifications";
 import { registerSearchRoutes } from "./search";
@@ -116,10 +119,13 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   registerTeamRoutes(api, deps);
   registerRunRoutes(api, deps);
   registerProtectionRoutes(api, deps);
+  registerApprovalRuleRoutes(api, deps);
   registerGitDataRoutes(api, deps);
   registerContentsRoutes(api, deps);
   registerIssueRoutes(api, deps);
   registerPullRoutes(api, deps);
+  registerProposalRoutes(api, deps);
+  registerIdentityRoutes(api, deps);
   registerNotificationRoutes(api, deps);
   registerSearchRoutes(api, deps);
   registerReleaseRoutes(api, deps);

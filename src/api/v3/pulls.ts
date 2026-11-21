@@ -5,12 +5,30 @@ import { notify } from "../../policy/notifications";
 import { pullPayload, reviewPayload } from "../../webhooks/payloads";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import { unifiedDiff } from "../../lib/diff";
-import { MergeRefused, squashMerge } from "../../policy/merge";
+import { MergeRefused, approvalRefusal, squashMerge } from "../../policy/merge";
 import { createPushTrigger, createPullRequestTrigger } from "../../ci/trigger";
 import { evaluateApprovals, type ApprovalRequirement } from "../../policy/approvals";
+import {
+  approvalStoreFor,
+  chooseCapacity,
+  evaluateApprovalRules,
+  evaluatePullApprovals,
+  isEligibleFor,
+  loadTeamLookup,
+  pullChangedPaths,
+  FLOOR_CAPACITY,
+  type RequirementState,
+} from "../../policy/approval-rules";
 import type { Access } from "../../policy/access";
 import type { TokenClaims } from "../../enroute/hooks/token";
 import { unsatisfiedChecks } from "../../policy/checks";
+import {
+  acceptsContributions,
+  deleteProposalBranch,
+  isProposalRef,
+  proposalOwner,
+  proposalRef,
+} from "../../policy/proposals";
 import { ConflictError } from "../../store/jsonl";
 import type {
   Actor,
@@ -234,6 +252,73 @@ async function findPull(
   return await repo.pulls.get(String(number));
 }
 
+/**
+ * Which requirement an approval answers (0030).
+ *
+ * A caller may name one (`capacity`, or `approving_as` for the UI); otherwise the
+ * first unmet requirement the approver is eligible for is chosen, then the floor.
+ * The choice is refused when the named requirement does not apply or the person
+ * cannot satisfy it, because a capacity nobody is eligible for is a silent no-op.
+ */
+async function reviewCapacity(
+  deps: ApiDeps,
+  key: string,
+  pull: PullRecord,
+  login: string,
+  requested: string | undefined,
+): Promise<
+  { ok: true; capacity?: string; ruleId?: string } | { ok: false; message: string }
+> {
+  const store = approvalStoreFor(deps);
+  if (!store) return { ok: true };
+
+  const rules = await store.loadRules(key);
+  const team = await loadTeamLookup(deps.store, rules);
+  const satisfactions = await store.listSatisfactions(key, pull.number);
+  const changed = await pullChangedPaths(deps, key, pull).catch(() => ({
+    paths: [] as string[],
+    truncated: true,
+  }));
+  const evaluation = evaluateApprovalRules({
+    rules,
+    changedPaths: changed.paths,
+    truncated: changed.truncated,
+    satisfactions,
+    headSha: pull.headSha,
+    team,
+    viewer: login,
+  });
+
+  if (requested !== undefined) {
+    const requirement = evaluation.requirements.find(
+      (candidate) => candidate.key === requested,
+    );
+    if (!requirement) {
+      return { ok: false, message: "That requirement does not apply to this pull request." };
+    }
+    if (!isEligibleFor(requirement, login, team)) {
+      return {
+        ok: false,
+        message: `You are not eligible to approve as ${requirement.label}.`,
+      };
+    }
+    return {
+      ok: true,
+      capacity: requirement.key,
+      ...(requirement.ruleId ? { ruleId: requirement.ruleId } : {}),
+    };
+  }
+
+  const chosen = chooseCapacity(evaluation, login, team);
+  return chosen
+    ? {
+        ok: true,
+        capacity: chosen.key,
+        ...(chosen.ruleId ? { ruleId: chosen.ruleId } : {}),
+      }
+    : { ok: true, capacity: FLOOR_CAPACITY };
+}
+
 async function mutatePull(
   repo: RepoStore,
   number: number,
@@ -390,11 +475,35 @@ async function protectionFor(
   repo: RepoStore,
   refname: string,
 ): Promise<ProtectionRecord | undefined> {
+  // 0050: protection rules never match `pr/*`. A `refs/heads/*` rule is written for the
+  // branches a maintainer pushes to, and swallowing proposal branches with it would block
+  // the merge that deletes them (0056) and the direct push a maintainer may make (0055).
+  if (isProposalRef(refname)) return undefined;
   return (await repo.protections.list()).find((rule) =>
     rule.pattern.endsWith("*")
       ? refname.startsWith(rule.pattern.slice(0, -1))
       : rule.pattern === refname,
   );
+}
+
+/**
+ * Whether this caller may open the pull request for its own proposal branch (0049).
+ *
+ * A contributor has no write on the repository, so the ordinary "the branch is yours
+ * because the repository is" test refuses the one route 0049 keeps for them. The branch
+ * namespace is the permission: `pr/<login>/…` is the caller's, which is what
+ * `post_receive` opened the draft from in the first place. The draft is created there
+ * best effort, so this route is also the way back when that call never arrived.
+ */
+function mayOpenProposal(
+  meta: { key: string; acceptOutsideContributions?: boolean },
+  login: string,
+  headRepo: string,
+  ref: string,
+): boolean {
+  if (headRepo !== meta.key) return false;
+  const owner = proposalOwner(proposalRef(ref));
+  return owner !== undefined && owner === login && acceptsContributions(meta);
 }
 
 async function mergeability(
@@ -406,7 +515,7 @@ async function mergeability(
   mergeable: boolean;
   state: string;
   message: string;
-  requirements: ApprovalRequirement[];
+  requirements: Array<ApprovalRequirement | RequirementState>;
 }> {
   if (pull.state !== "open") {
     return {
@@ -450,19 +559,39 @@ async function mergeability(
   }
 
   const rule = await protectionFor(repo, `refs/heads/${pull.baseRef}`);
-  const evaluation = await evaluateApprovals({
-    rule,
-    pull,
-    reviews: await repo.reviews.list(),
-    team: (id) => deps.store.teams.get(id),
-  });
-  if (!evaluation.satisfied) {
-    return {
-      mergeable: false,
-      state: "blocked",
-      message: evaluation.message,
-      requirements: evaluation.requirements,
-    };
+
+  // The per-path rule set (0034) is the model when the deployment has one. The
+  // legacy branch rule remains the answer for an installation that has not
+  // turned approval rules on, so no repository loses its gate on upgrade.
+  const approval = await evaluatePullApprovals(deps, key, pull);
+  let requirements: Array<ApprovalRequirement | RequirementState>;
+  if (approval) {
+    requirements = approval.requirements;
+    const refusal = approvalRefusal(approval);
+    if (refusal) {
+      return {
+        mergeable: false,
+        state: "blocked",
+        message: refusal.message,
+        requirements,
+      };
+    }
+  } else {
+    const evaluation = await evaluateApprovals({
+      rule,
+      pull,
+      reviews: await repo.reviews.list(),
+      team: (id) => deps.store.teams.get(id),
+    });
+    requirements = evaluation.requirements;
+    if (!evaluation.satisfied) {
+      return {
+        mergeable: false,
+        state: "blocked",
+        message: evaluation.message,
+        requirements,
+      };
+    }
   }
 
   // Required checks (D38) are as much a gate as a review, and a check with no result at
@@ -481,7 +610,7 @@ async function mergeability(
         unsatisfied.length === 1
           ? `Required check “${unsatisfied[0]}” has not passed on ${actualHead.slice(0, 7)}`
           : `Required checks have not passed: ${unsatisfied.join(", ")}`,
-      requirements: evaluation.requirements,
+      requirements,
     };
   }
 
@@ -489,7 +618,7 @@ async function mergeability(
     mergeable: true,
     state: "clean",
     message: "Ready to merge",
-    requirements: evaluation.requirements,
+    requirements,
   };
 }
 
@@ -716,7 +845,15 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     // An unqualified head is a branch of this repository, so the write check needs no ref read
     // and a caller who cannot write here is refused before anything is looked up — the same
     // answer, in the same order, as when this route required write to load the repository.
-    if (!headRaw.includes(":") && !canWrite(await accessOf(c), loaded.key)) {
+    // 0049 is the exception: a contributor's own `pr/<login>/…` branch is theirs to propose.
+    const rawBranch = headRaw.includes(":") ? headRaw.slice(headRaw.indexOf(":") + 1) : headRaw;
+    const rawHeadOwner = headRaw.includes(":")
+      ? headRaw.slice(0, headRaw.indexOf(":"))
+      : ownerOf(loaded.key);
+    const rawIsProposal =
+      rawHeadOwner === ownerOf(loaded.key) &&
+      mayOpenProposal(loaded.meta, loaded.claims.login, loaded.key, rawBranch);
+    if (!headRaw.includes(":") && !canWrite(await accessOf(c), loaded.key) && !rawIsProposal) {
       return forbidden(c, "You do not have write access to this repository.", "push");
     }
 
@@ -734,7 +871,10 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (head.ref === baseRef && !crossRepository) {
       return unprocessable(c, "A pull request needs two different branches.");
     }
-    if (!canWrite(await accessOf(c), head.repoKey)) {
+    if (
+      !canWrite(await accessOf(c), head.repoKey) &&
+      !mayOpenProposal(loaded.meta, loaded.claims.login, head.repoKey, head.ref)
+    ) {
       return forbidden(
         c,
         crossRepository
@@ -742,6 +882,22 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
           : "You do not have write access to this repository.",
         "push",
       );
+    }
+
+    // 0054: a proposal branch and its pull request are 1:1. The draft normally exists
+    // already; if one is open, this is the second pull request 0054 forbids rather than a
+    // request to update it.
+    const proposalHead = head.repoKey === loaded.key && isProposalRef(`refs/heads/${head.ref}`);
+    if (proposalHead) {
+      const existing = (await deps.store.repo(loaded.key).pulls.list()).find(
+        (candidate) => candidate.state === "open" && candidate.headRef === head.ref,
+      );
+      if (existing) {
+        return unprocessable(
+          c,
+          `A pull request already exists for this branch: ${htmlUrl(deps, `/${loaded.key}/pull/${existing.number}`)}.`,
+        );
+      }
     }
 
     const baseSha = await branchSha(deps, loaded.key, baseRef);
@@ -774,7 +930,9 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       title,
       body: typeof body.body === "string" ? body.body : "",
       state: "open",
-      draft: body.draft === true,
+      // 0054: a proposal starts as a draft however it was opened — the first push usually
+      // makes it, and a person who makes it by hand is working on the same branch.
+      draft: body.draft === true || proposalHead,
       author: actor,
       headRef: head.ref,
       headSha: head.sha,
@@ -784,6 +942,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       baseSha,
       createdAt: now,
       updatedAt: now,
+      ...(proposalHead ? { lastPushAt: now } : {}),
     };
     await repo.pulls.put(pull, 0);
     deps.webhooks?.emit({
@@ -900,6 +1059,18 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (current.state === "merged" && body.state === "open") {
       return unprocessable(c, "A merged pull request cannot be reopened.");
     }
+    // 0056: closing a proposal deletes its branch, so there is nothing left to reopen.
+    // The conversation stays; a new push of the branch name opens a fresh draft.
+    if (
+      current.state === "closed" &&
+      body.state === "open" &&
+      isProposalRef(`refs/heads/${current.headRef}`)
+    ) {
+      return unprocessable(
+        c,
+        "A closed proposal cannot be reopened; push the branch again to open a new one.",
+      );
+    }
 
     const newBase = typeof body.base === "string" ? body.base : current.baseRef;
     const baseSha = newBase !== current.baseRef ? await branchSha(deps, loaded.key, newBase) : current.baseSha;
@@ -936,6 +1107,13 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return next;
     });
     if (!updated) return c.json({ message: "Not Found" }, 404);
+
+    // 0056: the branch and the pull request are closed together. `deleteProposalBranch`
+    // ignores every other branch, so closing an ordinary pull request changes nothing.
+    if (updated.state === "closed" && current.state === "open") {
+      await deleteProposalBranch(deps.enroute, loaded.key, updated);
+    }
+
     deps.webhooks?.emit({
       repo: loaded.key,
       event: "pull_request",
@@ -1205,6 +1383,26 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
           : "commented";
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
     const now = deps.now();
+
+    const approvalStore = approvalStoreFor(deps);
+    const requested =
+      typeof body.capacity === "string"
+        ? body.capacity
+        : typeof body.approving_as === "string"
+          ? body.approving_as
+          : undefined;
+    let capacity: string | undefined;
+    let ruleId: string | undefined;
+    if (state === "approved") {
+      const chosen = await reviewCapacity(deps, loaded.key, pull, actor.login, requested);
+      if (!chosen.ok) return unprocessable(c, chosen.message);
+      capacity = chosen.capacity;
+      ruleId = chosen.ruleId;
+    } else if (approvalStore) {
+      // A later review withdraws the earlier capacity: one per person per pull.
+      await approvalStore.deleteSatisfaction(loaded.key, number, actor.login);
+    }
+
     const review: ReviewRecord = {
       id: crypto.randomUUID(),
       version: 1,
@@ -1214,8 +1412,21 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       body: typeof body.body === "string" ? body.body : "",
       commitId: pull.headSha,
       submittedAt: now,
+      ...(capacity ? { capacity } : {}),
     };
     await repo.reviews.put(review, 0);
+
+    if (state === "approved" && approvalStore && capacity) {
+      await approvalStore.putSatisfaction({
+        scope: loaded.key,
+        pullNumber: number,
+        ...(ruleId ? { ruleId } : {}),
+        approver: actor.login,
+        capacity,
+        headSha: pull.headSha,
+        satisfiedAt: now,
+      });
+    }
 
     // A review answers the request: the reviewer leaves the waiting list, and so does a
     // team the reviewer belongs to.

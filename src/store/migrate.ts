@@ -178,6 +178,14 @@ export async function migrate(options: MigrateOptions): Promise<MigrateOutcome> 
   const migrations = (options.migrations ?? loadMigrations()).filter(
     (migration) => migration.version <= expectedVersion,
   );
+  // A hole in the sequence means a migration file is missing from this image, and the
+  // store would silently skip its tables. That is the same class of failure as a version
+  // mismatch, so it stops the same way.
+  for (let version = 1; version <= expectedVersion; version += 1) {
+    if (!migrations.some((migration) => migration.version === version)) {
+      throw new SchemaMismatchError(expectedVersion, version - 1);
+    }
+  }
   const clock = options.clock ?? Date.now;
   const lockSeconds = options.lockSeconds ?? 30;
   const waitMs = options.waitMs ?? 15_000;

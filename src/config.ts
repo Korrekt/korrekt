@@ -1,4 +1,6 @@
 /** Runtime configuration, read once from the environment. */
+const publicUrl = process.env.KORREKT_PUBLIC_URL ?? "http://github.localhost";
+
 export const config = {
   port: Number(process.env.PORT ?? 3000),
 
@@ -44,7 +46,7 @@ export const config = {
    * The browser-visible base URL. Used for cookies, clone URLs and links in
    * rendered pages; never for verifying a hook (D12).
    */
-  publicUrl: process.env.KORREKT_PUBLIC_URL ?? "http://github.localhost",
+  publicUrl,
 
   /**
    * The host `gh` uses for REST and GraphQL. On `github.localhost` it is
@@ -66,6 +68,21 @@ export const config = {
      * document must still match `KORREKT_OIDC_ISSUER`.
      */
     internalUrl: process.env.KORREKT_OIDC_INTERNAL_URL,
+  },
+
+  /**
+   * Korrekt as an OIDC provider for CI jobs (0047).
+   *
+   * The issuer is the name a relying party fetches; it defaults to the deployment's public
+   * URL. `signingKey` is a PKCS#8 Ed25519 PEM and it *signs*; `previousSigningKey` is still
+   * published in the JWKS so tokens minted before a rotation keep verifying. Rotate by
+   * moving the old key to `previousSigningKey`, deploying, waiting an hour, then clearing
+   * it — never by replacing a key in place (see src/auth/oidc-provider.ts).
+   */
+  oidcProvider: {
+    issuer: process.env.KORREKT_OIDC_PROVIDER_ISSUER ?? publicUrl,
+    signingKey: process.env.KORREKT_OIDC_SIGNING_KEY,
+    previousSigningKey: process.env.KORREKT_OIDC_SIGNING_KEY_PREVIOUS,
   },
 
   /** Env-gated development sign-in. Never an implicit fallback (D22). */

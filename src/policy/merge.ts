@@ -19,6 +19,21 @@ export class MergeRefused extends Error {
   }
 }
 
+export interface ApprovalVerdict {
+  satisfied: boolean;
+  message: string;
+}
+
+/**
+ * The one refusal shape for an unmet approval requirement. The merge box, the
+ * REST merge endpoint, GraphQL's `mergeStateStatus` and the merge queue all ask
+ * the same evaluator, so they must answer with the same status and sentence.
+ */
+export function approvalRefusal(verdict: ApprovalVerdict | undefined): MergeRefused | undefined {
+  if (!verdict || verdict.satisfied) return undefined;
+  return new MergeRefused(405, verdict.message);
+}
+
 const MAX_CHANGES = 1000;
 const MAX_REQUEST_BYTES = 32 * 1024 * 1024;
 

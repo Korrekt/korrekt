@@ -67,6 +67,11 @@ export interface OidcOptions {
   groupsClaim: string;
   publicUrl: string;
   /**
+   * Where the provider sends the browser back. Defaults to `/login/callback`, the
+   * single-provider flow; several providers each need their own address.
+   */
+  redirectUri?: string;
+  /**
    * Where to fetch discovery, token and keys from, when the issuer's own hostname is not
    * reachable from this process — the ordinary container case, where the browser resolves
    * `idp.example` and the app resolves `idp`. The `issuer` claim in the document must still
@@ -114,7 +119,8 @@ export function createOidcService(options: OidcOptions): OidcService {
   const enabled = Boolean(options.issuer && options.clientId);
   const issuer = options.issuer ?? "";
   const clientId = options.clientId ?? "";
-  const redirectUri = `${options.publicUrl.replace(/\/+$/, "")}/login/callback`;
+  const redirectUri =
+    options.redirectUri ?? `${options.publicUrl.replace(/\/+$/, "")}/login/callback`;
   // JWT claims are in seconds and the JWKS fetcher's cache is in milliseconds. Keeping one
   // clock and converting at the boundary is the only way both stay right: mixing the two
   // made every real ID token look expired, which no test that stubs `fetch` could see.
