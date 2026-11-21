@@ -91,11 +91,10 @@ function supersedeRuns(
 /**
  * Queues a run of the pipeline at the pull request's head, superseding what it replaces.
  *
- * Nothing here claims to run untrusted code: a pull request compares two branches of one
- * repository — `PullRecord` carries no fork fields and `src/policy/access.ts` grants access
- * per repository — so the commit being built is a commit this repository already stores,
- * and the pipeline comes from that same commit (D39). Where a fork would need a
- * trusted/untrusted split, there is nothing to split.
+ * Nothing here claims to run untrusted code: this runs only for a head branch in the pull's
+ * own repository — `src/policy/access.ts` grants access per repository — so the commit being
+ * built is a commit this repository already stores, and the pipeline comes from that same
+ * commit (D39). A head in another repository starts no run.
  *
  * Throws when the repository cannot be read, like the push trigger; the caller decides
  * whether the request that started this may fail (it may not).
@@ -210,7 +209,7 @@ function moveHead(store: RepoStore, pullId: string, headSha: string, now: number
  * wrong place reports under a check name nobody merges on. Moving the head is still
  * required, or the pull points at a commit that no longer exists on the branch.
  */
-function moveForkedHeads(deps: ApiDeps, repoKey: string, branch: string, headSha: string): void {
+function moveForeignHeads(deps: ApiDeps, repoKey: string, branch: string, headSha: string): void {
   for (const meta of deps.store.repositories.list()) {
     if (meta.key === repoKey) continue;
     const other = deps.store.repo(meta.key);
@@ -241,10 +240,10 @@ export function createPushTrigger(deps: ApiDeps): (input: PushTriggerInput) => P
       const store = deps.store.repo(input.repoKey);
       const branch = input.ref.replace(/^refs\/heads\//, "");
 
-      // A pull request in another repository can name this one's branch as its head, which
-      // is what a fork is for. Those heads move here, and the pull lives over there, so the
-      // scan is across repositories rather than inside this one.
-      moveForkedHeads(deps, input.repoKey, branch, input.after);
+      // A pull request in another repository can name this one's branch as its head. Those
+      // heads move here, and the pull lives over there, so the scan is across repositories
+      // rather than inside this one.
+      moveForeignHeads(deps, input.repoKey, branch, input.after);
 
       const pull = store.pulls
         .list()

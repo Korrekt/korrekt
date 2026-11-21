@@ -1,7 +1,6 @@
 import type { Hono } from "hono";
 
 import { EnrouteError } from "../../enroute/grpc/status";
-import { keysOwnedBy } from "../../enroute/api/registry";
 import { notify } from "../../policy/notifications";
 import { pullPayload, reviewPayload } from "../../webhooks/payloads";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
@@ -289,10 +288,9 @@ async function probeRepository(
 /**
  * The repository `owner` in an `owner:branch` head names.
  *
- * A fork keeps its parent's name, so `owner/<parent name>` is tried first. Failing that, the
- * forks of the parent under that owner are the candidates — one of them is the answer, and
- * more than one is refused rather than guessed, because a guess resolves the head in the
- * wrong repository and every reader then answers about the wrong commit.
+ * `owner/repo` says exactly which repository is meant. A bare `owner` can only mean
+ * `owner/<base name>`: there is no fork network to search for another candidate (0049), so a
+ * missing repository is refused rather than guessed.
  */
 async function headRepository(
   deps: ApiDeps,
@@ -302,8 +300,7 @@ async function headRepository(
   owner: string,
 ): Promise<RepositoryProbe> {
   // `owner/repo` is explicit. Repository keys are `owner/name` here, so this form says
-  // exactly which repository is meant; GitHub's `owner:branch` assumes the fork kept the
-  // parent's name and cannot say.
+  // exactly which repository is meant; a bare `owner` cannot.
   if (owner.includes("/")) {
     return (await probeRepository(deps, claims, access, owner))
       ? { ok: true, key: owner }
@@ -313,25 +310,10 @@ async function headRepository(
   const sameName = `${owner}/${nameOf(baseKey)}`;
   if (await probeRepository(deps, claims, access, sameName)) return { ok: true, key: sameName };
 
-  const forks: string[] = [];
-  for (const key of keysOwnedBy(deps.registry, owner)) {
-    if (key === baseKey || deps.store.repositories.get(key)?.forkOf !== baseKey) continue;
-    if (!(await probeRepository(deps, claims, access, key))) continue;
-    forks.push(key);
-  }
-
-  if (forks.length === 1) return { ok: true, key: forks[0] as string };
-  if (forks.length === 0) {
-    return {
-      ok: false,
-      status: 422,
-      message: `There is no repository ${sameName} and no fork of ${baseKey} under ${owner}.`,
-    };
-  }
   return {
     ok: false,
     status: 422,
-    message: `${owner} has more than one fork of ${baseKey}; name one as ${owner}/<repo>:<branch>.`,
+    message: `There is no repository ${sameName}. Name another repository as ${owner}/<repo>:<branch>.`,
   };
 }
 
@@ -339,8 +321,8 @@ async function headRepository(
  * Resolves the `head` of a pull request, which may name a branch in another repository.
  *
  * Accepted forms: `branch`, `owner:branch` and `owner/repo:branch`. Every branch is resolved
- * against the refs of the repository it names — never against the target's — because a fork's
- * branch is not a ref the target repository has.
+ * against the refs of the repository it names — never against the target's — because another
+ * repository's branch is not a ref the target repository has.
  */
 export async function resolvePullHead(
   deps: ApiDeps,
@@ -704,9 +686,9 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
   api.post("/repos/:owner/:repo/pulls", async (c) => {
     // Read on the target, then the write on the branch being proposed: for a head in the same
-    // repository that is the same check as before, and for a fork it is a write on the fork,
-    // never on the target (D3, D25). Opening a pull request is not a change to the target —
-    // the merge is, and the merge route still demands write there.
+    // repository that is the same check as before, and for a head elsewhere it is a write on
+    // that repository, never on the target (D3, D25). Opening a pull request is not a change
+    // to the target — the merge is, and the merge route still demands write there.
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
 
@@ -780,7 +762,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       author: actor,
       headRef: head.ref,
       headSha: head.sha,
-      // Absent for a branch here, which is what every record written before forks means.
+      // Absent for a branch of this repository.
       ...(crossRepository ? { headRepo: head.repoKey } : {}),
       baseRef,
       baseSha,
@@ -817,11 +799,11 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     // A head in another repository gets no run, and that is deliberate rather than an
     // omission. A run's pipeline is read from the commit it tests and its checks land in the
     // repository the run belongs to (D39); for a cross-repository head those are two
-    // different repositories, and this pull request's gate reads this one. Running the
-    // fork's pipeline would execute fork-authored build definitions whose result the gate
-    // never sees, and running this repository's pipeline against a commit it does not store
-    // is not possible at all. Neither is "the right code", so nothing runs: a cross-repository
-    // pull request is reviewed on its diff, and CI for a fork is the fork's own push run.
+    // different repositories, and this pull request's gate reads this one. Running the other
+    // repository's pipeline would execute build definitions whose result the gate never sees,
+    // and running this repository's pipeline against a commit it does not store is not
+    // possible at all. Neither is "the right code", so nothing runs: a cross-repository pull
+    // request is reviewed on its diff, and CI for that head is its own repository's push run.
     if (crossRepository) {
       log.info("not starting a run: the head lives in another repository", {
         repo: loaded.key,

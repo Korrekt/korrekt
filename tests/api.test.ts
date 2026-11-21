@@ -3119,18 +3119,6 @@ describe("profile and account depth", () => {
 });
 
 describe("advertised repository URLs answer", () => {
-  test("forks_url answers an empty list rather than a 404", async () => {
-    const { request } = fixture();
-    const repository = await json(await request("/api/v3/repos/acme/widgets"));
-    expect(repository.forks_url).toBe(
-      "http://api.github.localhost/repos/acme/widgets/forks",
-    );
-
-    const forks = await request("/api/v3/repos/acme/widgets/forks");
-    expect(forks.status).toBe(200);
-    expect(await json(forks)).toEqual([]);
-  });
-
   test("contributors_url answers the authors the commit log proves", async () => {
     const { request } = fixture();
     const repository = await json(await request("/api/v3/repos/acme/widgets"));

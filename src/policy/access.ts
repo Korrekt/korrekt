@@ -136,24 +136,6 @@ export function isGroupAdmin(access: Access, group: string): boolean {
 }
 
 /**
- * Forking is read-then-write, and it is the only thing it is (D3, D25).
- *
- * The caller needs to read the parent and to write the namespace the fork will live in —
- * usually their own login's claim. Nothing is copied from the parent's access: a fork does
- * not give the caller anything on the parent, and the parent's owner gets nothing on the
- * fork, because there is no claim that says so and inventing a rule here would be a second
- * authority on who may write what.
- */
-export function canFork(
-  access: Access,
-  parentKey: string,
-  parentMeta: { private: boolean },
-  forkKey: string,
-): boolean {
-  return canRead(access, parentKey, parentMeta) && canWrite(access, forkKey);
-}
-
-/**
  * A pull request whose head lives in another repository: read on the base, write on the
  * repository that owns the branch.
  *

@@ -291,11 +291,9 @@ export interface FetchIntoResult {
 /**
  * One `SyncService.FetchFromRemote`, with Enroute's outcomes classified.
  *
- * Shared by the mirror's timer and the fork's copy (D46), because both are the same
- * operation — "make these refs match that upstream" — and because it makes a retry the same
- * call: Enroute's fetch is idempotent and a second one brings only what is still missing.
- * It throws when the call itself fails or when this client cannot make it; the caller
- * decides what that means (a recorded mirror failure, or a fork that must say it is empty).
+ * "Make these refs match that upstream", and a retry is the same call: Enroute's fetch is
+ * idempotent and a second one brings only what is still missing. It throws when the call
+ * itself fails or when this client cannot make it; the caller decides what that means.
  */
 export async function fetchInto(
   deps: MirrorDeps,

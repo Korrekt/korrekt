@@ -310,35 +310,6 @@ export function runnerRefusal(c: ApiContext): Response | undefined {
   return forbidden(c, runnerOnlyMessage(scope.repo), "runner");
 }
 
-/**
- * The repositories that record `key` as their parent.
- *
- * One pass over the projection, which is in memory (D7): a fork count is worth a scan of a
- * few hundred records, and a stored counter would be a second place to keep correct.
- */
-function forksOf(deps: ApiDeps, key: string): RepositoryMeta[] {
-  return deps.store.repositories.list().filter((meta) => meta.forkOf === key);
-}
-
-/** The parent of a fork, in the shape a client reads it, or null when there is none. */
-function parentOf(deps: ApiDeps, meta: RepositoryMeta): Record<string, unknown> | null {
-  if (!meta.forkOf) return null;
-  const parent = deps.store.repositories.get(meta.forkOf);
-  // A parent that no longer exists is not invented: the fork keeps working and says null.
-  if (!parent) return null;
-  const [owner, name] = meta.forkOf.split("/");
-  if (!owner || !name) return null;
-  return {
-    id: numericId(meta.forkOf),
-    node_id: nodeId("Repository", meta.forkOf),
-    name,
-    full_name: meta.forkOf,
-    private: parent.private,
-    html_url: htmlUrl(deps, `/${meta.forkOf}`),
-    url: apiUrl(deps, `/repos/${meta.forkOf}`),
-  };
-}
-
 export function iso(seconds: number | undefined): string {
   return new Date((seconds ?? 0) * 1000).toISOString();
 }
@@ -480,11 +451,8 @@ export function repositoryJson(
     description: meta.description,
     homepage: meta.homepage ?? "",
     topics: meta.topics ?? [],
-    // A fork records its parent on itself, so the relationship is read here rather than in
-    // each route that embeds a repository.
-    fork: meta.forkOf !== undefined,
+    fork: false,
     url: base,
-    forks_url: `${base}/forks`,
     keys_url: `${base}/keys{/key_id}`,
     collaborators_url: `${base}/collaborators{/collaborator}`,
     teams_url: `${base}/teams`,
@@ -537,20 +505,20 @@ export function repositoryJson(
     has_wiki: false,
     has_pages: false,
     has_discussions: false,
-    forks_count: forksOf(deps, key).length,
+    forks_count: 0,
     mirror_url: meta.mirror ? meta.mirror.upstream : null,
     archived: meta.archived,
     disabled: false,
     open_issues_count: openIssues,
     license: null,
-    allow_forking: true,
+    allow_forking: false,
     is_template: false,
     web_commit_signoff_required: false,
     visibility: meta.private ? "private" : "public",
-    forks: forksOf(deps, key).length,
-    // The parent, when this is a fork. Null rather than absent, because a client reading
-    // `parent.full_name` should get a null and not fall over.
-    parent: parentOf(deps, meta),
+    forks: 0,
+    // No fork network (0049), so there is never a parent. Null rather than absent, because a
+    // client reading `parent.full_name` should get a null and not fall over.
+    parent: null,
     open_issues: openIssues,
     watchers: stargazers,
     default_branch: meta.defaultBranch,
@@ -563,7 +531,7 @@ export function repositoryJson(
     },
     organization: undefined,
     source: null,
-    network_count: forksOf(deps, key).length,
+    network_count: 0,
     subscribers_count: subscribers,
     // GitHub exposes the viewer's star only through GraphQL's `viewerHasStarred`. The web
     // UI needs it on the same fetch as the repository, so it rides along here — but only
@@ -572,11 +540,6 @@ export function repositoryJson(
       ? {
           viewer_starred: bucket.stars.has(claims.login),
           viewer_watching: bucket.watches.has(claims.login),
-          // Forking needs somewhere to put the fork: a namespace the caller may write to
-          // that is not the repository's own, which is what the API refuses with a 422.
-          viewer_can_fork:
-            canWrite(accessFromClaims(deps.store, claims), `${claims.login}/${nameOf(key)}`) &&
-            claims.login !== ownerOf(key),
         }
       : {}),
   };

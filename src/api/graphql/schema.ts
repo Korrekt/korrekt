@@ -916,8 +916,8 @@ const SDL = /* GraphQL */ `
     repositoryId: ID!
     baseRefName: String!
     headRefName: String!
-    # The head's repository when the branch is in a fork. gh pr create --head owner:branch
-    # puts the owner in headRefName; a client that names the repository uses this.
+    # The head's repository when the branch is in another repository. gh pr create --head
+    # owner:branch puts the owner in headRefName; a client that names the repository uses this.
     headRepositoryId: ID
     title: String!
     body: String
@@ -1366,8 +1366,9 @@ function repoObject(
     description: meta.description || null,
     homepageUrl: meta.homepage || null,
     isPrivate: meta.private,
-    // The edge is recorded on the fork (RepositoryMeta.forkOf); Enroute has no fork model.
-    isFork: meta.forkOf !== undefined,
+    // No fork network (0049): the field is part of the schema `gh` asks for, so it answers
+    // false rather than disappearing.
+    isFork: false,
     isArchived: meta.archived,
     isInOrganization: ownerOf(key) !== ctx.claims.login,
     isEmpty: repo.lastPush === undefined,
@@ -1385,9 +1386,7 @@ function repoObject(
     hasWikiEnabled: false,
     hasProjectsEnabled: false,
     stargazerCount: bucket.stars.list().length,
-    forkCount: ctx.deps.store.repositories
-      .list()
-      .filter((record) => record.forkOf === key).length,
+    forkCount: 0,
     issueCount: issues.length,
     openIssueCount: issues.filter((issue) => issue.state === "open").length,
     pullRequestCount: pulls.length,
@@ -1918,7 +1917,7 @@ function pullObject(ctx: GraphQLContext, repo: RepoObject, pull: PullRecord): Pu
     headRepositoryOwnerLogin: ownerOf(headKey),
     // Built from the record rather than fetched: `pullObject` is synchronous and is called for
     // every row of a list. `lastPush` is the pull's own update, which is the last moment the
-    // fork is known to have been pushed.
+    // head repository is known to have been pushed.
     ...(headMeta
       ? {
           headRepository: repoObject(ctx, headMeta, {
@@ -2005,8 +2004,8 @@ async function pullConnection(
   }
   if (args.baseRefName) items = items.filter((pull) => pull.baseRef === args.baseRefName);
   if (args.headRefName) {
-    // `owner:branch` is the form `gh pr list --head` takes for a fork, and the branch is the
-    // part the record stores; the owner is a property of `headRepository`, not of the name.
+    // `owner:branch` is the form `gh pr list --head` takes for a head elsewhere, and the branch
+    // is the part the record stores; the owner is a property of `headRepository`, not of the name.
     const wanted = args.headRefName.includes(":")
       ? args.headRefName.slice(args.headRefName.indexOf(":") + 1)
       : args.headRefName;
@@ -2720,16 +2719,9 @@ export function createGraphQLSchema(): GraphQLSchema {
     );
   };
 
-  field(schema, "Repository", "parent").resolve = async (source, _args, context) => {
-    const ctx = context as GraphQLContext;
-    const edge = ctx.deps.store.repositories.get((source as RepoObject).key)?.forkOf;
-    if (!edge) return null;
-    const [owner, name] = edge.split("/");
-    if (!owner || !name) return null;
-    // Answering nothing when the parent is unreadable is the same rule `repository()` follows:
-    // a fork does not disclose a repository the viewer cannot see.
-    return (await repositoryObject(ctx, owner, name)) ?? null;
-  };
+  // No fork network (0049), so a repository never has a parent. The field stays because it is
+  // part of the schema a client asks for; a wrong answer would be worse than none.
+  field(schema, "Repository", "parent").resolve = () => null;
 
   field(schema, "Repository", "owner").resolve = (source, _args, context) => {
     const repo = source as RepoObject;
@@ -3559,7 +3551,7 @@ export function createGraphQLSchema(): GraphQLSchema {
   field(schema, "PullRequest", "headRepository").resolve = (source) => {
     const pull = source as PullObject;
     // A same-repository head is this repository, which is what a record without `headRepo`
-    // means; a cross-repository head is the fork the record names.
+    // means; a cross-repository head is the repository the record names.
     return pull.headRepository ?? pull.repository;
   };
 
@@ -3862,8 +3854,8 @@ export function createGraphQLSchema(): GraphQLSchema {
   ) => {
     const ctx = context as GraphQLContext;
     const input = args.input;
-    // Read on the target, write on the branch being proposed: a fork head is a write on the
-    // fork, exactly as in the REST route, and never on the repository being proposed to.
+    // Read on the target, write on the branch being proposed: a head elsewhere is a write on
+    // that repository, exactly as in the REST route, and never on the repository being proposed to.
     const repo = await repositoryFromNode(ctx, String(input.repositoryId ?? ""));
     if (!repo) throw new Error("Not Found");
 
@@ -3929,8 +3921,8 @@ export function createGraphQLSchema(): GraphQLSchema {
     // `gh pr create` comes through here, not through the REST route, so a `pull_request`
     // pipeline has to start from this path too or the command every reviewer uses would
     // open a pull request with no check on it. A head in another repository starts no run,
-    // for the reasons written at the REST route: the pipeline and the commit are in the fork
-    // and the checks of a run land there, while this pull request's gate reads here.
+    // for the reasons written at the REST route: the pipeline and the commit are in that
+    // repository and the checks of a run land there, while this pull request's gate reads here.
     if (!crossRepository) {
       await createPullRequestTrigger(ctx.deps)({
         repoKey: repo.key,

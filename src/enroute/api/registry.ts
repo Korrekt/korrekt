@@ -77,21 +77,6 @@ export function createRepositoryRegistry(
   };
 }
 
-/**
- * Every repository key under one owner.
- *
- * Only the fork head resolver asks: `owner:branch` names an owner rather than a repository,
- * and the registry keys are the only place that says which repositories that owner has. A
- * plain function rather than a method, so a test double that answers `keys()` needs nothing
- * new. Case-insensitive, because a login typed in another case still names the same owner.
- */
-export function keysOwnedBy(registry: RepositoryRegistry, owner: string): string[] {
-  const wanted = owner.toLowerCase();
-  return registry
-    .keys()
-    .filter((key) => (key.split("/")[0] ?? "").toLowerCase() === wanted);
-}
-
 /** Exported for the health/readiness route; not used by authorization. */
 export function registryAge(registry: RepositoryRegistry): {
   ready: boolean;

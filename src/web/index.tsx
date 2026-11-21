@@ -4536,30 +4536,6 @@ export function createWeb(deps: WebDeps): Hono {
       return c.redirect(backTo(c, `/${key}`), 303);
     };
 
-  /**
-   * Fork from the repository header. The destination is the caller's own namespace, which
-   * is what the API does when no `organization` is named; the page then shows the fork,
-   * because that is what the new button did whether or not the copy finished (D46).
-   */
-  web.post("/:owner/:repo/fork", async (c) => {
-    const login = await viewer(c);
-    if (!login) return c.redirect("/login", 303);
-    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-
-    const answer = await apiAnswer<{ full_name: string }>(c, `/repos/${key}/forks`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({}),
-    });
-    if (!answer.ok) {
-      return fail(c, answer.status, answer.message ?? "This repository could not be forked.", {
-        title: "Fork",
-        viewer: { login },
-      });
-    }
-    return c.redirect(`/${answer.data.full_name}`, 303);
-  });
-
   web.post("/:owner/:repo/star", socialAction("star"));
   web.post("/:owner/:repo/unstar", socialAction("unstar"));
   web.post("/:owner/:repo/watch", socialAction("watch"));

@@ -612,11 +612,9 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, json);
   });
 
-  // ── forks and contributors ─────────────────────────────────────────────
-  // Both URLs are advertised by `repositoryJson`, so both must answer. An empty list is an
-  // answer; a 404 teaches a client that the repository is broken.
-  // `GET /forks` is registered in `repos.ts`, where forks are created: a fork records its
-  // parent, so the list is read from the projection rather than answered empty here.
+  // ── contributors ───────────────────────────────────────────────────────
+  // `contributors_url` is advertised by `repositoryJson`, so it must answer. An empty list
+  // is an answer; a 404 teaches a client that the repository is broken.
 
   /**
    * The authors the commit log proves, and nothing else. There is no user table (D3), so a
