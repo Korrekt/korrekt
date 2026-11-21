@@ -132,6 +132,8 @@ export interface SqlStore {
   appendAudit(record: AuditRecord): Promise<AuditRecord>;
   /** Queue entries claimed under a lease (0026). */
   readonly leases: LeaseTable;
+  /** The schema version the store holds, for the upgrade gate and diagnostics. */
+  schemaVersion(): Promise<number>;
   /**
    * Full-text search over the indexed kinds (0023). A term is quoted for FTS5, so a
    * caller's punctuation cannot turn into query syntax.
@@ -698,6 +700,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
     groupWebhooks,
     groupWebhookDeliveries,
     leases,
+    schemaVersion: () => schemaVersion(driver),
     async search(input) {
       const terms = input.terms.map((term) => term.trim()).filter((term) => term !== "");
       if (terms.length === 0) return [];

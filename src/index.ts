@@ -109,6 +109,26 @@ const apiDeps: ApiDeps = {
   isRevoked,
   session,
   webhooks,
+  // The store's own view of itself, reduced to the three numbers an operator asks
+  // about: who leads, how far it has applied, and how far the log goes.
+  storeStatus: async () => {
+    const response = await fetch(`${config.storeUrl}/status`, {
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!response.ok) throw new Error(`the store answered ${response.status}`);
+    const body = (await response.json()) as {
+      store?: {
+        leader?: { addr?: string };
+        raft?: { state?: string; applied_index?: number; last_log_index?: number };
+      };
+    };
+    return {
+      leader: body.store?.leader?.addr ?? null,
+      state: body.store?.raft?.state ?? null,
+      applied_index: body.store?.raft?.applied_index ?? null,
+      last_log_index: body.store?.raft?.last_log_index ?? null,
+    };
+  },
 };
 const mergeQueue = createMergeQueue({ deps: apiDeps });
 const pushTrigger = createPushTrigger(apiDeps);

@@ -30,6 +30,11 @@ export interface ApiDeps {
   /** Serialized merge queue. Absent in API-only tests. */
   mergeQueue?: MergeQueueService;
   /**
+   * The store's own health, as its server reports it (rqlite's `/status`). Absent in
+   * tests and on the JSONL double, which has no cluster to be unhealthy.
+   */
+  storeStatus?: () => Promise<Record<string, unknown>>;
+  /**
    * Where a newly created group's membership comes from (D36). A deployment with an IdP
    * defaults to `idp`, so creating a group does not quietly change who may administer it;
    * a deployment without one defaults to `korrekt`, because then Korrekt is the identity

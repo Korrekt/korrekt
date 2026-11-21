@@ -1,122 +1,123 @@
+/**
+ * Backup is a snapshot plus a manifest; restore is verification plus a version gate.
+ * Both halves are tested here without a container, because the failure that matters is
+ * "this snapshot is not what it claims" rather than "the cluster is up".
+ */
+
 import { afterEach, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createJsonlStore } from "../src/store/store";
+import { EXPECTED_SCHEMA_VERSION } from "../src/store/schema";
+import {
+  SnapshotError,
+  autoRestoreConfig,
+  fetchSnapshot,
+  snapshotSchema,
+  verifySnapshot,
+  writeSnapshot,
+} from "../src/store/snapshot";
 
-const NOW = 1_700_000_000;
 const dirs: string[] = [];
+const NOW = 1_700_000_000;
 
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-async function run(args: string[], env: Record<string, string>) {
-  const child = Bun.spawn(["bun", ...args], {
-    cwd: process.cwd(),
-    env: { ...process.env, ...env },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { stdout, stderr, exitCode };
+function dir(prefix: string): string {
+  const path = mkdtempSync(join(tmpdir(), `${prefix}-`));
+  dirs.push(path);
+  return path;
 }
 
-async function seed(): Promise<string> {
-  const dir = mkdtempSync(join(tmpdir(), "korrekt-backup-src-"));
-  dirs.push(dir);
-  const store = createJsonlStore({ dataDir: dir });
-  await store.repositories.put(
-    {
-      id: "acme/widgets",
-      key: "acme/widgets",
-      description: "Widgets",
-      private: false,
-      archived: false,
-      defaultBranch: "main",
-      createdAt: NOW,
-      updatedAt: NOW,
-      createdBy: { sub: "user-1", login: "octocat" },
-      version: 1,
-    },
-    0,
+/** A real SQLite file, because the point is that the snapshot is one. */
+function snapshotFile(version = EXPECTED_SCHEMA_VERSION): Uint8Array {
+  const path = join(dir("korrekt-snapshot-src"), "store.db");
+  const db = new Database(path, { create: true });
+  db.exec(
+    "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT, applied_at INTEGER)",
   );
-  await store.repo("acme/widgets").issues.put(
-    {
-      id: "1",
-      version: 1,
-      number: 1,
-      title: "Survives a restore",
-      body: "",
-      state: "open",
-      locked: false,
-      author: { sub: "user-1", login: "octocat" },
-      assignees: [],
-      labels: [],
-      commentCount: 0,
-      createdAt: NOW,
-      updatedAt: NOW,
-    },
-    0,
-  );
-  await store.flush();
-  await store.close();
-  return dir;
+  db.prepare("INSERT INTO schema_migrations VALUES (?, ?, ?)").run(version, "0001-init.sql", NOW);
+  db.close();
+  return new Uint8Array(readFileSync(path));
 }
 
-describe("backup and restore rehearsal", () => {
-  test("round-trips the review state and checks the manifest", async () => {
-    const source = await seed();
-    const backup = mkdtempSync(join(tmpdir(), "korrekt-backup-out-"));
-    dirs.push(backup);
-    const restored = mkdtempSync(join(tmpdir(), "korrekt-backup-restored-"));
-    dirs.push(restored);
-
-    const made = await run(["scripts/backup.ts", "--out", backup], {
-      KORREKT_DATA_DIR: source,
+describe("taking a snapshot", () => {
+  test("writes the file and a manifest that names it", async () => {
+    const out = dir("korrekt-backup");
+    const bytes = snapshotFile();
+    const manifest = writeSnapshot(out, bytes, "http://rqlite:4001");
+    expect(manifest.files).toHaveLength(1);
+    expect(manifest.files[0]?.size).toBe(bytes.length);
+    expect(readFileSync(join(out, "store.db")).length).toBe(bytes.length);
+    expect(JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"))).toMatchObject({
+      version: 2,
+      store: "http://rqlite:4001",
     });
-    expect(made.exitCode).toBe(0);
-    expect(made.stdout).toContain("Backed up");
-
-    const restoredRun = await run(
-      ["scripts/restore.ts", "--from", backup, "--to", restored],
-      { KORREKT_DATA_DIR: source },
-    );
-    expect(restoredRun.exitCode).toBe(0);
-
-    const store = createJsonlStore({ dataDir: restored, lock: false });
-    expect((await store.repositories.get("acme/widgets"))?.description).toBe("Widgets");
-    expect((await store.repo("acme/widgets").issues.get("1"))?.title).toBe(
-      "Survives a restore",
-    );
-    await store.close();
   });
 
-  test("refuses a changed file instead of restoring it", async () => {
-    const source = await seed();
-    const backup = mkdtempSync(join(tmpdir(), "korrekt-backup-tamper-"));
-    dirs.push(backup);
-    const restored = mkdtempSync(join(tmpdir(), "korrekt-backup-tamper-out-"));
-    dirs.push(restored);
-
-    await run(["scripts/backup.ts", "--out", backup], { KORREKT_DATA_DIR: source });
-    const manifest = JSON.parse(
-      readFileSync(join(backup, "manifest.json"), "utf8"),
-    ) as { files: Array<{ path: string }> };
-    const file = manifest.files[0];
-    expect(file).toBeDefined();
-    writeFileSync(join(backup, "data", file?.path ?? ""), "tampered");
-
-    const failed = await run(
-      ["scripts/restore.ts", "--from", backup, "--to", restored],
-      { KORREKT_DATA_DIR: source },
+  test("an answer that is not a database is refused", async () => {
+    const notADatabase = (async () =>
+      new Response("store not open", { status: 200 })) as unknown as typeof fetch;
+    await expect(fetchSnapshot("http://rqlite:4001", notADatabase)).rejects.toBeInstanceOf(
+      SnapshotError,
     );
-    expect(failed.exitCode).not.toBe(0);
-    expect(failed.stderr).toContain("checksum mismatch");
+  });
+
+  test("a store that has never been written to says so", async () => {
+    const closed = (async () =>
+      new Response("store not open", { status: 400 })) as unknown as typeof fetch;
+    await expect(fetchSnapshot("http://rqlite:4001", closed)).rejects.toThrow(
+      "400 store not open",
+    );
+  });
+});
+
+describe("verifying a snapshot", () => {
+  test("accepts an intact one and reports its schema", () => {
+    const from = dir("korrekt-backup");
+    writeSnapshot(from, snapshotFile(), "http://rqlite:4001");
+    const verified = verifySnapshot(from, EXPECTED_SCHEMA_VERSION, snapshotSchema);
+    expect(verified.schema).toBe(EXPECTED_SCHEMA_VERSION);
+  });
+
+  test("refuses a changed file", () => {
+    const from = dir("korrekt-backup");
+    writeSnapshot(from, snapshotFile(), "http://rqlite:4001");
+    // Same size, different bytes: the checksum is what must catch it, not the length.
+    const bytes = new Uint8Array(readFileSync(join(from, "store.db")));
+    bytes[bytes.length - 1] = (bytes[bytes.length - 1] ?? 0) ^ 0xff;
+    writeFileSync(join(from, "store.db"), bytes);
+    expect(() => verifySnapshot(from, EXPECTED_SCHEMA_VERSION, snapshotSchema)).toThrow(
+      "does not match its checksum",
+    );
+  });
+
+  test("refuses a schema this binary does not speak", () => {
+    const from = dir("korrekt-backup");
+    writeSnapshot(from, snapshotFile(EXPECTED_SCHEMA_VERSION + 1), "http://rqlite:4001");
+    expect(() => verifySnapshot(from, EXPECTED_SCHEMA_VERSION, snapshotSchema)).toThrow(
+      /holds schema/,
+    );
+  });
+
+  test("refuses a directory with no manifest", () => {
+    expect(() => verifySnapshot(dir("korrekt-empty"), EXPECTED_SCHEMA_VERSION, snapshotSchema)).toThrow(
+      "no manifest",
+    );
+  });
+});
+
+describe("the auto-restore document", () => {
+  test("names the snapshot inside the bucket, not the bucket twice", () => {
+    const config = autoRestoreConfig("s3://korrekt-backups/korrekt/store.db");
+    expect(config).toMatchObject({
+      version: 1,
+      type: "s3",
+      sub: { bucket: "$BUCKET_NAME", path: "korrekt/store.db" },
+    });
   });
 });

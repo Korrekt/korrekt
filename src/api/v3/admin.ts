@@ -282,6 +282,57 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }),
   );
 
+  /**
+   * What an operator needs when something is slow: the schema this process speaks and the
+   * store holds, what is queued and how old, and what the store says about itself.
+   *
+   * Deliberately read-only and derived: no store mutation, no secret, nothing that a
+   * console page could not render.
+   */
+  api.get("/admin/diagnostics", async (c) => {
+    const store = deps.store as {
+      leases?: {
+        list(filter?: { state?: string }): Promise<
+          Array<{ kind: string; state: string; created_at: number }>
+        >;
+      };
+      schemaVersion?: () => Promise<number>;
+    };
+
+    let queues: Array<{ kind: string; state: string; count: number; oldest_age_seconds: number }> = [];
+    if (store.leases) {
+      const rows = await store.leases.list();
+      const grouped = new Map<string, { kind: string; state: string; count: number; oldest: number }>();
+      for (const row of rows) {
+        const key = `${row.kind}:${row.state}`;
+        const entry = grouped.get(key) ?? {
+          kind: row.kind,
+          state: row.state,
+          count: 0,
+          oldest: row.created_at,
+        };
+        entry.count += 1;
+        entry.oldest = Math.min(entry.oldest, row.created_at);
+        grouped.set(key, entry);
+      }
+      queues = [...grouped.values()].map((entry) => ({
+        kind: entry.kind,
+        state: entry.state,
+        count: entry.count,
+        oldest_age_seconds: Math.max(0, deps.now() - entry.oldest),
+      }));
+    }
+
+    return sendJson(c, {
+      schema: {
+        stored: store.schemaVersion ? await store.schemaVersion() : null,
+        corruption: deps.store.corruption() ?? null,
+      },
+      queues,
+      store: deps.storeStatus ? await deps.storeStatus().catch(() => null) : null,
+    });
+  });
+
   api.get("/admin/repositories", async (c) =>
     sendJson(
       c,
