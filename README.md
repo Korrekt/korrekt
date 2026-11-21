@@ -1,40 +1,119 @@
 # Korrekt
 
-A self-hosted Git forge that pretends to be a GitHub Enterprise Server, so that
-`git`, `gh`, and your editor's GitHub integration work without knowing the
-difference.
+A self-hosted Git forge that speaks GitHub Enterprise Server, so `git`, `gh` and
+your editor work unmodified. *Korrekt* is Swedish for *correct*.
 
-*Korrekt* is Swedish for *correct*. That is the whole ambition: nothing clever in
-the interface, everything correct underneath.
+It is also a statement about how software should be built.
 
-- **Status:** usable for a small team. Git over HTTPS, the REST and GraphQL
-  subsets `gh` uses, OIDC browser sessions, repository browsing, issues,
-  squash-merged pull requests, webhooks, a merge queue, code search, diffs and
-  blame are in place. Policy is enforced on push, and the operations runbook
-  covers backup, restore and upgrades.
-- **Scope:** a personal hobby project. Built in spare time, on personal
-  hardware, at personal expense.
-- **Goal:** a self-hosted replacement for Forgejo, with a web UI that looks and
-  behaves like GitHub.
-- **The web UI is a client of Korrekt's own API** (D19). It signs in with an
-  OIDC session (or the env-gated development login), then reads and writes
-  repositories, issues and pull requests through the same REST surface `gh`
-  uses.
+---
 
-[`docs/0002-roadmap.md`](docs/0002-roadmap.md) is the honest list of how far that
-is from here.
+## Code should be free
 
-## What it is not
+Software has never been cheaper to produce, and it has never been more
+thoroughly locked up. These two facts are now incompatible, and something has to
+give.
 
-Korrekt is not a Git implementation. It does not speak the Git wire protocol,
-store objects, or compute diffs. [Enroute](https://enroute.sh) does all of that.
-Korrekt owns the parts Enroute deliberately does not: who you are, what you may
-do, and the review workflow.
+### Code is free now
 
-It is also, by decision, **HTTPS-only and without Git LFS** (D1, D20). There is no
-`git@host:owner/repo.git` and there are no LFS pointers. If either is a
-requirement, Korrekt is the wrong tool — that is a routing decision, not
-something to work around.
+For most of computing history, source code was expensive because writing it
+cost human hours. That constraint is gone. A model can produce a working
+implementation of a routine that took a week in an afternoon. It can port a
+library, write the tests, translate a codebase, or produce five candidate
+designs before lunch. Code is becoming effectively infinite and effectively
+free.
+
+When a resource becomes infinite, guarding it becomes pointless. You cannot
+build a moat out of sand.
+
+### The only race that matters is innovation
+
+If anyone can generate code, then code is not the advantage. What remains is
+**the speed at which you turn an idea into something that works**. Whoever
+innovates faster wins, and everyone else is renting their position from
+someone faster.
+
+That has a hard consequence: every hour spent deciding *who is allowed to
+write* is an hour not spent shipping. Every contribution rejected for its
+provenance is time handed to a competitor who does not care. Gatekeeping
+authorship is not rigour. It is self-harm at speed.
+
+### Who wrote the code does not matter
+
+A human wrote it, a machine wrote it, a human and a machine argued about it —
+we do not ask, because the answer does not change the result. The compiler does
+not care. The tests do not care. Your users certainly do not care.
+
+What matters is whether the code is right.
+
+So we judge the patch, not the author:
+
+- **It has tests.** Behaviour this change introduces or fixes is covered by
+  tests that would fail without it. The hook path is security-critical; it is
+  never exempt.
+- **It was reviewed.** Someone looked at the diff and the reasoning and is
+  willing to put their name on it. Review is where judgement enters, and it is
+  the only place it needs to.
+- **It is in scope.** It belongs in a forge. We are not shipping a database
+  engine, a container orchestrator or a machine-learning framework, however
+  good the patch is.
+
+Meet those three and it goes in. Every other criterion is a distraction.
+
+**This puts us directly against Forgejo.** Forgejo has moved toward asking
+contributors to disclose, restrict or forgo AI assistance, treating the tool as
+a suspect rather than the work as the evidence. We think that is a category
+error, and a fatal one: it optimises for the comfort of the reviewer at the
+expense of the thing reviewers exist to produce. A project that distrusts every
+fast contribution will be out-innovated by one that merely checks them.
+
+### Free means free
+
+If code is free, then the features built from it should not be rescued behind a
+licence key the moment they become useful.
+
+We are against the GitLab model: ship a feature that is plainly part of running
+a forge, then make it an "Ultimate" checkbox. Advanced merge-request approval
+workflows are not a premium product — they are the difference between a review
+process that works and one that pretends. Extensive issue fields, built-in
+service-management forms, custom roles and security policies belong in the
+product, in every installation, for everyone.
+
+We are against the Grafana model, which puts OIDC group synchronisation behind
+an Enterprise licence. Synchronising groups from the identity provider is not a
+luxury; it is how you avoid maintaining two sources of truth about who your
+colleagues are. Charging for it is charging for not having a security hole.
+
+**Especially security.** There is no honest business case for withholding a
+security control from the people who cannot afford it. A paywalled audit log,
+approval rule, role model or vulnerability check is not a feature tier. It is a
+liability sold to the next customer as an upgrade. If a control exists in
+Korrekt, it exists for every installation, in the free build, with no seat
+count and no "contact sales".
+
+That business model is not merely outdated. It is unethical, and it depends on
+the customer not noticing what it is doing. We are not going to pretend
+otherwise to fit in.
+
+### This is a manifesto, not a slogan
+
+Korrekt is a hobby project, built in spare time, on personal hardware, at
+personal expense. It is small. It is opinionated. It exists because the
+alternative — a forge that distrusts fast work and charges for basic controls —
+is a place we do not want to build software in.
+
+The beliefs above are load-bearing. They are why the project exists at all.
+
+---
+
+## What Korrekt is
+
+A self-hosted replacement for Forgejo that presents itself to clients as GitHub
+Enterprise Server: `git` over HTTPS, the REST and GraphQL subsets `gh` relies
+on, and a web UI that behaves like GitHub.
+
+It is **not** a Git implementation. [Enroute](https://enroute.sh) serves smart
+HTTP, stores objects and holds refs. Korrekt owns identity, policy and review
+state, and answers Enroute's signed hooks.
 
 ```
 git / gh / VS Code
@@ -55,23 +134,21 @@ git / gh / VS Code
                         append-only JSONL
 ```
 
-Enroute asks Korrekt a question on every Git request, over a signed HTTP hook.
-That question — *may this actor do this?* — is the entire permission system.
+The design is one paragraph: one upstream OIDC identity provider and no user
+table; one stateless HMAC token that is both the Git password and the `gh`
+token, and no token table; authorisation as a function of token claims, and no
+permission table. The only state Korrekt owns is review state — issues, pull
+requests, comments — as an append-only JSONL log with an in-memory projection,
+because that is how both Enroute and Git work: a log plus a projection. No SQL
+database, no daemon, no migrations. The reasoning, including what was rejected,
+is in [docs/0001-architecture.md](docs/0001-architecture.md).
 
-## Design in one paragraph
+It is HTTPS-only and has no Git LFS (D1, D20). There is no
+`git@host:owner/repo.git` and there are no LFS pointers. If either is a
+requirement, this is the wrong tool — that is a routing decision, not something
+to work around.
 
-One upstream OIDC identity provider, no user table. One stateless HMAC token that
-is simultaneously the Git password and the `gh` token, no token table.
-Authorization is a function of token claims, no permission table. The only state
-Korrekt owns is review state — pull requests, issues, comments — kept as an
-append-only JSONL log with an in-memory projection, because it mirrors how both
-Enroute and Git itself work: a log plus a projection. No SQL database, no
-daemon, no migrations.
-
-The full reasoning, including what was rejected, is in
-[docs/0001-architecture.md](docs/0001-architecture.md).
-
-## Running it
+## Run it
 
 Everything is containerized. Nothing is installed on the host.
 
@@ -79,12 +156,10 @@ Everything is containerized. Nothing is installed on the host.
 docker compose up -d --build
 ```
 
-That is the whole command. It brings up the app, Enroute, the proxy, a
-development IdP on `127.0.0.1:8899` and a mail sink on `127.0.0.1:8025`.
-
-The app image copies `src/` at build time, so re-run that command after pulling
-or editing code — otherwise `http://github.localhost` keeps serving the build it
-was created from.
+That brings up the app, Enroute, the proxy, a development IdP on
+`127.0.0.1:8899` and a mail sink on `127.0.0.1:8025`. The app image copies
+`src/` at build time, so re-run it after editing code — otherwise
+`http://github.localhost` keeps serving the build it was created from.
 
 For the browser UI, set a session secret and, locally, enable development
 sign-in:
@@ -97,59 +172,39 @@ docker compose up -d
 
 `KORREKT_DEV_LOGIN=1` makes a session from whatever identity you type. Never
 enable it on a host other people can reach. With an OIDC issuer configured,
-browser sign-in redirects to that issuer. Register
-`${KORREKT_PUBLIC_URL}/login/callback` as the redirect URI, enable PKCE, and
-set `KORREKT_OIDC_ISSUER`, `KORREKT_OIDC_CLIENT_ID` and, for a confidential
-client, `KORREKT_OIDC_CLIENT_SECRET`. Groups come from
-`KORREKT_OIDC_GROUPS_CLAIM` and map to `korrekt:<owner>:read|write`.
-Development sign-in is refused while an issuer is configured, unless it is
-explicitly enabled too — then the page offers both.
+sign-in redirects there instead: register
+`${KORREKT_PUBLIC_URL}/login/callback`, enable PKCE, and set
+`KORREKT_OIDC_ISSUER`, `KORREKT_OIDC_CLIENT_ID` and, for a confidential client,
+`KORREKT_OIDC_CLIENT_SECRET`. Groups come from `KORREKT_OIDC_GROUPS_CLAIM` and
+map to `korrekt:<owner>:read|write`. `KORREKT_OIDC_INTERNAL_URL` handles the
+split-horizon case where the app resolves a name the browser cannot.
 
-To try SSO, point the app at the development IdP the stack already runs:
-
-```sh
-# in .env:
-#   KORREKT_OIDC_ISSUER=http://idp.localhost:8899
-#   KORREKT_OIDC_CLIENT_ID=korrekt
-#   KORREKT_OIDC_INTERNAL_URL=http://idp:8899
-docker compose up -d --build app
-```
-
-The IdP serves discovery, the authorize form, the token endpoint, JWKS, userinfo and
-`/logout`, with four identities: `octocat` (admin), `dana`, `nobody` (sends no
-groups) and `unverified` (an address the provider says is unverified, which
-sign-in refuses). `KORREKT_OIDC_INTERNAL_URL` is the split-horizon case: the app
-fetches discovery, token and keys from a name it can resolve, while the browser
-is redirected to the issuer's real URL.
-
-Then, in another directory:
+The bundled IdP offers four identities: `octocat` (admin), `dana`, `nobody`
+(sends no groups) and `unverified` (an address the provider marks unverified,
+which sign-in refuses).
 
 ```sh
 git init -b main hello && cd hello
 echo "# hello" > README.md
 git add README.md && git commit -m "First commit"
 git push http://github.localhost/hello.git main
-```
-
-```sh
 git clone http://github.localhost/hello.git
 ```
 
-`github.localhost` is not arbitrary. It is the one hostname `gh` will talk to
-over plain HTTP, which is why local development needs no certificates. Hooks are
-off by default, so every request may read and push; keep the stack on loopback.
+`github.localhost` is not arbitrary: it is the one hostname `gh` will talk to
+over plain HTTP, which is why local development needs no certificates. Hooks
+are off by default, so every request may read and push — keep the stack on
+loopback.
 
-To enable hooks once the verifier has a key:
+To turn policy on:
 
 ```sh
 echo 'ENROUTE_HOOKS_FLAGS=--hooks http://app:3000/api/enroute/hooks --enable authorize,pre_receive,post_receive' > .env
 docker compose up -d
 ```
 
-A failing hook fails **every** Git request. That is the design, not a bug.
-
-With hooks on, every Git request needs an access token, minted with the same
-secret the app was given:
+A failing hook fails **every** Git request. That is the design, not a bug. With
+hooks on, every Git request needs a token minted with the same secret:
 
 ```sh
 KORREKT_TOKEN_SECRET=... bun run token --sub user-1 --groups korrekt:acme:write
@@ -159,14 +214,18 @@ git clone http://token@github.localhost/acme/widgets.git
 Groups decide access: `korrekt:<owner>:write` implies read. There is no user
 table — the token *is* the identity.
 
-## Working on it
+## Work on it
 
 ```sh
 bun install
-bun test    # unit tests, including the published Enroute signing vectors
-bun check   # typecheck, built into Bun
-bun run dev # run the app outside compose
+bun test     # unit tests, including the published Enroute signing vectors
+bun check    # typecheck, built into Bun
+bun run dev  # the app outside compose
 ```
+
+Bun only. No npm, pnpm, yarn or Node; `bun.lock` is the one lockfile and is
+committed. Dependencies are deliberately minimal — Hono and `graphql` are the
+runtime dependencies — and the goal is to keep it that way.
 
 ## Layout
 
@@ -181,135 +240,55 @@ bun run dev # run the app outside compose
 | `src/api/graphql/` | The GraphQL subset `gh` asks for |
 | `src/auth/` | OIDC, sessions, access tokens and credentials |
 | `src/web/` | Server-rendered Hono JSX pages |
-| `src/webhooks/` | Signed outbound deliveries and SSRF guard |
+| `src/webhooks/` | Signed outbound deliveries and the SSRF guard |
 | `src/policy/` | Squash merge, merge queue and notifications |
 | `proto/` | Enroute's `.proto` files, vendored from the pinned tag |
 | `tests/` | `bun test` unit and route tests |
 | `docs/0001-architecture.md` | Every decision, and why |
 | `docs/0003-operations.md` | Backup, restore, upgrades, logs and webhooks |
-| `docs/phase-0-1-checklist.md` | The executable plan, with acceptance criteria |
+| `docs/0004-design-and-accessibility.md` | The visual system and its rules |
+| `docs/0006-ci.md` | Pipelines, the runner and check runs |
 | `.reference/enroute/` | Shallow clone of Enroute at the pinned tag (gitignored) |
 
-## Constraints that are not negotiable
+## The rules we do not bend
 
-These exist because getting them wrong is silent, not because they are style.
+These exist because getting them wrong fails silently, not because they are
+style.
 
-1. **The hook body is read once, as bytes.** The signature covers the exact bytes
-   that arrived. Any framework that parses or re-encodes the body first breaks
-   every call.
+1. **The hook body is read once, as bytes.** The signature covers the exact
+   bytes that arrived; anything that parses or re-encodes first breaks every
+   call.
 2. **The signature is verified against the configured endpoint URL**, never the
    arriving `Host` header, which a proxy rewrites.
-3. **`@authority` and `@path` with one byte of difference means every hook is a
-   401** with no explanation. This is the single most common way to break it.
-4. **Enroute's gRPC port is never published.** It does not terminate TLS and does
+3. **One byte of difference in `@authority` or `@path` is a 401 with no
+   explanation.** This is the most common way to break the integration.
+4. **Enroute's ports are never published.** It does not terminate TLS and does
    not authenticate API callers.
 5. **A merge is a commit Korrekt pushes.** Moving a ref through the API skips
-   `pre_receive`, and therefore skips every policy check Korrekt has.
+   `pre_receive`, and therefore skips every policy.
 6. **One writer process.** The JSONL projection is safe with exactly one.
 
-## What works today
+## Where it stands
 
-- `git clone`, `git push` and `git fetch` over HTTPS, with access tokens and
-  group-based permissions.
-- `authorize`, `pre_receive`, `post_receive` and `visible_refs` hook handling.
-  A repository the registry does not know answers `DENIAL_NOT_FOUND`, so a push
-  cannot mint one.
-- REST tier 1 under `/api/v3`: users, `/meta`, `/rate_limit`, repository
-  create/get/patch/delete, contents, refs, trees, blobs, branches, tags,
-  commits and compare. `gh auth status`, `gh repo list <owner>` and
-  `gh repo view` work against it.
-- A GraphQL endpoint at `/graphql` and `/api/graphql` with the viewer,
-  repository and repository-owner queries `gh` uses for those commands.
-- A browser UI for the repository list, README, tree, file, commit list, commit
-  page, branches, tags, issues, pull requests, reviews and access tokens. It uses
-  a custom monochrome design system with 16px body type, 2px rules and a
-  yellow signal color; no CSS framework.
-- Issues with comments, labels, assignees and milestones, including a dense issue
-  board — reporter, assignee, milestone, comments and filters that survive a
-  reload — and a milestones page with progress, close and reopen. Pull requests
-  with reviews, review comments, reviewers requested by person or team, and a
-  squash merge.
-- Public repositories readable and cloneable without an account: `git clone` and the
-  read pages work for anonymous visitors, while every write still needs a token and
-  private repositories stay claims-only (D31).
-- Branch protection enforced in `pre_receive`: a direct push to the default
-  branch is refused with a reason, force-pushes and deletes are refused, and
-  the first push may create the branch.
-- `gh issue create/list/view/edit/reopen/comment/close` and
-  `gh pr create/list/view/review/diff/checks/status/ready/merge/close`. What every
-  `gh` command does against this API, and what it does not, is in
-  [`docs/0005-gh-cli-compatibility.md`](docs/0005-gh-cli-compatibility.md).
-- Project settings split into General (facts, archive, clone URL), Branches,
-  Webhooks and a Danger zone whose delete needs the repository name typed out.
-- Branch protection rules editable from repository settings, with required
-  approvals, stale-review dismissal, no force-push and no delete enforced in
-  `pre_receive`.
-- Team review rules: "1 approval from Core **and** 1 from Security", additive on
-  the flat count, enforced identically at the merge button, in the merge queue and
-  in GraphQL.
-- Groups and teams: one-level groups (no sub-groups), teams with members and
-  maintainers, group pages and settings. Profiles with a display name, bio and
-  links, and a light/dark switch in the header (per browser, with System as the
-  default).
-- Teams, with members, maintainers, review routing and **repository grants**: give a team
-  read, write or admin on a repository and every member gets it. Grants only ever add.
-- Groups whose membership is decided by the identity provider **or** by a roster you
-  manage in Korrekt — per group. With no identity provider at all, Korrekt is the
-  authority: create a group, add people, and they can read and push. With one, claims stay
-  authoritative and each group can still opt out of them.
-- A group-wide issue board: every open issue across a group's repositories in one
-  table, filterable by repository, assignee and label, with each row linking to its
-  repository and issue.
-- Profiles with an uploaded avatar (type sniffed from the bytes, SVG refused), follow and
-  followers, a `login/login` README rendered on the page, and a JSON export of everything
-  you authored.
-- Notifications for issue and pull-request events, with a list and mark-read — and opt-in
-  email through your own SMTP relay, queued and retried so a slow relay never delays the
-  comment that caused it. `bun run mail` starts a development sink (SMTP on 2525, viewer on
-  8025) so the feature is testable without an inbox, including email verification links.
-- Sessions you can see and end: **Settings → Sessions** lists the browsers signed in to
-  your account, and "sign out everywhere" revokes all of them through the same list access
-  tokens use.
-- OIDC sign-in with PKCE, state and nonce validation, and JWKS rotation.
-- `gh auth login --hostname <your-host>` signs in through the OAuth device flow, the
-  same way it does against a GHES instance: the CLI prints a code, you approve it in
-  the browser, and it stores an ordinary access token.
-- Search over repositories, issues, pull requests and file contents with
-  GitHub-style qualifiers; code search is bounded and permission-checked.
-- Pipelines from `.korrekt/ci.yml`, started by a push or a merge: runs and jobs, a worker
-  that leases one job at a time (Docker, `--ephemeral` for autoscaling), live logs, and a
-  check run per job so required checks block the merge. `bun run runner` is the worker,
-  and `docker compose up -d runner` runs it beside the stack. See
-  [docs/0006-ci.md](docs/0006-ci.md).
-- Releases with notes and binary assets, stored on the data volume.
-- Webhooks on a repository **or on a group** — one signed delivery log, a redelivery button
-  and a ping that proves the endpoint and the secret work. A group hook receives the events
-  of every repository the group owns.
-- A serialized merge queue that rechecks the head and protection rules
-  immediately before merging.
-- Unified diffs on commits, compares and pull requests, with `.diff`/`.patch`
-  suffixes, plus bounded blame.
-- Stars and watches from the repository header, with counts in REST and GraphQL;
-  metrics, readiness, an admin status page, structured JSON logs, and a
-  checksummed backup/restore pair (`bun run backup`, `bun run restore`) with a
-  rehearsed round-trip test.
-- An append-only audit log: sign-in, token minting and revocation, repository,
-  protection, review, merge, group, team and webhook changes, each with the actor,
-  the address the proxy reported, and a filterable view at `/admin/audit` (and
-  `/groups/<group>/audit` for admins of that group) that exports to CSV. Credentials
-  are never written to it.
+Usable for a small team. Working today: Git over HTTPS with group-based
+permissions and branch protection enforced on push; the REST and GraphQL
+subsets `gh` uses, including issues, reviews, checks, status and merge; OIDC
+sessions plus the OAuth device flow; repository browsing, diffs and blame;
+issues with labels, assignees, milestones and a dense board; pull requests with
+team review rules and a serialized merge queue; code search with GitHub
+qualifiers; releases and assets; webhooks on repositories and groups; pipelines
+from `.korrekt/ci.yml` with a leased runner; notifications and opt-in email; an
+append-only audit log; metrics, readiness and a checksummed backup/restore.
 
-**Everything here is free.** There is no paid tier, no seat counting and no
-"advanced security" upgrade: team rules, multi-approval and every other review
-control ship to every installation.
+Every one of those is in the free build. There is no paid tier, no seat
+counting and no "advanced security" upgrade.
 
 Not built yet: mirroring, and the VS Code pull-request extension's full GraphQL
-surface.
-GraphQL covers the repository, issue and pull-request operations `gh` sends;
-status checks and teams are empty but shaped. [`docs/0002-roadmap.md`](docs/0002-roadmap.md) keeps
-that list honest. Operations, backup/restore and the upgrade procedure are in
-[`docs/0003-operations.md`](docs/0003-operations.md).
+surface. [docs/0002-roadmap.md](docs/0002-roadmap.md) keeps that list honest,
+[docs/0003-operations.md](docs/0003-operations.md) covers running it, and
+[docs/0005-gh-cli-compatibility.md](docs/0005-gh-cli-compatibility.md) records
+what each `gh` command does and does not do here.
 
 ## License
 
-Not chosen yet.
+Not chosen yet. When it is, it will be a free one.
