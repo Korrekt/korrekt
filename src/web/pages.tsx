@@ -370,9 +370,11 @@ export function ProfilePage(props: {
   const name = props.user.name || props.user.login;
 
   return (
-    <>
-      <div class="profile-hero">
-        <Avatar login={props.user.login} size={96} />
+    <div class="profile-layout">
+      {/* Who this is stays in a column of its own, so what they have done keeps two
+          thirds of the width and the identity stays in view while it is read. */}
+      <aside class="profile-aside">
+        <Avatar login={props.user.login} size={160} />
         <div class="profile-identity">
           <PageHeader
             title={name}
@@ -425,50 +427,52 @@ export function ProfilePage(props: {
             </li>
           </ul>
         </div>
-      </div>
+      </aside>
 
-      {props.readme ? (
-        <div class="readme profile-readme">
-          <div class="readme-header">
-            {props.user.login}/{props.user.login} · README.md
+      <div class="profile-main">
+        {props.readme ? (
+          <div class="readme profile-readme">
+            <div class="readme-header">
+              {props.user.login}/{props.user.login} · README.md
+            </div>
+            <Markdown source={props.readme} />
           </div>
-          <Markdown source={props.readme} />
-        </div>
-      ) : null}
+        ) : null}
 
-      <h2 class="section-heading">Repositories</h2>
-      {props.repos.length === 0 ? (
-        <Empty>No repositories yet.</Empty>
-      ) : (
-        <ul class="repo-list">
-          {props.repos.map((repo) => (
-            <li>
-              <div>
-                <a class="repo-name" href={`/${repo.full_name}`}>
-                  {repo.full_name}
-                </a>
-                <span class={repo.private ? "pill private" : "pill public"}>
-                  {repo.private ? "Private" : "Public"}
-                </span>
-                {repo.description ? <p class="repo-description">{repo.description}</p> : null}
-                {repo.topics && repo.topics.length > 0 ? (
-                  <div class="topic-list">
-                    {repo.topics.map((topic) => (
-                      <a class="topic-chip" href={`/search?q=${encodeURIComponent(`topic:${topic}`)}&type=repositories`}>
-                        {topic}
-                      </a>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-              <div class="repo-meta">
-                Updated <RelativeTime value={repo.pushed_at ?? repo.updated_at} />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
+        <h2 class="section-heading">Repositories</h2>
+        {props.repos.length === 0 ? (
+          <Empty>No repositories yet.</Empty>
+        ) : (
+          <ul class="repo-list">
+            {props.repos.map((repo) => (
+              <li>
+                <div>
+                  <a class="repo-name" href={`/${repo.full_name}`}>
+                    {repo.full_name}
+                  </a>
+                  <span class={repo.private ? "pill private" : "pill public"}>
+                    {repo.private ? "Private" : "Public"}
+                  </span>
+                  {repo.description ? <p class="repo-description">{repo.description}</p> : null}
+                  {repo.topics && repo.topics.length > 0 ? (
+                    <div class="topic-list">
+                      {repo.topics.map((topic) => (
+                        <a class="topic-chip" href={`/search?q=${encodeURIComponent(`topic:${topic}`)}&type=repositories`}>
+                          {topic}
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+                <div class="repo-meta">
+                  Updated <RelativeTime value={repo.pushed_at ?? repo.updated_at} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }
 

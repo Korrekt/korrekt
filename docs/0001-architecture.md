@@ -1003,6 +1003,29 @@ render, so the session is read once per request and cached against the `Request`
 asking `sessionClaims` and get the same answer without a second cryptographic verify.
 
 
+### D50 — Avatars are generated from the login
+
+A person, group or team has a face whether or not they uploaded one: `/avatars/:login`
+computes an SVG from the handle. FNV-1a seeds a mulberry32 stream, one of twelve flat colour
+pairs is drawn, and six to nine circles are placed on a sunflower spiral — the golden angle —
+inside a 100×100 box, with alternate circles filled in the background colour so they carve
+into the ones underneath. One ring is drawn on top. An uploaded avatar still wins: the same
+route serves the stored bytes when there are any.
+
+*Why:* the fallback was a solid hue with an initial, which reads as a placeholder and makes
+a list of collaborators look like a list of failures. It was also computed from a SHA-256
+prefix, so the colour of a person changed if the hashing ever changed. And it could not be
+reviewed: the picture had no rule behind it.
+
+*Consequences:* two colours, flat, no gradient, no text, and nothing from the login is
+interpolated into the markup — the handle only reaches the seed, so there is no string to
+escape in an SVG response. Determinism is a contract: the same login must give the same
+face in every process, because these are never stored. The mock framework carries the same
+algorithm in `avatar.js`; a mock that disagreed with the product would be worse than none.
+The shapes are few and large on purpose, because the same face is drawn at 24px in a table
+and at 160px on a profile.
+
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of

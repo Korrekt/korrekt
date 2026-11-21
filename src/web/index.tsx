@@ -25,6 +25,7 @@ import { randomUrlSafe } from "../auth/oidc";
 import { createSealedStore } from "../auth/sealed";
 import { mintToken, verifyToken } from "../enroute/hooks/token";
 import { Layout } from "./layout";
+import { generatedAvatar } from "./avatar";
 import { log } from "../lib/logger";
 import {
   AdminPage,
@@ -1869,14 +1870,9 @@ export function createWeb(deps: WebDeps): Hono {
       }
     }
 
-    const hue = Number.parseInt(
-      new Bun.CryptoHasher("sha256").update(login).digest("hex").slice(0, 4),
-      16,
-    ) % 360;
-    // Square, like every other corner in the product; 26% lightness keeps white legible
-    // on every hue (the lightest, yellow, still clears 4.5:1).
-    const initial = login.slice(0, 1).toUpperCase().replace(/[<>&"']/g, "");
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="hsl(${hue} 60% 26%)"/><text x="32" y="45" font-family="system-ui, sans-serif" font-size="34" font-weight="700" fill="#ffffff" text-anchor="middle">${initial}</text></svg>`;
+    // No uploaded face: a generated one, the same for a login every time (D50). Nothing
+    // from the login is interpolated into the markup, so there is no string to escape.
+    const svg = generatedAvatar(login);
     return c.body(svg, 200, {
       "content-type": "image/svg+xml",
       // Same reasoning: the generated tile replaces an uploaded one at the same URL.
