@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Hono, type Context } from "hono";
@@ -386,6 +387,13 @@ export function createWeb(deps: WebDeps): Hono {
     ].join("; ");
   }
 
+  // The stylesheet URL changes whenever the bytes do. Bumping a hand-written number is a
+  // rule someone forgets exactly once, and then every page looks wrong for a day.
+  const cssVersion = new Bun.CryptoHasher("sha256")
+    .update(readFileSync(new URL("./public/app.css", import.meta.url)))
+    .digest("hex")
+    .slice(0, 10);
+
   web.use(
     "*",
     jsxRenderer(
@@ -411,6 +419,7 @@ export function createWeb(deps: WebDeps): Hono {
             // door that opens onto a 403.
             admin={isAdminAccess(accessFromClaims(deps.deps.store, claims))}
             current={url.pathname}
+            cssVersion={cssVersion}
             docsUrl={deps.docsUrl}
             contactUrl={deps.contactUrl}
           />
@@ -419,6 +428,16 @@ export function createWeb(deps: WebDeps): Hono {
       { docType: true },
     ),
   );
+
+  // A page that changes when the code changes must not be cached blind. Assets are
+  // versioned by content hash and may be cached forever; everything else revalidates.
+  web.use("*", async (c, next) => {
+    await next();
+    const path = new URL(c.req.url).pathname;
+    if (!path.startsWith("/assets/") && !path.startsWith("/avatars/")) {
+      c.header("cache-control", "no-cache");
+    }
+  });
 
   // Read the session before any route runs, so the shell can answer "who is this, and are
   // they an administrator" without every route passing it down.
@@ -1867,7 +1886,13 @@ export function createWeb(deps: WebDeps): Hono {
   web.get("/assets/app.css", async () => {
     const css = await Bun.file(new URL("./public/app.css", import.meta.url)).text();
     return new Response(css, {
-      headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=300" },
+      headers: {
+        "content-type": "text/css; charset=utf-8",
+        // The query is the content hash, so this URL can be cached hard; the ETag is here
+        // for the pathological case of a request without one.
+        "cache-control": "public, max-age=31536000, immutable",
+        etag: `"${cssVersion}"`,
+      },
     });
   });
 

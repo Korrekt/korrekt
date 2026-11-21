@@ -628,6 +628,17 @@ describe("repository routes", () => {
     expect(html).toContain("README.md");
   });
 
+  test("the stylesheet URL is the content hash, not a number", async () => {
+    const { app } = fixture();
+    const home = await (await app.request("/")).text();
+    const version = home.match(/app\.css\?v=([a-f0-9]{10})/)?.[1];
+    expect(version).toBeTruthy();
+    const css = await app.request(`/assets/app.css?v=${version}`);
+    expect(css.headers.get("etag")).toBe(`"${version}"`);
+    // A change to the file changes the URL, so a browser cannot keep the old rules.
+    expect(await css.text()).toContain(".console");
+  });
+
   test("the favicon is served and linked", async () => {
     const { app } = fixture();
     const icon = await app.request("/assets/favicon.svg");

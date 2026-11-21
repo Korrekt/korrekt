@@ -14,6 +14,8 @@ declare module "hono" {
         bare?: boolean;
         /** The console view owns the viewport: no page column, no footer. */
         console?: boolean;
+        /** Content hash of app.css, so a change is a new URL and never a stale cache. */
+        cssVersion?: string;
       },
     ): Response | Promise<Response>;
   }
@@ -160,6 +162,8 @@ export function Layout(props: {
   bare?: boolean;
   /** Set by the route when it renders the console view (D51). */
   console?: boolean;
+  /** Content hash of app.css, passed by the renderer. */
+  cssVersion?: string;
   /** `undefined` means "follow the operating system". */
   theme?: "light" | "dark";
   /** Where the header toggle sends you back to. */
@@ -185,7 +189,9 @@ export function Layout(props: {
         <meta name="theme-color" content="#000000" />
         <title>{title}</title>
         <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
-        <link rel="stylesheet" href="/assets/app.css?v=81" />
+        {/* The version is the file's hash, not a number someone has to remember to bump:
+            a stale stylesheet was served for exactly as long as the number was stale. */}
+        <link rel="stylesheet" href={`/assets/app.css?v=${props.cssVersion ?? "0"}`} />
       </head>
       <body class={props.bare ? "auth-body" : undefined}>
         {props.bare ? (
