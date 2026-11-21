@@ -2726,15 +2726,19 @@ export function IssueListPage(props: {
   const base = `/${props.repo.full_name}`;
   const filters = props.filters ?? {};
   const scope = new URLSearchParams();
-  if (props.state !== "open") scope.set("state", props.state);
   if (filters.label) scope.set("labels", filters.label);
   if (filters.assignee) scope.set("assignee", filters.assignee);
   if (filters.creator) scope.set("creator", filters.creator);
   if (filters.milestone) scope.set("milestone", filters.milestone);
   if (filters.sort && filters.sort !== "created") scope.set("sort", filters.sort);
-  const query = scope.toString();
-  const href = (state: string) =>
-    `${base}/issues${state === "open" ? (query ? `?${query}` : "") : `?state=closed${query ? `&${query}` : ""}`}`;
+  // `state` is the one parameter the tabs own. Folding it into the shared query made the
+  // "Open" tab point back at the closed list and "Closed" carry the parameter twice.
+  const href = (state: string) => {
+    const params = new URLSearchParams(scope);
+    if (state !== "open") params.set("state", state);
+    const search = params.toString();
+    return `${base}/issues${search ? `?${search}` : ""}`;
+  };
 
   return (
     <>
