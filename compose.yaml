@@ -26,8 +26,10 @@ services:
   # state that is not in Git. Never published outside this network.
   rqlite:
     image: rqlite/rqlite:10.7.4
+    # The image's default command already names /rqlite/file as the data directory; a
+    # second positional argument is rejected by rqlited, so only the flags are set here.
     command: >-
-      -node-id 1 -http-addr 0.0.0.0:4001 -raft-addr 0.0.0.0:4002 /rqlite/file
+      -node-id 1 -http-addr 0.0.0.0:4001 -raft-addr 0.0.0.0:4002
     volumes:
       - rqlite-data:/rqlite/file
 

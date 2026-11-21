@@ -8,7 +8,7 @@ import { createRepositoryRegistry } from "./enroute/api/registry";
 import { createPublicKeyLoader } from "./enroute/hooks/keys";
 import { SchemaMismatchError, migrate } from "./store/migrate";
 import { EXPECTED_SCHEMA_VERSION } from "./store/schema";
-import { rqliteDriver } from "./store/sql";
+import { rqliteDriver, waitForStore } from "./store/sql";
 import { createSqlStore } from "./store/sql-store";
 import { createMergeQueue } from "./policy/merge-queue";
 import { createCiPolicyStore } from "./ci/policy";
@@ -29,15 +29,12 @@ import { hostname } from "node:os";
 const enroute = createEnrouteClient({ address: config.grpcAddress });
 const registry = createRepositoryRegistry(enroute);
 const storeDriver = rqliteDriver({ url: config.storeUrl });
-const store = await createSqlStore({
-  driver: storeDriver,
-  now: () => Math.floor(Date.now() / 1000),
-  dataDir: config.dataDir,
-});
-
-// Migrations run before anything answers a request. A replica whose schema does not
-// match its binary refuses to serve rather than writing through a shape it does not
-// understand (0007 store-4). Failing here is the loud version of that.
+// Compose may start this replica while the store is still electing its leader, and a
+// rolling restart does the same. Wait; a store that never answers is still fatal.
+await waitForStore(storeDriver);
+// Migrations run before anything answers a request, and before the store gate is
+// asked: `createSqlStore` refuses a schema mismatch, so on a fresh store it would
+// refuse the very migration that fixes it.
 try {
   const outcome = await migrate({
     driver: storeDriver,
@@ -58,6 +55,14 @@ try {
   });
   process.exit(1);
 }
+
+// Only now may the store be opened: the factory gates on the schema version, so on a
+// fresh store it would refuse the migration that makes the version correct.
+const store = await createSqlStore({
+  driver: storeDriver,
+  now: () => Math.floor(Date.now() / 1000),
+  dataDir: config.dataDir,
+});
 
 // The first load runs in the background. Until it succeeds, `authorize` fails
 // closed with a 500 rather than calling every repository missing (D10).

@@ -44,6 +44,39 @@ export interface SqlDriver {
   close(): void;
 }
 
+/**
+ * Waits until the store answers, then returns.
+ *
+ * A replica that starts while the cluster is electing a leader, or before DNS for the
+ * store exists, will fail every query for a moment. Exiting on the first failure turns a
+ * rolling restart into an outage, so boot waits; if the store never answers, the caller
+ * decides what a permanent failure means (here: refuse to serve).
+ */
+export async function waitForStore(
+  driver: SqlDriver,
+  options: { timeoutMs?: number; intervalMs?: number } = {},
+): Promise<void> {
+  const timeoutMs = options.timeoutMs ?? 60_000;
+  const intervalMs = options.intervalMs ?? 250;
+  const deadline = Date.now() + timeoutMs;
+  let last: unknown;
+  while (Date.now() < deadline) {
+    try {
+      await driver.query("SELECT 1", [], "strong");
+      return;
+    } catch (error) {
+      last = error;
+      await Bun.sleep(intervalMs);
+    }
+  }
+  throw new SqlError(
+    `the store did not answer within ${timeoutMs}ms: ${
+      last instanceof Error ? last.message : String(last)
+    }`,
+    "SELECT 1",
+  );
+}
+
 export class SqlError extends Error {
   constructor(
     message: string,

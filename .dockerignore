@@ -1,7 +1,8 @@
 node_modules
 .git
 data
-docs
+# docs/ ships in the image: the instance serves it at /docs (0063).
+# docs/contributor/ is still copied — it is not published by the route.
 *.log
 .env
 .env.*
