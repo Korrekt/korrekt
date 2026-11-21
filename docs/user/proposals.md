@@ -29,10 +29,10 @@ git push
   check them out, rebase them as usual.
 - You may push to your own proposal branches. Maintainers may push to them too, to
   fix a typo or rebase; that is normal and shows in the branch history.
-- Ten open proposals per repository, and a branch with no activity for 90 days is
-  deleted.
-- Closing a pull request deletes its branch. Push again to start over; the closed
-  conversation stays.
+- Ten open proposals per repository. A branch with no open pull request and no
+  activity for 90 days is deleted.
+- Closing a pull request deletes its branch, and so does merging. Push again to start
+  over; the closed conversation stays.
 - A repository can switch contributions off. If it has, ask for access instead.
 
 ## Reviews
@@ -55,3 +55,21 @@ update your branch and push again rather than expecting a silent rebase.
 - Push to a protected branch.
 - Create a repository by pushing.
 - Read a private repository you have not been granted.
+
+## Drafts
+
+The first push creates the pull request as a **draft**, one per branch. Drafts request
+no reviewers and no approval requirement applies. Mark it ready when it is worth
+someone's attention — the author or a maintainer can do it, and later pushes never
+reset it.
+
+## What the repository decides
+
+Two settings belong to the repository, not to you: whether outside contributions are
+accepted at all, and the per-person quota. If contributions are off, ask for access
+instead of pushing.
+
+## What maintainers can do to your branch
+
+Push to it. A maintainer fixing a typo or rebasing your branch is normal, and it shows
+in the branch history and the audit log. You keep ownership of the pull request.

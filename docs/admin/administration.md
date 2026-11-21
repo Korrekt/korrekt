@@ -58,6 +58,10 @@ than no rule at all.
 Approvers may be anyone — including people who cannot merge, such as security
 reviewers. Approving never confers write access.
 
+A person eligible for more than one requirement chooses **Approving as …**; one
+approval satisfies one requirement, and there is one capacity per person per pull
+request. Switch it and the approval moves; it does not count twice.
+
 ## Audit
 
 Every mutation writes one audit record in the same transaction as the mutation. If

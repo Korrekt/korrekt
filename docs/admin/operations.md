@@ -30,8 +30,11 @@ Restore into an empty cluster, then start the app normally.
 bun run restore --from s3://BUCKET/korrekt/store-2026-01-31.db
 ```
 
-The restore refuses a snapshot whose schema version this binary does not know.
-That is deliberate: an older binary must not open a newer database and guess.
+The restore refuses a snapshot whose schema version this binary does not know, and
+refuses one whose bytes do not match the manifest. Both are deliberate: an older binary
+must not open a newer database and guess, and a corrupted snapshot must not be opened at
+all. rqlite 10 restores through `-auto-restore` with an S3 or GCS source, so the script
+prints that configuration rather than pretending a local path works.
 
 ## Upgrades
 

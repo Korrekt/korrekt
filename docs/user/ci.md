@@ -51,6 +51,9 @@ A job receives a short-lived capability bound to repository, commit, ref, whethe
 the ref is protected, pipeline and job. What it may do is a per-repository policy:
 for example, jobs on `main` may push to `pages`, jobs on any other ref may not.
 
+The policy can only narrow what branch protection already allows: protection is
+decided first, and a CI policy never opens a branch to a job that protection refuses.
+
 A CI push goes through the same `pre_receive` and the same branch protection as a
 human's. CI is not a policy bypass.
 

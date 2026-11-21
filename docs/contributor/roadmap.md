@@ -5,24 +5,28 @@ _can I use it today?_
 
 ## Status
 
-The application is implemented and tested (roughly 410 tests, `bun check` clean),
-against the JSONL store of an earlier design. The move to rqlite
-([0007](./decisions/0007-persistence-rqlite.md)) and the changes that follow from
-the current decision set are the work in flight.
+Implemented and tested (596 tests, 6 opt-in integration skips, `bun check` clean), on
+the rqlite store required by [0007](./decisions/0007-persistence-rqlite.md). The
+application boots against a real cluster, applies migrations 1–5, and serves the
+documentation below.
 
-| Area                                      | State                                                                                                        |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Git over HTTPS, authorize hook            | implemented                                                                                                  |
-| REST `/api/v3`                            | implemented: repos, issues, pulls, labels, teams, notifications, search, releases, protection, admin, mirror |
-| GraphQL subset                            | implemented, grown from captured `gh` traffic                                                                |
-| Issues, pull requests, reviews            | implemented                                                                                                  |
-| Check runs, statuses, merge gate          | implemented                                                                                                  |
-| Native pipeline, runner, job capabilities | implemented                                                                                                  |
-| Approvals beyond GitHub's flat model      | designed; implementation follows the rules model                                                             |
-| rqlite store, migrations, snapshots       | **in progress**                                                                                              |
-| Proposal branches (no forks)              | designed; implementation pending                                                                             |
-| Documentation site at `/docs`             | **in progress**                                                                                              |
-| Pages UI for every API surface            | partial: the visual system is real, most screens are not                                                     |
+| Area | State |
+| --- | --- |
+| Git over HTTPS, authorize hook | implemented |
+| REST `/api/v3` | implemented: repos, issues, pulls, labels, teams, notifications, search, releases, protection, approvals, proposals, admin, mirror, identity |
+| GraphQL subset | implemented, grown from captured `gh` traffic |
+| Issues, pull requests, reviews | implemented |
+| Check runs, statuses, merge gate | implemented; one gate shared by REST, GraphQL and the queue |
+| Approvals: floor, fallback, stacking path rules, "Approving as" | implemented |
+| rqlite store, migrations, snapshots, strong reads | implemented |
+| Search | FTS5 for repositories; issues and pulls still scan, because their matcher reads comments the index does not carry |
+| Proposal branches (no forks) | implemented: push policy, draft PR per branch, quotas, lifecycle |
+| CI: pipelines, runner, per-job capabilities, OIDC for jobs | implemented; per-repository CI push policy enforced in `pre_receive` |
+| Delivery: webhook queue, email outbox, push mirrors | implemented |
+| Identity: passkeys, email codes, several providers, recovery | implemented |
+| Audit | fail closed on the request; folding the record into the mutation's batch is the remaining half |
+| Documentation site at `/docs` | implemented |
+| Pages UI for every API surface | approvals, proposals and the merge box are being built; the visual system is real |
 
 ## Phases
 
