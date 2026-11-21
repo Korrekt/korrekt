@@ -617,6 +617,17 @@ describe("repository routes", () => {
     expect(html).toContain("No pull requests match this view.");
   });
 
+  test("the console view applies to a file as well", async () => {
+    const { app } = fixture();
+    const page = await app.request("/acme/widgets/blob/main/README.md?view=console");
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('class="console"');
+    expect(html).toContain('class="console-rail"');
+    expect(html).toContain('class="line-number"');
+    expect(html).toContain("README.md");
+  });
+
   test("every page carries the command palette", async () => {
     const { app } = fixture();
     const home = await app.request("/");

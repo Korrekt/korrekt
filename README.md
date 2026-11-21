@@ -276,9 +276,10 @@ subsets `gh` uses, including issues, reviews, checks, status and merge; OIDC
 sessions plus the OAuth device flow; repository browsing, diffs and blame;
 issues with labels, assignees, milestones and a dense board; pull requests with
 team review rules and a serialized merge queue; code search with GitHub
-qualifiers; releases and assets; webhooks on repositories and groups; pipelines
-from `.korrekt/ci.yml` with a leased runner; notifications and opt-in email; an
-append-only audit log; metrics, readiness and a checksummed backup/restore.
+qualifiers; a console view of issues, pull requests and files, with a command palette
+(`Ctrl/⌘ K`); releases and assets; webhooks on repositories and groups; pipelines from
+`.korrekt/ci.yml` with a leased runner; notifications and opt-in email; an append-only audit
+log; metrics, readiness and a checksummed backup/restore.
 
 Every one of those is in the free build. There is no paid tier, no seat
 counting and no "advanced security" upgrade.

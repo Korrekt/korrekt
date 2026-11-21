@@ -2346,3 +2346,16 @@ main.page--console {
   font: 600 0.6875rem/1 var(--font-mono); color: var(--chrome-faint);
   border: 1px solid var(--chrome-border); padding: 0 0.25rem;
 }
+
+/* The file pane is the console's middle pane: same rows, no card, and it scrolls alone. */
+.console-code { background: var(--surface); }
+.console-code table { width: 100%; border-collapse: collapse; }
+.console-code tr:hover { background: var(--surface-2); }
+.console-code td { vertical-align: top; }
+.console-code .line-number {
+  width: 3.5rem; padding: 0 0.75rem 0 0; text-align: right;
+  color: var(--faint); font: var(--fs-micro)/1.7 var(--font-mono);
+  user-select: none; border-right: 1px solid var(--border);
+}
+.console-code .line-code { padding: 0 0.75rem; font: var(--fs-small)/1.7 var(--font-mono); white-space: pre; }
+.console-code .line-code code { color: var(--text); }

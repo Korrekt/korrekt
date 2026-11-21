@@ -576,3 +576,208 @@ export function PullConsolePage(props: {
     />
   );
 }
+
+export interface BlameRange {
+  start_line: number;
+  end_line: number;
+  commit: {
+    sha?: string;
+    /** The blame endpoint flattens the commit: message and author sit at this level. */
+    message?: string;
+    author?: { login?: string; name?: string; date?: string } | null;
+    commit?: { message?: string; author?: { name?: string; date?: string } };
+  };
+}
+
+/**
+ * The same contract on a file. The rail is the tree of the ref, the middle is the file,
+ * the right is who last touched the visible lines. This is the test that the console is a
+ * view rather than a list layout: the middle pane is code, and nothing else about the
+ * frame changes.
+ */
+export function BlobConsolePage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  ref: string;
+  path: string;
+  text: string;
+  entries: Array<{ name: string; path: string; type: "file" | "dir" }>;
+  blame: BlameRange[];
+}) {
+  const base = `/${props.repo.full_name}`;
+  const lines = props.text.split("\n");
+  // Distinct commits, newest first, capped: the pane is a summary, not a history page.
+  const commits: Array<{ sha: string; message: string; who: string; date?: string }> = [];
+  const seen = new Set<string>();
+  for (const range of props.blame) {
+    const sha = range.commit?.sha ?? "";
+    if (!sha || seen.has(sha)) continue;
+    seen.add(sha);
+    commits.push({
+      sha,
+      message:
+        (range.commit?.message ?? range.commit?.commit?.message ?? "—").split("\n")[0] ?? "—",
+      who:
+        range.commit?.author?.login ??
+        range.commit?.author?.name ??
+        range.commit?.commit?.author?.name ??
+        "unknown",
+      date: range.commit?.author?.date ?? range.commit?.commit?.author?.date,
+    });
+    if (commits.length === 6) break;
+  }
+
+  return (
+    <ConsoleShell
+      rail={
+        <>
+          <div class="rail-section">
+            <p class="rail-title">Repository</p>
+            <a class="rail-link" href={base}>
+              <Icon name="repo" size={14} />
+              {props.repo.name}
+            </a>
+            <a class="rail-link" href={`${base}/issues?view=console`}>
+              <Icon name="issue" size={14} />
+              Issues
+            </a>
+            <a class="rail-link" href={`${base}/pulls?view=console`}>
+              <Icon name="pull" size={14} />
+              Pull requests
+            </a>
+          </div>
+          <div class="rail-section">
+            <p class="rail-title">
+              Tree <span class="count mono">{props.ref}</span>
+            </p>
+            {props.entries.map((entry) => {
+              const active = entry.path === props.path;
+              return (
+                <a
+                  class="rail-link"
+                  href={`${base}/blob/${props.ref}/${entry.path}?view=console`}
+                  aria-current={active ? "page" : undefined}
+                >
+                  <Icon name={entry.type === "dir" ? "folder" : "file"} size={14} />
+                  {entry.name}
+                </a>
+              );
+            })}
+          </div>
+        </>
+      }
+      bar={
+        <>
+          <h1 class="mono" style="font-size: var(--fs-small); font-weight: 600">
+            {props.path}
+          </h1>
+          <span class="muted">on {props.ref}</span>
+          <div class="console-actions">
+            <ViewSwitch
+              view="console"
+              page={`${base}/blob/${props.ref}/${props.path}`}
+              console={`${base}/blob/${props.ref}/${props.path}?view=console`}
+            />
+            <a class="button" href={`${base}/raw/${props.ref}/${props.path}`}>
+              Raw
+            </a>
+          </div>
+        </>
+      }
+      tabs={
+        <>
+          <a
+            class="console-tab"
+            href={`${base}/blob/${props.ref}/${props.path}?view=console`}
+            aria-current="page"
+          >
+            <Icon name="file" size={14} />
+            Code
+          </a>
+          <a class="console-tab" href={`${base}/blame/${props.ref}/${props.path}`}>
+            <Icon name="issue" size={14} />
+            Blame
+          </a>
+          <a class="console-tab" href={`${base}/commits/${props.ref}`}>
+            <Icon name="check" size={14} />
+            History
+          </a>
+        </>
+      }
+      list={
+        <div class="code-view console-code">
+          <table role="presentation">
+            <tbody>
+              {lines.map((line, index) => (
+                <tr>
+                  <td class="line-number">{index + 1}</td>
+                  <td class="line-code">
+                    <code>{line === "" ? " " : line}</code>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      }
+      side={
+        <>
+          <section class="side-section">
+            <h2 class="side-head">File</h2>
+            <div class="side-body">
+              <p class="side-meta">
+                <strong>{lines.length}</strong> lines · {props.text.length} bytes
+              </p>
+              <p class="side-meta">
+                <strong>Ref</strong> <code>{props.ref}</code>
+              </p>
+              <p class="side-meta">
+                <strong>Path</strong> <span class="mono">{props.path}</span>
+              </p>
+            </div>
+          </section>
+          <section class="side-section">
+            <h2 class="side-head">
+              Last touched <span class="count">{commits.length}</span>
+            </h2>
+            <div class="side-body">
+              {commits.length === 0 ? (
+                <p class="muted small">No blame available for this path.</p>
+              ) : (
+                commits.map((commit) => (
+                  <p class="side-meta">
+                    <code>{commit.sha.slice(0, 7)}</code>
+                    <span>{commit.message}</span>
+                  </p>
+                ))
+              )}
+            </div>
+          </section>
+          <section class="side-section">
+            <h2 class="side-head">Actions</h2>
+            <div class="side-body">
+              <div class="side-actions">
+                <a class="button" href={`${base}/blame/${props.ref}/${props.path}`}>
+                  Blame
+                </a>
+                <a class="button" href={`${base}/raw/${props.ref}/${props.path}`}>
+                  Raw
+                </a>
+              </div>
+            </div>
+          </section>
+        </>
+      }
+      foot={
+        <>
+          <span class="mono">{props.path}</span>
+          <span class="sep">|</span>
+          <span>
+            {lines.length} lines · {props.ref}
+          </span>
+          <span class="spacer" />
+          <span>read-only console</span>
+        </>
+      }
+    />
+  );
+}

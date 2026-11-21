@@ -98,7 +98,13 @@ import {
   type WebhookDeliverySummary,
   type WebhookSummary,
 } from "./pages";
-import { IssueConsolePage, PullConsolePage, type PullRow } from "./console";
+import {
+  BlobConsolePage,
+  IssueConsolePage,
+  PullConsolePage,
+  type BlameRange,
+  type PullRow,
+} from "./console";
 
 interface MilestoneJson {
   number: number;
@@ -4541,6 +4547,43 @@ export function createWeb(deps: WebDeps): Hono {
     }
 
     const text = new TextDecoder().decode(Uint8Array.fromBase64(contents.content));
+    if (c.req.query("view") === "console") {
+      const tree =
+        (await apiJson<Array<{ name: string; path: string; type: string }>>(
+          c,
+          `/repos/${key}/contents?ref=${encodeURIComponent(ref)}`,
+        )) ?? [];
+      // The blame endpoint answers `{ ranges: [...] }`, and a 4xx (too large, not found)
+      // must leave the pane empty rather than fail the page.
+      const blame =
+        (
+          await apiJson<{ ranges: BlameRange[] }>(
+            c,
+            `/repos/${key}/blame/${encodeURIComponent(ref)}/${contents.path}`,
+          )
+        )?.ranges ?? [];
+      return c.render(
+        <BlobConsolePage
+          repo={repo}
+          ref={ref}
+          path={contents.path}
+          text={text}
+          entries={tree
+            .filter((entry) => entry.path !== contents.path)
+            .map((entry) => ({
+              name: entry.name,
+              path: entry.path,
+              type: entry.type === "dir" ? "dir" : "file",
+            }))}
+          blame={blame}
+        />,
+        {
+          title: `${repo.full_name}/${contents.path}`,
+          viewer: login ? { login } : null,
+          console: true,
+        },
+      );
+    }
     return c.render(
       <BlobPage
         repo={repo}
