@@ -1738,7 +1738,7 @@ export function LoginPage(props: {
               Correct,<br />we <em class="rotor" id="slogan-rotor">build</em>
             </h2>
             <p>
-              A self-hosted secure Git forge built on Rust and{" "}
+              A self-hosted secure Git forge built on {" "}
               <a href="https://enroute.sh" rel="noreferrer noopener">
                 Enroute
               </a>
