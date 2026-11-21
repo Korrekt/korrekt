@@ -627,7 +627,7 @@ label.check {
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.75rem 0.25rem;
+  padding: 0.75rem 0;
   border-bottom: 1px solid var(--border);
 }
 .repo-list li:last-child,
@@ -866,7 +866,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   gap: 2rem;
   align-items: start;
 }
-.settings-nav ul { display: grid; gap: 0.25rem; list-style: none; }
+.settings-nav ul { display: grid; gap: 0.25rem; list-style: none; margin: 0; padding: 0; }
 .settings-link {
   display: block;
   padding: 0.5rem 0.75rem;
