@@ -1,0 +1,67 @@
+# Status
+
+Written for the question "does the app look like the framework, and if not, where doesn't it".
+
+## The framework
+
+**Complete for every surface the product has today.** `framework.css` plus `framework.js`
+cover the shell, page layouts, the console view, the palette, forms, tables, lists, cards,
+badges, avatars, timelines, diffs, code panes and the empty/error states. Every component is
+demonstrated with its states in `mocks/components.html`.
+
+Deliberately not covered: email templates, print styles, native clients, and Markdown
+typography beyond what `components.html` shows — that last one lives in the product's
+`app.css` because it renders user content, not product chrome.
+
+## Decisions locked
+
+1. Primary action is **blue**, identity is **yellow** (the K, the current section).
+2. Issues and pull requests **default to the console view on wide screens**, page view below
+   75rem, and either is reachable by `?view=`.
+3. **Dense 36px rows by default**, with a Comfortable 44px setting.
+4. **System UI type stack**; no webfont is bundled.
+5. White ground in light, `#0E1116` in dark; the masthead is black in both.
+6. Square geometry; 4px radius on fields only; pills for badges.
+7. Pixel-field avatars.
+
+## Product implementation
+
+| Surface | Framework shape | Where it stands |
+|---|---|---|
+| Design tokens, light/dark, squares, black masthead | Yes | **Implemented** in `src/web/public/app.css` |
+| Masthead (two rows, context, search, tools, section menu) | Yes | **Implemented**, including the yellow current marker |
+| Generated avatars | Yes | **Implemented**; pixel field, tests for grid and colours |
+| Command palette | Yes | **Implemented**; `Ctrl/⌘ K`, `/`, local filter |
+| Issues, console view | Yes | **Implemented**; `?view=console`, selection in the URL |
+| Pull requests, console view | Yes | **Implemented** |
+| File browsing, console view | Yes | **Implemented**; tree, code, blame |
+| Issues / pulls, page view | Yes | **Partially**: shares tokens but keeps the older board table and stacked nav bars |
+| Repository overview | Yes | **Not yet**: page layout is the old one |
+| Profile | Yes | **Partially**: two-column structure landed, the rest is old |
+| Settings | Yes | **Partially**: rail exists, forms are old |
+| Admin console | Yes | **Not yet** |
+| Issue / pull detail pages | Yes | **Not yet** |
+| Search, notifications, groups, teams, releases, runs, webhooks | Yes | **Not yet** |
+| Sign-in | Closed surface | **Implemented**; the approved original |
+
+So: the *system* is in the app — colour, type, spacing, square geometry, black header,
+palette, avatars, and the console on the three page types it was proved on. The *page
+layouts* for the remaining screens are still the previous generation, which is why the app
+does not yet read as the mock gallery as a whole.
+
+## Gaps that matter most
+
+1. **Repository overview** — the front door. Needs the framework's page head, tree list and
+   facts rail.
+2. **Issue and pull detail** — the console covers triage; the full record is still old.
+3. **Home / repository list** — first thing anyone sees after sign-in.
+4. **Profile, settings, admin** — mostly structure and spacing; the components already exist.
+5. **Density setting** — the framework specifies dense and comfortable; the app ships dense.
+6. **Resizable rails** — specified, not built. Rails collapse by breakpoint today.
+7. **Per-pane states** — the console has empty states; loading and error are still page-level.
+
+## Next step
+
+Implement the framework into the app surface by surface, in the order above, with a screenshot
+comparison against the corresponding mock for each one. The framework does not change during
+that work; if it has to, the change lands here first, with a mock.

@@ -72,6 +72,7 @@ codegen (D14/D15). When the contract changes, update the field numbers in
 | `docs/0002-roadmap.md` | Forgejo parity matrix, phases, risks, divergences |
 | `docs/phase-0-1-checklist.md` | Phase 0–1, step by step, with acceptance criteria |
 | `docs/0003-operations.md` | Backup, restore, upgrades, logs, webhooks and the merge queue |
+| `docs/design/` | The visual contract: spec, tokens, components, and the mocks the app must match |
 | `src/enroute/grpc/` | Hand-rolled HTTP/2 gRPC client (D16) |
 | `src/enroute/api/` | Typed Enroute calls and the repository registry |
 | `src/store/` | Append-only JSONL review state and its projection (D7) |

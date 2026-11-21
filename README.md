@@ -248,6 +248,7 @@ runtime dependencies — and the goal is to keep it that way.
 | `docs/0003-operations.md` | Backup, restore, upgrades, logs and webhooks |
 | `docs/0004-design-and-accessibility.md` | The visual system and its rules |
 | `docs/0006-ci.md` | Pipelines, the runner and check runs |
+| `docs/design/` | The visual contract, and the mocks the app is measured against |
 | `.reference/enroute/` | Shallow clone of Enroute at the pinned tag (gitignored) |
 
 ## The rules we do not bend

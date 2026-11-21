@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pull request #42 · console view — Korrekt</title>
+<link rel="stylesheet" href="../framework.css">
+<script src="../framework.js"></script>
+</head>
+<body data-ctx="repo" data-active="pulls">
+<div id="site-header"></div>
+
+<div class="console console console--wide">
+  <aside class="console-rail">
+    <div class="rail-section">
+      <p class="rail-title">Files changed <span class="n">3</span></p>
+      <a class="rail-link" href="#"><span data-icon="file" data-icon-size="15"></span>verify.ts<span class="n" style="color:var(--open)">+31</span></a>
+      <a class="rail-link" href="#" aria-current="page"><span data-icon="file" data-icon-size="15"></span>reasons.ts<span class="n" style="color:var(--open)">+15</span></a>
+      <a class="rail-link" href="#"><span data-icon="file" data-icon-size="15"></span>signature.test.ts<span class="n" style="color:var(--fail)">−3</span></a>
+    </div>
+
+    <div class="rail-section">
+      <p class="rail-title">Commits <span class="n">3</span></p>
+      <a class="rail-link" href="#"><span class="sha" style="font-size:11px">c0ffee1</span>closed reason union</a>
+      <a class="rail-link" href="#"><span class="sha" style="font-size:11px">9ab3f20</span>log the refusal</a>
+      <a class="rail-link" href="#"><span class="sha" style="font-size:11px">4d81c77</span>test the covered list</a>
+    </div>
+
+    <div class="rail-section">
+      <p class="rail-title">Timeline</p>
+      <a class="rail-link" href="#"><span data-icon="comment" data-icon-size="15"></span>Conversation<span class="n">5</span></a>
+      <a class="rail-link" href="#"><span data-icon="check" data-icon-size="15"></span>Checks<span class="n">2</span></a>
+      <a class="rail-link" href="#"><span data-icon="history" data-icon-size="15"></span>Review history<span class="n">2</span></a>
+    </div>
+
+    <div class="rail-section">
+      <p class="rail-title">Branch</p>
+      <p class="rail-link"><span data-icon="branch" data-icon-size="15"></span>hook-warn</p>
+      <p class="rail-link"><span class="muted small" style="padding-left:2px">into main · 3 commits ahead</span></p>
+    </div>
+  </aside>
+
+  <section class="console-main">
+    <div class="console-bar">
+      <h1>Warn when a hook signature fails to verify</h1>
+      <span class="mono muted" style="font-size:13px">#42</span>
+      <div class="cluster">
+        <span class="pill pill--open">Open</span>
+        <button class="btn btn--sm">Edit</button>
+        <button class="btn btn--sm btn--primary">Merge</button>
+      </div>
+    </div>
+
+    <div class="console-tabs">
+      <a class="console-tab" href="#"><span data-icon="comment" data-icon-size="14"></span>Conversation 5</a>
+      <a class="console-tab" href="#"><span data-icon="history" data-icon-size="14"></span>Commits 3</a>
+      <a class="console-tab" href="#"><span data-icon="check" data-icon-size="14"></span>Checks 2</a>
+      <a class="console-tab" href="#" aria-current="page"><span data-icon="file" data-icon-size="14"></span>Files changed 3</a>
+      <a class="console-tab" href="#" style="margin-left:auto"><span data-icon="external" data-icon-size="14"></span>Open full page</a>
+    </div>
+
+    <div class="console-list">
+      <div class="diffhead">
+        <span data-icon="file" data-icon-size="14"></span>src/enroute/hooks/reasons.ts
+        <span class="cluster" style="gap:6px"><b style="color:var(--open)">+15</b></span>
+        <div class="cluster"><span class="pill pill--plain">Viewed</span></div>
+      </div>
+      <div class="diff">
+        <div class="diffline"><span>1</span><span>1</span><code>import type { HookInput } from "./codec";</code></div>
+        <div class="diffline"><span></span><span>2</span><code>export const REASONS = [</code></div>
+        <div class="diffline"><span></span><span>3</span><code>  "covered-components",</code></div>
+        <div class="diffline"><span></span><span>4</span><code>  "algorithm",</code></div>
+        <div class="diffline"><span></span><span>5</span><code>  "skew",</code></div>
+        <div class="diffline"><span></span><span>6</span><code>  "signature",</code></div>
+        <div class="diffline"><span></span><span>7</span><code>] as const;</code></div>
+        <div class="diffline"><span>2</span><span>8</span><code></code></div>
+        <div class="diffline"><span>3</span><span>9</span><code>export type Refusal = (typeof REASONS)[number];</code></div>
+        <div class="diffline"><span class="muted">10</span><span>10</span><code></code></div>
+        <div class="diffline"><span></span><span>11</span><code>export function reasonOf(refusal: Refusal): string {</code></div>
+        <div class="diffline"><span></span><span>12</span><code>  return REFUSAL_TEXT[refusal];</code></div>
+        <div class="diffline"><span></span><span>13</span><code>}</code></div>
+      </div>
+
+      <div class="diffhead">
+        <span data-icon="file" data-icon-size="14"></span>src/enroute/hooks/verify.ts
+        <span class="cluster" style="gap:6px"><b style="color:var(--open)">+31</b> <b style="color:var(--fail)">−9</b></span>
+        <div class="cluster"><span class="pill pill--plain">Unviewed</span></div>
+      </div>
+      <div class="diff">
+        <div class="diffline"><span>8</span><span>8</span><code>export function verify(input: HookInput): Refusal | null {</code></div>
+        <div class="diffline diffline--del"><span>9</span><span></span><code>  if (input.covered.size !== 4) return "covered";</code></div>
+        <div class="diffline diffline--add"><span></span><span>9</span><code>  if (!isExactCovered(input.covered)) return "covered-components";</code></div>
+        <div class="diffline diffline--add"><span></span><span>10</span><code>  log.warn("hook refused", { reason: "covered-components" });</code></div>
+        <div class="diffline"><span>11</span><span>11</span><code>  if (input.alg !== ALGORITHM) return "algorithm";</code></div>
+        <div class="diffline diffline--del"><span>12</span><span></span><code>  if (Math.abs(input.created - now()) > SKEW) return "skew";</code></div>
+        <div class="diffline diffline--add"><span></span><span>12</span><code>  if (Math.abs(input.created - now()) > SKEW) {</code></div>
+        <div class="diffline diffline--add"><span></span><span>13</span><code>    log.warn("hook refused", { reason: "skew" });</code></div>
+        <div class="diffline diffline--add"><span></span><span>14</span><code>    return "skew";</code></div>
+        <div class="diffline diffline--add"><span></span><span>15</span><code>  }</code></div>
+        <div class="diffline"><span>13</span><span>16</span><code>  return checkSignature(input) ? null : "signature";</code></div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="console-side">
+    <div class="con__sect">
+      <div class="con__sect-head">Merge <div class="cluster"><span class="pill pill--open">Clean</span></div></div>
+      <div class="con__sect-body">
+        <p class="small"><b>1 approval</b> · no changes requested</p>
+        <button class="btn btn--sm btn--primary btn--block">Squash and merge</button>
+        <p class="small muted">Requires linear history on main.</p>
+      </div>
+    </div>
+
+    <div class="con__sect">
+      <div class="con__sect-head">Checks <div class="cluster"><span class="pill pill--open">2 passed</span></div></div>
+      <div class="checks">
+        <div class="check" style="padding: var(--s2) var(--s3)"><span class="state state--open state__icon" data-icon="shut" data-icon-size="18"></span><span class="check__name">bun test</span><span class="check__end">1m 12s</span></div>
+        <div class="check" style="padding: var(--s2) var(--s3)"><span class="state state--open state__icon" data-icon="shut" data-icon-size="18"></span><span class="check__name">bun check</span><span class="check__end">18s</span></div>
+      </div>
+    </div>
+
+    <div class="con__sect">
+      <div class="con__sect-head">Reviewers</div>
+      <div class="con__sect-body" style="gap: var(--s2)">
+        <div class="cluster"><span class="avatar avatar--sm" data-user="bjorn"></span>bjorn<span class="pill pill--open" style="margin-left:auto">Approved</span></div>
+        <div class="cluster"><span class="avatar avatar--sm" data-user="greta"></span>greta<span class="pill" style="margin-left:auto">Requested</span></div>
+      </div>
+    </div>
+
+    <div class="con__sect">
+      <div class="con__sect-head">Details</div>
+      <div class="con__sect-body" style="gap: var(--s2)">
+        <div class="cluster"><span class="muted small" style="width:5.5rem">Labels</span><span class="lbl lbl--bug">bug</span><span class="lbl lbl--feature">security</span></div>
+        <div class="cluster"><span class="muted small" style="width:5.5rem">Milestone</span><span class="small">0.4.1</span></div>
+        <div class="cluster"><span class="muted small" style="width:5.5rem">Linked</span><a class="small" href="console-issues.html">#41</a></div>
+      </div>
+    </div>
+  </aside>
+
+  <footer class="console-foot">
+    <span><b>reasons.ts</b> selected</span>
+    <span class="sep">|</span>
+    <span>3 files · <b style="color:var(--open)">+46</b> <b style="color:var(--fail)">−12</b></span>
+    <span class="sep">|</span>
+    <span>2 checks passed · 1 approval</span>
+    <div class="cluster"><span>j/k files</span><span>v viewed</span><span>m merge</span></div>
+  </footer>
+</div>
+</body>
+</html>

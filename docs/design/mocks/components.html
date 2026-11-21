@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Components — Korrekt design framework</title>
+<link rel="stylesheet" href="../framework.css">
+<script src="../framework.js"></script>
+<style>
+  /* Documentation chrome only. Product pages never set layout outside the framework. */
+  .spec { padding: var(--s5) var(--gutter) var(--s8); max-width: 1360px; margin: 0 auto; }
+  .spec h1 { font-size: 32px; letter-spacing: -.02em; margin: 0 0 var(--s2); }
+  .spec-lede { color: var(--muted); max-width: 76ch; margin: 0 0 var(--s6); }
+  .spec h2 { font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+    margin: var(--s7) 0 var(--s3); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); }
+  .spec h3 { font-size: 15px; margin: var(--s5) 0 var(--s2); }
+  .spec-note { font-size: 14px; color: var(--muted); margin: 0 0 var(--s3); max-width: 80ch; }
+  .spec-grid { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .spec-box { border: 1px solid var(--line); background: var(--surface); padding: var(--s4); display: grid; gap: var(--s3); align-content: start; }
+  .spec-box > p { font-size: 13.5px; color: var(--muted); margin: 0; }
+  .spec-label { font: 600 12.5px var(--mono); color: var(--muted); }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s3); }
+  .swatch { border: 1px solid var(--line); }
+  .swatch__chip { height: 56px; }
+  .swatch__meta { padding: var(--s2); font: 12px/1.4 var(--mono); color: var(--muted); }
+  .swatch__meta b { display: block; color: var(--ink); font: 600 12.5px var(--font); }
+  .scale { display: grid; gap: var(--s2); }
+  .scale div { display: flex; align-items: baseline; gap: var(--s3); }
+  .scale span:first-child { width: 7rem; font: 500 12px var(--mono); color: var(--muted); }
+  .bar-demo { height: 12px; background: var(--brand); }
+  .do-dont { display: grid; gap: var(--s4); grid-template-columns: 1fr 1fr; }
+  @media (max-width: 800px) { .do-dont { grid-template-columns: 1fr; } }
+  .do-dont ul { margin: 0; padding-left: 1.1em; font-size: 15px; color: var(--ink-2); }
+  .do-dont li + li { margin-top: var(--s1); }
+  .do { border-left: 3px solid var(--open); padding-left: var(--s3); }
+  .dont { border-left: 3px solid var(--fail); padding-left: var(--s3); }
+</style>
+</head>
+<body data-ctx="repo" data-active="code">
+<div id="site-header"></div>
+
+<main class="spec">
+  <h1>Components</h1>
+  <p class="spec-lede">Every token and every component the product is allowed to use, on one page. If something is not here, it does not exist yet: the answer is to add it here first, then use it.</p>
+
+  <h2>Colour</h2>
+  <p class="spec-note">Blue is action and links. Yellow is identity: the mark, the current thing, the one primary button in a view. Green, purple, amber and red are <b>state</b> and are never used for decoration. Both themes carry their own values; switch with the moon in the header.</p>
+  <div class="swatches">
+    <div class="swatch"><div class="swatch__chip" style="background: var(--paper)"></div><div class="swatch__meta"><b>paper</b>page ground</div></div>
+    <div class="swatch"><div class="swatch__chip" style="background: var(--surface)"></div><div class="swatch__meta"><b>surface</b>cards, panes</div></div>
+    <div class="swatch"><div class="swatch__chip" style="background: var(--surface-2)"></div><div class="swatch__meta"><b>surface-2</b>heads, rails</div></div>
+    <div class="swatch"><div class="swatch__chip" style="background: var(--ink)"></div><div class="swatch__meta"><b>ink</b>titles, borders</div></div>
+    <div class="swatch"><div class="swatch__chip" style="background: var(--muted)"></div><div class="swatch__meta"><b>muted</b>secondary copy</div></div>
+    <div class="swatch"><div class="swatch__chip" style="background: var(--brand)"></div><div class="swatch__meta"><b>brand</b>action, links</div></div>
+    <div class="swatch"><div class="swatch__chip" style="background: var(--mark)"></div><div class="swatch__meta"><b>mark</b>the K, the current tab</div></div>
+    <div class="swatch"><div class="swatch__chip" style="background: var(--open)"></div><div class="swatch__meta"><b>open</b>healthy, merged</div></div>
+    <div class="swatch"><div class="swatch__chip" style="background: var(--shut)"></div><div class="swatch__meta"><b>shut</b>closed</div></div>
+    <div class="swatch"><div class="swatch__chip" style="background: var(--merged)"></div><div class="swatch__meta"><b>merged</b>landed</div></div>
+    <div class="swatch"><div class="swatch__chip" style="background: var(--warn)"></div><div class="swatch__meta"><b>warn</b>attention</div></div>
+    <div class="swatch"><div class="swatch__chip" style="background: var(--fail)"></div><div class="swatch__meta"><b>fail</b>refused, broken</div></div>
+  </div>
+
+  <h2>Type</h2>
+  <div class="spec-box scale">
+    <div><span>34 / 700</span><span style="font-size:34px;font-weight:700;letter-spacing:-.02em">Marketing and empty states only</span></div>
+    <div><span>26 / 700</span><span style="font-size:26px;font-weight:700;letter-spacing:-.015em">Page title</span></div>
+    <div><span>22 / 700</span><span style="font-size:22px;font-weight:700">Section title</span></div>
+    <div><span>19 / 650</span><span style="font-size:19px;font-weight:650">Record title, detail pane</span></div>
+    <div><span>17 / 650</span><span style="font-size:17px;font-weight:650">List row title</span></div>
+    <div><span>16 / 400</span><span>Body copy — the default, and the floor for prose</span></div>
+    <div><span>15 / 400</span><span style="font-size:15px">Controls, meta, rail labels</span></div>
+    <div><span>14 / 400</span><span style="font-size:14px">Dense rows, hints</span></div>
+    <div><span>13 / 700 caps</span><span style="font-size:13px;font-weight:700;letter-spacing:.07em;text-transform:uppercase">Section eyebrow</span></div>
+    <div><span>mono</span><span class="mono">src/web/console.tsx · a41f0c9</span></div>
+  </div>
+  <p class="spec-note" style="margin-top:var(--s3)">Nothing clickable is smaller than 14px. Badges may be 12.5px because they are words, not targets. Numbers are tabular everywhere they line up.</p>
+
+  <h2>Space</h2>
+  <div class="spec-box">
+    <div class="scale">
+      <div><span>4</span><span style="width:4px;height:12px;background:var(--brand);display:block"></span></div>
+      <div><span>8</span><span style="width:8px;height:12px;background:var(--brand);display:block"></span></div>
+      <div><span>12</span><span style="width:12px;height:12px;background:var(--brand);display:block"></span></div>
+      <div><span>16</span><span style="width:16px;height:12px;background:var(--brand);display:block"></span></div>
+      <div><span>24</span><span style="width:24px;height:12px;background:var(--brand);display:block"></span></div>
+      <div><span>32</span><span style="width:32px;height:12px;background:var(--brand);display:block"></span></div>
+      <div><span>48</span><span style="width:48px;height:12px;background:var(--brand);display:block"></span></div>
+      <div><span>64</span><span style="width:64px;height:12px;background:var(--brand);display:block"></span></div>
+    </div>
+  </div>
+  <p class="spec-note" style="margin-top:var(--s3)">No margins on page content: components own their own space. A gap that is not on this scale is an offset, and offsets are bugs.</p>
+
+  <h2>Controls</h2>
+  <div class="spec-grid">
+    <div class="spec-box">
+      <span class="spec-label">.btn</span>
+      <div class="cluster">
+        <button class="btn btn--primary">Primary</button>
+        <button class="btn">Secondary</button>
+        <button class="btn btn--quiet">Quiet</button>
+      </div>
+      <div class="cluster">
+        <button class="btn btn--sm">Small</button>
+        <button class="btn btn--sm" aria-pressed="true">Pressed</button>
+        <button class="btn btn--sm" disabled>Disabled</button>
+      </div>
+      <p>40px high, 32px for <span class="mono">--sm</span>. Square. One primary per view; a row of primaries is a row with no decision in it.</p>
+    </div>
+
+    <div class="spec-box">
+      <span class="spec-label">.field / .input / .select</span>
+      <div class="field">
+        <label class="field__label" for="f1">Name</label>
+        <input class="input" id="f1" value="homelab-backup">
+        <p class="field__hint">Something you will recognise in six months.</p>
+      </div>
+      <div class="field">
+        <label class="field__label" for="f2">Expiry</label>
+        <select class="select select--narrow" id="f2"><option>90 days</option><option>1 year</option></select>
+      </div>
+      <label class="check-row"><input type="checkbox" checked><span><b class="mono">repo</b> — code, issues and pulls</span></label>
+      <p>Fields keep the only 4px radius in the system, because a field has to look like one.</p>
+    </div>
+
+    <div class="spec-box">
+      <span class="spec-label">.seg / .view-switch</span>
+      <div class="seg"><a href="#" aria-current="true">Open 12</a><a href="#">Closed 34</a></div>
+      <div class="view-switch"><a href="#">Page</a><a href="#" aria-current="page">Console</a></div>
+      <p>The switch changes the view of this page. It never changes where you are, so it never goes in the masthead.</p>
+    </div>
+
+    <div class="spec-box">
+      <span class="spec-label">.subtabs / .tab</span>
+      <div class="subtabs"><a class="subtab" href="#" aria-current="page">Code</a><a class="subtab" href="#">Blame</a><a class="subtab" href="#">History</a></div>
+      <p>Underline is ink, never yellow: 1.26:1 is not an indicator.</p>
+    </div>
+  </div>
+
+  <h2>Data</h2>
+  <div class="spec-grid">
+    <div class="spec-box">
+      <span class="spec-label">.list__row / .crow</span>
+      <div class="list">
+        <div class="list__row">
+          <span class="state state--open state__icon" data-icon="open" data-icon-size="22"></span>
+          <div class="list__main">
+            <div class="list__title"><a href="#">Hook verifier accepts too little</a></div>
+            <div class="list__meta"><span class="lbl lbl--bug">bug</span> #41 · anner · 3d</div>
+          </div>
+          <div class="list__end"><span data-icon="comment" data-icon-size="18"></span>6</div>
+        </div>
+        <div class="list__row">
+          <span class="state state--open state__icon" data-icon="open" data-icon-size="22"></span>
+          <div class="list__main">
+            <div class="list__title"><a href="#">Unknown key must answer NOT_FOUND</a></div>
+            <div class="list__meta"><span class="lbl lbl--feature">security</span> #38 · korrekt · 4d</div>
+          </div>
+          <div class="list__end"><span data-icon="comment" data-icon-size="18"></span>11</div>
+        </div>
+      </div>
+      <div class="crow" aria-current="true" style="padding:0 var(--s2)">
+        <span class="state state--open state__icon" data-icon="open" data-icon-size="18"></span>
+        <span class="num">#41</span>
+        <span class="crow-title">Selected row in a console list</span>
+        <span class="crow-labels"><span class="lbl lbl--bug">bug</span></span>
+        <span class="crow-meta">anner · 3d</span>
+      </div>
+    </div>
+
+    <div class="spec-box">
+      <span class="spec-label">.table</span>
+      <table class="table">
+        <thead><tr><th>Name</th><th>Scopes</th><th>Last used</th></tr></thead>
+        <tbody>
+          <tr><td><b>laptop-cli</b></td><td><span class="pill pill--plain">repo</span></td><td class="muted">2 min ago</td></tr>
+          <tr><td><b>ci-runner</b></td><td><span class="pill pill--plain">workflow</span></td><td class="muted">3 h ago</td></tr>
+        </tbody>
+      </table>
+      <p>Rows 48px, header 13px caps on <span class="mono">surface-2</span>. A table inside a card keeps its outer cells' 16px inset.</p>
+    </div>
+
+    <div class="spec-box">
+      <span class="spec-label">badges</span>
+      <div class="cluster">
+        <span class="pill pill--open">Open</span>
+        <span class="pill pill--shut">Closed</span>
+        <span class="pill pill--merged">Merged</span>
+        <span class="pill pill--draft">Draft</span>
+        <span class="pill pill--fail">401</span>
+        <span class="pill pill--warn">Skew</span>
+        <span class="pill pill--info">Mirrored</span>
+        <span class="pill">Public</span>
+      </div>
+      <div class="cluster">
+        <span class="lbl lbl--bug">bug</span>
+        <span class="lbl lbl--feature">security</span>
+        <span class="lbl lbl--docs">docs</span>
+        <span class="lbl lbl--design">design</span>
+        <span class="lbl lbl--good">good first issue</span>
+      </div>
+      <p>A badge is a word, never a number alone: a red 401 with no word is a puzzle.</p>
+    </div>
+
+    <div class="spec-box">
+      <span class="spec-label">avatars</span>
+      <div class="cluster">
+        <span class="avatar avatar--sm" data-user="anner"></span>
+        <span class="avatar" data-user="bjorn"></span>
+        <span class="avatar avatar--lg" data-user="greta"></span>
+        <span class="avatar avatar--xl" data-user="korrekt" style="width:96px;height:96px"></span>
+      </div>
+      <p>7×7 pixel field, two flat colours, seeded by the handle. Square. Never a letter in a box.</p>
+    </div>
+  </div>
+
+  <h2>Structure</h2>
+  <div class="spec-grid">
+    <div class="spec-box" style="padding:0">
+      <div class="card" style="border:0">
+        <div class="card__head"><span class="card__title">Card</span><div class="cluster"><span class="pill">meta</span></div></div>
+        <div class="card__body"><p class="small">Head is 56px, body 16px inset. A card is a boundary, not a decoration.</p></div>
+        <div class="card__foot"><span class="muted small">Foot carries counts or a single action.</span></div>
+      </div>
+    </div>
+
+    <div class="spec-box">
+      <span class="spec-label">notices</span>
+      <div class="notice"><span data-icon="lock" data-icon-size="20"></span><div>A token is a password that does not expire on its own.</div></div>
+      <div class="notice notice--brand"><span data-icon="check" data-icon-size="20"></span><div>Squash and merge is disabled on <b>main</b>.</div></div>
+      <p>One sentence of fact, one of consequence. No exclamation marks.</p>
+    </div>
+
+    <div class="spec-box">
+      <span class="spec-label">empty state</span>
+      <div class="empty"><strong>No issues match this view.</strong><span>Clear the filter, or open one.</span><a class="btn btn--sm" href="#">Clear filters</a></div>
+    </div>
+
+    <div class="spec-box">
+      <span class="spec-label">timeline</span>
+      <div class="timeline">
+        <div class="timeline__item">
+          <span class="avatar" data-user="anner"></span>
+          <div class="timeline__body">
+            <div class="timeline__head"><b>anner</b> commented 3 days ago</div>
+            <div class="timeline__text small">Keeps the refusal, adds the reason to the log — never the bytes.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h2>Console frame</h2>
+  <p class="spec-note">The console is a view, not a page: rail, records, record, status bar. It is shown live at <a href="console-issues.html">console-issues</a>, <a href="console-pull.html">console-pull</a> and <a href="console-code.html">console-code</a>; the palette is at <a href="console-palette.html">console-palette</a>.</p>
+
+  <h2>Rules</h2>
+  <div class="do-dont">
+    <div class="do">
+      <h3>Do</h3>
+      <ul>
+        <li>Use colour for state and identity; leave the rest ink on paper.</li>
+        <li>Give every row a number, a title and one line of meta.</li>
+        <li>Let the pane own its padding; pages do not set margins.</li>
+        <li>Write the consequence next to the fact.</li>
+        <li>Use one primary action per view.</li>
+      </ul>
+    </div>
+    <div class="dont">
+      <h3>Do not</h3>
+      <ul>
+        <li>Round cards, tables, avatars or buttons. Radius is for fields and badges only.</li>
+        <li>Put yellow text on white, or yellow underlines as indicators.</li>
+        <li>Use a 11px label to explain a 40px control.</li>
+        <li>Add a second tab bar under the header for the same content.</li>
+        <li>Hide a setting behind a permission the user cannot see.</li>
+      </ul>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="foot__inner"><span>Korrekt design framework</span><a href="../index.html">All screens</a><a href="../README.md">Spec</a></div>
+</footer>
+<script>document.addEventListener("DOMContentLoaded", function () { window.korrekt.paintIcons(document); });</script>
+</body>
+</html>

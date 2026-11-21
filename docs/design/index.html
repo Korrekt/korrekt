@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Korrekt design framework</title>
+<link rel="stylesheet" href="framework.css">
+<style>
+  /* Gallery chrome only. */
+  .gallery { max-width: 1280px; margin: 0 auto; padding: var(--s7) var(--gutter) var(--s8); }
+  .gallery h1 { font-size: 34px; letter-spacing: -.02em; margin: 0 0 var(--s2); }
+  .gallery .lede { color: var(--muted); max-width: 78ch; margin: 0 0 var(--s3); }
+  .gallery .meta { font: 13.5px var(--mono); color: var(--muted); margin: 0 0 var(--s6); }
+  .gallery h2 { margin: var(--s7) 0 var(--s3); padding-bottom: var(--s2); border-bottom: 1px solid var(--line);
+    font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .gallery .grid { display: grid; gap: var(--s5); grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .gallery .item { display: grid; gap: var(--s2); align-content: start; }
+  .gallery .item a.shot { display: block; border: 1px solid var(--line); background: var(--surface); }
+  .gallery .item img { display: block; width: 100%; height: 200px; object-fit: cover; object-position: top; }
+  .gallery .item strong { font-size: 15.5px; }
+  .gallery .item p { margin: 0; font-size: 14px; color: var(--muted); }
+  .gallery .links { display: flex; gap: var(--s2); flex-wrap: wrap; }
+  .gallery .links a { font-size: 13.5px; font-weight: 600; }
+  .feature { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--s5); align-items: center; }
+  .feature img { display: block; width: 100%; height: 300px; object-fit: cover; object-position: top; }
+  .feature strong { font-size: 19px; }
+  .feature p { margin: var(--s2) 0 0; font-size: 15px; color: var(--muted); max-width: 46ch; }
+  @media (max-width: 800px) { .feature { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="gallery">
+  <h1>Korrekt design framework</h1>
+  <p class="lede">The product's visual contract, rendered. Everything here is plain HTML and one stylesheet; the product uses the same class names. Open <a href="README.md">README.md</a> for the rules and <a href="STATUS.md">STATUS.md</a> for what is implemented in the app.</p>
+  <p class="meta">framework.css · framework.js · mocks/ · screens/ · no build step, no dependencies</p>
+
+  <h2>Start here</h2>
+  <div class="feature">
+    <a class="shot" href="mocks/components.html"><img src="screens/components.png" alt="Components catalogue"></a>
+    <div>
+      <strong><a href="mocks/components.html">Components</a></strong>
+      <p>Every token and component on one page: colour, type, space, controls, data, structure and the do/do-not list. Read this first; the screens are applications of it.</p>
+      <p class="meta">colour · type · space · controls · data · structure · rules</p>
+    </div>
+  </div>
+
+  <h2>Layouts</h2>
+  <div class="grid">
+    <div class="item">
+      <a class="shot" href="mocks/repo.html"><img src="screens/repo.png" alt="Repository page"></a>
+      <strong><a href="mocks/repo.html">Repository</a></strong>
+      <p>Page view: two-row header, title and actions, tree and README, facts on the right.</p>
+    </div>
+    <div class="item">
+      <a class="shot" href="mocks/issues.html"><img src="screens/issues.png" alt="Issue list"></a>
+      <strong><a href="mocks/issues.html">Issue list</a></strong>
+      <p>Page view with a filter rail; the same records the console shows.</p>
+    </div>
+    <div class="item">
+      <a class="shot" href="mocks/profile.html"><img src="screens/profile.png" alt="Profile"></a>
+      <strong><a href="mocks/profile.html">Profile</a></strong>
+      <p>The person is a column; work and activity take the remaining two thirds.</p>
+    </div>
+    <div class="item">
+      <a class="shot" href="mocks/settings.html"><img src="screens/settings.png" alt="Settings"></a>
+      <strong><a href="mocks/settings.html">Settings</a></strong>
+      <p>A rail of groups, a single column of forms, one primary action per card.</p>
+    </div>
+  </div>
+
+  <h2>Console</h2>
+  <div class="grid">
+    <div class="item">
+      <a class="shot" href="mocks/console-issues.html"><img src="screens/console-issues.png" alt="Issues in console view"></a>
+      <strong><a href="mocks/console-issues.html">Issues</a></strong>
+      <p>Rail, records, selected record, status line. Click a row: the right pane changes, the list stays.</p>
+    </div>
+    <div class="item">
+      <a class="shot" href="mocks/console-pull.html"><img src="screens/console-pull.png" alt="Pull request in console view"></a>
+      <strong><a href="mocks/console-pull.html">Pull request</a></strong>
+      <p>Files and commits on the left, the diff in the middle, merge and checks on the right.</p>
+    </div>
+    <div class="item">
+      <a class="shot" href="mocks/console-code.html"><img src="screens/console-code.png" alt="File in console view"></a>
+      <strong><a href="mocks/console-code.html">File</a></strong>
+      <p>Tree, code with line numbers, blame and file facts. Proof the contract is not list-shaped.</p>
+    </div>
+    <div class="item">
+      <a class="shot" href="mocks/console-palette.html"><img src="screens/palette.png" alt="Command palette"></a>
+      <strong><a href="mocks/console-palette.html">Command palette</a></strong>
+      <p>Ctrl/⌘K or /. Server-rendered, filtered locally, arrows and Enter.</p>
+    </div>
+  </div>
+
+  <h2>Sign-in and faces</h2>
+  <div class="grid">
+    <div class="item">
+      <a class="shot" href="mocks/login.html"><img src="screens/login.png" alt="Sign-in"></a>
+      <strong><a href="mocks/login.html">Sign-in</a></strong>
+      <p>Closed surface: black panel, yellow K, one yellow action. Unchanged and not part of the product tokens.</p>
+    </div>
+    <div class="item">
+      <a class="shot" href="mocks/avatars/index.html"><img src="screens/avatars.png" alt="Avatar systems"></a>
+      <strong><a href="mocks/avatars/index.html">Avatars</a></strong>
+      <p>Four systems compared, with the pixel field chosen. <a href="mocks/avatars/pixel-grid.html">One hundred handles.</a></p>
+    </div>
+  </div>
+
+  <h2>Reading order</h2>
+  <p class="lede">Components first, then Repository, then Console → Issues. Those three carry every rule the rest of the product reuses.</p>
+</div>
+</body>
+</html>

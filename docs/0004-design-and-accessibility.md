@@ -4,6 +4,11 @@
 - **Applies to:** every page in `src/web`. `src/web/public/app.css` is the single
   stylesheet; there is no framework and no build step (D22).
 
+The canonical visual contract, its tokens, component catalogue and the mocks the product is
+measured against live in [`docs/design/`](design/README.md). This document records the
+accessibility measurements and the decisions behind them; where the two disagree, the
+framework wins and this file is corrected.
+
 ## The look
 
 Monochrome field, one signal colour, thick rules, square corners. It reads as a tool,
