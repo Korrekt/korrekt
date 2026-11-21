@@ -1,19 +1,21 @@
 /**
- * Back up Korrekt's review state.
+ * Take a store snapshot.
  *
- * Stop the app first. The store takes its writer lock here, which is the same
- * one the app uses: two writers are forbidden (D7). The snapshot is flushed
- * before the copy, so the backup is a consistent view rather than a log that
- * grew while it was being read.
+ *   bun run backup --out /backups/2026-11-21
  *
- *   bun run backup --out /backups/korrekt-2026-11-19
+ * The store is rqlite (0007), so a backup is rqlite's own consistent SQLite snapshot,
+ * not a copy of a data directory: `GET /db/backup?level=strong` is answered by the
+ * leader and describes one point in time.
+ *
+ * The snapshot is written beside a manifest with its checksum. Uploading it to object
+ * storage is the operator's step until Korrekt owns an object-store client; the restore
+ * script emits the rqlite `-auto-restore` configuration for the uploaded file.
  */
 
-import { cpSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { config } from "../src/config";
-import { createJsonlStore } from "../src/store/store";
 
 const args = process.argv.slice(2);
 const flag = (name: string): string | undefined => {
@@ -27,57 +29,39 @@ if (!out) {
   process.exit(1);
 }
 
-const dataDir = config.dataDir;
 mkdirSync(out, { recursive: true });
 
-const store = createJsonlStore({ dataDir });
-store.flush();
-store.close();
-
-const target = join(out, "data");
-cpSync(dataDir, target, { recursive: true });
-
-interface ManifestEntry {
-  path: string;
-  size: number;
-  sha256: string;
+const response = await fetch(`${config.storeUrl}/db/backup?level=strong`);
+if (!response.ok) {
+  const body = (await response.text()).slice(0, 200);
+  // A store that has never accepted a write answers `400 store not open`. There is
+  // nothing to back up yet, and saying so is better than shipping an empty file.
+  console.error(`backup failed: ${response.status} ${body}`);
+  process.exit(1);
 }
 
-function walk(directory: string): string[] {
-  const files: string[] = [];
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    const full = join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...walk(full));
-    else files.push(full);
-  }
-  return files;
+const snapshot = new Uint8Array(await response.arrayBuffer());
+const header = new TextDecoder().decode(snapshot.slice(0, 15));
+if (header !== "SQLite format 3") {
+  console.error("backup failed: the answer is not a SQLite database");
+  process.exit(1);
 }
 
-const files: ManifestEntry[] = walk(target)
-  .map((file) => {
-    const bytes = readFileSync(file);
-    return {
-      path: relative(target, file),
-      size: bytes.length,
-      sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),
-    };
-  })
-  .sort((left, right) => left.path.localeCompare(right.path));
+const file = join(out, "store.db");
+writeFileSync(file, snapshot);
 
-writeFileSync(
-  join(out, "manifest.json"),
-  JSON.stringify(
-    {
-      version: 1,
-      createdAt: new Date().toISOString(),
-      source: dataDir,
-      files,
-    },
-    null,
-    2,
-  ),
-);
+const bytes = readFileSync(file);
+const sha256 = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 
-const bytes = files.reduce((sum, file) => sum + file.size, 0);
-console.log(`Backed up ${files.length} files (${bytes} bytes) to ${out}`);
+const manifest = {
+  version: 2,
+  createdAt: new Date().toISOString(),
+  store: config.storeUrl,
+  files: [{ path: relative(out, file), size: bytes.length, sha256 }],
+};
+
+writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest, null, 2));
+
+console.log(`Snapshot written to ${file} (${bytes.length} bytes, sha256 ${sha256.slice(0, 12)}…)`);
+console.log("Upload it to object storage, then restore with `bun run restore`.");
 console.log("The Enroute volume is separate; back it up with the Enroute procedure.");

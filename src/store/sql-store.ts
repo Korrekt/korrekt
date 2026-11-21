@@ -99,6 +99,20 @@ export interface SqlRepoStore {
   corruption(): string | undefined;
 }
 
+export interface SearchHit {
+  kind: string;
+  scope: string;
+  id: string;
+}
+
+export interface SearchInput {
+  /** Free-text terms; every term must appear (0023). */
+  terms: string[];
+  kinds?: string[];
+  scope?: string;
+  limit?: number;
+}
+
 export interface SqlStore {
   readonly repositories: AsyncCollection<RepositoryMeta>;
   readonly revocations: AsyncCollection<RevocationRecord>;
@@ -118,6 +132,11 @@ export interface SqlStore {
   appendAudit(record: AuditRecord): Promise<AuditRecord>;
   /** Queue entries claimed under a lease (0026). */
   readonly leases: LeaseTable;
+  /**
+   * Full-text search over the indexed kinds (0023). A term is quoted for FTS5, so a
+   * caller's punctuation cannot turn into query syntax.
+   */
+  search(input: SearchInput): Promise<SearchHit[]>;
   avatarDir(): string;
   repo(key: string): SqlRepoStore;
   flush(): Promise<void>;
@@ -546,20 +565,29 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
   function globalCollection<T extends Versioned>(
     kind: string,
     search?: (record: T) => SearchDocument | undefined,
+    strong = false,
   ): AsyncCollection<T> {
-    return new SqlCollection<T>({ driver, kind, scope: "", now, ...(search ? { search } : {}) });
+    return new SqlCollection<T>({
+      driver,
+      kind,
+      scope: "",
+      now,
+      ...(search ? { search } : {}),
+      ...(strong ? { strong } : {}),
+    });
   }
 
-  const repositories = globalCollection<RepositoryMeta>("repositories", repositorySearch);
-  const revocations = globalCollection<RevocationRecord>("revocations");
+  // Strong for anything that decides access, so a follower's lag cannot grant it (0007).
+  const repositories = globalCollection<RepositoryMeta>("repositories", repositorySearch, true);
+  const revocations = globalCollection<RevocationRecord>("revocations", undefined, true);
   const notifications = globalCollection<NotificationRecord>("notifications");
-  const users = globalCollection<UserRecord>("users");
-  const groups = globalCollection<GroupRecord>("groups");
-  const teams = globalCollection<TeamRecord>("teams");
-  const deviceCodes = globalCollection<DeviceCodeRecord>("deviceCodes");
+  const users = globalCollection<UserRecord>("users", undefined, true);
+  const groups = globalCollection<GroupRecord>("groups", undefined, true);
+  const teams = globalCollection<TeamRecord>("teams", undefined, true);
+  const deviceCodes = globalCollection<DeviceCodeRecord>("deviceCodes", undefined, true);
   const outbox = globalCollection<OutboxRecord>("outbox");
   const avatars = globalCollection<AvatarRecord>("avatars");
-  const sessions = globalCollection<SessionRecord>("sessions");
+  const sessions = globalCollection<SessionRecord>("sessions", undefined, true);
   const follows = globalCollection<FollowRecord>("follows");
   const groupWebhooks = globalCollection<GroupWebhookRecord>("groupWebhooks");
   const groupWebhookDeliveries = globalCollection<GroupWebhookDeliveryRecord>(
@@ -670,6 +698,36 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
     groupWebhooks,
     groupWebhookDeliveries,
     leases,
+    async search(input) {
+      const terms = input.terms.map((term) => term.trim()).filter((term) => term !== "");
+      if (terms.length === 0) return [];
+      // Prefix matching, because the caller's matcher is substring-based: without it a
+      // search for "widg" would find nothing the scan would have found.
+      const match = terms
+        .map((term) => `"${term.replace(/"/g, '""')}"*`)
+        .join(" AND ");
+      const where = ["search_fts MATCH ?"];
+      const params: SqlValue[] = [match];
+      if (input.kinds && input.kinds.length > 0) {
+        where.push(`s.kind IN (${input.kinds.map(() => "?").join(", ")})`);
+        params.push(...input.kinds);
+      }
+      if (input.scope !== undefined) {
+        where.push("s.scope = ?");
+        params.push(input.scope);
+      }
+      params.push(Math.min(Math.max(input.limit ?? 200, 1), 1000));
+      const rows = await driver.query<SearchHit>(
+        `SELECT s.kind AS kind, s.scope AS scope, s.id AS id
+           FROM search_fts f
+           JOIN search s ON s.rowid = f.rowid
+          WHERE ${where.join(" AND ")}
+          ORDER BY rank
+          LIMIT ?`,
+        params,
+      );
+      return rows;
+    },
     appendAudit: (record) => audit.append(record),
     repo,
 

@@ -377,8 +377,24 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const query = parseSearchQuery(c.req.query("q") ?? "");
     const items: Array<Record<string, unknown>> = [];
 
+    // With free-text terms, ask the index which repositories can match at all and skip
+    // the rest. Qualifiers still decide; the index only narrows (0023). The JSONL test
+    // double has no index, so it keeps scanning.
+    const searchStore = deps.store as {
+      search?: (input: { terms: string[]; kinds?: string[] }) => Promise<Array<{ id: string }>>;
+    };
+    const indexed =
+      query.terms.length > 0 && searchStore.search
+        ? new Set(
+            (await searchStore.search({ terms: query.terms, kinds: ["repositories"] })).map(
+              (hit) => hit.id,
+            ),
+          )
+        : undefined;
+
     for (const key of deps.registry.keys()) {
       if (!repoAllowed(query, key)) continue;
+      if (indexed && !indexed.has(key)) continue;
 
       let repo;
       try {

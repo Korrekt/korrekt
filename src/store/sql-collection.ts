@@ -43,6 +43,12 @@ export interface SqlCollectionOptions<T extends Versioned> {
    * so a record that stops being searchable does not linger in the index.
    */
   search?: (record: T) => SearchDocument | undefined;
+  /**
+   * Read at the leader's consistency (0007 store-5). Identity, membership and repository
+   * visibility decide who may do what, so a follower's lag must not answer for them:
+   * a revoked membership that is still readable for a second is an access control bug.
+   */
+  strong?: boolean;
 }
 
 interface RecordRow {
@@ -99,6 +105,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
   readonly #scope: string;
   readonly #now: () => number;
   readonly #search: ((record: T) => SearchDocument | undefined) | undefined;
+  readonly #strong: boolean;
 
   constructor(options: SqlCollectionOptions<T>) {
     this.#driver = options.driver;
@@ -106,6 +113,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
     this.#scope = options.scope;
     this.#now = options.now;
     this.#search = options.search;
+    this.#strong = options.strong ?? false;
   }
 
   async #row(id: string): Promise<RecordRow | undefined> {
@@ -150,7 +158,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
         WHERE kind = ? AND scope = ?
         ORDER BY updated_at ASC, id ASC`,
       [this.#kind, this.#scope],
-      "weak",
+      this.#strong ? "strong" : "weak",
     );
     return rows.map((row) => this.#decode(row, row.id));
   }
@@ -159,7 +167,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
     const rows = await this.#driver.query<{ count: number }>(
       "SELECT COUNT(*) AS count FROM records WHERE kind = ? AND scope = ?",
       [this.#kind, this.#scope],
-      "weak",
+      this.#strong ? "strong" : "weak",
     );
     return Number(rows[0]?.count ?? 0);
   }
