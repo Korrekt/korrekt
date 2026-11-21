@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Access tokens · Settings — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="settings" data-active="access">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="wrap page">
+      <div class="desk" style="grid-template-columns: 240px minmax(0, 1fr)">
+        <aside class="rail">
+          <div class="rail__group">
+            <h2 class="rail__title">Access</h2>
+            <a class="rail__item" href="#" aria-current="page">Access tokens</a>
+            <a class="rail__item" href="#"
+              >SSH keys <span class="count num">2</span></a
+            >
+            <a class="rail__item" href="#">Applications</a>
+            <a class="rail__item" href="#"
+              >Sessions <span class="count num">3</span></a
+            >
+          </div>
+          <div class="rail__group">
+            <h2 class="rail__title">Danger</h2>
+            <a class="rail__item" href="#">Delete account</a>
+          </div>
+        </aside>
+
+        <div class="desk__main">
+          <div class="page__head page__head--rule">
+            <div>
+              <h1 class="crumbs">Access tokens</h1>
+              <p class="lede row-gap">
+                Tokens act as you. Give each one the narrowest scopes that work,
+                and an expiry you will remember to renew.
+              </p>
+            </div>
+            <div class="cluster">
+              <a class="btn btn--primary" href="#">Create token</a>
+            </div>
+          </div>
+
+          <section class="card" style="margin-top: var(--s5)">
+            <div class="card__head">
+              <span class="card__title"
+                >Active tokens <span class="pill">2</span></span
+              >
+              <div class="cluster">
+                <span class="muted small"
+                  >Shown once at creation, never again</span
+                >
+              </div>
+            </div>
+            <div class="card__body card__body--tight">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Scopes</th>
+                    <th>Last used</th>
+                    <th>Expires</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <b>laptop-cli</b>
+                      <div class="muted small">Created 4 Mar by you</div>
+                    </td>
+                    <td>
+                      <span class="cluster cluster--tight"
+                        ><span class="pill pill--plain">repo</span
+                        ><span class="pill pill--plain">read:org</span></span
+                      >
+                    </td>
+                    <td class="muted">2 minutes ago</td>
+                    <td class="muted">in 84 days</td>
+                    <td style="text-align: right">
+                      <button class="btn btn--sm">Revoke</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <b>ci-runner</b>
+                      <div class="muted small">Created 19 Feb by you</div>
+                    </td>
+                    <td>
+                      <span class="cluster cluster--tight"
+                        ><span class="pill pill--plain">repo</span
+                        ><span class="pill pill--plain">workflow</span></span
+                      >
+                    </td>
+                    <td class="muted">3 hours ago</td>
+                    <td class="muted">in 11 days</td>
+                    <td style="text-align: right">
+                      <button class="btn btn--sm">Revoke</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="card__foot">
+              <span class="muted small"
+                >Two tokens. The forge stores only a hash of each secret.</span
+              >
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card__head">
+              <span class="card__title">Create a token</span>
+            </div>
+            <div class="card__body">
+              <div class="form">
+                <div class="notice">
+                  <span data-icon="lock" data-icon-size="20"></span>
+                  <div>
+                    A token is a password that never expires on its own. Prefer
+                    <code class="mono">gh auth login</code>, which uses the
+                    device flow instead.
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label class="field__label" for="tok-name">Name</label>
+                  <input class="input" id="tok-name" value="homelab-backup" />
+                  <p class="field__hint">
+                    Something you will recognise in six months.
+                  </p>
+                </div>
+
+                <div class="field">
+                  <span class="field__label">Scopes</span>
+                  <label class="check-row"
+                    ><input type="checkbox" checked /><span
+                      ><b class="mono">repo</b> — read and write code, issues
+                      and pull requests</span
+                    ></label
+                  >
+                  <label class="check-row"
+                    ><input type="checkbox" /><span
+                      ><b class="mono">workflow</b> — run and cancel CI</span
+                    ></label
+                  >
+                  <label class="check-row"
+                    ><input type="checkbox" /><span
+                      ><b class="mono">admin:org</b> — manage teams and
+                      membership</span
+                    ></label
+                  >
+                </div>
+
+                <div class="field">
+                  <label class="field__label" for="tok-days">Expiry</label>
+                  <select class="select select--narrow" id="tok-days">
+                    <option>30 days</option>
+                    <option selected>90 days</option>
+                    <option>1 year</option>
+                    <option>No expiry</option>
+                  </select>
+                  <p class="field__hint">
+                    A token with no expiry outlives whoever created it.
+                  </p>
+                </div>
+
+                <div class="form__actions">
+                  <button class="btn btn--primary">Create token</button>
+                  <button class="btn btn--quiet">Cancel</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card__head">
+              <span class="card__title">Revoked tokens</span>
+            </div>
+            <div class="card__body card__body--tight">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Revoked</th>
+                    <th>By</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>old-laptop</td>
+                    <td class="muted">12 Jan</td>
+                    <td class="muted">you</td>
+                  </tr>
+                  <tr>
+                    <td>jenkins</td>
+                    <td class="muted">4 Dec</td>
+                    <td class="muted">admin</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

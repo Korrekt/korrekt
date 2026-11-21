@@ -398,10 +398,10 @@ function copyFailure(
 ): string {
   // Enroute refuses a private remote by naming the address and nothing else, and the switch
   // that would allow it is the operator's: name it, or the message reads as a broken
-  // deployment with no fix (docs/0003-operations.md).
+  // deployment with no fix (docs/admin/operations.md).
   const hint = /not on the public internet/i.test(error)
     ? " Enroute allows that address only with git.allow_private_remotes " +
-      "(docs/0003-operations.md)."
+      "(docs/admin/operations.md)."
     : "";
   return (
     `${forkKey} was created, but its branches and tags could not be copied from ` +
@@ -472,7 +472,9 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
   );
 
   /**
-   * Forking (docs/0005, item 1; D46).
+   * Forking. Decision 0049 removes this surface in favour of proposal branches inside
+   * one repository; this endpoint stays until those land, and the documentation describes
+   * the target state.
    *
    * The fork is an ordinary repository in the caller's namespace — or in the organisation
    * they name, as GitHub does with `organization` — plus one recorded edge saying what it

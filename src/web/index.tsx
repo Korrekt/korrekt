@@ -106,6 +106,7 @@ import {
   type BlameRange,
   type PullRow,
 } from "./console";
+import { DocsPage, docPath, loadNavigation, renderDoc } from "./docs";
 
 interface MilestoneJson {
   number: number;
@@ -2310,6 +2311,33 @@ export function createWeb(deps: WebDeps): Hono {
 
   // The three pages the footer links to. They are public on purpose: a person deciding
   // whether to trust an instance should not have to sign in to read them.
+  // Documentation (0063). Public by design: it describes the software, not the instance,
+  // and only `user/` and `admin/` are published (0064).
+  web.get("/docs", async (c) => {
+    const page = renderDoc("README.md");
+    if (!page) return c.notFound();
+    const login = await viewer(c);
+    return c.render(<DocsPage sections={loadNavigation()} html={page.html} current="/docs" />, {
+      title: "Documentation",
+      viewer: login ? { login } : null,
+    });
+  });
+
+  web.get("/docs/:area/:slug", async (c) => {
+    const relative = docPath(c.req.param("area"), c.req.param("slug"));
+    const page = relative ? renderDoc(relative) : undefined;
+    if (!page) return c.notFound();
+    const login = await viewer(c);
+    return c.render(
+      <DocsPage
+        sections={loadNavigation()}
+        html={page.html}
+        current={`/docs/${c.req.param("area")}/${c.req.param("slug")}`}
+      />,
+      { title: page.title, viewer: login ? { login } : null },
+    );
+  });
+
   web.get("/terms", (c) => c.render(<TermsPage />, { title: "Terms", viewer: null }));
 
   web.get("/security", (c) =>

@@ -2262,7 +2262,7 @@ function searchConnection(
  * GitHub ranks languages by bytes. Enroute's `ListTree` carries no sizes on purpose — a
  * size would cost a read of every blob — so `LanguageEdge.size` here counts *files*, and
  * the percentages `gh repo view` derives from it are a file-extension heuristic. That is
- * stated in `docs/0005-gh-cli-compatibility.md` rather than implied.
+ * stated in `docs/user/gh-cli.md` rather than implied.
  *
  * The scan is bounded and honest about being bounded: a tree that cannot be read, or one
  * the listing truncated, answers `null`/empty instead of a percentage list computed over

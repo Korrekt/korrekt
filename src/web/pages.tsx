@@ -16,8 +16,7 @@ export function SiteFooter(props: { docsUrl?: string; contactUrl?: string }) {
     { label: "Status", href: "/status" },
     {
       label: "Docs",
-      href: props.docsUrl ?? "https://github.com/Korrekt/korrekt/tree/main/docs",
-      external: true,
+      href: props.docsUrl ?? "/docs",
     },
     {
       label: "Contact",

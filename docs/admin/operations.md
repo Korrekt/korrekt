@@ -1,0 +1,75 @@
+# Operations
+
+## Health
+
+- `GET /healthz` — process is up and the store is reachable.
+- `GET /api/v3/meta` — the advertised version and instance identity.
+- The status bar in the console shows store health and queue depth for
+  administrators.
+
+## Backup
+
+Two things are stateful: the store and object storage.
+
+**The store** is rqlite. Backups are scheduled snapshots written to S3 by the
+application, plus the ledger of schema versions. A snapshot is a consistent SQLite
+database at a point in time.
+
+**Objects** are the S3 bucket itself. Use the bucket's own versioning and
+lifecycle rules; Korrekt does not copy them anywhere.
+
+```sh
+bun run backup --to s3://BUCKET/korrekt/store-$(date +%F).db
+```
+
+## Restore
+
+Restore into an empty cluster, then start the app normally.
+
+```sh
+bun run restore --from s3://BUCKET/korrekt/store-2026-01-31.db
+```
+
+The restore refuses a snapshot whose schema version this binary does not know.
+That is deliberate: an older binary must not open a newer database and guess.
+
+## Upgrades
+
+1. Read the release notes; check whether the Enroute tag moved.
+2. Change pinned tags in `compose.yaml`. Never `latest`.
+3. Pull, then restart one replica at a time.
+4. Watch the store: the first replica applies migrations under a lock and gates on
+   the schema version; the others wait for it.
+
+A replica whose schema version does not match refuses to serve rather than
+serving half-understood data. During a rollout this means traffic drains to the
+replicas that match, and a mismatch is loud in the logs.
+
+## Replicas
+
+Any replica may serve any request. Reads for sessions, tokens, permissions and
+accounts go to the store's leader; lists, issues and search may be answered by any
+node and may be a fraction of a second stale. There is no sticky session and no
+node-local state.
+
+## Logs
+
+Structured JSON on stdout: request id, actor, route, status, duration, and the
+decision taken by the policy evaluator for anything that was refused. Secrets and
+tokens are never logged; a value that looks like a credential is redacted before
+it reaches a log line.
+
+## Queues
+
+Webhook deliveries, email, and merge-queue entries are tables with leases. A
+leased row whose lease expires is reclaimed by another replica, so a dead replica
+costs a delay rather than a stuck job. Queue depth and oldest-entry age are the
+two numbers worth alerting on.
+
+## Routine checks
+
+- Snapshot restored somewhere, recently enough that you would trust it.
+- Object bucket has versioning on.
+- No queue older than its oldest expected retry.
+- Nobody has a token with no expiry (there is no such token; if you see one, it is
+  a bug worth reporting).

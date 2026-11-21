@@ -1229,7 +1229,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   padding: 0.75rem 1.5rem;
   border-bottom: 2px solid var(--border);
   background: var(--surface-2);
-  font-size: 0.875rem;
+  font-size: var(--fs-small);
 }
 .comment header strong { color: var(--text); }
 .comment .markdown-body { padding: 1.25rem 1.5rem; }
@@ -2115,7 +2115,7 @@ input[type="number"] { max-width: 8rem; }
 button.small {
   min-height: 2rem;
   padding: 0.25rem 0.5rem;
-  font-size: 0.875rem;
+  font-size: var(--fs-small);
 }
 
 /* Leaving the sign-in page: a quiet exit under the card, separated from the legal line
@@ -2359,3 +2359,77 @@ main.page--console {
 }
 .console-code .line-code { padding: 0 0.75rem; font: var(--fs-small)/1.7 var(--font-mono); white-space: pre; }
 .console-code .line-code code { color: var(--text); }
+
+/* Documentation site (0063): a quiet index beside the page. */
+.docs-shell {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: var(--space-6);
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-8);
+}
+
+.docs-sidebar {
+  position: sticky;
+  top: var(--space-5);
+  align-self: start;
+  max-height: calc(100vh - var(--space-7));
+  overflow-y: auto;
+}
+
+.docs-home {
+  display: block;
+  font-weight: 600;
+  margin-bottom: var(--space-3);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.docs-nav-section h2 {
+  font-size: var(--fs-micro);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.docs-nav-section ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.docs-nav-link {
+  display: block;
+  padding: 0.25rem 0.5rem;
+  border-left: 2px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: var(--fs-small);
+}
+
+.docs-nav-link:hover {
+  color: var(--ink);
+}
+
+.docs-nav-link.current {
+  border-left-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.docs-body {
+  min-width: 0;
+}
+
+@media (max-width: 54rem) {
+  .docs-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .docs-sidebar {
+    position: static;
+    max-height: none;
+  }
+}

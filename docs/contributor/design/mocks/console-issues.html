@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Issues · console view — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="repo" data-active="issues">
+    <div id="site-header"></div>
+
+    <div class="console">
+      <aside class="console-rail">
+        <div class="rail-section">
+          <p class="rail-title">
+            Repositories
+            <span class="cluster"
+              ><span data-icon="plus" data-icon-size="14"></span
+            ></span>
+          </p>
+          <a class="rail-link" href="#" aria-current="page"
+            ><span data-icon="book" data-icon-size="15"></span>enroute-041<span
+              class="n"
+              >12</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="book" data-icon-size="15"></span>korrekt<span
+              class="n"
+              >34</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="book" data-icon-size="15"></span>korrekt-web<span
+              class="n"
+              >8</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="book" data-icon-size="15"></span
+            >protobuf-vendor<span class="n">1</span></a
+          >
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">State</p>
+          <a class="rail-link" href="#" aria-current="page"
+            ><span data-icon="open" data-icon-size="15"></span>Open<span
+              class="n"
+              >12</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="shut" data-icon-size="15"></span>Closed<span
+              class="n"
+              >34</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="clock" data-icon-size="15"></span>Updated
+            today<span class="n">5</span></a
+          >
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">Label</p>
+          <a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--fail)"></span>bug<span
+              class="n"
+              >6</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--merged)"></span
+            >enhancement<span class="n">4</span></a
+          >
+          <a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--open)"></span>good first
+            issue<span class="n">3</span></a
+          >
+          <a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--info)"></span>docs<span
+              class="n"
+              >2</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--warn)"></span
+            >design<span class="n">1</span></a
+          >
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">Assignee</p>
+          <a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="anner"></span>anner<span
+              class="n"
+              >5</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="bjorn"></span>bjorn<span
+              class="n"
+              >3</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="greta"></span>greta<span
+              class="n"
+              >2</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="korrekt"></span
+            >korrekt<span class="n">2</span></a
+          >
+        </div>
+      </aside>
+
+      <section class="console-main">
+        <div class="console-bar">
+          <h1>Issues</h1>
+          <span class="muted">octocat/enroute-041</span>
+          <div class="cluster">
+            <button class="btn btn--sm">Filter</button>
+            <button class="btn btn--sm btn--primary">New issue</button>
+          </div>
+        </div>
+
+        <div class="console-tabs">
+          <a class="console-tab" href="#" aria-current="page"
+            ><span data-icon="open" data-icon-size="14"></span>Open 12</a
+          >
+          <a class="console-tab" href="#"
+            ><span data-icon="shut" data-icon-size="14"></span>Closed 34</a
+          >
+          <a class="console-tab" href="#"
+            ><span data-icon="history" data-icon-size="14"></span>Recently
+            updated</a
+          >
+          <a class="console-tab" href="#" style="margin-left: auto"
+            ><span data-icon="search" data-icon-size="14"></span>Search</a
+          >
+        </div>
+
+        <div class="console-list" id="list"></div>
+      </section>
+
+      <aside class="console-side" id="detail">
+        <div class="con__sect">
+          <div class="con__sect-head">
+            <span id="d-num">#41</span>
+            <div class="cluster">
+              <span class="pill pill--open" id="d-state">Open</span>
+            </div>
+          </div>
+          <div class="con__sect-body">
+            <p class="side-title" id="d-title"></p>
+            <div class="side-meta">
+              <span
+                class="avatar avatar--sm"
+                data-user="anner"
+                id="d-avatar"
+              ></span>
+              <span id="d-byline"></span>
+            </div>
+            <div class="cluster" id="d-labels"></div>
+          </div>
+        </div>
+
+        <div class="con__sect">
+          <div class="con__sect-head">Body</div>
+          <div class="con__sect-body prose" style="font-size: 14px">
+            <p id="d-body"></p>
+          </div>
+        </div>
+
+        <div class="con__sect">
+          <div class="con__sect-head">
+            Conversation
+            <div class="cluster">
+              <span class="muted" id="d-count" style="font-size: 12.5px"></span>
+            </div>
+          </div>
+          <div class="con__sect-body" style="gap: var(--s2)">
+            <div class="cluster" style="align-items: flex-start">
+              <span class="avatar avatar--sm" data-user="bjorn"></span>
+              <p class="small" style="margin: 0">
+                <b>bjorn</b> <span class="muted">2 days ago</span><br />
+                Keep the reason list closed, not a formatted string.
+              </p>
+            </div>
+            <div class="cluster" style="align-items: flex-start">
+              <span class="avatar avatar--sm" data-user="greta"></span>
+              <p class="small" style="margin: 0">
+                <b>greta</b> <span class="muted">yesterday</span><br />
+                Confirmed on 0.4.1 with a re-signed body.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="con__sect">
+          <div class="con__sect-head">Actions</div>
+          <div class="con__sect-body" style="gap: var(--s2)">
+            <div class="cluster" style="gap: var(--s2)">
+              <button class="btn btn--sm btn--block">Comment</button>
+              <button class="btn btn--sm btn--block">Close</button>
+            </div>
+            <div class="cluster" style="gap: var(--s2)">
+              <button class="btn btn--sm btn--block btn--quiet">Assign</button>
+              <button class="btn btn--sm btn--block btn--quiet">Label</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="con__sect">
+          <div class="con__sect-head">Linked</div>
+          <div class="con__sect-body" style="gap: var(--s2)">
+            <p class="small" style="margin: 0">
+              <span
+                data-icon="pull"
+                data-icon-size="14"
+                style="vertical-align: -2px"
+              ></span>
+              <a href="console-pull.html">#42</a>
+              <span class="muted"
+                >Warn when a hook signature fails to verify</span
+              >
+            </p>
+            <p class="small" style="margin: 0">
+              <span class="muted">Milestone</span> <b>0.4.1</b>
+            </p>
+          </div>
+        </div>
+      </aside>
+
+      <footer class="console-foot">
+        <span><b>1 of 12</b> selected</span>
+        <span class="sep">|</span>
+        <span>12 open · 34 closed</span>
+        <span class="sep">|</span>
+        <span>filter: <b>enroute-041</b>, open</span>
+        <div class="cluster">
+          <span>↑↓ move</span><span>↵ open</span><span>c comment</span
+          ><span>esc clear</span>
+        </div>
+      </footer>
+    </div>
+
+    <script>
+      var ISSUES = [
+        {
+          n: 41,
+          title:
+            "Hook verifier accepts a covered-component list that omits content-digest",
+          labels: ["bug", "security"],
+          who: "anner",
+          when: "3 days ago",
+          c: 6,
+          body: "Rule 7 requires the covered-component list to be exactly the four names. The check compares a set, so a caller can drop content-digest and the signature still validates.",
+        },
+        {
+          n: 38,
+          title:
+            "Push to an unknown key should answer DENIAL_NOT_FOUND, not create a repository",
+          labels: ["bug", "security"],
+          who: "korrekt",
+          when: "4 days ago",
+          c: 11,
+          body: "An unknown key currently reaches the create path. That lets anyone with push rights mint a repository by naming it.",
+        },
+        {
+          n: 36,
+          title: "Two writer processes corrupt the JSONL projection",
+          labels: ["bug", "design"],
+          who: "bjorn",
+          when: "5 days ago",
+          c: 4,
+          body: "D7 assumes one writer. Two processes interleave appends and the projection loses records silently.",
+        },
+        {
+          n: 33,
+          title: "Document the backup and restore checksums",
+          labels: ["docs", "good first issue"],
+          who: "greta",
+          when: "last week",
+          c: 1,
+          body: "The scripts compute sha-256 over each volume but the operations page never says so.",
+        },
+        {
+          n: 29,
+          title: "Merges must be commits Korrekt pushes, never UpdateRefs",
+          labels: ["enhancement"],
+          who: "anner",
+          when: "last week",
+          c: 9,
+          body: "UpdateRefs skips pre_receive, so a merge through it bypasses every policy.",
+        },
+        {
+          n: 27,
+          title: "Hooks reject a clock skew larger than five minutes",
+          labels: ["good first issue"],
+          who: "dana",
+          when: "2 weeks ago",
+          c: 2,
+          body: "SKEW_MS is five minutes. A host with a drifting clock fails every push with a 401.",
+        },
+        {
+          n: 25,
+          title: "Blob page line numbers are copied as text",
+          labels: ["design", "bug"],
+          who: "elin",
+          when: "2 weeks ago",
+          c: 3,
+          body: "The gutter is plain text inside the code block, so selecting a region copies the numbers too.",
+        },
+        {
+          n: 24,
+          title:
+            "Device flow should print the verification URL, not only the code",
+          labels: ["enhancement"],
+          who: "sefaxalma",
+          when: "2 weeks ago",
+          c: 0,
+          body: "`gh auth login` prints both. We print the code and expect the user to guess the host.",
+        },
+        {
+          n: 22,
+          title:
+            "Branch protection ignores the merge queue for organisation owners",
+          labels: ["bug"],
+          who: "bjorn",
+          when: "3 weeks ago",
+          c: 7,
+          body: "Owners can push straight to a protected branch while the queue is enabled for everyone else.",
+        },
+        {
+          n: 19,
+          title:
+            "Search qualifiers: is:pr returns issues when the term matches a label",
+          labels: ["bug"],
+          who: "greta",
+          when: "3 weeks ago",
+          c: 2,
+          body: "The qualifier narrows after the label expansion, so the result set widens again.",
+        },
+        {
+          n: 17,
+          title: "Avatar route should answer 404 for an unknown login",
+          labels: ["good first issue"],
+          who: "dana",
+          when: "3 weeks ago",
+          c: 1,
+          body: "Today it draws a face for any string, including a handle that has never existed.",
+        },
+        {
+          n: 14,
+          title: "Release assets are served without a checksum",
+          labels: ["docs"],
+          who: "anner",
+          when: "4 weeks ago",
+          c: 0,
+          body: "The asset route streams the file but publishes no digest, so a mirror cannot verify it.",
+        },
+      ];
+      function short(w) {
+        var n = (w.match(/\d+/) || [1])[0];
+        if (/day/.test(w)) return n + "d";
+        if (/week/.test(w)) return n + "w";
+        return w;
+      }
+      var LABEL_CLASS = {
+        bug: "lbl--bug",
+        security: "lbl--feature",
+        enhancement: "lbl--feature",
+        design: "lbl--design",
+        docs: "lbl--docs",
+        "good first issue": "lbl--good",
+      };
+
+      var list = document.getElementById("list");
+      list.innerHTML = ISSUES.map(function (it, i) {
+        var labels = it.labels
+          .map(function (l) {
+            return (
+              '<span class="lbl ' +
+              (LABEL_CLASS[l] || "") +
+              '">' +
+              l +
+              "</span>"
+            );
+          })
+          .join("");
+        return (
+          '<a class="crow" href="#" data-i="' +
+          i +
+          '"' +
+          (i === 0 ? ' aria-current="page"' : "") +
+          ">" +
+          '<span class="state state--open state__icon" data-icon="open" data-icon-size="18"></span>' +
+          '<span class="num">#' +
+          it.n +
+          "</span>" +
+          '<span class="crow-title">' +
+          it.title +
+          "</span>" +
+          '<span class="crow-meta">' +
+          labels +
+          "</span>" +
+          '<span class="crow-meta"><span data-icon="comment" data-icon-size="14"></span>' +
+          it.c +
+          " · " +
+          it.who +
+          " · " +
+          short(it.when) +
+          "</span>" +
+          "</a>"
+        );
+      }).join("");
+
+      window.korrekt.paintIcons(list);
+      window.korrekt.seedAvatars(document);
+
+      function select(i) {
+        var it = ISSUES[i];
+        document.querySelectorAll(".crow").forEach(function (r) {
+          r.removeAttribute("aria-current");
+          if (Number(r.dataset.i) === i) r.setAttribute("aria-current", "page");
+        });
+        document.getElementById("d-num").textContent = "#" + it.n;
+        document.getElementById("d-title").textContent = it.title;
+        document.getElementById("d-byline").textContent =
+          it.who + " opened " + it.when + " · " + it.c + " comments";
+        document.getElementById("d-count").textContent = it.c + " comments";
+        document.getElementById("d-body").textContent = it.body;
+        document.getElementById("d-avatar").setAttribute("data-user", it.who);
+        document.getElementById("d-avatar").removeAttribute("data-seeded");
+        window.korrekt.seedAvatars(document.getElementById("detail"));
+        document.getElementById("d-labels").innerHTML = it.labels
+          .map(function (l) {
+            return (
+              '<span class="lbl ' +
+              (LABEL_CLASS[l] || "") +
+              '">' +
+              l +
+              "</span>"
+            );
+          })
+          .join("");
+        document.querySelector(".console-foot b").textContent =
+          i + 1 + " of " + ISSUES.length;
+      }
+
+      list.addEventListener("click", function (e) {
+        var row = e.target.closest(".crow");
+        if (!row) return;
+        e.preventDefault();
+        select(Number(row.dataset.i));
+      });
+
+      // keyboard: up/down move the selection without leaving the list
+      document.addEventListener("keydown", function (e) {
+        var cur = document.querySelector('.crow[aria-current="page"]');
+        if (!cur) return;
+        var i = Number(cur.dataset.i);
+        if (e.key === "ArrowDown" && i < ISSUES.length - 1) {
+          e.preventDefault();
+          select(i + 1);
+        }
+        if (e.key === "ArrowUp" && i > 0) {
+          e.preventDefault();
+          select(i - 1);
+        }
+      });
+
+      select(0);
+    </script>
+  </body>
+</html>

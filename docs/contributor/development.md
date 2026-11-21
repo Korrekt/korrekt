@@ -1,0 +1,90 @@
+# Developing Korrekt
+
+## Toolchain
+
+Bun only. No npm, pnpm, yarn or Node.
+
+```sh
+bun install
+bun test          # must pass before every commit
+bun check         # tsc --noEmit plus checks; must be clean
+bun fmt
+bun run dev       # the app outside compose
+```
+
+`bun.lock` is the single lockfile and is committed. Dependencies are deliberately
+minimal: Hono and `graphql` are the runtime dependencies. Before adding one, check
+whether Bun already ships it — `Bun.CryptoHasher`, `crypto.subtle`, `Bun.file`,
+`Bun.serve`, `bun:sqlite`, `Uint8Array.fromBase64`.
+
+## Where things live
+
+| Path                          | Contains                                                  |
+| ----------------------------- | --------------------------------------------------------- |
+| `src/app.ts`                  | `createApp(...)` and the route table                      |
+| `src/enroute/hooks/`          | hook route, signature verification, protobuf wire decoder |
+| `src/enroute/grpc/`           | hand-rolled HTTP/2 gRPC client                            |
+| `src/enroute/api/`            | typed Enroute calls, repository registry                  |
+| `src/store/`                  | the store and its schema                                  |
+| `src/policy/`                 | access, approvals, checks, merge, merge queue             |
+| `src/api/v3/`                 | REST tier                                                 |
+| `src/api/graphql/`            | GraphQL subset                                            |
+| `src/auth/`                   | tokens, sessions, passkeys, OIDC                          |
+| `src/ci/`, `src/runner/`      | pipelines, scheduler, runner                              |
+| `src/web/`                    | server-rendered pages, console view, avatars              |
+| `docs/`                       | documentation, rendered at `/docs`                        |
+| `docs/contributor/design/`    | the visual contract and its reference implementation      |
+| `docs/contributor/decisions/` | one file per decision                                     |
+
+## Testing rules
+
+- The hook path is security-critical. Tests are not optional there. The verifier is
+  validated against Enroute's **published vector**, not our own output, and the
+  failure cases the Enroute docs prescribe are covered: a changed body, a `created`
+  of `0`, a signature against a different configured authority.
+- Inject the clock (`now`) rather than reading the wall clock, or skew checks cannot
+  be tested.
+- Route tests go through `createApp({ ... })` with injected options, never the
+  module-level app, so no filesystem or environment is involved.
+- API and UI tests use a fake `EnrouteClient` and a temporary store. Tests that need
+  a real container are opt-in with `KORREKT_INTEGRATION=1`.
+- The GraphQL subset grows by capturing what `gh` sends with `GH_DEBUG=api`; the
+  captured shape goes into `tests/api.test.ts`.
+- `Bun.markdown` passes raw HTML through. User content is escaped first and
+  generated links are allowlisted.
+
+## Conventions
+
+- Conventional commits: `feat`, `fix`, `docs`, `chore`, `test`. The body explains
+  the reasoning and the trade-off, not the diff.
+- Comments explain **why**, especially where a decision is counter-intuitive or
+  security-relevant. Cite the decision by number (`0007`) where it applies.
+- Failures are legible: 500 for "we cannot check", 401 for "you are not who you say
+  you are", 403 for "known and not allowed".
+
+## Changing a decision
+
+Decisions are not edited into something else. Add a new record in
+`docs/contributor/decisions/`, mark the old one superseded with a link, and say why. The
+template:
+
+```md
+# NNNN — Title
+
+- **Status:** Proposed | Accepted | Superseded by NNNN | Rejected
+- **Date:** YYYY-MM-DD
+
+## Context
+
+## Decision
+
+## Consequences
+```
+
+## Commits and review
+
+Commit continuously. Do not leave work uncommitted across tasks. Push to `origin`
+(`Korrekt/korrekt`, private) when a task is complete, and never force-push `main`.
+
+Nothing secret is committed. `.env` is local; `.env.example` carries the keys with
+empty values.

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>octocat/enroute-041 — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="repo" data-active="code">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="wrap page">
+      <div class="page__head">
+        <div>
+          <h1 class="crumbs crumbs--lg">
+            <a href="#">octocat</a><span class="crumbs__sep">/</span
+            ><span>enroute-041</span>
+          </h1>
+          <div class="cluster row-gap">
+            <span class="pill">Public</span>
+            <span class="muted small"
+              >Mirrored from <a href="#">enroute-sh/enroute</a></span
+            >
+          </div>
+        </div>
+        <div class="cluster">
+          <button class="btn btn--count">
+            Watch <span class="pill pill--plain">12</span>
+          </button>
+          <button class="btn btn--count">
+            Star <span class="pill pill--plain">84</span>
+          </button>
+          <button class="btn btn--count">
+            Fork <span class="pill pill--plain">7</span>
+          </button>
+        </div>
+      </div>
+
+      <p class="lede row-gap">
+        A Git smart HTTP substrate: it serves the wire protocol, stores objects
+        and holds refs. This repository is the 0.4.1 pin.
+      </p>
+
+      <div class="cluster row-gap-lg" style="margin-bottom: var(--s5)">
+        <select class="select" aria-label="Branch">
+          <option>main</option>
+          <option>next</option>
+          <option>release/0.4</option>
+        </select>
+        <a class="pill" href="#"><b class="num">4</b> branches</a>
+        <a class="pill" href="#"><b class="num">1</b> tag</a>
+        <span class="state state--open"
+          ><span class="dot"></span>build passing</span
+        >
+        <span class="pill pill--info">Latest v0.4.1</span>
+      </div>
+
+      <div class="desk desk--two">
+        <div class="desk__main">
+          <section class="card">
+            <div class="card__head">
+              <div class="cluster">
+                <span class="avatar avatar--sm" data-user="anner"></span>
+                <b>anner</b>
+                <span class="muted"
+                  >style: warn when a hook signature fails to verify</span
+                >
+              </div>
+              <div class="cluster">
+                <span class="sha">a41f0c9</span>
+                <span class="muted small">2 hours ago</span>
+                <a class="btn btn--sm" href="#">History</a>
+              </div>
+            </div>
+            <ul class="list">
+              <li class="list__row">
+                <span
+                  class="list__icon list__icon--dir"
+                  data-icon="folder"
+                  data-icon-size="19"
+                ></span>
+                <div class="list__main">
+                  <div class="list__title"><a href="#">.github</a></div>
+                  <div class="list__meta">chore: add the review checklist</div>
+                </div>
+                <div class="list__end">3 days ago</div>
+              </li>
+              <li class="list__row">
+                <span
+                  class="list__icon list__icon--dir"
+                  data-icon="folder"
+                  data-icon-size="19"
+                ></span>
+                <div class="list__main">
+                  <div class="list__title"><a href="#">src</a></div>
+                  <div class="list__meta">
+                    feat: hand-rolled HTTP/2 gRPC client
+                  </div>
+                </div>
+                <div class="list__end">yesterday</div>
+              </li>
+              <li class="list__row">
+                <span
+                  class="list__icon list__icon--dir"
+                  data-icon="folder"
+                  data-icon-size="19"
+                ></span>
+                <div class="list__main">
+                  <div class="list__title"><a href="#">tests</a></div>
+                  <div class="list__meta">
+                    test: verify against the published vector
+                  </div>
+                </div>
+                <div class="list__end">4 days ago</div>
+              </li>
+              <li class="list__row">
+                <span
+                  class="list__icon"
+                  data-icon="file"
+                  data-icon-size="19"
+                ></span>
+                <div class="list__main">
+                  <div class="list__title"><a href="#">compose.yaml</a></div>
+                  <div class="list__meta">chore: pin the image tag</div>
+                </div>
+                <div class="list__end">5 days ago</div>
+              </li>
+              <li class="list__row">
+                <span
+                  class="list__icon"
+                  data-icon="file"
+                  data-icon-size="19"
+                ></span>
+                <div class="list__main">
+                  <div class="list__title"><a href="#">README.md</a></div>
+                  <div class="list__meta">
+                    docs: say what this repository is
+                  </div>
+                </div>
+                <div class="list__end">1 week ago</div>
+              </li>
+            </ul>
+          </section>
+
+          <section class="card">
+            <div class="card__head">
+              <span class="card__title">README.md</span>
+              <div class="cluster">
+                <a class="btn btn--sm" href="#">Edit</a>
+              </div>
+            </div>
+            <div class="card__body">
+              <div class="prose">
+                <h2>Enroute</h2>
+                <p>
+                  Enroute serves Git over smart HTTP, keeps objects on disk and
+                  answers signed hooks. It does not terminate TLS and it does
+                  not authenticate API callers — that is the job of the
+                  application in front of it.
+                </p>
+                <h3>Run it</h3>
+                <pre><code>docker compose up -d
+git clone http://github.localhost/octocat/enroute-041.git</code></pre>
+                <p>
+                  The image tag is pinned. <code>latest</code> moves and is
+                  rebuilt, and a <code>0.x</code> release may change the storage
+                  format without warning.
+                </p>
+                <blockquote>
+                  Hooks fail closed. A failing hook fails the Git request, and
+                  that is the correct answer.
+                </blockquote>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside class="desk__facts facts">
+          <div class="facts__block">
+            <h2 class="facts__title">About</h2>
+            <p class="small">
+              A Git smart HTTP substrate. Do not implement the wire protocol
+              here.
+            </p>
+            <div class="cluster row-gap">
+              <span class="tag">git</span>
+              <span class="tag">http</span>
+              <span class="tag">storage</span>
+              <span class="tag">hooks</span>
+            </div>
+            <div class="cluster row-gap">
+              <a class="facts__link" href="#">enroute.sh</a>
+              <span class="faint">·</span>
+              <a class="facts__link" href="#">Readme</a>
+              <span class="faint">·</span>
+              <a class="facts__link" href="#">MIT</a>
+            </div>
+          </div>
+
+          <div class="facts__block">
+            <h2 class="facts__title">
+              Releases <span class="pill pill--info">1</span>
+            </h2>
+            <p class="small">
+              <b>v0.4.1</b> <span class="pill pill--open">Latest</span>
+            </p>
+            <p class="small muted">2 weeks ago</p>
+          </div>
+
+          <div class="facts__block">
+            <h2 class="facts__title">
+              Contributors <span class="pill">6</span>
+            </h2>
+            <div class="stack-avatars">
+              <span class="avatar" data-user="anner"></span>
+              <span class="avatar" data-user="korrekt"></span>
+              <span class="avatar" data-user="bjorn"></span>
+              <span class="avatar" data-user="chris"></span>
+              <span class="avatar" data-user="dana"></span>
+              <span class="avatar" data-user="elin"></span>
+            </div>
+          </div>
+
+          <div class="facts__block">
+            <h2 class="facts__title">Languages</h2>
+            <div class="bar">
+              <span style="width: 74%; background: #1b4dd6"></span>
+              <span style="width: 18%; background: #d9a01a"></span>
+              <span style="width: 8%; background: #137a48"></span>
+            </div>
+            <div class="cluster row-gap" style="gap: var(--s4)">
+              <span class="lang"
+                ><span class="lang__swatch" style="background: #1b4dd6"></span
+                >TypeScript 74%</span
+              >
+              <span class="lang"
+                ><span class="lang__swatch" style="background: #d9a01a"></span
+                >Shell 18%</span
+              >
+              <span class="lang"
+                ><span class="lang__swatch" style="background: #137a48"></span
+                >Other 8%</span
+              >
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </body>
+</html>

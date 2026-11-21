@@ -8,6 +8,7 @@ RUN bun install --frozen-lockfile
 
 COPY tsconfig.json ./
 COPY src ./src
+COPY docs ./docs
 COPY scripts ./scripts
 COPY dev ./dev
 COPY tests ./tests

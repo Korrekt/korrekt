@@ -299,7 +299,7 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   );
 
   /**
-   * Run the housekeeping timers now: the retention pass and the reaper (docs/0003).
+   * Run the housekeeping timers now: the retention pass and the reaper (docs/admin/operations.md).
    *
    * The timers run hourly because that is the right cadence, not because an operator should
    * have to wait an hour to see what a pass would do. This is the same code path the timers

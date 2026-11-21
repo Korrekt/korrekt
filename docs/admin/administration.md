@@ -1,0 +1,68 @@
+# Administration
+
+Administration is a role, not a separate interface: the same pages and API, with
+more permissions.
+
+## People
+
+- Accounts are created by sign-in, not by an administrator. Whether that is
+  allowed is the signup setting.
+- Accounts are **deactivated, never deleted**. Content stays attributed, and a
+  deactivated account cannot sign in, push, or approve.
+- Email is required for every account. The handle is derived from it and can be
+  changed; the identity of the account is its id, so citations survive a rename.
+- Recovery is an email code first. When email is gone too, an administrator mints
+  a single-use recovery code.
+
+## Passkeys
+
+Multiple passkeys per account, each named, each showing when it was created and
+when it was last used. The passkey policy — verification required or preferred,
+whether synced passkeys are accepted, which authenticator types are allowed — is
+an instance setting.
+
+## Organisations and teams
+
+Organisations and teams are records in the store. Membership is edited here or
+through the API; when an OIDC group mapping is configured it is reconciled
+automatically.
+
+Each team records whether its membership comes from the store or from an identity
+provider. A team fed by a provider refuses roster edits with `409` rather than
+pretending to accept them. Roles inside an organisation are GitHub's:
+`admin`, `member`.
+
+## Tokens and credentials
+
+Personal tokens, repository deploy tokens, runner credentials and
+organisation-level tokens. Each is opaque, hashed at rest, lists its scopes, its
+last use and its expiry, and can be revoked individually. There is no "never
+expires".
+
+A runner's capability is minted per job and lasts minutes; a runner never holds a
+token that can push to the branch it is building.
+
+## Review policy
+
+Approval rules are repository settings, not a file in the repository:
+
+- a **floor**: a number of approvals every pull request needs;
+- a **fallback** rule for paths nothing else matches;
+- **path rules** that all apply, broad to specific, each with an approver set, a
+  count, and an optional flag.
+
+Rules are validated when saved. An unknown team, a count below one, or a pattern
+that can never match is refused, because a rule that cannot be satisfied is worse
+than no rule at all.
+
+Approvers may be anyone — including people who cannot merge, such as security
+reviewers. Approving never confers write access.
+
+## Audit
+
+Every mutation writes one audit record in the same transaction as the mutation. If
+the record cannot be written, the mutation does not happen. Records are never
+rewritten or deleted, and a field whose name looks like a credential is dropped
+before storage.
+
+The audit log answers: who did what, to what, from which address, and when.
