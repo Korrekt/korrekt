@@ -204,7 +204,7 @@ async function createRepository(
     action: existing ? "edited" : "created",
     actor,
   });
-  auditRequest(c, deps, {
+  await auditRequest(c, deps, {
     action: existing ? "repo.update" : "repo.create",
     claims,
     scope: key,
@@ -321,7 +321,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       action: "edited",
       actor: actorFromClaims(loaded.claims, deps.publicUrl),
     });
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "repo.update",
       claims: loaded.claims,
       scope: loaded.key,
@@ -372,7 +372,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       stored ? loaded.meta.version : 0,
     );
 
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "repo.update",
       claims: loaded.claims,
       scope: loaded.key,
@@ -453,7 +453,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     };
     await deps.store.repositories.put(meta, stored ? loaded.meta.version : 0);
 
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "mirror.update",
       claims: loaded.claims,
       scope: loaded.key,
@@ -490,7 +490,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       stored ? loaded.meta.version : 0,
     );
 
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "mirror.update",
       claims: loaded.claims,
       scope: loaded.key,
@@ -518,7 +518,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
 
     const outcome = await runMirror(mirrorDeps, loaded.key);
 
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "mirror.fetch",
       claims: loaded.claims,
       scope: loaded.key,
@@ -577,7 +577,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
 
     const outcome = await runMirror(mirrorDeps, loaded.key);
 
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "mirror.push",
       claims: loaded.claims,
       scope: loaded.key,
@@ -643,7 +643,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       log.warn("could not remove repository directory", { repo: loaded.key, error });
     }
     deps.registry.noteDeleted(loaded.key);
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "repo.delete",
       claims: loaded.claims,
       scope: loaded.key,

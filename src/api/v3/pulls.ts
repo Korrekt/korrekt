@@ -1496,7 +1496,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         review: reviewPayload(review),
       },
     });
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "review.submit",
       claims: loaded.claims,
       scope: loaded.key,

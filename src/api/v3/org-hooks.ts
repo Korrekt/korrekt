@@ -166,7 +166,7 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: 1,
     };
     await deps.store.groupWebhooks.put(hook, 0);
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "webhook.create",
       claims,
       scope: group,
@@ -216,7 +216,7 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: hook.version + 1,
     };
     await deps.store.groupWebhooks.put(updated, hook.version);
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "webhook.update",
       claims,
       scope: group,
@@ -243,7 +243,7 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         }
       }
     }
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "webhook.delete",
       claims,
       scope: group,
@@ -280,7 +280,7 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       event: "ping",
       data: { zen: "Design for failure.", hook_id: Number(hook.id) },
     });
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "webhook.update",
       claims,
       scope: group,

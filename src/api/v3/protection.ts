@@ -245,7 +245,7 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     rule.id = pattern;
     rule.pattern = pattern;
     await repo.protections.put(rule, existing?.version ?? 0);
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "protection.update",
       claims: loaded.claims,
       scope: loaded.key,
@@ -270,7 +270,7 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     const repo = deps.store.repo(loaded.key);
     const existing = await repo.protections.get(pattern);
     if (existing) await repo.protections.delete(existing.id, existing.version);
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "protection.delete",
       claims: loaded.claims,
       scope: loaded.key,

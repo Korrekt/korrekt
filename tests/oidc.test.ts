@@ -1,4 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { Hono } from "hono";
 
 import { createOidcService, type OidcService } from "../src/auth/oidc";
@@ -6,6 +10,7 @@ import { b64urlEncode, verifyJwt, type JwkSet } from "../src/auth/jwt";
 import { createSealedStore } from "../src/auth/sealed";
 import { createSessionService } from "../src/auth/session";
 import type { ApiDeps, ApiEnv } from "../src/api/v3/helpers";
+import { createJsonlStore } from "../src/store/store";
 import { createWeb } from "../src/web";
 
 const NOW = 1_800_000_000;
@@ -211,9 +216,13 @@ describe("oidc browser flow", () => {
     api.get("/user", (c) => c.json({ login: "octocat" }));
     api.get("/user/repos", (c) => c.json([]));
 
+    // A sign-in writes a session and an audit record; with audit fail-closed (0038), a
+    // fixture without a store is not a valid deployment and now fails loudly.
+    const dataDir = mkdtempSync(join(tmpdir(), "korrekt-oidc-"));
+    const store = createJsonlStore({ dataDir, lock: false });
     const web = createWeb({
       api,
-      deps: {} as ApiDeps,
+      deps: { store } as unknown as ApiDeps,
       session,
       sessionSecret: "session-secret",
       devLogin: false,

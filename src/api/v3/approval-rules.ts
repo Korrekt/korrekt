@@ -203,7 +203,7 @@ export function registerApprovalRuleRoutes(
     if (refusals.length > 0) return unprocessable(c, refusals.join(" "));
 
     const rules = await store.replaceRules(loaded.key, { floor, rules: drafts });
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "approval_rules.update",
       claims: loaded.claims,
       scope: loaded.key,
@@ -232,7 +232,7 @@ export function registerApprovalRuleRoutes(
     if (!store) return missing(c);
 
     await store.deleteRules(loaded.key);
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "approval_rules.delete",
       claims: loaded.claims,
       scope: loaded.key,

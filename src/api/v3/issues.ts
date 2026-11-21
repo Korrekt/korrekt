@@ -708,7 +708,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       await repo.comments.delete(comment.id, comment.version);
     }
 
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "issue.delete",
       claims: loaded.claims,
       scope: loaded.key,
@@ -742,7 +742,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       );
     }
 
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "issue.lock",
       claims: loaded.claims,
       scope: loaded.key,

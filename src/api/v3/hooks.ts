@@ -199,7 +199,7 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     } catch {
       return apiError(c, 422, "A webhook with that id already exists; try again.");
     }
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "webhook.create",
       claims: loaded.claims,
       scope: loaded.key,
@@ -265,7 +265,7 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: current.version + 1,
     };
     await deps.store.repo(loaded.key).webhooks.put(updated, current.version);
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "webhook.update",
       claims: loaded.claims,
       scope: loaded.key,
@@ -281,7 +281,7 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const current = await hookFromParam(deps, loaded.key, c.req.param("hook_id"));
     if (!current) return apiError(c, 404, "Not Found");
     await deps.store.repo(loaded.key).webhooks.delete(current.id, current.version);
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "webhook.delete",
       claims: loaded.claims,
       scope: loaded.key,
@@ -371,7 +371,7 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         rawBody: original.requestBody,
         redeliveryOf: original.id,
       });
-      auditRequest(c, deps, {
+      await auditRequest(c, deps, {
         action: "webhook.redeliver",
         claims: loaded.claims,
         scope: loaded.key,

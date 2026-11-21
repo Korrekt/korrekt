@@ -262,7 +262,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       now: deps.now(),
     });
 
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "run.create",
       claims: loaded.claims,
       scope: loaded.key,
@@ -544,7 +544,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       createdBy: loaded.claims.login,
       now: deps.now(),
     });
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "run.create",
       claims: loaded.claims,
       scope: loaded.key,
@@ -595,7 +595,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     // "Who stopped this pipeline" is an operational question, so it is in the log beside
     // the run's creation; a losing race to cancel a finished run writes nothing.
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "run.cancel",
       claims: loaded.claims,
       scope: loaded.key,
@@ -799,7 +799,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       lifetimeSeconds: requested,
     });
 
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "token.create",
       scope: loaded.key,
       target: loaded.key,

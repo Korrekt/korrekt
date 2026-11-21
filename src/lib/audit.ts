@@ -84,10 +84,11 @@ export async function recordAudit(
     await store.audit.put(record, 0);
     return record;
   } catch (failure) {
-    // 0038 requires this to fail the mutation, in the same transaction as the write.
-    // That is only expressible once the store is SQL (one batch), so the swallow stays
-    // until then — flipping it now would fail a request whose mutation already landed,
-    // and a client retry would duplicate the mutation. Tracked as `audit-fail-closed`.
+    // 0038: a successful mutation with no record does not exist. The route fails, and the
+    // caller sees a 500 rather than believing the change happened. The record and the
+    // mutation are separate statements today; folding them into one batch is tracked as
+    // `audit-atomic`, because until then a transient failure between the two can leave a
+    // landed mutation with a failed request — visible, and never silent.
     metrics.increment("korrekt_audit_write_failures_total", { action: input.action });
     log.error("audit write failed", {
       action: input.action,
@@ -95,7 +96,7 @@ export async function recordAudit(
         ? { error: failure.message, errorName: failure.name }
         : { error: String(failure) }),
     });
-    return undefined;
+    throw failure instanceof Error ? failure : new Error(String(failure));
   }
 }
 

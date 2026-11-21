@@ -60,23 +60,24 @@ describe("recordAudit", () => {
     expect((await db.audit.list())[0]!.detail).toEqual({ days: 30, source: "browser" });
   });
 
-  test("a failed append does not throw", async () => {
+  test("a failed append fails the action", async () => {
     const db = store();
     // A collection that cannot take writes is the shape of a full disk.
     const broken = {
       ...db,
       audit: {
         ...db.audit,
-        put: () => {
+        put: async () => {
           throw new Error("disk full");
         },
       },
     } as typeof db;
 
-    await expect(
-      recordAudit(broken, { at: NOW, action: "repo.delete" }),
-    ).resolves.toBeUndefined();
-    expect(await recordAudit(broken, { at: NOW, action: "repo.delete" })).toBeUndefined();
+    // 0038 reversed the old behaviour: a mutation that cannot be recorded does not
+    // happen, so the caller must see the failure rather than a silent success.
+    await expect(recordAudit(broken, { at: NOW, action: "repo.delete" })).rejects.toThrow(
+      "disk full",
+    );
   });
 
   test("caps a detail value rather than storing a paragraph", async () => {
@@ -146,5 +147,31 @@ describe("auditCsv", () => {
     expect(row).toContain('"octo,cat"');
     expect(row).toContain('"a ""quoted"" target"');
     expect(row).toContain("repo.create");
+  });
+});
+
+describe("an audit write that fails", () => {
+  test("fails the action instead of letting it happen unrecorded", async () => {
+    // 0038: a successful mutation with no record must not exist. The store here refuses
+    // the audit write and nothing else, which is the narrowest possible failure.
+    const db = store();
+    const broken = {
+      ...db,
+      audit: {
+        ...db.audit,
+        put: async () => {
+          throw new Error("store refused the write");
+        },
+      },
+    } as typeof db;
+
+    await expect(
+      recordAudit(broken, {
+        at: NOW,
+        actor: { sub: "user-1", login: "octocat" },
+        action: "repo.delete",
+        scope: "acme/widgets",
+      }),
+    ).rejects.toThrow("store refused the write");
   });
 });
