@@ -25,13 +25,17 @@ export const config = {
   grpcAddress: process.env.ENROUTE_GRPC ?? "enroute:50051",
 
   /**
-   * Enroute's Git listener as this process reaches it, on the private network (D46).
+   * Enroute's Git listener as this process reaches it, on the private network.
    *
-   * A fork is filled by fetching the parent from here, so the value has to be an address
-   * Enroute can dial and this process can name: not `publicUrl`, which is the proxy the
-   * browser uses and which `*.localhost` resolves to loopback from inside a container.
+   * It has to be an address Enroute can dial and this process can name: not `publicUrl`,
+   * which is the proxy the browser uses and which `*.localhost` resolves to loopback from
+   * inside a container. Nothing dials it since 0049 removed the fork copy; it stays because
+   * `compose.yaml` and the operator documentation name the setting.
    */
   gitUrl: process.env.KORREKT_GIT_URL ?? "http://enroute:8080",
+
+  /** The store (0007). rqlite's HTTP endpoint, on the compose network only. */
+  storeUrl: process.env.KORREKT_STORE_URL ?? "http://rqlite:4001",
 
   /** Where review state and assets live (D7, D28). */
   dataDir: process.env.KORREKT_DATA_DIR ?? "data",

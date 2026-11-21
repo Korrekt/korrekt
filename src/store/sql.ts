@@ -51,6 +51,8 @@ export class SqlError extends Error {
 interface RqliteResult {
   error?: string;
   rows_affected?: number;
+  /** rqlite 10 names it `last_insert_id`; older releases used `last_insert_rowid`. */
+  last_insert_id?: number;
   last_insert_rowid?: number;
   columns?: string[];
   types?: string[];
@@ -133,7 +135,7 @@ export function rqliteDriver(options: RqliteOptions): SqlDriver {
       const result = firstResult(answer, sql);
       return {
         changes: result.rows_affected ?? 0,
-        lastInsertRowid: result.last_insert_rowid ?? 0,
+        lastInsertRowid: result.last_insert_id ?? result.last_insert_rowid ?? 0,
       };
     },
 
@@ -150,7 +152,7 @@ export function rqliteDriver(options: RqliteOptions): SqlDriver {
         if (result.error) throw new SqlError(result.error, sql);
         return {
           changes: result.rows_affected ?? 0,
-          lastInsertRowid: result.last_insert_rowid ?? 0,
+          lastInsertRowid: result.last_insert_id ?? result.last_insert_rowid ?? 0,
         };
       });
     },

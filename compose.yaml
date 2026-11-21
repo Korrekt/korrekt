@@ -21,6 +21,16 @@ services:
     volumes:
       - enroute-data:/data
 
+  # Korrekt's store (0007): SQLite behind Raft. One node in development; a real
+  # deployment runs three, because a single node has no failover and this is the only
+  # state that is not in Git. Never published outside this network.
+  rqlite:
+    image: rqlite/rqlite:10.7.4
+    command: >-
+      -node-id 1 -http-addr 0.0.0.0:4001 -raft-addr 0.0.0.0:4002 /rqlite/file
+    volumes:
+      - rqlite-data:/rqlite/file
+
   app:
     build:
       context: .
@@ -29,8 +39,12 @@ services:
       target: app
     depends_on:
       - enroute
+      - rqlite
     environment:
       PORT: "3000"
+      # The store (0007). Writes go to the leader; security-relevant reads ask for
+      # strong consistency.
+      KORREKT_STORE_URL: ${KORREKT_STORE_URL:-http://rqlite:4001}
       ENROUTE_GRPC: enroute:50051
       ENROUTE_HOOKS_URL: http://app:3000/api/enroute/hooks
       ENROUTE_HOOK_PUBKEY: /keys/hooks-signing-key.pub.pem
@@ -162,3 +176,4 @@ volumes:
   enroute-data:
   korrekt-data:
   korrekt-mail:
+  rqlite-data:

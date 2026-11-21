@@ -107,6 +107,20 @@ describe("the rqlite driver", () => {
     expect(results.map((result) => result.changes)).toEqual([1, 2]);
   });
 
+  test("reads the insert id under either rqlite field name", async () => {
+    const modern = rqliteDriver({
+      url: "http://rqlite:4001",
+      fetchImpl: respond({ results: [{ rows_affected: 1, last_insert_id: 42 }] }),
+    });
+    expect((await modern.execute("INSERT INTO t (id) VALUES (?)", ["a"])).lastInsertRowid).toBe(42);
+
+    const older = rqliteDriver({
+      url: "http://rqlite:4001",
+      fetchImpl: respond({ results: [{ rows_affected: 1, last_insert_rowid: 7 }] }),
+    });
+    expect((await older.execute("INSERT INTO t (id) VALUES (?)", ["a"])).lastInsertRowid).toBe(7);
+  });
+
   test("a per-statement error is raised, not returned", async () => {
     const db = rqliteDriver({
       url: "http://rqlite:4001",
