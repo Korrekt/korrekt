@@ -289,7 +289,7 @@ interface RepoJson {
   topics?: string[];
   viewer_starred?: boolean;
   viewer_watching?: boolean;
-  permissions?: { push?: boolean };
+  permissions?: { push?: boolean; admin?: boolean };
 }
 
 /** A branch or tag as `/repos/:key/branches` and `/tags` describe it. */
@@ -4107,6 +4107,14 @@ export function createWeb(deps: WebDeps): Hono {
     if (!["general", "branches", "webhooks", "danger"].includes(section)) return c.notFound();
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) return c.notFound();
+    // Settings is administration, so the tab is not offered to anyone else and the address
+    // answers the same way whether it was typed or followed from a stale link.
+    if (repo.permissions?.admin !== true) {
+      return fail(c, 403, "Repository settings are for the people who administer this repository.", {
+        title: "Settings",
+        viewer: login ? { login } : null,
+      });
+    }
     const protections =
       (await apiJson<Array<{
         pattern: string;

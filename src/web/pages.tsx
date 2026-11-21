@@ -1631,7 +1631,8 @@ export function RepoHeader(props: {
         {tab("tags", `${base}/tags`, "Tags")}
         {tab("releases", `${base}/releases`, "Releases")}
         {tab("runs", `${base}/runs`, "Actions")}
-        {tab("settings", `${base}/settings`, "Settings")}
+        {/* Settings is administration: the tab follows the permission, not the URL. */}
+        {props.repo.permissions?.admin ? tab("settings", `${base}/settings`, "Settings") : null}
       </nav>
     </div>
   );

@@ -1796,6 +1796,33 @@ describe("project settings", () => {
     return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
   }
 
+  async function signInReadOnly(app: ReturnType<typeof fixture>["app"]) {
+    const response = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        login: "hubot",
+        sub: "user-2",
+        groups: "korrekt:acme:read",
+      }).toString(),
+      redirect: "manual",
+    });
+    return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  }
+
+  test("a reader is neither offered settings nor able to open them", async () => {
+    const { app } = fixture();
+    const cookie = await signInReadOnly(app);
+
+    const page = await app.request("/acme/widgets", { headers: { cookie } });
+    expect(await page.text()).not.toContain('href="/acme/widgets/settings"');
+
+    // The tab is a courtesy; the address is the boundary, and it refuses the same way
+    // whether it was typed or followed from a stale link.
+    const direct = await app.request("/acme/widgets/settings/general", { headers: { cookie } });
+    expect(direct.status).toBe(403);
+  });
+
   test("the old settings URL points at the general section", async () => {
     const { app } = fixture();
     const response = await app.request("/acme/widgets/settings", { redirect: "manual" });
