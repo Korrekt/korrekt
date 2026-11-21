@@ -271,3 +271,20 @@ describe("the schema gate", () => {
     driver.close();
   });
 });
+
+describe("leases need an owner", () => {
+  test("claiming without an owner is a bug, not an empty queue", async () => {
+    const driver = sqliteDriver();
+    await migrate({
+      driver,
+      owner: "test",
+      now: NOW,
+      expectedVersion: EXPECTED_SCHEMA_VERSION,
+    });
+    const store = await createSqlStore({ driver, now: () => NOW });
+    await expect(
+      store.leases.claim({ kind: "mail", owner: "", now: NOW } as never),
+    ).rejects.toThrow("a lease claim needs an owner");
+    await store.close();
+  });
+});

@@ -49,9 +49,10 @@ const policy = (overrides: Partial<RetentionPolicy> = {}): RetentionPolicy => ({
 });
 
 /** A run that has finished, so retention is allowed to consider it. */
-function finished(scope: ReturnType<ReturnType<typeof createJsonlStore>["repo"]>, run: RunRecord, at: number) {
-  for (const job of scope.jobs.list().filter((candidate) => candidate.runId === run.id)) {
-    scope.jobs.put(
+async function finished(scope: ReturnType<ReturnType<typeof createJsonlStore>["repo"]>, run: RunRecord, at: number) {
+  const jobs = await scope.jobs.list();
+  for (const job of jobs.filter((candidate) => candidate.runId === run.id)) {
+    await scope.jobs.put(
       {
         ...job,
         status: "success",
@@ -62,16 +63,16 @@ function finished(scope: ReturnType<ReturnType<typeof createJsonlStore>["repo"]>
       job.version,
     );
   }
-  scope.runs.put(
+  await scope.runs.put(
     { ...run, status: "success", completedAt: at, version: run.version + 1 },
     run.version,
   );
 }
 
 describe("retention", () => {
-  test("old runs go with their jobs, records and log directory, and a queued run survives", () => {
+  test("old runs go with their jobs, records and log directory, and a queued run survives", async () => {
     const { store } = tempStore();
-    store.repositories.put(
+    await store.repositories.put(
       {
         id: "acme/widgets",
         key: "acme/widgets",
@@ -100,19 +101,19 @@ describe("retention", () => {
         now: at,
       });
 
-    const old = start(longAgo);
-    finished(scope, old, longAgo);
+    const old = await start(longAgo);
+    await finished(scope, old, longAgo);
     // Old and beyond the count floor, but still queued: never a candidate.
-    const queued = start(longAgo);
-    const recent = start(NOW - DAY);
-    finished(scope, recent, NOW - DAY);
+    const queued = await start(longAgo);
+    const recent = await start(NOW - DAY);
+    await finished(scope, recent, NOW - DAY);
 
     const oldDir = scope.runDir(old.id);
     writeFileSync(join(oldDir, "job.log"), "old output\n");
     const queuedDir = scope.runDir(queued.id);
     const recentDir = scope.runDir(recent.id);
 
-    scope.artifacts.put(
+    await scope.artifacts.put(
       {
         id: "art-1",
         version: 1,
@@ -129,26 +130,26 @@ describe("retention", () => {
       0,
     );
 
-    const report = runRetention(store, NOW, policy({ keepRuns: 1, runDays: 30 }));
+    const report = await runRetention(store, NOW, policy({ keepRuns: 1, runDays: 30 }));
 
     expect(report.runs).toBe(1);
     expect(report.jobs).toBe(1);
     expect(report.artifacts).toBe(1);
 
-    expect(scope.runs.get(old.id)).toBeUndefined();
-    expect(scope.jobs.list().filter((job) => job.runId === old.id)).toHaveLength(0);
-    expect(scope.artifacts.get("art-1")).toBeUndefined();
+    expect(await scope.runs.get(old.id)).toBeUndefined();
+    expect((await scope.jobs.list()).filter((job) => job.runId === old.id)).toHaveLength(0);
+    expect(await scope.artifacts.get("art-1")).toBeUndefined();
     expect(existsSync(oldDir)).toBe(false);
 
-    expect(scope.runs.get(queued.id)?.status).toBe("queued");
-    expect(scope.jobs.list().filter((job) => job.runId === queued.id)).toHaveLength(1);
+    expect((await scope.runs.get(queued.id))?.status).toBe("queued");
+    expect((await scope.jobs.list()).filter((job) => job.runId === queued.id)).toHaveLength(1);
     expect(existsSync(queuedDir)).toBe(true);
 
-    expect(scope.runs.get(recent.id)).toBeDefined();
+    expect(await scope.runs.get(recent.id)).toBeDefined();
     expect(existsSync(recentDir)).toBe(true);
   });
 
-  test("a read thread past the window is dropped while a fresh or unread one stays", () => {
+  test("a read thread past the window is dropped while a fresh or unread one stays", async () => {
     const { store } = tempStore();
 
     const thread = (id: string, unread: boolean, updatedAt: number): NotificationRecord => ({
@@ -165,16 +166,16 @@ describe("retention", () => {
       updatedAt,
     });
 
-    store.notifications.put(thread("read-old", false, NOW - 120 * DAY), 0);
-    store.notifications.put(thread("read-fresh", false, NOW - DAY), 0);
-    store.notifications.put(thread("unread-old", true, NOW - 120 * DAY), 0);
+    await store.notifications.put(thread("read-old", false, NOW - 120 * DAY), 0);
+    await store.notifications.put(thread("read-fresh", false, NOW - DAY), 0);
+    await store.notifications.put(thread("unread-old", true, NOW - 120 * DAY), 0);
 
-    const report = runRetention(store, NOW, policy({ notificationDays: 90 }));
+    const report = await runRetention(store, NOW, policy({ notificationDays: 90 }));
 
     expect(report.notifications).toBe(1);
-    expect(store.notifications.get("read-old")).toBeUndefined();
-    expect(store.notifications.get("read-fresh")).toBeDefined();
-    expect(store.notifications.get("unread-old")).toBeDefined();
+    expect(await store.notifications.get("read-old")).toBeUndefined();
+    expect(await store.notifications.get("read-fresh")).toBeDefined();
+    expect(await store.notifications.get("unread-old")).toBeDefined();
   });
 
   test("deleting a repository removes its directory after the meta is gone", async () => {
@@ -191,7 +192,7 @@ describe("retention", () => {
       createdBy: { sub: "user-1", login: "octocat" },
       version: 1,
     };
-    store.repositories.put(meta, 0);
+    await store.repositories.put(meta, 0);
 
     const repoDir = join(dir, "acme", "widgets");
     writeFileSync(join(store.repo("acme/widgets").runDir("run-1"), "job.log"), "hi\n");
@@ -208,7 +209,7 @@ describe("retention", () => {
         };
       },
       async deleteRepository() {
-        metaAtDelete = store.repositories.has("acme/widgets");
+        metaAtDelete = await store.repositories.has("acme/widgets");
       },
     } as unknown as EnrouteClient;
 
@@ -250,7 +251,7 @@ describe("retention", () => {
 
     expect(response.status).toBe(204);
     expect(metaAtDelete).toBe(true);
-    expect(store.repositories.get("acme/widgets")).toBeUndefined();
+    expect(await store.repositories.get("acme/widgets")).toBeUndefined();
     expect(existsSync(repoDir)).toBe(false);
   });
 });

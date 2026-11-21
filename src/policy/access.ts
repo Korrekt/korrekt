@@ -57,10 +57,10 @@ export function membershipSource(record: GroupRecord | undefined): GroupSource {
   return record?.membershipSource === "korrekt" ? "korrekt" : "idp";
 }
 
-export function accessFromClaims(
+export async function accessFromClaims(
   store: Store | undefined,
   claims: Pick<TokenClaims, "login" | "groups"> | null | undefined,
-): Access {
+): Promise<Access> {
   if (!claims?.login) return NO_ACCESS;
 
   const login = claims.login;
@@ -79,7 +79,8 @@ export function accessFromClaims(
   }
 
   // A stored roster replaces the claims for that group, and only for that group.
-  for (const record of store?.groups.list() ?? []) {
+  const groups = store ? await store.groups.list() : [];
+  for (const record of groups) {
     if (membershipSource(record) !== "korrekt") continue;
     const group = record.key;
     const member = record.members?.includes(login) ?? false;
@@ -95,7 +96,8 @@ export function accessFromClaims(
 
   // Team grants are additive and per repository: they widen what a member of a team can
   // reach, and nothing here can take access away, so a grant cannot lock anyone out.
-  for (const team of store?.teams.list() ?? []) {
+  const teams = store ? await store.teams.list() : [];
+  for (const team of teams) {
     const member = team.members.includes(login) || team.maintainers.includes(login);
     if (!member) continue;
     for (const grant of team.repositories ?? []) {
@@ -156,14 +158,17 @@ export function canProposeHead(
 }
 
 /** Can this person see the group at all: administer it, read it, or own a repo in it. */
-export function visibleGroup(store: Store, access: Access, group: string): boolean {
+export async function visibleGroup(
+  store: Store,
+  access: Access,
+  group: string,
+): Promise<boolean> {
   if (isGroupAdmin(access, group) || access.reads.has(group)) return true;
-  return store.repositories
-    .list()
-    .some(
-      (record) =>
-        ownerOf(record.key) === group && (!record.private || canRead(access, record.key, record)),
-    );
+  const repositories = await store.repositories.list();
+  return repositories.some(
+    (record) =>
+      ownerOf(record.key) === group && (!record.private || canRead(access, record.key, record)),
+  );
 }
 
 export function ownerOf(repoKey: string): string {

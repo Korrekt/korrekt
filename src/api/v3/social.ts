@@ -37,16 +37,16 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const items: Array<Record<string, unknown>> = [];
 
     for (const key of deps.registry.keys()) {
-      if (!deps.store.repo(key).stars.has(claims.login)) continue;
+      if (!(await deps.store.repo(key).stars.has(claims.login))) continue;
       let repo;
       try {
         repo = await deps.enroute.getRepository(key);
       } catch {
         continue;
       }
-      const meta = metaFor(deps, key, repo, claims);
-      if (!canRead(accessOf(c), key, meta)) continue;
-      items.push(repositoryJson(deps, meta, repo, claims));
+      const meta = await metaFor(deps, key, repo, claims);
+      if (!canRead(await accessOf(c), key, meta)) continue;
+      items.push(await repositoryJson(deps, meta, repo, claims));
     }
 
     const page = pagination(c);
@@ -59,16 +59,16 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const items: Array<Record<string, unknown>> = [];
 
     for (const key of deps.registry.keys()) {
-      if (!deps.store.repo(key).watches.has(claims.login)) continue;
+      if (!(await deps.store.repo(key).watches.has(claims.login))) continue;
       let repo;
       try {
         repo = await deps.enroute.getRepository(key);
       } catch {
         continue;
       }
-      const meta = metaFor(deps, key, repo, claims);
-      if (!canRead(accessOf(c), key, meta)) continue;
-      items.push(repositoryJson(deps, meta, repo, claims));
+      const meta = await metaFor(deps, key, repo, claims);
+      if (!canRead(await accessOf(c), key, meta)) continue;
+      items.push(await repositoryJson(deps, meta, repo, claims));
     }
 
     const page = pagination(c);
@@ -79,7 +79,7 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/user/starred/:owner/:repo", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
-    const starred = deps.store.repo(loaded.key).stars.has(loaded.claims.login);
+    const starred = await deps.store.repo(loaded.key).stars.has(loaded.claims.login);
     return starred ? c.body(null, 204) : c.json({ message: "Not Found" }, 404);
   });
 
@@ -87,8 +87,8 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
     const stars = deps.store.repo(loaded.key).stars;
-    if (!stars.has(loaded.claims.login)) {
-      stars.put(
+    if (!(await stars.has(loaded.claims.login))) {
+      await stars.put(
         { id: loaded.claims.login, version: 1, login: loaded.claims.login, createdAt: deps.now() },
         0,
       );
@@ -100,8 +100,8 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
     const stars = deps.store.repo(loaded.key).stars;
-    const star = stars.get(loaded.claims.login);
-    if (star) stars.delete(star.id, star.version);
+    const star = await stars.get(loaded.claims.login);
+    if (star) await stars.delete(star.id, star.version);
     return c.body(null, 204);
   });
 
@@ -111,41 +111,45 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
   const selfOrLogin = (c: ApiContext) => c.req.param("login") ?? c.get("claims").login;
 
-  api.get("/users/:login/followers", (c) => {
+  api.get("/users/:login/followers", async (c) => {
     const login = (c.req.param("login") ?? "").toLowerCase();
-    const followers = deps.store.follows
-      .list()
+    const followers = (await deps.store.follows.list())
       .filter((edge) => edge.followee === login)
       .map((edge) => edge.follower)
       .sort();
     return sendJson(
       c,
-      followers.map((follower) => userJson(deps, follower, c.get("claims"))),
+      await Promise.all(
+        followers.map((follower) => userJson(deps, follower, c.get("claims"))),
+      ),
     );
   });
 
-  api.get("/users/:login/following", (c) => {
+  api.get("/users/:login/following", async (c) => {
     const login = (c.req.param("login") ?? "").toLowerCase();
-    const following = deps.store.follows
-      .list()
+    const following = (await deps.store.follows.list())
       .filter((edge) => edge.follower === login)
       .map((edge) => edge.followee)
       .sort();
     return sendJson(
       c,
-      following.map((followee) => userJson(deps, followee, c.get("claims"))),
+      await Promise.all(
+        following.map((followee) => userJson(deps, followee, c.get("claims"))),
+      ),
     );
   });
 
-  api.get("/user/following/:login", (c) => {
+  api.get("/user/following/:login", async (c) => {
     const claims = c.get("claims");
     if (!claims.login) return apiError(c, 401, "Requires authentication");
     const target = (c.req.param("login") ?? "").toLowerCase();
     const id = `${claims.login}->${target}`;
-    return deps.store.follows.has(id) ? c.body(null, 204) : c.json({ message: "Not Found" }, 404);
+    return (await deps.store.follows.has(id))
+      ? c.body(null, 204)
+      : c.json({ message: "Not Found" }, 404);
   });
 
-  const follow = (following: boolean) => (c: ApiContext) => {
+  const follow = (following: boolean) => async (c: ApiContext) => {
     const claims = c.get("claims");
     if (!claims.login) return apiError(c, 401, "Requires authentication");
     const target = (c.req.param("login") ?? "").toLowerCase();
@@ -156,18 +160,18 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const id = `${claims.login}->${target}`;
     if (following) {
-      if (!deps.store.follows.has(id)) {
-        deps.store.follows.put(
+      if (!(await deps.store.follows.has(id))) {
+        await deps.store.follows.put(
           { id, version: 1, follower: claims.login, followee: target, createdAt: deps.now() },
           0,
         );
       }
     } else {
-      const existing = deps.store.follows.get(id);
-      if (existing) deps.store.follows.delete(existing.id, existing.version);
+      const existing = await deps.store.follows.get(id);
+      if (existing) await deps.store.follows.delete(existing.id, existing.version);
     }
 
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "user.follow",
       claims,
       target,
@@ -180,48 +184,47 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.delete("/user/following/:login", follow(false));
 
   /** The signed-in person's own list, which is what the profile page's "Following" links to. */
-  api.get("/user/following", (c) => {
+  api.get("/user/following", async (c) => {
     const claims = c.get("claims");
     if (!claims.login) return apiError(c, 401, "Requires authentication");
-    const following = deps.store.follows
-      .list()
+    const following = (await deps.store.follows.list())
       .filter((edge) => edge.follower === claims.login)
       .map((edge) => edge.followee)
       .sort();
     return sendJson(
       c,
-      following.map((followee) => userJson(deps, followee, claims)),
+      await Promise.all(following.map((followee) => userJson(deps, followee, claims))),
     );
   });
 
   api.get("/repos/:owner/:repo/stargazers", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
-    const stars = deps.store.repo(loaded.key).stars.list();
+    const stars = await deps.store.repo(loaded.key).stars.list();
     const page = pagination(c);
     setLink(c, stars.length, page);
     return sendJson(
       c,
-      paginate(stars, page).map((star) => userJson(deps, star.login)),
+      await Promise.all(paginate(stars, page).map((star) => userJson(deps, star.login))),
     );
   });
 
   api.get("/repos/:owner/:repo/subscribers", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
-    const watches = deps.store.repo(loaded.key).watches.list();
+    const watches = await deps.store.repo(loaded.key).watches.list();
     const page = pagination(c);
     setLink(c, watches.length, page);
     return sendJson(
       c,
-      paginate(watches, page).map((watch) => userJson(deps, watch.login)),
+      await Promise.all(paginate(watches, page).map((watch) => userJson(deps, watch.login))),
     );
   });
 
   api.get("/repos/:owner/:repo/subscription", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
-    const watch = deps.store.repo(loaded.key).watches.get(loaded.claims.login);
+    const watch = await deps.store.repo(loaded.key).watches.get(loaded.claims.login);
     return sendJson(c, {
       subscribed: watch !== undefined,
       ignored: false,
@@ -237,12 +240,12 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
     const body = await readJson(c);
     const watches = deps.store.repo(loaded.key).watches;
-    const existing = watches.get(loaded.claims.login);
+    const existing = await watches.get(loaded.claims.login);
 
     if (body?.ignored === true || body?.subscribed === false) {
-      if (existing) watches.delete(existing.id, existing.version);
+      if (existing) await watches.delete(existing.id, existing.version);
     } else if (!existing) {
-      watches.put(
+      await watches.put(
         {
           id: loaded.claims.login,
           version: 1,
@@ -267,8 +270,8 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
     const watches = deps.store.repo(loaded.key).watches;
-    const existing = watches.get(loaded.claims.login);
-    if (existing) watches.delete(existing.id, existing.version);
+    const existing = await watches.get(loaded.claims.login);
+    if (existing) await watches.delete(existing.id, existing.version);
     return c.body(null, 204);
   });
 }

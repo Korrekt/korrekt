@@ -52,11 +52,11 @@ function token(): string {
   );
 }
 
-function fixture(options: { allowPrivate: boolean }) {
+async function fixture(options: { allowPrivate: boolean }) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-webhooks-"));
   dirs.push(dir);
   const store = createJsonlStore({ dataDir: dir });
-  store.repositories.put(
+  await store.repositories.put(
     {
       id: "acme/widgets",
       key: "acme/widgets",
@@ -124,7 +124,7 @@ function request(path: string, init: RequestInit = {}): Request {
 
 describe("webhook API and delivery", () => {
   test("creates, signs, records and redelivers", async () => {
-    const { api, store } = fixture({ allowPrivate: true });
+    const { api, store } = await fixture({ allowPrivate: true });
     const url = `http://127.0.0.1:${target.port}/hook`;
 
     const created = await api.request(
@@ -180,17 +180,17 @@ describe("webhook API and delivery", () => {
     );
     expect(redelivered.status).toBe(202);
     expect(lastBody).toBe(JSON.stringify(payload));
-    expect(store.repo("acme/widgets").webhookDeliveries.list().length).toBe(2);
+    expect((await store.repo("acme/widgets").webhookDeliveries.list()).length).toBe(2);
 
     const deleted = await api.request(
       request(`/repos/acme/widgets/hooks/${hook.id}`, { method: "DELETE" }),
     );
     expect(deleted.status).toBe(204);
-    expect(store.repo("acme/widgets").webhooks.list().length).toBe(0);
+    expect((await store.repo("acme/widgets").webhooks.list()).length).toBe(0);
   });
 
   test("refuses a private target for new webhooks unless the operator allows it", async () => {
-    const { api } = fixture({ allowPrivate: false });
+    const { api } = await fixture({ allowPrivate: false });
     const response = await api.request(
       request("/repos/acme/widgets/hooks", {
         method: "POST",
@@ -205,7 +205,7 @@ describe("webhook API and delivery", () => {
   });
 
   test("a delivery to a private address is refused and logged", async () => {
-    const { store, webhooks } = fixture({ allowPrivate: false });
+    const { store, webhooks } = await fixture({ allowPrivate: false });
     const hook = {
       id: "123",
       url: `http://127.0.0.1:${target.port}/hook`,
@@ -216,7 +216,7 @@ describe("webhook API and delivery", () => {
       updatedAt: NOW,
       version: 1,
     };
-    store.repo("acme/widgets").webhooks.put(hook, 0);
+    await store.repo("acme/widgets").webhooks.put(hook, 0);
 
     const delivery = await webhooks.deliver({
       repo: "acme/widgets",
@@ -227,7 +227,7 @@ describe("webhook API and delivery", () => {
     expect(delivery.status).toBe(0);
     expect(delivery.ok).toBe(false);
     expect(delivery.error).toContain("private address");
-    expect(store.repo("acme/widgets").webhookDeliveries.list().length).toBe(1);
+    expect((await store.repo("acme/widgets").webhookDeliveries.list()).length).toBe(1);
   });
 });
 
@@ -243,7 +243,7 @@ describe("webhook secret storage", () => {
 
 describe("group webhooks", () => {
   test("a group hook sees every repository the group owns, and nothing else", async () => {
-    const { api, store, webhooks } = fixture({ allowPrivate: true });
+    const { api, store, webhooks } = await fixture({ allowPrivate: true });
     const url = `http://127.0.0.1:${target.port}/hook`;
 
     const created = await api.request(
@@ -264,11 +264,15 @@ describe("group webhooks", () => {
       data: { ref: "refs/heads/main" },
     });
 
-    for (let attempt = 0; attempt < 50 && store.groupWebhookDeliveries.list().length === 0; attempt++) {
+    for (
+      let attempt = 0;
+      attempt < 50 && (await store.groupWebhookDeliveries.list()).length === 0;
+      attempt++
+    ) {
       await Bun.sleep(10);
     }
 
-    const deliveries = store.groupWebhookDeliveries.list();
+    const deliveries = await store.groupWebhookDeliveries.list();
     expect(deliveries).toHaveLength(1);
     expect(deliveries[0]!.group).toBe("acme");
     expect(deliveries[0]!.webhookId).toBe(String(hook.id));
@@ -286,7 +290,7 @@ describe("group webhooks", () => {
     expect(lastHeaders.get("x-hub-signature-256")).toBe(`sha256=${expected}`);
 
     // A repository in another group does not reach it.
-    store.repositories.put(
+    await store.repositories.put(
       {
         id: "other/widget",
         key: "other/widget",
@@ -303,7 +307,7 @@ describe("group webhooks", () => {
     );
     webhooks.emit({ repo: "other/widget", event: "push", data: { ref: "refs/heads/main" } });
     await Bun.sleep(50);
-    expect(store.groupWebhookDeliveries.list()).toHaveLength(1);
+    expect(await store.groupWebhookDeliveries.list()).toHaveLength(1);
 
     const listed = (await (await api.request(request(`/orgs/acme/hooks/${hook.id}/deliveries`))).json()) as Array<{
       status: string;
@@ -315,13 +319,13 @@ describe("group webhooks", () => {
       request(`/orgs/acme/hooks/${hook.id}`, { method: "DELETE" }),
     );
     expect(deleted.status).toBe(204);
-    expect(store.groupWebhooks.list()).toHaveLength(0);
+    expect(await store.groupWebhooks.list()).toHaveLength(0);
     // Deleting a hook deletes its delivery log with it.
-    expect(store.groupWebhookDeliveries.list()).toHaveLength(0);
+    expect(await store.groupWebhookDeliveries.list()).toHaveLength(0);
   });
 
   test("only a group admin may install one", async () => {
-    const { api } = fixture({ allowPrivate: true });
+    const { api } = await fixture({ allowPrivate: true });
     const outsider = new Request("http://github.localhost/orgs/other/hooks", {
       method: "POST",
       headers: { authorization: `Bearer ${token()}`, "content-type": "application/json" },
@@ -331,8 +335,11 @@ describe("group webhooks", () => {
   });
 
   test("a ping needs a repository to describe", async () => {
-    const { api, store } = fixture({ allowPrivate: true });
-    store.repositories.delete("acme/widgets", store.repositories.get("acme/widgets")!.version);
+    const { api, store } = await fixture({ allowPrivate: true });
+    await store.repositories.delete(
+      "acme/widgets",
+      (await store.repositories.get("acme/widgets"))!.version,
+    );
 
     const created = await api.request(
       request("/orgs/acme/hooks", {
@@ -349,7 +356,7 @@ describe("group webhooks", () => {
 
 describe("delivery timestamps", () => {
   test("are recorded in seconds, which is what every projection assumes", async () => {
-    const { store, webhooks } = fixture({ allowPrivate: true });
+    const { store, webhooks } = await fixture({ allowPrivate: true });
     const hook = {
       id: "321",
       url: `http://127.0.0.1:${target.port}/hook`,
@@ -360,7 +367,7 @@ describe("delivery timestamps", () => {
       updatedAt: NOW,
       version: 1,
     };
-    store.repo("acme/widgets").webhooks.put(hook, 0);
+    await store.repo("acme/widgets").webhooks.put(hook, 0);
 
     const delivery = await webhooks.deliver({
       repo: "acme/widgets",

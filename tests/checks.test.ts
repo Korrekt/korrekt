@@ -35,60 +35,66 @@ function run(overrides: Partial<CheckRunRecord>): CheckRunRecord {
 }
 
 describe("contextResults", () => {
-  test("a later check run replaces an earlier one for the same name", () => {
+  test("a later check run replaces an earlier one for the same name", async () => {
     const store = repo();
-    store.checkRuns.put(run({ name: "build", conclusion: "failure" }), 0);
-    store.checkRuns.put(
+    await store.checkRuns.put(run({ name: "build", conclusion: "failure" }), 0);
+    await store.checkRuns.put(
       run({ name: "build", conclusion: "success", startedAt: 1_700_000_100 }),
       0,
     );
 
-    expect(contextResults(store, SHA).get("build")?.state).toBe("success");
+    expect((await contextResults(store, SHA)).get("build")?.state).toBe("success");
   });
 
-  test("runs for another commit do not count", () => {
+  test("runs for another commit do not count", async () => {
     const store = repo();
-    store.checkRuns.put(run({ headSha: OTHER, conclusion: "failure" }), 0);
-    expect(contextResults(store, SHA).size).toBe(0);
+    await store.checkRuns.put(run({ headSha: OTHER, conclusion: "failure" }), 0);
+    expect((await contextResults(store, SHA)).size).toBe(0);
   });
 
-  test("an unfinished run is pending, and a skipped one counts as success", () => {
+  test("an unfinished run is pending, and a skipped one counts as success", async () => {
     const store = repo();
-    store.checkRuns.put(run({ name: "slow", status: "in_progress", conclusion: undefined }), 0);
-    store.checkRuns.put(run({ name: "optional", conclusion: "skipped", startedAt: 2 }), 0);
+    await store.checkRuns.put(
+      run({ name: "slow", status: "in_progress", conclusion: undefined }),
+      0,
+    );
+    await store.checkRuns.put(run({ name: "optional", conclusion: "skipped", startedAt: 2 }), 0);
 
-    const results = contextResults(store, SHA);
+    const results = await contextResults(store, SHA);
     expect(results.get("slow")?.state).toBe("pending");
     expect(results.get("optional")?.state).toBe("success");
   });
 });
 
 describe("unsatisfiedChecks", () => {
-  test("a required check with no result is unsatisfied", () => {
+  test("a required check with no result is unsatisfied", async () => {
     const store = repo();
-    expect(unsatisfiedChecks(store, SHA, ["build"])).toEqual(["build"]);
+    expect(await unsatisfiedChecks(store, SHA, ["build"])).toEqual(["build"]);
   });
 
-  test("a required check that failed, or is still running, is unsatisfied", () => {
+  test("a required check that failed, or is still running, is unsatisfied", async () => {
     const store = repo();
-    store.checkRuns.put(run({ name: "build", conclusion: "failure" }), 0);
-    store.checkRuns.put(run({ name: "test", status: "in_progress", conclusion: undefined }), 0);
-    expect(unsatisfiedChecks(store, SHA, ["build", "test"])).toEqual(["build", "test"]);
+    await store.checkRuns.put(run({ name: "build", conclusion: "failure" }), 0);
+    await store.checkRuns.put(
+      run({ name: "test", status: "in_progress", conclusion: undefined }),
+      0,
+    );
+    expect(await unsatisfiedChecks(store, SHA, ["build", "test"])).toEqual(["build", "test"]);
   });
 
-  test("nothing required means nothing to satisfy", () => {
+  test("nothing required means nothing to satisfy", async () => {
     const store = repo();
-    expect(unsatisfiedChecks(store, SHA, undefined)).toEqual([]);
-    expect(unsatisfiedChecks(store, SHA, [])).toEqual([]);
+    expect(await unsatisfiedChecks(store, SHA, undefined)).toEqual([]);
+    expect(await unsatisfiedChecks(store, SHA, [])).toEqual([]);
   });
 });
 
 describe("combinedStatus", () => {
-  test("is pending with no statuses, and success when the latest of each context passes", () => {
+  test("is pending with no statuses, and success when the latest of each context passes", async () => {
     const store = repo();
-    expect(combinedStatus(store, SHA).state).toBe("pending");
+    expect((await combinedStatus(store, SHA)).state).toBe("pending");
 
-    store.statuses.put(
+    await store.statuses.put(
       {
         id: "s-1",
         version: 1,
@@ -100,7 +106,7 @@ describe("combinedStatus", () => {
       },
       0,
     );
-    store.statuses.put(
+    await store.statuses.put(
       {
         id: "s-2",
         version: 1,
@@ -113,23 +119,23 @@ describe("combinedStatus", () => {
       0,
     );
 
-    const combined = combinedStatus(store, SHA);
+    const combined = await combinedStatus(store, SHA);
     expect(combined.state).toBe("success");
     // Both records are reported, but only the latest per context decides the state.
     expect(combined.total_count).toBe(1);
   });
 
-  test("one failure is a failure, whatever else passed", () => {
+  test("one failure is a failure, whatever else passed", async () => {
     const store = repo();
     for (const [id, state, context] of [
       ["s-1", "success", "ci/lint"],
       ["s-2", "failure", "ci/test"],
     ] as const) {
-      store.statuses.put(
+      await store.statuses.put(
         { id, version: 1, sha: SHA, state, context, creator: "runner", createdAt: 10 },
         0,
       );
     }
-    expect(combinedStatus(store, SHA).state).toBe("failure");
+    expect((await combinedStatus(store, SHA)).state).toBe("failure");
   });
 });

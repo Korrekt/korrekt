@@ -59,16 +59,16 @@ function loginFromEmail(email: string): string | null {
   return local && local !== "" ? local : null;
 }
 
-function authorUser(deps: ApiDeps, identity: { email: string; name: string }) {
+async function authorUser(deps: ApiDeps, identity: { email: string; name: string }) {
   const login = loginFromEmail(identity.email);
-  return login ? userJson(deps, login) : null;
+  return login ? await userJson(deps, login) : null;
 }
 
-function commitJson(
+async function commitJson(
   deps: ApiDeps,
   key: string,
   commit: EnrouteCommit,
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   const url = apiUrl(deps, `/repos/${key}/commits/${commit.id}`);
 
   return {
@@ -94,8 +94,8 @@ function commitJson(
     url,
     html_url: htmlUrl(deps, `/${key}/commit/${commit.id}`),
     comments_url: apiUrl(deps, `/repos/${key}/commits/${commit.id}/comments`),
-    author: authorUser(deps, commit.author),
-    committer: authorUser(deps, commit.committer),
+    author: await authorUser(deps, commit.author),
+    committer: await authorUser(deps, commit.committer),
     parents: commit.parentIds.map((parent) => ({
       sha: parent,
       url: apiUrl(deps, `/repos/${key}/commits/${parent}`),
@@ -277,9 +277,8 @@ function suiteIdFor(key: string, headSha: string): number {
 }
 
 /** The runs a suite covers: exactly what `check-runs` lists for the same commit. */
-function runsFor(repo: RepoStore, sha: string): CheckRunRecord[] {
-  return repo.checkRuns
-    .list()
+async function runsFor(repo: RepoStore, sha: string): Promise<CheckRunRecord[]> {
+  return (await repo.checkRuns.list())
     .filter((run) => run.headSha === sha)
     .sort((left, right) => (right.startedAt ?? 0) - (left.startedAt ?? 0));
 }
@@ -338,23 +337,23 @@ function checkSuiteJson(
 }
 
 /** The suite a numeric id names, found the same way `check-suites` builds it. */
-function suiteByProviderId(
+async function suiteByProviderId(
   repo: RepoStore,
   key: string,
   id: string,
-): { sha: string; runs: CheckRunRecord[] } | undefined {
-  const runs = repo.checkRuns.list();
+): Promise<{ sha: string; runs: CheckRunRecord[] } | undefined> {
+  const runs = await repo.checkRuns.list();
   const sha = [...new Set(runs.map((run) => run.headSha))].find(
     (candidate) => String(suiteIdFor(key, candidate)) === id,
   );
-  return sha ? { sha, runs: runsFor(repo, sha) } : undefined;
+  return sha ? { sha, runs: await runsFor(repo, sha) } : undefined;
 }
 
-function statusJson(
+async function statusJson(
   deps: ApiDeps,
   key: string,
   status: StatusRecord,
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   return {
     id: numericId(status.id),
     node_id: nodeId("StatusContext", status.id),
@@ -362,7 +361,7 @@ function statusJson(
     context: status.context,
     description: status.description ?? null,
     target_url: status.targetUrl ?? null,
-    creator: userJson(deps, status.creator),
+    creator: await userJson(deps, status.creator),
     created_at: iso(status.createdAt),
     updated_at: iso(status.createdAt),
     url: apiUrl(deps, `/repos/${key}/commits/${status.sha}/statuses`),
@@ -466,7 +465,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return unprocessable(c, "That ref name is not valid.");
     }
 
-    const protections = deps.store.repo(loaded.key).protections.list();
+    const protections = await deps.store.repo(loaded.key).protections.list();
     const rule = protections.find((candidate) =>
       candidate.pattern.endsWith("*")
         ? refname.startsWith(candidate.pattern.slice(0, -1))
@@ -545,7 +544,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     return sendJson(
       c,
-      result.commits.map((commit) => commitJson(deps, loaded.key, commit)),
+      await Promise.all(result.commits.map((commit) => commitJson(deps, loaded.key, commit))),
     );
   });
 
@@ -593,7 +592,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
 
     const rendered = await renderChanges(deps, loaded.key, diff.changes);
-    const json = commitJson(deps, loaded.key, commit);
+    const json = await commitJson(deps, loaded.key, commit);
     json.files = diff.changes.map((change, index) => {
       const stat = rendered.stats[index];
       return {
@@ -642,12 +641,14 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       }
     }
 
-    const items = [...counts.entries()]
-      .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
-      .map(([login, contributions]) => ({
-        ...userJson(deps, login),
-        contributions,
-      }));
+    const items = await Promise.all(
+      [...counts.entries()]
+        .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+        .map(async ([login, contributions]) => ({
+          ...(await userJson(deps, login)),
+          contributions,
+        })),
+    );
 
     const page = pagination(c);
     setLink(c, items.length, page);
@@ -670,7 +671,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const sha = await commitShaFor(c, loaded.key);
-    const runs = runsFor(deps.store.repo(loaded.key), sha);
+    const runs = await runsFor(deps.store.repo(loaded.key), sha);
 
     const filter = c.req.query("check_name");
     const matching = filter ? runs.filter((run) => run.name === filter) : runs;
@@ -690,7 +691,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const sha = await commitShaFor(c, loaded.key);
-    const runs = runsFor(deps.store.repo(loaded.key), sha);
+    const runs = await runsFor(deps.store.repo(loaded.key), sha);
     const suites =
       runs.length === 0
         ? []
@@ -699,7 +700,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
               deps,
               loaded.key,
               sha,
-              repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
+              await repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
               runs,
             ),
           ];
@@ -712,7 +713,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
 
-    const found = suiteByProviderId(
+    const found = await suiteByProviderId(
       deps.store.repo(loaded.key),
       loaded.key,
       c.req.param("suite_id") ?? "",
@@ -725,7 +726,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         deps,
         loaded.key,
         found.sha,
-        repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
+        await repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
         found.runs,
       ),
     );
@@ -735,7 +736,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
 
-    const found = suiteByProviderId(
+    const found = await suiteByProviderId(
       deps.store.repo(loaded.key),
       loaded.key,
       c.req.param("suite_id") ?? "",
@@ -753,11 +754,11 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const sha = await commitShaFor(c, loaded.key);
-    const combined = combinedStatus(deps.store.repo(loaded.key), sha);
+    const combined = await combinedStatus(deps.store.repo(loaded.key), sha);
     return sendJson(c, {
       ...combined,
       sha,
-      repository: repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
+      repository: await repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
     });
   });
 
@@ -766,12 +767,13 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const sha = await commitShaFor(c, loaded.key);
-    const statuses = deps.store
-      .repo(loaded.key)
-      .statuses.list()
+    const statuses = (await deps.store.repo(loaded.key).statuses.list())
       .filter((status) => status.sha === sha)
       .sort((left, right) => right.createdAt - left.createdAt);
-    return sendJson(c, statuses.map((status) => statusJson(deps, loaded.key, status)));
+    return sendJson(
+      c,
+      await Promise.all(statuses.map((status) => statusJson(deps, loaded.key, status))),
+    );
   });
 
   /**
@@ -809,10 +811,9 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const now = deps.now();
     const existing =
       typeof body.external_id === "string"
-        ? deps.store
-            .repo(loaded.key)
-            .checkRuns.list()
-            .find((run) => run.externalId === body.external_id)
+        ? (await deps.store.repo(loaded.key).checkRuns.list()).find(
+            (run) => run.externalId === body.external_id,
+          )
         : undefined;
 
     const run: CheckRunRecord = {
@@ -840,7 +841,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         : {}),
       runner: loaded.claims.login,
     };
-    deps.store.repo(loaded.key).checkRuns.put(run, existing?.version ?? 0);
+    await deps.store.repo(loaded.key).checkRuns.put(run, existing?.version ?? 0);
 
     return sendJson(c, checkRunJson(deps, loaded.key, run), 201);
   });
@@ -853,8 +854,10 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const requested = c.req.param("check_run_id") ?? "";
     // The JSON id is the numeric one `gh` sees; accept either that or the record id.
     const run =
-      repo.checkRuns.get(requested) ??
-      repo.checkRuns.list().find((candidate) => String(numericId(candidate.id)) === requested);
+      (await repo.checkRuns.get(requested)) ??
+      (await repo.checkRuns.list()).find(
+        (candidate) => String(numericId(candidate.id)) === requested,
+      );
     if (!run) return c.json({ message: "Not Found" }, 404);
 
     const body = await readJson(c);
@@ -881,7 +884,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       ...(status === "completed" ? { completedAt: deps.now() } : {}),
       version: run.version + 1,
     };
-    repo.checkRuns.put(updated, run.version);
+    await repo.checkRuns.put(updated, run.version);
     return sendJson(c, checkRunJson(deps, loaded.key, updated));
   });
 
@@ -912,8 +915,8 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       creator: loaded.claims.login,
       createdAt: deps.now(),
     };
-    deps.store.repo(loaded.key).statuses.put(status, 0);
-    return sendJson(c, statusJson(deps, loaded.key, status), 201);
+    await deps.store.repo(loaded.key).statuses.put(status, 0);
+    return sendJson(c, await statusJson(deps, loaded.key, status), 201);
   });
 
   // ── trees and blobs ─────────────────────────────────────────────────────
@@ -968,7 +971,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const { refs } = await deps.enroute.listRefs(loaded.key, ["refs/heads/"]);
-    const protections = deps.store.repo(loaded.key).protections.list();
+    const protections = await deps.store.repo(loaded.key).protections.list();
     const items = refs
       .filter((ref) => ref.name.startsWith("refs/heads/"))
       .map((ref) => ({
@@ -994,7 +997,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const ref = refs.find((candidate) => candidate.name === `refs/heads/${name}`);
     if (!ref) return c.json({ message: "Not Found" }, 404);
 
-    const protections = deps.store.repo(loaded.key).protections.list();
+    const protections = await deps.store.repo(loaded.key).protections.list();
     return sendJson(c, {
       name,
       commit: {
@@ -1126,13 +1129,15 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       permalink_url: apiUrl(deps, `/repos/${loaded.key}/compare/${spec}`),
       diff_url: apiUrl(deps, `/repos/${loaded.key}/compare/${spec}.diff`),
       patch_url: apiUrl(deps, `/repos/${loaded.key}/compare/${spec}.patch`),
-      base_commit: baseCommit ? commitJson(deps, loaded.key, baseCommit) : null,
-      merge_base_commit: mergeBase ? commitJson(deps, loaded.key, mergeBase) : null,
+      base_commit: baseCommit ? await commitJson(deps, loaded.key, baseCommit) : null,
+      merge_base_commit: mergeBase ? await commitJson(deps, loaded.key, mergeBase) : null,
       status,
       ahead_by: commits.length,
       behind_by: headIsAncestor && !same ? 1 : 0,
       total_commits: commits.length,
-      commits: commits.map((commit) => commitJson(deps, loaded.key, commit)),
+      commits: await Promise.all(
+        commits.map((commit) => commitJson(deps, loaded.key, commit)),
+      ),
       files: diff.changes.map((change) => changeJson(deps, loaded.key, change)),
       truncated: diff.truncated,
     });

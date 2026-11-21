@@ -70,15 +70,14 @@ export function labelJson(
   };
 }
 
-function milestoneJson(
+async function milestoneJson(
   deps: ApiDeps,
   key: string,
   milestone: MilestoneRecord,
-): Record<string, unknown> {
-  const assigned = deps.store
-    .repo(key)
-    .issues.list()
-    .filter((issue) => issue.milestone === milestone.number);
+): Promise<Record<string, unknown>> {
+  const assigned = (await deps.store.repo(key).issues.list()).filter(
+    (issue) => issue.milestone === milestone.number,
+  );
 
   return {
     url: apiUrl(deps, `/repos/${key}/milestones/${milestone.number}`),
@@ -89,7 +88,7 @@ function milestoneJson(
     number: milestone.number,
     title: milestone.title,
     description: milestone.description || null,
-    creator: milestone.creator ? userJson(deps, milestone.creator.login) : null,
+    creator: milestone.creator ? await userJson(deps, milestone.creator.login) : null,
     open_issues: assigned.filter((issue) => issue.state === "open").length,
     closed_issues: assigned.filter((issue) => issue.state === "closed").length,
     state: milestone.state,
@@ -123,38 +122,38 @@ interface IssueSubject {
   closedAt?: number;
 }
 
-function issueSubjectJson(
+async function issueSubjectJson(
   deps: ApiDeps,
   key: string,
   issue: IssueSubject,
   repo: RepoStore,
-): Record<string, unknown> {
-  const labels = issue.labels.map((name) => {
-    const stored = repo.labels.get(name);
-    return stored
-      ? labelJson(deps, key, stored)
-      : labelJson(deps, key, {
-          id: name,
-          name,
-          color: "ededed",
-          description: "",
-          version: 1,
-        });
-  });
+): Promise<Record<string, unknown>> {
+  const labels = await Promise.all(
+    issue.labels.map(async (name) => {
+      const stored = await repo.labels.get(name);
+      return stored
+        ? labelJson(deps, key, stored)
+        : labelJson(deps, key, {
+            id: name,
+            name,
+            color: "ededed",
+            description: "",
+            version: 1,
+          });
+    }),
+  );
 
   const milestone = issue.milestone
-    ? repo.milestones.get(String(issue.milestone))
+    ? await repo.milestones.get(String(issue.milestone))
     : undefined;
 
   // Scoped by subject kind: the two counters are separate in the store, so an issue and a
   // pull can hold the same number and their comments must not be added together.
-  const comments = repo.comments
-    .list()
-    .filter(
-      (comment) =>
-        comment.subjectType === issue.subjectType &&
-        comment.subjectNumber === issue.number,
-    ).length;
+  const comments = (await repo.comments.list()).filter(
+    (comment) =>
+      comment.subjectType === issue.subjectType &&
+      comment.subjectNumber === issue.number,
+  ).length;
 
   const url = apiUrl(deps, `/repos/${key}/issues/${issue.number}`);
 
@@ -169,7 +168,7 @@ function issueSubjectJson(
     node_id: nodeId("Issue", `${key}#${issue.number}`),
     number: issue.number,
     title: issue.title,
-    user: userJson(deps, issue.author.login, {
+    user: await userJson(deps, issue.author.login, {
       sub: issue.author.sub,
       login: issue.author.login,
       ...(issue.author.name ? { name: issue.author.name } : {}),
@@ -182,10 +181,12 @@ function issueSubjectJson(
     state_reason: null,
     locked: issue.locked,
     assignee: issue.assignees[0]
-      ? userJson(deps, issue.assignees[0])
+      ? await userJson(deps, issue.assignees[0])
       : null,
-    assignees: issue.assignees.map((login) => userJson(deps, login)),
-    milestone: milestone ? milestoneJson(deps, key, milestone) : null,
+    assignees: await Promise.all(
+      issue.assignees.map((login) => userJson(deps, login)),
+    ),
+    milestone: milestone ? await milestoneJson(deps, key, milestone) : null,
     comments,
     created_at: iso(issue.createdAt),
     updated_at: iso(issue.updatedAt),
@@ -198,12 +199,12 @@ function issueSubjectJson(
   };
 }
 
-function issueJson(
+async function issueJson(
   deps: ApiDeps,
   key: string,
   issue: IssueRecord,
   repo: RepoStore,
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   return issueSubjectJson(deps, key, { ...issue, subjectType: "issue" }, repo);
 }
 
@@ -211,16 +212,16 @@ function issueJson(
  * The issue view of a pull request. A merged pull reads as a closed issue, and the
  * `pull_request` link is what tells a client the number is a pull rather than an issue.
  */
-function pullIssueJson(
+async function pullIssueJson(
   deps: ApiDeps,
   key: string,
   pull: PullRecord,
   repo: RepoStore,
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   const pullUrl = apiUrl(deps, `/repos/${key}/pulls/${pull.number}`);
 
   return {
-    ...issueSubjectJson(
+    ...(await issueSubjectJson(
       deps,
       key,
       {
@@ -238,7 +239,7 @@ function pullIssueJson(
         ...(pull.closedAt !== undefined ? { closedAt: pull.closedAt } : {}),
       },
       repo,
-    ),
+    )),
     html_url: htmlUrl(deps, `/${key}/pull/${pull.number}`),
     pull_request: {
       url: pullUrl,
@@ -250,11 +251,11 @@ function pullIssueJson(
   };
 }
 
-function commentJson(
+async function commentJson(
   deps: ApiDeps,
   key: string,
   comment: CommentRecord,
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   const url = apiUrl(
     deps,
     `/repos/${key}/issues/comments/${numericId(comment.id)}`,
@@ -266,7 +267,7 @@ function commentJson(
     issue_url: apiUrl(deps, `/repos/${key}/issues/${comment.subjectNumber}`),
     id: numericId(comment.id),
     node_id: nodeId("IssueComment", comment.id),
-    user: userJson(deps, comment.author.login),
+    user: await userJson(deps, comment.author.login),
     created_at: iso(comment.createdAt),
     updated_at: iso(comment.updatedAt),
     author_association: "MEMBER",
@@ -275,31 +276,36 @@ function commentJson(
   };
 }
 
-function findComment(repo: RepoStore, id: number): CommentRecord | undefined {
-  return repo.comments
-    .list()
-    .find(
-      (comment) =>
-        comment.subjectType === "issue" && numericId(comment.id) === id,
-    );
+async function findComment(
+  repo: RepoStore,
+  id: number,
+): Promise<CommentRecord | undefined> {
+  return (await repo.comments.list()).find(
+    (comment) => comment.subjectType === "issue" && numericId(comment.id) === id,
+  );
 }
 
-function findIssueByKey(repo: RepoStore, key: string): IssueRecord | undefined {
-  return repo.issues.get(key);
+async function findIssueByKey(
+  repo: RepoStore,
+  key: string,
+): Promise<IssueRecord | undefined> {
+  return await repo.issues.get(key);
 }
 
-function mutateIssue(
+async function mutateIssue(
   repo: RepoStore,
   number: number,
-  change: (issue: IssueRecord) => IssueRecord,
-): IssueRecord | undefined {
+  change: (issue: IssueRecord) => IssueRecord | Promise<IssueRecord>,
+): Promise<IssueRecord | undefined> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const current = repo.issues.get(String(number));
+    const current = await repo.issues.get(String(number));
     if (!current) return undefined;
 
-    const next = { ...change(current), version: current.version + 1 };
+    const next = { ...(await change(current)), version: current.version + 1 };
     try {
-      return repo.issues.put(next, current.version);
+      // Awaited inside the try: a version conflict arrives as a rejection, and this is
+      // the catch that drives the retry.
+      return await repo.issues.put(next, current.version);
     } catch (error) {
       if (error instanceof ConflictError) continue;
       throw error;
@@ -309,8 +315,11 @@ function mutateIssue(
   throw new ConflictError(`issue ${number} kept changing`);
 }
 
-function findPullByNumber(repo: RepoStore, number: number): PullRecord | undefined {
-  return repo.pulls.list().find((pull) => pull.number === number);
+async function findPullByNumber(
+  repo: RepoStore,
+  number: number,
+): Promise<PullRecord | undefined> {
+  return (await repo.pulls.list()).find((pull) => pull.number === number);
 }
 
 /**
@@ -318,18 +327,19 @@ function findPullByNumber(repo: RepoStore, number: number): PullRecord | undefin
  * repeated rather than imported from `pulls.ts` because that module imports the label
  * helpers below; importing back would make the pair cyclic.
  */
-function mutatePull(
+async function mutatePull(
   repo: RepoStore,
   number: number,
   change: (pull: PullRecord) => PullRecord,
-): PullRecord | undefined {
+): Promise<PullRecord | undefined> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const current = findPullByNumber(repo, number);
+    const current = await findPullByNumber(repo, number);
     if (!current) return undefined;
 
     const next = { ...change(current), version: current.version + 1 };
     try {
-      return repo.pulls.put(next, current.version);
+      // Await inside the try: a conflict is a rejection, and the retry depends on it.
+      return await repo.pulls.put(next, current.version);
     } catch (error) {
       if (error instanceof ConflictError) continue;
       throw error;
@@ -350,18 +360,18 @@ type IssueOrPull =
  * assignee routes under `/issues` as the ones a pull request uses too, so a 404 here
  * would break `gh pr edit --add-label` and `gh pr edit --add-assignee`.
  */
-function onIssueOrPull(
+async function onIssueOrPull(
   repo: RepoStore,
   number: number,
   change: {
     issue: (issue: IssueRecord) => IssueRecord;
     pull: (pull: PullRecord) => PullRecord;
   },
-): IssueOrPull | undefined {
-  const issue = mutateIssue(repo, number, change.issue);
+): Promise<IssueOrPull | undefined> {
+  const issue = await mutateIssue(repo, number, change.issue);
   if (issue) return { kind: "issue", issue };
 
-  const pull = mutatePull(repo, number, change.pull);
+  const pull = await mutatePull(repo, number, change.pull);
   if (pull) return { kind: "pull", pull };
   return undefined;
 }
@@ -375,7 +385,7 @@ function issueOrPullJson(
   key: string,
   record: IssueOrPull,
   repo: RepoStore,
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   return record.kind === "issue"
     ? issueJson(deps, key, record.issue, repo)
     : pullIssueJson(deps, key, record.pull, repo);
@@ -396,18 +406,18 @@ export function stringList(value: unknown): string[] {
     .filter(Boolean);
 }
 
-export function normaliseLabels(
+export async function normaliseLabels(
   deps: ApiDeps,
   repo: RepoStore,
   key: string,
   names: string[],
-): string[] {
+): Promise<string[]> {
   const result: string[] = [];
 
   for (const requested of names) {
-    const existing = repo.labels
-      .list()
-      .find((label) => label.name.toLowerCase() === requested.toLowerCase());
+    const existing = (await repo.labels.list()).find(
+      (label) => label.name.toLowerCase() === requested.toLowerCase(),
+    );
 
     if (existing) {
       result.push(existing.name);
@@ -424,7 +434,7 @@ export function normaliseLabels(
       description: "",
       version: 1,
     };
-    repo.labels.put(label, 0);
+    await repo.labels.put(label, 0);
     result.push(label.name);
   }
 
@@ -437,7 +447,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const repo = deps.store.repo(loaded.key);
-    let items = repo.issues.list();
+    let items = await repo.issues.list();
 
     const state = c.req.query("state") ?? "open";
     if (state !== "all") items = items.filter((issue) => issue.state === state);
@@ -493,7 +503,9 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     setLink(c, items.length, page);
     return sendJson(
       c,
-      paginate(items, page).map((issue) => issueJson(deps, loaded.key, issue, repo)),
+      await Promise.all(
+        paginate(items, page).map((issue) => issueJson(deps, loaded.key, issue, repo)),
+      ),
     );
   });
 
@@ -507,8 +519,8 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!title) return unprocessable(c, "title is required.");
 
     const repo = deps.store.repo(loaded.key);
-    const number = repo.allocate("issue");
-    const labels = normaliseLabels(
+    const number = await repo.allocate("issue");
+    const labels = await normaliseLabels(
       deps,
       repo,
       loaded.key,
@@ -537,7 +549,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       updatedAt: now,
     };
 
-    repo.issues.put(issue, 0);
+    await repo.issues.put(issue, 0);
     deps.webhooks?.emit({
       repo: loaded.key,
       event: "issues",
@@ -545,7 +557,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       actor,
       data: { issue: issuePayload(issue) },
     });
-    notify(deps, {
+    await notify(deps, {
       logins: assignees,
       actor: actor.login,
       repo: loaded.key,
@@ -556,7 +568,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
     });
 
-    return sendJson(c, issueJson(deps, loaded.key, issue, repo), 201);
+    return sendJson(c, await issueJson(deps, loaded.key, issue, repo), 201);
   });
 
   api.get("/repos/:owner/:repo/issues/:number", async (c) => {
@@ -566,15 +578,15 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const number = numberParam(c);
     if (!number) return c.json({ message: "Not Found" }, 404);
     const repo = deps.store.repo(loaded.key);
-    const issue = findIssueByKey(repo, String(number));
-    if (issue) return sendJson(c, issueJson(deps, loaded.key, issue, repo));
+    const issue = await findIssueByKey(repo, String(number));
+    if (issue) return sendJson(c, await issueJson(deps, loaded.key, issue, repo));
 
     // A pull request answered from the issue path, as GitHub does it: the two share one
     // number sequence as far as a client is concerned, and the issue view is the shape
     // `gh` and the web UI already know how to read.
-    const pull = findPullByNumber(repo, number);
+    const pull = await findPullByNumber(repo, number);
     if (!pull) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, pullIssueJson(deps, loaded.key, pull, repo));
+    return sendJson(c, await pullIssueJson(deps, loaded.key, pull, repo));
   });
 
   api.patch("/repos/:owner/:repo/issues/:number", async (c) => {
@@ -587,13 +599,13 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!body) return unprocessable(c, "A JSON body is required.");
 
     const repo = deps.store.repo(loaded.key);
-    const previous = findIssueByKey(repo, String(number));
+    const previous = await findIssueByKey(repo, String(number));
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
     const now = deps.now();
     let assignedNow: string[] = [];
     let closedNow = false;
 
-    const updated = mutateIssue(repo, number, (issue) => {
+    const updated = await mutateIssue(repo, number, async (issue) => {
       const next = { ...issue };
 
       if (typeof body.title === "string") next.title = body.title;
@@ -607,7 +619,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         if (body.state === "open") delete next.closedAt;
       }
       if (body.labels !== undefined) {
-        next.labels = normaliseLabels(
+        next.labels = await normaliseLabels(
           deps,
           repo,
           loaded.key,
@@ -645,7 +657,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       data: { issue: issuePayload(updated) },
     });
 
-    notify(deps, {
+    await notify(deps, {
       logins: assignedNow,
       actor: actor.login,
       repo: loaded.key,
@@ -656,7 +668,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
     });
     if (closedNow) {
-      notify(deps, {
+      await notify(deps, {
         logins: [updated.author.login],
         actor: actor.login,
         repo: loaded.key,
@@ -668,7 +680,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       });
     }
 
-    return sendJson(c, issueJson(deps, loaded.key, updated, repo));
+    return sendJson(c, await issueJson(deps, loaded.key, updated, repo));
   });
 
   // Comments are registered before `/:number` so the comments path wins.
@@ -684,16 +696,16 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const number = numberParam(c);
     if (!number) return c.json({ message: "Not Found" }, 404);
     const repo = deps.store.repo(loaded.key);
-    const issue = findIssueByKey(repo, String(number));
+    const issue = await findIssueByKey(repo, String(number));
     if (!issue) return c.json({ message: "Not Found" }, 404);
 
-    repo.issues.delete(issue.id, issue.version);
+    await repo.issues.delete(issue.id, issue.version);
     // Comments belong to the issue; leaving them behind would make the projection grow
     // without anything able to read them.
-    for (const comment of repo.comments
-      .list()
-      .filter((entry) => entry.subjectType === "issue" && entry.subjectNumber === number)) {
-      repo.comments.delete(comment.id, comment.version);
+    for (const comment of (await repo.comments.list()).filter(
+      (entry) => entry.subjectType === "issue" && entry.subjectNumber === number,
+    )) {
+      await repo.comments.delete(comment.id, comment.version);
     }
 
     auditRequest(c, deps, {
@@ -714,17 +726,17 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!number) return c.json({ message: "Not Found" }, 404);
     const repo = deps.store.repo(loaded.key);
 
-    const issue = findIssueByKey(repo, String(number));
+    const issue = await findIssueByKey(repo, String(number));
     if (issue) {
-      repo.issues.put(
+      await repo.issues.put(
         { ...issue, locked, version: issue.version + 1, updatedAt: deps.now() },
         issue.version,
       );
     } else {
       // A pull request locked through the issue route, exactly as GitHub does it.
-      const pull = repo.pulls.list().find((entry) => entry.number === number);
+      const pull = (await repo.pulls.list()).find((entry) => entry.number === number);
       if (!pull) return c.json({ message: "Not Found" }, 404);
-      repo.pulls.put(
+      await repo.pulls.put(
         { ...pull, locked, version: pull.version + 1, updatedAt: deps.now() },
         pull.version,
       );
@@ -748,9 +760,9 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
     const id = Number(c.req.param("comment"));
     if (!Number.isInteger(id)) return c.json({ message: "Not Found" }, 404);
-    const comment = findComment(deps.store.repo(loaded.key), id);
+    const comment = await findComment(deps.store.repo(loaded.key), id);
     if (!comment) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, commentJson(deps, loaded.key, comment));
+    return sendJson(c, await commentJson(deps, loaded.key, comment));
   });
 
   api.patch("/repos/:owner/:repo/issues/comments/:comment", async (c) => {
@@ -763,7 +775,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
 
     const repo = deps.store.repo(loaded.key);
-    const comment = findComment(repo, id);
+    const comment = await findComment(repo, id);
     if (!comment) return c.json({ message: "Not Found" }, 404);
 
     const updated: CommentRecord = {
@@ -772,8 +784,8 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       updatedAt: deps.now(),
       version: comment.version + 1,
     };
-    repo.comments.put(updated, comment.version);
-    return sendJson(c, commentJson(deps, loaded.key, updated));
+    await repo.comments.put(updated, comment.version);
+    return sendJson(c, await commentJson(deps, loaded.key, updated));
   });
 
   api.delete("/repos/:owner/:repo/issues/comments/:comment", async (c) => {
@@ -781,9 +793,9 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
     const id = Number(c.req.param("comment"));
     const repo = deps.store.repo(loaded.key);
-    const comment = findComment(repo, id);
+    const comment = await findComment(repo, id);
     if (!comment) return c.json({ message: "Not Found" }, 404);
-    repo.comments.delete(comment.id, comment.version);
+    await repo.comments.delete(comment.id, comment.version);
     return c.body(null, 204);
   });
 
@@ -794,8 +806,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!number) return c.json({ message: "Not Found" }, 404);
 
     const repo = deps.store.repo(loaded.key);
-    const items = repo.comments
-      .list()
+    const items = (await repo.comments.list())
       .filter(
         (comment) =>
           comment.subjectType === "issue" && comment.subjectNumber === number,
@@ -806,7 +817,9 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     setLink(c, items.length, page);
     return sendJson(
       c,
-      paginate(items, page).map((comment) => commentJson(deps, loaded.key, comment)),
+      await Promise.all(
+        paginate(items, page).map((comment) => commentJson(deps, loaded.key, comment)),
+      ),
     );
   });
 
@@ -822,7 +835,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
 
     const repo = deps.store.repo(loaded.key);
-    const issue = repo.issues.get(String(number));
+    const issue = await repo.issues.get(String(number));
     if (!issue) return c.json({ message: "Not Found" }, 404);
 
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
@@ -837,7 +850,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       createdAt: now,
       updatedAt: now,
     };
-    repo.comments.put(comment, 0);
+    await repo.comments.put(comment, 0);
     deps.webhooks?.emit({
       repo: loaded.key,
       event: "issue_comment",
@@ -846,7 +859,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       data: { issue: issuePayload(issue), comment: commentPayload(comment) },
     });
 
-    notify(deps, {
+    await notify(deps, {
       logins: [issue.author.login, ...issue.assignees],
       actor: actor.login,
       repo: loaded.key,
@@ -857,14 +870,14 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
     });
 
-    return sendJson(c, commentJson(deps, loaded.key, comment), 201);
+    return sendJson(c, await commentJson(deps, loaded.key, comment), 201);
   });
 
   // ── labels ──────────────────────────────────────────────────────────────
   api.get("/repos/:owner/:repo/labels", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
-    const labels = deps.store.repo(loaded.key).labels.list();
+    const labels = await deps.store.repo(loaded.key).labels.list();
     const page = pagination(c);
     setLink(c, labels.length, page);
     return sendJson(
@@ -881,7 +894,11 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!body || !name) return unprocessable(c, "name is required.");
 
     const repo = deps.store.repo(loaded.key);
-    if (repo.labels.list().some((label) => label.name.toLowerCase() === name.toLowerCase())) {
+    if (
+      (await repo.labels.list()).some(
+        (label) => label.name.toLowerCase() === name.toLowerCase(),
+      )
+    ) {
       return unprocessable(c, "That label already exists.");
     }
 
@@ -892,7 +909,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       color: labelColour(body.color),
       description: typeof body.description === "string" ? body.description : "",
     };
-    repo.labels.put(label, 0);
+    await repo.labels.put(label, 0);
     return sendJson(c, labelJson(deps, loaded.key, label), 201);
   });
 
@@ -908,10 +925,9 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
     const name = labelName(c);
-    const label = deps.store
-      .repo(loaded.key)
-      .labels.list()
-      .find((candidate) => candidate.name === name);
+    const label = (await deps.store.repo(loaded.key).labels.list()).find(
+      (candidate) => candidate.name === name,
+    );
     if (!label) return c.json({ message: "Not Found" }, 404);
     return sendJson(c, labelJson(deps, loaded.key, label));
   });
@@ -924,9 +940,9 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!body) return unprocessable(c, "A JSON body is required.");
 
     const repo = deps.store.repo(loaded.key);
-    const label = repo.labels
-      .list()
-      .find((candidate) => candidate.name === name);
+    const label = (await repo.labels.list()).find(
+      (candidate) => candidate.name === name,
+    );
     if (!label) return c.json({ message: "Not Found" }, 404);
 
     const updated: LabelRecord = {
@@ -942,10 +958,10 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: label.version + 1,
     };
     if (updated.id !== updated.name) {
-      repo.labels.delete(label.id, label.version);
-      repo.labels.put({ ...updated, id: updated.name }, 0);
+      await repo.labels.delete(label.id, label.version);
+      await repo.labels.put({ ...updated, id: updated.name }, 0);
     } else {
-      repo.labels.put(updated, label.version);
+      await repo.labels.put(updated, label.version);
     }
     return sendJson(c, labelJson(deps, loaded.key, updated));
   });
@@ -955,16 +971,16 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
     const name = labelName(c);
     const repo = deps.store.repo(loaded.key);
-    const label = repo.labels
-      .list()
-      .find((candidate) => candidate.name === name);
+    const label = (await repo.labels.list()).find(
+      (candidate) => candidate.name === name,
+    );
     if (!label) return c.json({ message: "Not Found" }, 404);
-    repo.labels.delete(label.id, label.version);
+    await repo.labels.delete(label.id, label.version);
     return c.body(null, 204);
   });
 
-  const storedLabel = (repo: RepoStore, name: string): LabelRecord =>
-    repo.labels.get(name) ?? {
+  const storedLabel = async (repo: RepoStore, name: string): Promise<LabelRecord> =>
+    (await repo.labels.get(name)) ?? {
       id: name,
       name,
       color: "ededed",
@@ -981,8 +997,8 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!body) return unprocessable(c, "A JSON body is required.");
 
     const repo = deps.store.repo(loaded.key);
-    const names = normaliseLabels(deps, repo, loaded.key, stringList(body.labels));
-    const updated = onIssueOrPull(repo, number, {
+    const names = await normaliseLabels(deps, repo, loaded.key, stringList(body.labels));
+    const updated = await onIssueOrPull(repo, number, {
       issue: (issue) => ({
         ...issue,
         labels: [...new Set([...issue.labels, ...names])],
@@ -997,7 +1013,11 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!updated) return c.json({ message: "Not Found" }, 404);
     return sendJson(
       c,
-      labelsOf(updated).map((name) => labelJson(deps, loaded.key, storedLabel(repo, name))),
+      await Promise.all(
+        labelsOf(updated).map(async (name) =>
+          labelJson(deps, loaded.key, await storedLabel(repo, name)),
+        ),
+      ),
     );
   });
 
@@ -1010,15 +1030,19 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!body) return unprocessable(c, "A JSON body is required.");
 
     const repo = deps.store.repo(loaded.key);
-    const labels = normaliseLabels(deps, repo, loaded.key, stringList(body.labels));
-    const updated = onIssueOrPull(repo, number, {
+    const labels = await normaliseLabels(deps, repo, loaded.key, stringList(body.labels));
+    const updated = await onIssueOrPull(repo, number, {
       issue: (issue) => ({ ...issue, labels, updatedAt: deps.now() }),
       pull: (pull) => ({ ...pull, labels, updatedAt: deps.now() }),
     });
     if (!updated) return c.json({ message: "Not Found" }, 404);
     return sendJson(
       c,
-      labels.map((name) => labelJson(deps, loaded.key, storedLabel(repo, name))),
+      await Promise.all(
+        labels.map(async (name) =>
+          labelJson(deps, loaded.key, await storedLabel(repo, name)),
+        ),
+      ),
     );
   });
 
@@ -1033,7 +1057,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const repo = deps.store.repo(loaded.key);
     const without = (labels: string[]) => labels.filter((label) => label !== name);
-    const updated = onIssueOrPull(repo, number, {
+    const updated = await onIssueOrPull(repo, number, {
       issue: (issue) => ({ ...issue, labels: without(issue.labels), updatedAt: deps.now() }),
       pull: (pull) => ({ ...pull, labels: without(pull.labels ?? []), updatedAt: deps.now() }),
     });
@@ -1047,14 +1071,19 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
     const repo = deps.store.repo(loaded.key);
     const logins = new Set<string>();
-    for (const issue of repo.issues.list()) {
+    for (const issue of await repo.issues.list()) {
       logins.add(issue.author.login);
       for (const login of issue.assignees) logins.add(login);
     }
     const page = pagination(c);
     const items = [...logins].sort();
     setLink(c, items.length, page);
-    return sendJson(c, paginate(items, page).map((login) => userJson(deps, login)));
+    return sendJson(
+      c,
+      await Promise.all(
+        paginate(items, page).map((login) => userJson(deps, login)),
+      ),
+    );
   });
 
   api.post("/repos/:owner/:repo/issues/:number/assignees", async (c) => {
@@ -1065,7 +1094,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const body = await readJson(c);
     const assignees = body ? stringList(body.assignees) : [];
     const repo = deps.store.repo(loaded.key);
-    const updated = onIssueOrPull(repo, number, {
+    const updated = await onIssueOrPull(repo, number, {
       issue: (issue) => ({
         ...issue,
         assignees: [...new Set([...issue.assignees, ...assignees])],
@@ -1078,7 +1107,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       }),
     });
     if (!updated) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, issueOrPullJson(deps, loaded.key, updated, repo));
+    return sendJson(c, await issueOrPullJson(deps, loaded.key, updated, repo));
   });
 
   api.delete("/repos/:owner/:repo/issues/:number/assignees", async (c) => {
@@ -1091,12 +1120,12 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const repo = deps.store.repo(loaded.key);
     const kept = (assignees: string[]) =>
       assignees.filter((login) => !remove.includes(login));
-    const updated = onIssueOrPull(repo, number, {
+    const updated = await onIssueOrPull(repo, number, {
       issue: (issue) => ({ ...issue, assignees: kept(issue.assignees), updatedAt: deps.now() }),
       pull: (pull) => ({ ...pull, assignees: kept(pull.assignees ?? []), updatedAt: deps.now() }),
     });
     if (!updated) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, issueOrPullJson(deps, loaded.key, updated, repo));
+    return sendJson(c, await issueOrPullJson(deps, loaded.key, updated, repo));
   });
 
   // ── milestones ──────────────────────────────────────────────────────────
@@ -1104,15 +1133,18 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
     const state = c.req.query("state") ?? "open";
-    const items = deps.store
-      .repo(loaded.key)
-      .milestones.list()
-      .filter((milestone) => state === "all" || milestone.state === state);
+    const items = (await deps.store.repo(loaded.key).milestones.list()).filter(
+      (milestone) => state === "all" || milestone.state === state,
+    );
     const page = pagination(c);
     setLink(c, items.length, page);
     return sendJson(
       c,
-      paginate(items, page).map((milestone) => milestoneJson(deps, loaded.key, milestone)),
+      await Promise.all(
+        paginate(items, page).map((milestone) =>
+          milestoneJson(deps, loaded.key, milestone),
+        ),
+      ),
     );
   });
 
@@ -1124,7 +1156,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!body || !title) return unprocessable(c, "title is required.");
 
     const repo = deps.store.repo(loaded.key);
-    const number = repo.allocate("milestone");
+    const number = await repo.allocate("milestone");
     const now = deps.now();
     const milestone: MilestoneRecord = {
       id: String(number),
@@ -1140,17 +1172,17 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       createdAt: now,
       updatedAt: now,
     };
-    repo.milestones.put(milestone, 0);
-    return sendJson(c, milestoneJson(deps, loaded.key, milestone), 201);
+    await repo.milestones.put(milestone, 0);
+    return sendJson(c, await milestoneJson(deps, loaded.key, milestone), 201);
   });
 
   api.get("/repos/:owner/:repo/milestones/:milestone", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
     const number = Number(c.req.param("milestone"));
-    const milestone = deps.store.repo(loaded.key).milestones.get(String(number));
+    const milestone = await deps.store.repo(loaded.key).milestones.get(String(number));
     if (!milestone) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, milestoneJson(deps, loaded.key, milestone));
+    return sendJson(c, await milestoneJson(deps, loaded.key, milestone));
   });
 
   api.patch("/repos/:owner/:repo/milestones/:milestone", async (c) => {
@@ -1159,7 +1191,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const number = Number(c.req.param("milestone"));
     const body = await readJson(c);
     const repo = deps.store.repo(loaded.key);
-    const milestone = repo.milestones.get(String(number));
+    const milestone = await repo.milestones.get(String(number));
     if (!milestone || !body) return c.json({ message: "Not Found" }, 404);
 
     const updated: MilestoneRecord = {
@@ -1173,8 +1205,8 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       updatedAt: deps.now(),
       version: milestone.version + 1,
     };
-    repo.milestones.put(updated, milestone.version);
-    return sendJson(c, milestoneJson(deps, loaded.key, updated));
+    await repo.milestones.put(updated, milestone.version);
+    return sendJson(c, await milestoneJson(deps, loaded.key, updated));
   });
 
   api.delete("/repos/:owner/:repo/milestones/:milestone", async (c) => {
@@ -1182,9 +1214,9 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
     const number = Number(c.req.param("milestone"));
     const repo = deps.store.repo(loaded.key);
-    const milestone = repo.milestones.get(String(number));
+    const milestone = await repo.milestones.get(String(number));
     if (!milestone) return c.json({ message: "Not Found" }, 404);
-    repo.milestones.delete(milestone.id, milestone.version);
+    await repo.milestones.delete(milestone.id, milestone.version);
     return c.body(null, 204);
   });
 }

@@ -227,41 +227,44 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
     };
   }
 
-  function recordDelivery(repo: string, record: WebhookDeliveryRecord, group?: string): void {
+  async function recordDelivery(
+    repo: string,
+    record: WebhookDeliveryRecord,
+    group?: string,
+  ): Promise<void> {
     const scope = scopeFor(repo, group);
     try {
-      scope.deliveries.put(scope.wrap(record), 0);
+      await scope.deliveries.put(scope.wrap(record), 0);
     } catch (error) {
       log.warn("could not record webhook delivery", { error });
       return;
     }
 
-    const stale = scope.deliveries
-      .list()
+    const stale = (await scope.deliveries.list())
       .filter((entry) => entry.webhookId === record.webhookId)
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(DELIVERIES_PER_HOOK);
     for (const entry of stale) {
       try {
-        scope.deliveries.delete(entry.id, entry.version);
+        await scope.deliveries.delete(entry.id, entry.version);
       } catch {
         // A concurrent prune already removed it.
       }
     }
   }
 
-  function rememberStatus(
+  async function rememberStatus(
     repo: string,
     webhookId: string,
     status: number,
     at: number,
     group?: string,
-  ): void {
+  ): Promise<void> {
     const scope = scopeFor(repo, group);
-    const current = scope.hooks.get(webhookId);
+    const current = await scope.hooks.get(webhookId);
     if (!current) return;
     try {
-      scope.hooks.put(
+      await scope.hooks.put(
         {
           ...current,
           lastStatus: status,
@@ -280,7 +283,7 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
     const scope = scopeFor(repo, group);
     const deliveryId = crypto.randomUUID();
     const at = now();
-    const repoMeta = store.repositories.get(repo);
+    const repoMeta = await store.repositories.get(repo);
     if (!repoMeta) {
       throw new Error(`unknown repository ${repo}`);
     }
@@ -318,8 +321,8 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
           createdAt: at,
           version: 1,
         };
-        recordDelivery(repo, failed, group);
-        rememberStatus(repo, webhook.id, 0, at, group);
+        await recordDelivery(repo, failed, group);
+        await rememberStatus(repo, webhook.id, 0, at, group);
         return failed;
       }
     }
@@ -343,7 +346,7 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
         createdAt: at,
         version: 1,
       };
-      recordDelivery(repo, failed, group);
+      await recordDelivery(repo, failed, group);
       return failed;
     }
 
@@ -364,8 +367,8 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
         createdAt: at,
         version: 1,
       };
-      recordDelivery(repo, failed, group);
-      rememberStatus(repo, webhook.id, 0, at, group);
+      await recordDelivery(repo, failed, group);
+      await rememberStatus(repo, webhook.id, 0, at, group);
       return failed;
     }
 
@@ -416,18 +419,18 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
       createdAt: completedAt,
       version: 1,
     };
-    recordDelivery(repo, record, group);
-    rememberStatus(repo, webhook.id, status, completedAt, group);
+    await recordDelivery(repo, record, group);
+    await rememberStatus(repo, webhook.id, status, completedAt, group);
     return record;
   }
 
   return {
-    emit(input) {
+    async emit(input) {
       const wants = (hook: WebhookRecord) =>
         hook.active &&
         (hook.events.includes("*") || hook.events.includes(input.event));
 
-      for (const webhook of store.repo(input.repo).webhooks.list()) {
+      for (const webhook of await store.repo(input.repo).webhooks.list()) {
         if (!wants(webhook)) continue;
         void perform({ ...input, webhook }).catch((error) => {
           log.warn("webhook delivery failed", { webhook: webhook.id, error });
@@ -436,7 +439,7 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
 
       // A group hook receives every event from the repositories the group owns.
       const owner = input.repo.split("/")[0]?.toLowerCase() ?? "";
-      for (const hook of store.groupWebhooks.list()) {
+      for (const hook of await store.groupWebhooks.list()) {
         if (hook.group !== owner || !wants(hook)) continue;
         void perform({ ...input, webhook: hook, group: owner }).catch((error) => {
           log.warn("group webhook delivery failed", { webhook: hook.id, group: owner, error });

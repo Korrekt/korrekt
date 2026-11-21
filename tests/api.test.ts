@@ -137,7 +137,7 @@ function fakeEnroute(): EnrouteClient {
   };
 }
 
-function fixture() {
+async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-api-"));
   dirs.push(dir);
 
@@ -154,7 +154,7 @@ function fixture() {
     createdBy: { sub: "user-1", login: "octocat" },
     version: 1,
   };
-  store.repositories.put(meta, 0);
+  await store.repositories.put(meta, 0);
 
   const enroute = fakeEnroute();
   const deps: ApiDeps = {
@@ -231,14 +231,14 @@ function fixture() {
 
 describe("REST tier 1", () => {
   test("rejects a request with no token", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const response = await app.request("/api/v3/user");
     expect(response.status).toBe(401);
     expect(response.headers.get("x-oauth-scopes")).toContain("repo");
   });
 
   test("serves the viewer, meta and rate limit", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
 
     const user = await request("/api/v3/user");
     expect(user.status).toBe(200);
@@ -252,7 +252,7 @@ describe("REST tier 1", () => {
   });
 
   test("serves a repository and its contents, with an ETag", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
 
     const repo = await request("/api/v3/repos/acme/widgets");
     expect(repo.status).toBe(200);
@@ -278,7 +278,7 @@ describe("REST tier 1", () => {
   });
 
   test("serves branches, refs, trees, commits and compare", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
 
     const branches = await request("/api/v3/repos/acme/widgets/branches");
     expect((await json(branches))[0].name).toBe("main");
@@ -303,7 +303,7 @@ describe("REST tier 1", () => {
   });
 
   test("lists only repositories the caller may read", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const list = await request("/api/v3/user/repos");
     expect(list.status).toBe(200);
     // acme/widgets is public, so it is visible to any authenticated caller.
@@ -311,7 +311,7 @@ describe("REST tier 1", () => {
   });
 
   test("answers 404 for a repository Enroute does not know", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const response = await request("/api/v3/repos/acme/missing");
     expect(response.status).toBe(404);
   });
@@ -319,7 +319,7 @@ describe("REST tier 1", () => {
 
 describe("GraphQL", () => {
   test("answers the viewer query gh uses for auth status", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const response = await request("/graphql", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -331,7 +331,7 @@ describe("GraphQL", () => {
   });
 
   test("answers repository and repositoryOwner, which gh repo list/view use", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
 
     const view = await request("/graphql", {
       method: "POST",
@@ -372,7 +372,7 @@ describe("GraphQL", () => {
 
 describe("sessions", () => {
   test("round-trips, refuses a tampered token, and expires", async () => {
-    const { session } = fixture();
+    const { session } = await fixture();
     const token = await session.issue(
       { sub: "user-1", login: "octocat", groups: ["korrekt:acme:read"] },
       NOW,
@@ -390,7 +390,7 @@ describe("sessions", () => {
 
 describe("web UI", () => {
   test("renders the signed-out home, signs in, and browses a repository", async () => {
-    const { app, session } = fixture();
+    const { app, session } = await fixture();
 
     const signedOut = await app.request("/");
     expect(signedOut.status).toBe(200);
@@ -434,7 +434,7 @@ describe("web UI", () => {
   });
 
   test("does not sign in with a tampered session cookie", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const cookie = "korrekt_session=v1.eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0.x.y.z";
     const home = await app.request("/", { headers: { cookie } });
     expect(await home.text()).toContain("Sign in");
@@ -442,7 +442,7 @@ describe("web UI", () => {
 });
 
 describe("repository routes", () => {
-  async function signedIn(app: ReturnType<typeof fixture>["app"]): Promise<string> {
+  async function signedIn(app: Awaited<ReturnType<typeof fixture>>["app"]): Promise<string> {
     const login = await app.request("/login", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -457,7 +457,7 @@ describe("repository routes", () => {
   }
 
   test("the repository name is the only h1, and the README heading steps below it", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const cookie = await signedIn(app);
 
     const page = await (await app.request("/acme/widgets", { headers: { cookie } })).text();
@@ -468,10 +468,10 @@ describe("repository routes", () => {
   });
 
   test("`/actions` answers exactly as `/runs` does", async () => {
-    const { app, store } = fixture();
+    const { app, store } = await fixture();
     const cookie = await signedIn(app);
 
-    store.repo("acme/widgets").runs.put(
+    await store.repo("acme/widgets").runs.put(
       {
         id: "run-1",
         version: 1,
@@ -502,7 +502,7 @@ describe("repository routes", () => {
   });
 
   test("bare `/compare` is a ref picker, and a chosen head redirects to the canonical URL", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const cookie = await signedIn(app);
 
     const bare = await app.request("/acme/widgets/compare", { headers: { cookie } });
@@ -523,10 +523,10 @@ describe("repository routes", () => {
   });
 
   test("pull requests use the issue board's table, not a second list design", async () => {
-    const { app, store } = fixture();
+    const { app, store } = await fixture();
     const cookie = await signedIn(app);
 
-    store.repo("acme/widgets").pulls.put(
+    await store.repo("acme/widgets").pulls.put(
       {
         id: "1",
         version: 1,
@@ -567,7 +567,7 @@ describe("repository routes", () => {
   });
 
   test("the console view keeps the list beside the record", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
 
     const login = await app.request("/login", {
       method: "POST",
@@ -609,7 +609,7 @@ describe("repository routes", () => {
   });
 
   test("the pull request console renders without a selection", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const page = await app.request("/acme/widgets/pulls?view=console");
     expect(page.status).toBe(200);
     const html = await page.text();
@@ -618,7 +618,7 @@ describe("repository routes", () => {
   });
 
   test("the console view applies to a file as well", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const page = await app.request("/acme/widgets/blob/main/README.md?view=console");
     expect(page.status).toBe(200);
     const html = await page.text();
@@ -629,7 +629,7 @@ describe("repository routes", () => {
   });
 
   test("the stylesheet URL is the content hash, not a number", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const home = await (await app.request("/")).text();
     const version = home.match(/app\.css\?v=([a-f0-9]{10})/)?.[1];
     expect(version).toBeTruthy();
@@ -640,7 +640,7 @@ describe("repository routes", () => {
   });
 
   test("the favicon is served and linked", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const icon = await app.request("/assets/favicon.svg");
     expect(icon.status).toBe(200);
     expect(icon.headers.get("content-type")).toBe("image/svg+xml");
@@ -650,7 +650,7 @@ describe("repository routes", () => {
   });
 
   test("every page carries the command palette", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const home = await app.request("/");
     const html = await home.text();
     expect(html).toContain('id="command-palette"');
@@ -660,10 +660,10 @@ describe("repository routes", () => {
   });
 
   test("the pull request files page renders each patch", async () => {
-    const { app, store } = fixture();
+    const { app, store } = await fixture();
     const cookie = await signedIn(app);
 
-    store.repo("acme/widgets").pulls.put(
+    await store.repo("acme/widgets").pulls.put(
       {
         id: "1",
         version: 1,
@@ -696,7 +696,7 @@ describe("repository routes", () => {
 
 describe("anonymous read", () => {
   test("a public repository is readable without a credential", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
 
     const repo = await app.request("/api/v3/repos/acme/widgets");
     expect(repo.status).toBe(200);
@@ -720,10 +720,13 @@ describe("anonymous read", () => {
   });
 
   test("the public listing never includes a private repository", async () => {
-    const { app, store } = fixture();
-    const meta = store.repositories.get("acme/widgets");
+    const { app, store } = await fixture();
+    const meta = await store.repositories.get("acme/widgets");
     expect(meta).toBeDefined();
-    store.repositories.put({ ...meta!, private: true, version: meta!.version + 1 }, meta!.version);
+    await store.repositories.put(
+      { ...meta!, private: true, version: meta!.version + 1 },
+      meta!.version,
+    );
 
     expect((await app.request("/api/v3/repos/acme/widgets")).status).toBe(401);
 
@@ -736,7 +739,7 @@ describe("anonymous read", () => {
   });
 
   test("a write without a credential is refused", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
 
     const issue = await app.request("/api/v3/repos/acme/widgets/issues", {
       method: "POST",
@@ -752,7 +755,7 @@ describe("anonymous read", () => {
 
 describe("stars, watches and counters", () => {
   test("starring and watching are reflected in the repository document", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const base = "/api/v3/repos/acme/widgets";
 
     const before = await json(await request(base));
@@ -785,7 +788,7 @@ describe("stars, watches and counters", () => {
   });
 
   test("open_issues_count counts open issues", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const base = "/api/v3/repos/acme/widgets";
 
     expect((await json(await request(base))).open_issues_count).toBe(0);
@@ -807,7 +810,7 @@ describe("stars, watches and counters", () => {
   });
 
   test("the repository header stars and unstars from the browser", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
 
     const login = await app.request("/login", {
       method: "POST",
@@ -849,7 +852,7 @@ describe("stars, watches and counters", () => {
   });
 
   test("a star action without a session goes to the login page", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const response = await app.request("/acme/widgets/star", {
       method: "POST",
       redirect: "manual",
@@ -861,7 +864,7 @@ describe("stars, watches and counters", () => {
 
 describe("issues", () => {
   test("creates, lists, comments on, labels and closes an issue", async () => {
-    const { request, store } = fixture();
+    const { request, store } = await fixture();
     const base = "/api/v3/repos/acme/widgets";
 
     const label = await request(`${base}/labels`, {
@@ -918,12 +921,14 @@ describe("issues", () => {
     expect(closedIssue.closed_at).not.toBeNull();
 
     expect(
-      store.notifications.list().some((notification) => notification.login === "reviewer"),
+      (await store.notifications.list()).some(
+        (notification) => notification.login === "reviewer",
+      ),
     ).toBe(true);
   });
 
   test("creates a milestone and assigns it to an issue", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const base = "/api/v3/repos/acme/widgets";
 
     const milestone = await request(`${base}/milestones`, {
@@ -944,7 +949,7 @@ describe("issues", () => {
   });
 
   test("a read-only token cannot create an issue", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const readToken = mintToken(
       {
         sub: "user-2",
@@ -971,14 +976,14 @@ describe("issues", () => {
 
 describe("team approval rules", () => {
   test("a merge waits for one approval from each named team", async () => {
-    const { app, request, store } = fixture();
+    const { app, request, store } = await fixture();
     const repo = store.repo("acme/widgets");
 
     for (const [slug, members] of [
       ["core", ["alice", "bob"]],
       ["security", ["carol"]],
     ] as Array<[string, string[]]>) {
-      store.teams.put(
+      await store.teams.put(
         {
           id: `acme/${slug}`,
           version: 1,
@@ -995,7 +1000,7 @@ describe("team approval rules", () => {
       );
     }
 
-    repo.protections.put(
+    await repo.protections.put(
       {
         id: "refs/heads/main",
         version: 1,
@@ -1014,7 +1019,7 @@ describe("team approval rules", () => {
       0,
     );
 
-    repo.pulls.put(
+    await repo.pulls.put(
       {
         id: "1",
         version: 1,
@@ -1035,7 +1040,7 @@ describe("team approval rules", () => {
     );
 
     for (const login of ["alice", "bob"]) {
-      repo.reviews.put(
+      await repo.reviews.put(
         {
           id: `review-${login}`,
           version: 1,
@@ -1059,7 +1064,7 @@ describe("team approval rules", () => {
       expect.objectContaining({ kind: "team", need: 1, have: 0, satisfied: false }),
     );
 
-    repo.reviews.put(
+    await repo.reviews.put(
       {
         id: "review-carol",
         version: 1,
@@ -1081,7 +1086,7 @@ describe("team approval rules", () => {
   // The branch endpoint is a `…/branches/*` wildcard; registered first it swallows
   // `…/branches/:branch/protection` and `gh` reads a 404 for a protected branch.
   test("a protection rule can be read back after it is written", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const written = await request("/api/v3/repos/acme/widgets/branches/main/protection", {
       method: "PUT",
       headers: { "content-type": "application/json" },
@@ -1103,7 +1108,7 @@ describe("team approval rules", () => {
   });
 
   test("the API refuses a rule that names a team that does not exist", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const response = await request(
       "/api/v3/repos/acme/widgets/branches/main/protection",
       {
@@ -1123,7 +1128,7 @@ describe("team approval rules", () => {
 
 describe("groups and teams", () => {
   async function signIn(
-    app: ReturnType<typeof fixture>["app"],
+    app: Awaited<ReturnType<typeof fixture>>["app"],
     login: string,
     groups: string,
   ) {
@@ -1137,7 +1142,7 @@ describe("groups and teams", () => {
   }
 
   test("creates a group, two teams and a member, and shows them on the profile", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const cookie = await signIn(app, "octocat", "korrekt:acme:write");
 
     const created = await app.request("/groups", {
@@ -1192,7 +1197,7 @@ describe("groups and teams", () => {
   });
 
   test("a team the caller does not administer cannot be edited", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const owner = await signIn(app, "octocat", "korrekt:acme:write");
     await app.request("/groups/acme/teams", {
       method: "POST",
@@ -1215,7 +1220,7 @@ describe("groups and teams", () => {
   });
 
   test("a group key cannot be a path: there are no sub-groups", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const cookie = await signIn(app, "octocat", "korrekt:acme:write");
     const response = await app.request("/groups", {
       method: "POST",
@@ -1227,7 +1232,7 @@ describe("groups and teams", () => {
   });
 
   test("a public group is visible to a signed-out visitor", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const cookie = await signIn(app, "octocat", "korrekt:acme:write");
     await app.request("/groups", {
       method: "POST",
@@ -1243,7 +1248,7 @@ describe("groups and teams", () => {
 });
 
 describe("profiles and appearance", () => {
-  async function signIn(app: ReturnType<typeof fixture>["app"]) {
+  async function signIn(app: Awaited<ReturnType<typeof fixture>>["app"]) {
     const login = await app.request("/login", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -1258,7 +1263,7 @@ describe("profiles and appearance", () => {
   }
 
   test("saves a profile and shows it on the public page and in the API", async () => {
-    const { app, request } = fixture();
+    const { app, request } = await fixture();
     const cookie = await signIn(app);
 
     const saved = await app.request("/settings/profile", {
@@ -1293,14 +1298,14 @@ describe("profiles and appearance", () => {
   });
 
   test("a profile without a custom display name falls back to the login", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const page = await app.request("/users/octocat");
     expect(page.status).toBe(200);
     expect(await page.text()).toContain("@octocat");
   });
 
   test("appearance writes a theme cookie and the page adopts it", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const cookie = await signIn(app);
 
     const saved = await app.request("/settings/appearance", {
@@ -1327,7 +1332,7 @@ describe("profiles and appearance", () => {
   });
 
   test("the header toggle writes the theme and returns where it came from", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const toggle = (body: Record<string, string>) =>
       app.request("/settings/theme", {
         method: "POST",
@@ -1353,7 +1358,7 @@ describe("profiles and appearance", () => {
   });
 
   test("settings requires a session and marks the current section", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const anonymous = await app.request("/settings/profile", { redirect: "manual" });
     expect(anonymous.status).toBe(303);
     expect(anonymous.headers.get("location")).toBe("/login");
@@ -1368,7 +1373,7 @@ describe("profiles and appearance", () => {
 
 describe("error pages carry the status they claim", () => {
   test("a missing repository, issue and path are 404s, not successes", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const cases = [
       "/acme/missing",
       "/acme/widgets/issues/404",
@@ -1384,7 +1389,7 @@ describe("error pages carry the status they claim", () => {
 
 describe("leaving the sign-in page", () => {
   test("the sign-in card offers a way back to the homepage", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const page = await app.request("/login");
     const markup = await page.text();
 
@@ -1396,7 +1401,7 @@ describe("leaving the sign-in page", () => {
   });
 
   test("the device page can be cancelled, signed in or not", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const anonymous = await (await app.request("/login/device")).text();
     expect(anonymous).toContain("cancel");
 
@@ -1415,7 +1420,7 @@ describe("leaving the sign-in page", () => {
 
 describe("a typed address", () => {
   test("/{login} is the profile, and a group with the same key does not shadow it", async () => {
-    const { app, store } = fixture();
+    const { app, store } = await fixture();
 
     // A person's landing page is their profile: /octocat and /users/octocat are the
     // same answer, which is the address people actually type.
@@ -1427,7 +1432,7 @@ describe("a typed address", () => {
 
     // Groups are derived from claims, so a group and a person can share a key. The
     // group lives under /groups; the typed address stays the person.
-    store.groups.put(
+    await store.groups.put(
       {
         id: "octocat",
         key: "octocat",
@@ -1445,7 +1450,7 @@ describe("a typed address", () => {
 
 describe("the footer", () => {
   test("links the six things a person looks for, and the destination pages answer", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const home = await (await app.request("/")).text();
 
     expect(home).toContain('aria-label="Site"');
@@ -1472,7 +1477,7 @@ describe("the footer", () => {
 });
 
 describe("header and creation entry points", () => {
-  async function signIn(app: ReturnType<typeof fixture>["app"], groups = "korrekt:acme:write") {
+  async function signIn(app: Awaited<ReturnType<typeof fixture>>["app"], groups = "korrekt:acme:write") {
     const login = await app.request("/login", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -1483,7 +1488,7 @@ describe("header and creation entry points", () => {
   }
 
   test("the header offers a menu of things to create, not one link", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const cookie = await signIn(app);
     const markup = await (await app.request("/", { headers: { cookie } })).text();
 
@@ -1497,7 +1502,7 @@ describe("header and creation entry points", () => {
   });
 
   test("new issue lists only repositories the viewer may write to", async () => {
-    const { app, request } = fixture();
+    const { app, request } = await fixture();
     const cookie = await signIn(app);
 
     const page = await app.request("/new/issue", { headers: { cookie } });
@@ -1518,14 +1523,14 @@ describe("header and creation entry points", () => {
   });
 
   test("new issue needs a session", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const anonymous = await app.request("/new/issue", { redirect: "manual" });
     expect(anonymous.status).toBe(303);
     expect(anonymous.headers.get("location")).toBe("/login");
   });
 
   test("new group is a page, and only an administrator gets the form", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const admin = await signIn(app, "korrekt:admin");
     const form = await (await app.request("/groups/new", { headers: { cookie: admin } })).text();
     expect(form).toContain("Create group");
@@ -1545,7 +1550,7 @@ describe("header and creation entry points", () => {
 
 describe("labels and issue editing in the browser", () => {
   test("creates, edits and deletes a label, and edits an issue", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
 
     const login = await app.request("/login", {
       method: "POST",
@@ -1644,7 +1649,7 @@ describe("labels and issue editing in the browser", () => {
   });
 
   test("a signed-out visitor cannot see the label controls", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const page = await app.request("/acme/widgets/labels");
     const markup = await page.text();
     expect(page.status).toBe(200);
@@ -1655,7 +1660,7 @@ describe("labels and issue editing in the browser", () => {
 
 describe("OAuth device flow", () => {
   test("a device code is pending until a signed-in person approves it", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
 
     const started = await app.request("/login/device/code", {
       method: "POST",
@@ -1725,7 +1730,7 @@ describe("OAuth device flow", () => {
   });
 
   test("an unknown code, a wrong user code and a bad grant type all fail closed", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
 
     const wrongGrant = await app.request("/login/oauth/access_token", {
       method: "POST",
@@ -1770,7 +1775,7 @@ describe("OAuth device flow", () => {
   });
 
   test("the verification page asks a signed-out visitor to sign in first", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const page = await app.request("/login/device");
     expect(page.status).toBe(200);
     const markup = await page.text();
@@ -1781,10 +1786,10 @@ describe("OAuth device flow", () => {
 
 describe("requested reviewers", () => {
   test("a request shows until the reviewer answers it", async () => {
-    const { app, request, store } = fixture();
+    const { app, request, store } = await fixture();
     const repo = store.repo("acme/widgets");
 
-    repo.pulls.put(
+    await repo.pulls.put(
       {
         id: "1",
         version: 1,
@@ -1841,8 +1846,8 @@ describe("requested reviewers", () => {
   });
 
   test("a team request must name a real team", async () => {
-    const { request, store } = fixture();
-    store.repo("acme/widgets").pulls.put(
+    const { request, store } = await fixture();
+    await store.repo("acme/widgets").pulls.put(
       {
         id: "1",
         version: 1,
@@ -1875,7 +1880,7 @@ describe("requested reviewers", () => {
 });
 
 describe("project settings", () => {
-  async function signIn(app: ReturnType<typeof fixture>["app"]) {
+  async function signIn(app: Awaited<ReturnType<typeof fixture>>["app"]) {
     const response = await app.request("/login", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -1889,7 +1894,7 @@ describe("project settings", () => {
     return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
   }
 
-  async function signInReadOnly(app: ReturnType<typeof fixture>["app"]) {
+  async function signInReadOnly(app: Awaited<ReturnType<typeof fixture>>["app"]) {
     const response = await app.request("/login", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -1904,7 +1909,7 @@ describe("project settings", () => {
   }
 
   test("a reader is neither offered settings nor able to open them", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const cookie = await signInReadOnly(app);
 
     const page = await app.request("/acme/widgets", { headers: { cookie } });
@@ -1917,14 +1922,14 @@ describe("project settings", () => {
   });
 
   test("the old settings URL points at the general section", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const response = await app.request("/acme/widgets/settings", { redirect: "manual" });
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("/acme/widgets/settings/general");
   });
 
   test("general shows the facts and archives the repository", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const cookie = await signIn(app);
 
     const page = await app.request("/acme/widgets/settings/general", {
@@ -1949,7 +1954,7 @@ describe("project settings", () => {
   });
 
   test("deleting needs the repository name typed out", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const cookie = await signIn(app);
 
     const refused = await app.request("/acme/widgets/settings/delete", {
@@ -1973,7 +1978,7 @@ describe("project settings", () => {
 
 describe("issue board filters", () => {
   test("filters by reporter, assignee and no assignee", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const base = "/api/v3/repos/acme/widgets";
 
     await request(`${base}/issues`, {
@@ -2000,7 +2005,7 @@ describe("issue board filters", () => {
   });
 
   test("sorts by comments when asked", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const base = "/api/v3/repos/acme/widgets";
 
     const first = await json<{ number: number }>(
@@ -2030,7 +2035,7 @@ describe("issue board filters", () => {
 
 describe("milestones in the browser", () => {
   test("creates, lists, filters and closes a milestone", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
 
     const login = await app.request("/login", {
       method: "POST",
@@ -2099,7 +2104,7 @@ describe("GraphQL issues", () => {
   const repoNodeId = new TextEncoder().encode("Repositoryacme/widgets").toBase64();
 
   test("creates, lists, comments on and closes an issue", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
 
     const created = await request("/graphql", {
       method: "POST",
@@ -2171,7 +2176,7 @@ describe("GraphQL issues", () => {
   });
 
   test("answers an issueOrPullRequest lookup with the comment fields gh view asks for", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
 
     const created = await request("/graphql", {
       method: "POST",
@@ -2219,7 +2224,7 @@ describe("audit log", () => {
   }
 
   test("records a repository creation and lists it for an admin", async () => {
-    const { request, app } = fixture();
+    const { request, app } = await fixture();
 
     const created = await request("/api/v3/orgs/acme/repos", {
       method: "POST",
@@ -2245,7 +2250,7 @@ describe("audit log", () => {
   });
 
   test("records protection changes, reviews and merges", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const protection = await request("/api/v3/repos/acme/widgets/branches/main/protection", {
       method: "PUT",
       headers: { "content-type": "application/json" },
@@ -2261,13 +2266,13 @@ describe("audit log", () => {
   });
 
   test("refuses the instance log to anyone who is not an admin", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const response = await request("/api/v3/admin/audit");
     expect(response.status).toBe(404);
   });
 
   test("exports the filtered view as CSV", async () => {
-    const { request, app } = fixture();
+    const { request, app } = await fixture();
     await request("/api/v3/orgs/acme/repos", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -2286,7 +2291,7 @@ describe("audit log", () => {
   });
 
   test("scopes a group's log to that group and its repositories", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     await request("/api/v3/orgs/acme/teams", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -2312,7 +2317,7 @@ describe("audit log", () => {
   });
 
   test("shows the log in the browser for an admin, and hides the group log from outsiders", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const signIn = async (login: string, groups: string) => {
       const response = await app.request("/login", {
         method: "POST",
@@ -2370,7 +2375,7 @@ describe("group membership (D36)", () => {
   }
 
   async function createGroup(
-    request: ReturnType<typeof fixture>["request"],
+    request: Awaited<ReturnType<typeof fixture>>["request"],
     key = "acme",
   ): Promise<void> {
     const created = await request(`/api/v3/orgs/${key}`, {
@@ -2382,7 +2387,7 @@ describe("group membership (D36)", () => {
   }
 
   test("a Korrekt-managed group grants access from its roster, with no claims at all", async () => {
-    const { request, deps, app, store } = fixture();
+    const { request, deps, app, store } = await fixture();
     deps.membershipDefault = "korrekt";
     await createGroup(request);
 
@@ -2421,14 +2426,14 @@ describe("group membership (D36)", () => {
     });
     expect(refused.status).toBe(403);
 
-    const roster = store.groups.get("acme");
+    const roster = await store.groups.get("acme");
     expect(roster?.membershipSource).toBe("korrekt");
     expect(roster?.members).toEqual(["alice", "octocat"]);
     expect(roster?.admins).toEqual(["octocat"]);
   });
 
   test("switching a group to the identity provider hands access back to claims", async () => {
-    const { request, deps, app } = fixture();
+    const { request, deps, app } = await fixture();
     deps.membershipDefault = "korrekt";
     await createGroup(request);
     await request("/api/v3/orgs/acme/memberships/alice", {
@@ -2467,12 +2472,10 @@ describe("group membership (D36)", () => {
   });
 
   test("an IdP-managed group refuses roster edits with an explanation", async () => {
-    const { request, store } = fixture();
+    const { request, store } = await fixture();
     await createGroup(request);
-    store.groups.put(
-      { ...store.groups.get("acme")!, membershipSource: "idp", version: 2 },
-      1,
-    );
+    const group = (await store.groups.get("acme"))!;
+    await store.groups.put({ ...group, membershipSource: "idp", version: 2 }, 1);
 
     const refused = await request("/api/v3/orgs/acme/memberships/alice", {
       method: "PUT",
@@ -2484,7 +2487,7 @@ describe("group membership (D36)", () => {
   });
 
   test("a Korrekt-managed group always keeps one admin", async () => {
-    const { request, deps } = fixture();
+    const { request, deps } = await fixture();
     deps.membershipDefault = "korrekt";
     await createGroup(request);
 
@@ -2496,7 +2499,7 @@ describe("group membership (D36)", () => {
   });
 
   test("membership changes are audited", async () => {
-    const { request, deps, app } = fixture();
+    const { request, deps, app } = await fixture();
     deps.membershipDefault = "korrekt";
     await createGroup(request);
     await request("/api/v3/orgs/acme/memberships/alice", {
@@ -2524,7 +2527,7 @@ describe("group membership (D36)", () => {
 
 describe("gh gaps: delete, lock, refs, topics, commit search", () => {
   test("deletes an issue and the comments that belonged to it", async () => {
-    const { request, store } = fixture();
+    const { request, store } = await fixture();
     const created = await request("/api/v3/repos/acme/widgets/issues", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -2536,21 +2539,21 @@ describe("gh gaps: delete, lock, refs, topics, commit search", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ body: "a comment" }),
     });
-    expect(store.repo("acme/widgets").comments.list()).toHaveLength(1);
+    expect(await store.repo("acme/widgets").comments.list()).toHaveLength(1);
 
     const deleted = await request(`/api/v3/repos/acme/widgets/issues/${issue.number}`, {
       method: "DELETE",
     });
     expect(deleted.status).toBe(204);
-    expect(store.repo("acme/widgets").issues.list()).toHaveLength(0);
-    expect(store.repo("acme/widgets").comments.list()).toHaveLength(0);
+    expect(await store.repo("acme/widgets").issues.list()).toHaveLength(0);
+    expect(await store.repo("acme/widgets").comments.list()).toHaveLength(0);
 
     const missing = await request(`/api/v3/repos/acme/widgets/issues/${issue.number}`);
     expect(missing.status).toBe(404);
   });
 
   test("locks and unlocks an issue, and locks a pull request through the same route", async () => {
-    const { request, store } = fixture();
+    const { request, store } = await fixture();
     const created = await request("/api/v3/repos/acme/widgets/issues", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -2575,7 +2578,7 @@ describe("gh gaps: delete, lock, refs, topics, commit search", () => {
     expect(unlocked.status).toBe(204);
 
     // A pull request number reached through the issue route, as `gh pr lock` does it.
-    store.repo("acme/widgets").pulls.put(
+    await store.repo("acme/widgets").pulls.put(
       {
         id: "p-1",
         version: 1,
@@ -2600,11 +2603,11 @@ describe("gh gaps: delete, lock, refs, topics, commit search", () => {
       body: JSON.stringify({}),
     });
     expect(pullLock.status).toBe(204);
-    expect(store.repo("acme/widgets").pulls.get("p-1")?.locked).toBe(true);
+    expect((await store.repo("acme/widgets").pulls.get("p-1"))?.locked).toBe(true);
   });
 
   test("creates a ref and reports Enroute's refusal as the answer", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const created = await request("/api/v3/repos/acme/widgets/git/refs", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -2624,7 +2627,7 @@ describe("gh gaps: delete, lock, refs, topics, commit search", () => {
   });
 
   test("stores topics and a homepage, and refuses a bad topic by name", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const stored = await request("/api/v3/repos/acme/widgets/topics", {
       method: "PUT",
       headers: { "content-type": "application/json" },
@@ -2652,7 +2655,7 @@ describe("gh gaps: delete, lock, refs, topics, commit search", () => {
   });
 
   test("searches commit messages for gh search commits", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const found = await request("/api/v3/search/commits?q=Initial");
     expect(found.status).toBe(200);
     const body = await json(found);
@@ -2667,8 +2670,8 @@ describe("gh gaps: delete, lock, refs, topics, commit search", () => {
 
 describe("checks and statuses (D38)", () => {
   test("a runner reports a check, the commit reports it back, and gh-shaped JSON comes out", async () => {
-    const { request, app, store } = fixture();
-    store.repo("acme/widgets").pulls.put(
+    const { request, app, store } = await fixture();
+    await store.repo("acme/widgets").pulls.put(
       {
         id: "1",
         version: 1,
@@ -2761,7 +2764,7 @@ describe("checks and statuses (D38)", () => {
   });
 
   test("statuses combine, and a completed check without a conclusion is refused", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const first = await request(`/api/v3/repos/acme/widgets/statuses/${COMMIT}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -2789,10 +2792,10 @@ describe("checks and statuses (D38)", () => {
   });
 
   test("a required check that has not passed blocks the merge, and passes it once reported", async () => {
-    const { request, store } = fixture();
+    const { request, store } = await fixture();
 
     // A pull request whose head equals its base, so only the checks decide.
-    store.repo("acme/widgets").pulls.put(
+    await store.repo("acme/widgets").pulls.put(
       {
         id: "1",
         version: 1,
@@ -2851,7 +2854,7 @@ describe("checks and statuses (D38)", () => {
 });
 
 describe("group-wide issue board", () => {
-  async function signIn(app: ReturnType<typeof fixture>["app"], login: string, groups: string) {
+  async function signIn(app: Awaited<ReturnType<typeof fixture>>["app"], login: string, groups: string) {
     const response = await app.request("/login", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -2862,7 +2865,7 @@ describe("group-wide issue board", () => {
   }
 
   test("shows issues from every repository in the group, with a repository column", async () => {
-    const { app, request, store, deps } = fixture();
+    const { app, request, store, deps } = await fixture();
     const cookie = await signIn(app, "octocat", "korrekt:admin,korrekt:acme:write");
 
     // A second repository in the same group, with its own issue.
@@ -2912,7 +2915,7 @@ describe("group-wide issue board", () => {
     expect(assignedHtml).not.toContain("Gadgets are slow");
 
     // Pull requests are not issues, even though the REST issue list carries both.
-    store.repo("acme/gadgets").pulls.put(
+    await store.repo("acme/gadgets").pulls.put(
       {
         id: "9",
         version: 1,
@@ -2937,7 +2940,7 @@ describe("group-wide issue board", () => {
 });
 
 describe("profile and account depth", () => {
-  async function signIn(app: ReturnType<typeof fixture>["app"], login: string, groups = "") {
+  async function signIn(app: Awaited<ReturnType<typeof fixture>>["app"], login: string, groups = "") {
     const response = await app.request("/login", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -2948,7 +2951,7 @@ describe("profile and account depth", () => {
   }
 
   test("accepts a PNG avatar, serves it with a hash, and refuses SVG", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const cookie = await signIn(app, "octocat", "korrekt:admin");
 
     const form = new FormData();
@@ -3000,7 +3003,7 @@ describe("profile and account depth", () => {
   });
 
   test("adds an address, verifies it by token and makes it primary", async () => {
-    const { app, deps } = fixture();
+    const { app, deps } = await fixture();
     deps.mailFrom = "korrekt@localhost";
     const cookie = await signIn(app, "octocat");
 
@@ -3011,7 +3014,7 @@ describe("profile and account depth", () => {
     });
     expect(added.status).toBe(201);
 
-    const record = deps.store.users.get("octocat")!;
+    const record = (await deps.store.users.get("octocat"))!;
     const token = record.emails?.[0]?.token;
     expect(token).toBeDefined();
     // Unverified addresses cannot be primary.
@@ -3027,7 +3030,7 @@ describe("profile and account depth", () => {
       redirect: "manual",
     });
     expect(verified.status).toBe(303);
-    expect(deps.store.users.get("octocat")?.emails?.[0]).toMatchObject({
+    expect((await deps.store.users.get("octocat"))?.emails?.[0]).toMatchObject({
       verified: true,
       primary: true,
     });
@@ -3041,7 +3044,7 @@ describe("profile and account depth", () => {
   });
 
   test("signing out everywhere revokes the other session immediately", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const first = await signIn(app, "octocat");
     const second = await signIn(app, "octocat");
 
@@ -3066,7 +3069,7 @@ describe("profile and account depth", () => {
   });
 
   test("follows and unfollows, with real counters", async () => {
-    const { app, request } = fixture();
+    const { app, request } = await fixture();
     const cookie = await signIn(app, "octocat");
 
     const followed = await app.request("/api/v3/user/following/dana", {
@@ -3091,7 +3094,7 @@ describe("profile and account depth", () => {
   });
 
   test("exports the account and refuses deletion while it is a group's only admin", async () => {
-    const { app, deps } = fixture();
+    const { app, deps } = await fixture();
     deps.membershipDefault = "korrekt";
     const cookie = await signIn(app, "octocat", "korrekt:admin");
 
@@ -3120,7 +3123,7 @@ describe("profile and account depth", () => {
 
 describe("advertised repository URLs answer", () => {
   test("contributors_url answers the authors the commit log proves", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const repository = await json(await request("/api/v3/repos/acme/widgets"));
     expect(repository.contributors_url).toBe(
       "http://api.github.localhost/repos/acme/widgets/contributors",
@@ -3141,7 +3144,7 @@ describe("advertised repository URLs answer", () => {
 
 describe("check suites (D38)", () => {
   test("the suites for a commit are the runs for that commit, under one id", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     for (const name of ["build", "test"]) {
       const created = await request("/api/v3/repos/acme/widgets/check-runs", {
         method: "POST",
@@ -3189,7 +3192,7 @@ describe("check suites (D38)", () => {
   });
 
   test("a commit with nothing reported has no suite and no runs", async () => {
-    const { request } = fixture();
+    const { request } = await fixture();
     const suites = await json(
       await request(`/api/v3/repos/acme/widgets/commits/${COMMIT}/check-suites`),
     );
@@ -3215,22 +3218,25 @@ describe("notification repository visibility", () => {
   }
 
   test("private follows the repository record instead of a constant", async () => {
-    const { request, store } = fixture();
-    store.notifications.put(thread("acme/widgets", "n-1"), 0);
+    const { request, store } = await fixture();
+    await store.notifications.put(thread("acme/widgets", "n-1"), 0);
 
     const listed = await json(await request("/api/v3/notifications"));
     expect(listed[0].repository.private).toBe(false);
 
-    const meta = store.repositories.get("acme/widgets")!;
-    store.repositories.put({ ...meta, private: true, version: meta.version + 1 }, meta.version);
+    const meta = (await store.repositories.get("acme/widgets"))!;
+    await store.repositories.put(
+      { ...meta, private: true, version: meta.version + 1 },
+      meta.version,
+    );
 
     const after = await json(await request("/api/v3/notifications"));
     expect(after[0].repository.private).toBe(true);
   });
 
   test("a thread whose repository record is gone does not claim privacy", async () => {
-    const { request, store } = fixture();
-    store.notifications.put(thread("acme/gone", "n-2"), 0);
+    const { request, store } = await fixture();
+    await store.notifications.put(thread("acme/gone", "n-2"), 0);
 
     const listed = await json(await request("/api/v3/notifications"));
     expect(listed[0].repository.private).toBe(false);

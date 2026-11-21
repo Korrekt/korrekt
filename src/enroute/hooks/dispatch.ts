@@ -10,9 +10,9 @@ import {
 } from "./codec";
 
 export interface PolicyDeps {
-  protections: (repoKey: string) => ProtectionRecord[];
+  protections: (repoKey: string) => ProtectionRecord[] | Promise<ProtectionRecord[]>;
   /** The branch a first push may create without a pull request. */
-  defaultBranch?: (repoKey: string) => string | undefined;
+  defaultBranch?: (repoKey: string) => string | undefined | Promise<string | undefined>;
   publicUrl: string;
 }
 
@@ -75,11 +75,11 @@ function judge(
  * Logging lives here rather than in the route so that the decoded call, which
  * is what policy sees, is what gets logged.
  */
-export function dispatchHook(call: HookCall, deps: DispatchDeps): Uint8Array {
+export async function dispatchHook(call: HookCall, deps: DispatchDeps): Promise<Uint8Array> {
   switch (call.kind) {
     case "authorize":
       log.info("authorize", { repo: call.repoPath, access: call.access });
-      return decideAuthorize(call, deps.authorize, deps.now);
+      return await decideAuthorize(call, deps.authorize, deps.now);
 
     case "visible_refs": {
       log.info("visible_refs", {
@@ -109,7 +109,7 @@ export function dispatchHook(call: HookCall, deps: DispatchDeps): Uint8Array {
         return new Uint8Array(0);
       }
 
-      const rules = deps.policy.protections(call.repoKey);
+      const rules = await deps.policy.protections(call.repoKey);
       return encodePreReceiveResponse(
         call.commands.map((command) => ({
           refname: command.refname,
@@ -128,7 +128,7 @@ export function dispatchHook(call: HookCall, deps: DispatchDeps): Uint8Array {
       if (!deps.policy) return encodePostReceiveResponse([]);
 
       const branches = deps.policy.defaultBranch
-        ? deps.policy.defaultBranch(call.repoKey)
+        ? await deps.policy.defaultBranch(call.repoKey)
         : undefined;
       const messages = call.commands
         .filter(

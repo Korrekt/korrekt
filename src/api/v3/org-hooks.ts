@@ -96,18 +96,22 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
    * admin's decision. The access object is the one resolved for this request (D36), not a
    * second opinion built from claims.
    */
-  const canManage = (c: ApiContext, group: string): boolean =>
-    isGroupAdmin(accessOf(c), group);
+  const canManage = async (c: ApiContext, group: string): Promise<boolean> =>
+    isGroupAdmin(await accessOf(c), group);
 
-  const find = (group: string, id: string): GroupWebhookRecord | undefined =>
-    deps.store.groupWebhooks.list().find((hook) => hook.group === group && hook.id === id);
+  const find = async (
+    group: string,
+    id: string,
+  ): Promise<GroupWebhookRecord | undefined> =>
+    (await deps.store.groupWebhooks.list()).find(
+      (hook) => hook.group === group && hook.id === id,
+    );
 
-  api.get("/orgs/:org/hooks", (c) => {
+  api.get("/orgs/:org/hooks", async (c) => {
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!canManage(c, group)) return apiError(c, 403, "Forbidden");
+    if (!(await canManage(c, group))) return apiError(c, 403, "Forbidden");
 
-    const hooks = deps.store.groupWebhooks
-      .list()
+    const hooks = (await deps.store.groupWebhooks.list())
       .filter((hook) => hook.group === group)
       .sort((left, right) => Number(right.id) - Number(left.id));
     const page = pagination(c);
@@ -118,7 +122,7 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.post("/orgs/:org/hooks", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!canManage(c, group)) return apiError(c, 403, "Forbidden");
+    if (!(await canManage(c, group))) return apiError(c, 403, "Forbidden");
     if (!deps.webhooks) return apiError(c, 500, "Webhooks are not configured");
 
     const body = readJson(await c.req.json().catch(() => undefined));
@@ -136,7 +140,9 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const refusal = await deps.webhooks.validateUrl(url);
     if (refusal) return unprocessable(c, refusal);
 
-    const existing = deps.store.groupWebhooks.list().filter((hook) => hook.group === group);
+    const existing = (await deps.store.groupWebhooks.list()).filter(
+      (hook) => hook.group === group,
+    );
     if (existing.length >= MAX_HOOKS) {
       return unprocessable(c, `A group may have at most ${MAX_HOOKS} webhooks.`);
     }
@@ -159,7 +165,7 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       updatedAt: at,
       version: 1,
     };
-    deps.store.groupWebhooks.put(hook, 0);
+    await deps.store.groupWebhooks.put(hook, 0);
     auditRequest(c, deps, {
       action: "webhook.create",
       claims,
@@ -173,8 +179,8 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.patch("/orgs/:org/hooks/:hook_id", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!canManage(c, group)) return apiError(c, 403, "Forbidden");
-    const hook = find(group, c.req.param("hook_id") ?? "");
+    if (!(await canManage(c, group))) return apiError(c, 403, "Forbidden");
+    const hook = await find(group, c.req.param("hook_id") ?? "");
     if (!hook) return apiError(c, 404, "Not Found");
 
     const body = readJson(await c.req.json().catch(() => undefined));
@@ -209,7 +215,7 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       updatedAt: deps.now(),
       version: hook.version + 1,
     };
-    deps.store.groupWebhooks.put(updated, hook.version);
+    await deps.store.groupWebhooks.put(updated, hook.version);
     auditRequest(c, deps, {
       action: "webhook.update",
       claims,
@@ -220,18 +226,18 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, hookJson(deps, updated));
   });
 
-  api.delete("/orgs/:org/hooks/:hook_id", (c) => {
+  api.delete("/orgs/:org/hooks/:hook_id", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!canManage(c, group)) return apiError(c, 403, "Forbidden");
-    const hook = find(group, c.req.param("hook_id") ?? "");
+    if (!(await canManage(c, group))) return apiError(c, 403, "Forbidden");
+    const hook = await find(group, c.req.param("hook_id") ?? "");
     if (!hook) return apiError(c, 404, "Not Found");
 
-    deps.store.groupWebhooks.delete(hook.id, hook.version);
-    for (const delivery of deps.store.groupWebhookDeliveries.list()) {
+    await deps.store.groupWebhooks.delete(hook.id, hook.version);
+    for (const delivery of await deps.store.groupWebhookDeliveries.list()) {
       if (delivery.webhookId === hook.id) {
         try {
-          deps.store.groupWebhookDeliveries.delete(delivery.id, delivery.version);
+          await deps.store.groupWebhookDeliveries.delete(delivery.id, delivery.version);
         } catch {
           // Already pruned.
         }
@@ -253,14 +259,13 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.post("/orgs/:org/hooks/:hook_id/pings", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!canManage(c, group)) return apiError(c, 403, "Forbidden");
+    if (!(await canManage(c, group))) return apiError(c, 403, "Forbidden");
     if (!deps.webhooks) return apiError(c, 500, "Webhooks are not configured");
 
-    const hook = find(group, c.req.param("hook_id") ?? "");
+    const hook = await find(group, c.req.param("hook_id") ?? "");
     if (!hook) return apiError(c, 404, "Not Found");
 
-    const repos = deps.store.repositories
-      .list()
+    const repos = (await deps.store.repositories.list())
       .filter((meta) => meta.key.split("/")[0] === group)
       .map((meta) => meta.key);
     const sample = repos[0];
@@ -285,14 +290,13 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, { id: delivery.id, status: delivery.ok ? "OK" : "failed" }, 201);
   });
 
-  api.get("/orgs/:org/hooks/:hook_id/deliveries", (c) => {
+  api.get("/orgs/:org/hooks/:hook_id/deliveries", async (c) => {
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!canManage(c, group)) return apiError(c, 403, "Forbidden");
-    const hook = find(group, c.req.param("hook_id") ?? "");
+    if (!(await canManage(c, group))) return apiError(c, 403, "Forbidden");
+    const hook = await find(group, c.req.param("hook_id") ?? "");
     if (!hook) return apiError(c, 404, "Not Found");
 
-    const deliveries = deps.store.groupWebhookDeliveries
-      .list()
+    const deliveries = (await deps.store.groupWebhookDeliveries.list())
       .filter((delivery) => delivery.webhookId === hook.id)
       .sort((left, right) => right.createdAt - left.createdAt);
     return sendJson(

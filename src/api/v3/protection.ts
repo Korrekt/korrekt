@@ -162,7 +162,7 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     if (loaded instanceof Response) return loaded;
     return sendJson(
       c,
-      deps.store.repo(loaded.key).protections.list().map((rule) => ({
+      (await deps.store.repo(loaded.key).protections.list()).map((rule) => ({
         pattern: rule.pattern,
         allow_direct_push: rule.allowDirectPush,
         block_force: rule.blockForce,
@@ -185,13 +185,11 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     const branch = branchFromPath(c);
     const repo = deps.store.repo(loaded.key);
     const refname = `refs/heads/${branch}`;
-    const rule = repo.protections
-      .list()
-      .find((candidate) =>
-        candidate.pattern.endsWith("*")
-          ? refname.startsWith(candidate.pattern.slice(0, -1))
-          : candidate.pattern === refname,
-      );
+    const rule = (await repo.protections.list()).find((candidate) =>
+      candidate.pattern.endsWith("*")
+        ? refname.startsWith(candidate.pattern.slice(0, -1))
+        : candidate.pattern === refname,
+    );
     return sendJson(c, ruleJson(deps, loaded.key, branch, rule));
   });
 
@@ -205,21 +203,21 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
 
     const repo = deps.store.repo(loaded.key);
     const pattern = `refs/heads/${branch}`;
-    const existing = repo.protections.get(pattern);
+    const existing = await repo.protections.get(pattern);
     const rule = applyBody(existing, body);
 
     // A rule naming a team that does not exist would block every merge on this branch
     // (evaluateApprovals fails closed), so refuse it at the door instead of at merge time.
     for (const approval of rule.approvalRules ?? []) {
       for (const team of approval.teams) {
-        if (!deps.store.teams.has(team)) {
+        if (!(await deps.store.teams.has(team))) {
           return unprocessable(c, `No team ${team} exists in this installation.`);
         }
       }
     }
     rule.id = pattern;
     rule.pattern = pattern;
-    repo.protections.put(rule, existing?.version ?? 0);
+    await repo.protections.put(rule, existing?.version ?? 0);
     auditRequest(c, deps, {
       action: "protection.update",
       claims: loaded.claims,
@@ -242,8 +240,8 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     const branch = branchFromPath(c);
     const pattern = `refs/heads/${branch}`;
     const repo = deps.store.repo(loaded.key);
-    const existing = repo.protections.get(pattern);
-    if (existing) repo.protections.delete(existing.id, existing.version);
+    const existing = await repo.protections.get(pattern);
+    if (existing) await repo.protections.delete(existing.id, existing.version);
     auditRequest(c, deps, {
       action: "protection.delete",
       claims: loaded.claims,

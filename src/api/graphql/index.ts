@@ -81,7 +81,7 @@ export function createGraphQLRouter(deps: ApiDeps): Hono<ApiEnv> {
       {
         deps,
         claims: c.get("claims"),
-        access: c.get("access") ?? accessFromClaims(deps.store, c.get("claims")),
+        access: (await c.get("access")) ?? (await accessFromClaims(deps.store, c.get("claims"))),
       },
     );
 

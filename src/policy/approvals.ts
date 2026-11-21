@@ -54,12 +54,12 @@ export function approvedReviewers(input: {
 const plural = (count: number, singular: string, pluralForm: string) =>
   `${count} ${count === 1 ? singular : pluralForm}`;
 
-export function evaluateApprovals(input: {
+export async function evaluateApprovals(input: {
   rule: ProtectionRecord | undefined;
   pull: Approvable;
   reviews: ReviewRecord[];
-  team?: (id: string) => TeamRecord | undefined;
-}): ApprovalEvaluation {
+  team?: (id: string) => TeamRecord | undefined | Promise<TeamRecord | undefined>;
+}): Promise<ApprovalEvaluation> {
   const rule = input.rule;
   const approvers = approvedReviewers({
     pull: input.pull,
@@ -82,7 +82,9 @@ export function evaluateApprovals(input: {
 
   for (const approval of rule?.approvalRules ?? []) {
     const need = Math.max(1, approval.minApprovals);
-    const resolved = approval.teams.map((id) => ({ id, record: input.team?.(id) }));
+    const resolved = await Promise.all(
+      approval.teams.map(async (id) => ({ id, record: await input.team?.(id) })),
+    );
     const missing = resolved.filter((team) => !team.record);
     const names = resolved.map((team) => `@${team.id}`).join(" or ");
 

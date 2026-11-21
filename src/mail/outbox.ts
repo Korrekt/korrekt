@@ -23,7 +23,7 @@ export interface OutboxDeps {
   now: () => number;
 }
 
-export function enqueueMail(
+export async function enqueueMail(
   store: Store,
   input: {
     to: string;
@@ -33,7 +33,7 @@ export function enqueueMail(
     about?: string;
     at: number;
   },
-): OutboxRecord | undefined {
+): Promise<OutboxRecord | undefined> {
   const record: OutboxRecord = {
     id: crypto.randomUUID(),
     version: 1,
@@ -49,7 +49,7 @@ export function enqueueMail(
   };
 
   try {
-    store.outbox.put(record, 0);
+    await store.outbox.put(record, 0);
     metrics.increment("korrekt_mail_queued_total");
     return record;
   } catch (error) {
@@ -70,8 +70,7 @@ export async function drainOutbox(
   limit = 10,
 ): Promise<{ sent: number; retried: number; failed: number }> {
   const now = deps.now();
-  const due = deps.store.outbox
-    .list()
+  const due = (await deps.store.outbox.list())
     .filter((record) => record.status === "queued" && record.nextAttemptAt <= now)
     .sort((left, right) => left.nextAttemptAt - right.nextAttemptAt)
     .slice(0, limit);
@@ -91,7 +90,7 @@ export async function drainOutbox(
     const at = deps.now();
 
     if (result.ok) {
-      deps.store.outbox.put(
+      await deps.store.outbox.put(
         { ...record, attempts, status: "sent", sentAt: at, version: record.version + 1 },
         record.version,
       );
@@ -101,7 +100,7 @@ export async function drainOutbox(
     }
 
     const giveUp = !result.retryable || attempts >= MAX_ATTEMPTS;
-    deps.store.outbox.put(
+    await deps.store.outbox.put(
       {
         ...record,
         attempts,

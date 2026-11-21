@@ -20,9 +20,9 @@ afterEach(() => {
 });
 
 describe("recordAudit", () => {
-  test("stores an immutable record with the actor and target", () => {
+  test("stores an immutable record with the actor and target", async () => {
     const db = store();
-    const record = recordAudit(db, {
+    const record = await recordAudit(db, {
       at: NOW,
       actor: { sub: "user-1", login: "octocat" },
       action: "repo.create",
@@ -34,16 +34,16 @@ describe("recordAudit", () => {
     });
 
     expect(record?.version).toBe(1);
-    expect(db.audit.list()).toHaveLength(1);
-    const stored = db.audit.list()[0]!;
+    expect(await db.audit.list()).toHaveLength(1);
+    const stored = (await db.audit.list())[0]!;
     expect(stored.actor).toEqual({ sub: "user-1", login: "octocat" });
     expect(stored.detail).toEqual({ private: true, default_branch: "main" });
     expect(stored.ip).toBe("203.0.113.7");
   });
 
-  test("refuses to store anything that looks like a credential", () => {
+  test("refuses to store anything that looks like a credential", async () => {
     const db = store();
-    recordAudit(db, {
+    await recordAudit(db, {
       at: NOW,
       action: "token.create",
       detail: {
@@ -57,10 +57,10 @@ describe("recordAudit", () => {
       },
     });
 
-    expect(db.audit.list()[0]!.detail).toEqual({ days: 30, source: "browser" });
+    expect((await db.audit.list())[0]!.detail).toEqual({ days: 30, source: "browser" });
   });
 
-  test("a failed append does not throw", () => {
+  test("a failed append does not throw", async () => {
     const db = store();
     // A collection that cannot take writes is the shape of a full disk.
     const broken = {
@@ -73,29 +73,36 @@ describe("recordAudit", () => {
       },
     } as typeof db;
 
-    expect(() => recordAudit(broken, { at: NOW, action: "repo.delete" })).not.toThrow();
-    expect(recordAudit(broken, { at: NOW, action: "repo.delete" })).toBeUndefined();
+    await expect(
+      recordAudit(broken, { at: NOW, action: "repo.delete" }),
+    ).resolves.toBeUndefined();
+    expect(await recordAudit(broken, { at: NOW, action: "repo.delete" })).toBeUndefined();
   });
 
-  test("caps a detail value rather than storing a paragraph", () => {
+  test("caps a detail value rather than storing a paragraph", async () => {
     const db = store();
-    recordAudit(db, {
+    await recordAudit(db, {
       at: NOW,
       action: "webhook.create",
       detail: { note: "x".repeat(500) },
     });
-    expect(db.audit.list()[0]!.detail?.note).toHaveLength(200);
+    expect((await db.audit.list())[0]!.detail?.note).toHaveLength(200);
   });
 });
 
 describe("selectAudit", () => {
-  const records = [
-    recordAudit(store(), { at: NOW, action: "repo.create", actor: { login: "a" }, scope: "acme/one" })!,
-    recordAudit(store(), { at: NOW + 60, action: "repo.delete", actor: { login: "b" }, scope: "acme/two" })!,
-    recordAudit(store(), { at: NOW + 120, action: "team.create", actor: { login: "a" }, scope: "acme" })!,
-  ];
+  async function seedRecords() {
+    return (
+      await Promise.all([
+        recordAudit(store(), { at: NOW, action: "repo.create", actor: { login: "a" }, scope: "acme/one" }),
+        recordAudit(store(), { at: NOW + 60, action: "repo.delete", actor: { login: "b" }, scope: "acme/two" }),
+        recordAudit(store(), { at: NOW + 120, action: "team.create", actor: { login: "a" }, scope: "acme" }),
+      ])
+    ).map((record) => record!);
+  }
 
-  test("returns newest first", () => {
+  test("returns newest first", async () => {
+    const records = await seedRecords();
     const result = selectAudit(records, {});
     expect(result.records.map((record) => record.action)).toEqual([
       "team.create",
@@ -104,14 +111,16 @@ describe("selectAudit", () => {
     ]);
   });
 
-  test("filters by actor, action and window", () => {
+  test("filters by actor, action and window", async () => {
+    const records = await seedRecords();
     expect(selectAudit(records, { actor: "a" }).total).toBe(2);
     expect(selectAudit(records, { action: "repo.delete" }).total).toBe(1);
     expect(selectAudit(records, { since: NOW + 60 }).total).toBe(2);
     expect(selectAudit(records, { until: NOW + 60 }).total).toBe(2);
   });
 
-  test("paginates and caps the page size", () => {
+  test("paginates and caps the page size", async () => {
+    const records = await seedRecords();
     const first = selectAudit(records, { perPage: 2 });
     expect(first.total).toBe(3);
     expect(first.records).toHaveLength(2);
@@ -121,15 +130,15 @@ describe("selectAudit", () => {
 });
 
 describe("auditCsv", () => {
-  test("writes a header and quotes fields that need it", () => {
-    const record = recordAudit(store(), {
+  test("writes a header and quotes fields that need it", async () => {
+    const record = (await recordAudit(store(), {
       at: NOW,
       action: "repo.create",
       actor: { login: "octo,cat" },
       scope: "acme/x",
       target: 'a "quoted" target',
       detail: { private: true },
-    })!;
+    }))!;
 
     const csv = auditCsv([record]);
     const [header, row] = csv.trim().split("\n");

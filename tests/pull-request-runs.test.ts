@@ -51,11 +51,11 @@ function token(): string {
   );
 }
 
-function fixture(ci: string = CI) {
+async function fixture(ci: string = CI) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-pr-runs-"));
   dirs.push(dir);
   const store = createJsonlStore({ dataDir: dir, lock: false });
-  store.repositories.put(
+  await store.repositories.put(
     {
       id: "acme/widgets",
       key: "acme/widgets",
@@ -161,8 +161,8 @@ function openPull(
 }
 
 /** A branch protection rule that requires the job name the pipeline produces (D38). */
-function requireBuild(repo: RepoStore) {
-  repo.protections.put(
+async function requireBuild(repo: RepoStore) {
+  await repo.protections.put(
     {
       id: "main",
       version: 1,
@@ -197,7 +197,7 @@ async function runJob(
     exit_code: conclusion === "success" ? 0 : 1,
   });
   expect(done.status).toBe(200);
-  expect(repo.jobs.get(leased.job.id)?.status).toBe(conclusion);
+  expect((await repo.jobs.get(leased.job.id))?.status).toBe(conclusion);
   return leased.job;
 }
 
@@ -235,12 +235,12 @@ describe("the pipeline format", () => {
 
 describe("pull request runs", () => {
   test("opening a pull request starts a run on the head sha, and its check gates the merge", async () => {
-    const { request, repo } = fixture();
-    requireBuild(repo());
+    const { request, repo } = await fixture();
+    await requireBuild(repo());
 
     expect((await openPull(request)).status).toBe(201);
 
-    const runs = repo().runs.list();
+    const runs = await repo().runs.list();
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({
       event: "pull_request",
@@ -254,7 +254,7 @@ describe("pull request runs", () => {
       baseRef: "main",
       baseSha: BASE,
     });
-    expect(repo().jobs.list().map((job) => job.sha)).toEqual([HEAD]);
+    expect((await repo().jobs.list()).map((job) => job.sha)).toEqual([HEAD]);
 
     const listed = (await (await request("/repos/acme/widgets/runs")).json()) as {
       runs: Array<Record<string, unknown>>;
@@ -274,9 +274,9 @@ describe("pull request runs", () => {
     // The check is named after the job and lands on the head sha, which is what
     // `gh pr checks 1` reads and what the gate above waits on.
     await runJob(request, repo(), "success");
-    const check = repo()
-      .checkRuns.list()
-      .find((candidate) => candidate.name === "build");
+    const check = (await repo().checkRuns.list()).find(
+      (candidate) => candidate.name === "build",
+    );
     expect(check?.headSha).toBe(HEAD);
     expect(check?.conclusion).toBe("success");
 
@@ -291,7 +291,7 @@ describe("pull request runs", () => {
   // `gh pr create` goes over GraphQL, so the REST route alone would leave every pull
   // request a person actually opens without the check the pipeline declares.
   test("opening a pull request over GraphQL starts the same run", async () => {
-    const { deps } = fixture();
+    const { deps } = await fixture();
     const schema = createGraphQLSchema();
     const result = await graphql({
       schema,
@@ -315,19 +315,19 @@ describe("pull request runs", () => {
     expect(result.errors).toBeUndefined();
 
     const repo = deps.store.repo("acme/widgets");
-    const runs = repo.runs.list();
+    const runs = await repo.runs.list();
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ event: "pull_request", sha: HEAD, status: "queued" });
-    expect(repo.jobs.list().map((job) => job.sha)).toEqual([HEAD]);
+    expect((await repo.jobs.list()).map((job) => job.sha)).toEqual([HEAD]);
   });
 
   test("a push to the head supersedes the run rather than duplicating it", async () => {
-    const { request, repo, pushHead, deps } = fixture();
+    const { request, repo, pushHead, deps } = await fixture();
     expect((await openPull(request)).status).toBe(201);
 
-    const first = repo().runs.list()[0]!;
+    const first = (await repo().runs.list())[0]!;
     // A worker has already claimed the old job when the new commit arrives.
-    const leased = leaseJob(repo(), { runner: "runner-1", leasedBy: "octocat", now: NOW });
+    const leased = await leaseJob(repo(), { runner: "runner-1", leasedBy: "octocat", now: NOW });
     expect(leased?.runId).toBe(first.id);
 
     pushHead(HEAD2);
@@ -335,66 +335,66 @@ describe("pull request runs", () => {
 
     // Synchronize: the record says the head moved, so the diff and the rollup read the
     // commit that is actually being reviewed.
-    expect(repo().pulls.get("1")?.headSha).toBe(HEAD2);
+    expect((await repo().pulls.get("1"))?.headSha).toBe(HEAD2);
 
-    const runs = repo().runs.list().sort((left, right) => left.number - right.number);
+    const runs = (await repo().runs.list()).sort((left, right) => left.number - right.number);
     expect(runs).toHaveLength(2);
     expect(runs[0]!.status).toBe("cancelled");
     const live = runs.filter((run) => run.status === "queued" || run.status === "running");
     expect(live).toHaveLength(1);
     expect(live[0]).toMatchObject({ event: "pull_request", sha: HEAD2, ref: "refs/heads/feature" });
     // The superseded job was settled with it, so it can no longer report over the new run.
-    expect(repo().jobs.get(leased!.id)?.status).toBe("cancelled");
+    expect((await repo().jobs.get(leased!.id))?.status).toBe("cancelled");
   });
 
   test("a push run for the same commit is superseded, and cannot overwrite the newer check", async () => {
-    const { request, repo, deps } = fixture();
+    const { request, repo, deps } = await fixture();
 
     // A push landed before anyone opened the pull request, so it already has a run.
     await createPushTrigger(deps)({ repoKey: "acme/widgets", ref: "refs/heads/feature", after: HEAD });
-    const pushRun = repo().runs.list()[0]!;
+    const pushRun = (await repo().runs.list())[0]!;
     expect(pushRun).toMatchObject({ event: "push", sha: HEAD });
-    const stale = leaseJob(repo(), { runner: "runner-1", leasedBy: "octocat", now: NOW });
+    const stale = await leaseJob(repo(), { runner: "runner-1", leasedBy: "octocat", now: NOW });
     expect(stale?.runId).toBe(pushRun.id);
 
     expect((await openPull(request)).status).toBe(201);
 
-    const runs = repo().runs.list().sort((left, right) => left.number - right.number);
+    const runs = (await repo().runs.list()).sort((left, right) => left.number - right.number);
     expect(runs.map((run) => run.event)).toEqual(["push", "pull_request"]);
     expect(runs[0]!.status).toBe("cancelled");
     expect(runs[1]).toMatchObject({ event: "pull_request", sha: HEAD, status: "queued" });
 
     // The new run writes the check, under the job name, on the head sha.
     await runJob(request, repo(), "success");
-    const check = () =>
-      repo()
-        .checkRuns.list()
-        .find((candidate) => candidate.name === "build" && candidate.headSha === HEAD);
+    const check = async () =>
+      (await repo().checkRuns.list()).find(
+        (candidate) => candidate.name === "build" && candidate.headSha === HEAD,
+      );
 
-    expect(check()?.conclusion).toBe("success");
+    expect((await check())?.conclusion).toBe("success");
 
     // The older run's worker may report late; it must not rewrite the newer result. A
     // cancelled job is settled, and `completeJob` refuses to touch it.
-    const late = completeJob(repo(), {
+    const late = await completeJob(repo(), {
       jobId: stale!.id,
       leasedBy: "octocat",
       conclusion: "failure",
       now: NOW + 10,
     });
     expect(late?.status).toBe("cancelled");
-    expect(check()?.conclusion).toBe("success");
+    expect((await check())?.conclusion).toBe("success");
   });
 
   test("a pipeline that does not declare pull_request starts no run for a pull request", async () => {
     // A push-only pipeline is what most repositories keep, and the default when `on:` is
     // absent: a pull request gets no check, exactly as on GitHub, rather than a run of a
     // pipeline that never claimed the event.
-    const { request, repo } = fixture(
+    const { request, repo } = await fixture(
       ["on: [push]", "jobs:", "  build:", "    steps:", "      - run: bun test"].join("\n"),
     );
 
     expect((await openPull(request)).status).toBe(201);
-    expect(repo().runs.list()).toHaveLength(0);
-    expect(repo().checkRuns.list()).toHaveLength(0);
+    expect(await repo().runs.list()).toHaveLength(0);
+    expect(await repo().checkRuns.list()).toHaveLength(0);
   });
 });

@@ -63,20 +63,20 @@ export function pullCoordinatesOf(run: RunRecord): PullRunCoordinates | undefine
  * jobs, `completeJob` refuses to rewrite a settled job, and the reaper only requeues
  * `running` ones — so the older run cannot overwrite the check the newer one writes.
  */
-function supersedeRuns(
+async function supersedeRuns(
   deps: ApiDeps,
   store: RepoStore,
   input: PullRequestRunInput,
-): RunRecord[] {
+): Promise<RunRecord[]> {
   const ref = `refs/heads/${input.headRef}`;
   const superseded: RunRecord[] = [];
 
-  for (const run of store.runs.list()) {
+  for (const run of await store.runs.list()) {
     if (run.status !== "queued" && run.status !== "running") continue;
     const sameHead = run.event === "pull_request" && run.ref === ref;
     if (run.sha !== input.headSha && !sameHead) continue;
 
-    const outcome = cancelRun(store, {
+    const outcome = await cancelRun(store, {
       runId: run.id,
       now: deps.now(),
       reason: "superseded by a newer run for this pull request",
@@ -126,7 +126,7 @@ export async function startPullRequestRun(
   }
 
   const store = deps.store.repo(input.repoKey);
-  const superseded = supersedeRuns(deps, store, input);
+  const superseded = await supersedeRuns(deps, store, input);
   if (superseded.length > 0) {
     log.info("superseded an older run for this pull request", {
       repo: input.repoKey,
@@ -134,7 +134,7 @@ export async function startPullRequestRun(
     });
   }
 
-  const run = createRun(store, {
+  const run = await createRun(store, {
     repo: input.repoKey,
     sha: input.headSha,
     ref: `refs/heads/${input.headRef}`,
@@ -152,7 +152,10 @@ export async function startPullRequestRun(
     baseRef: input.baseRef,
     baseSha: input.baseSha,
   };
-  store.runs.put({ ...run, pull: coordinates, version: run.version + 1 } as RunRecord, run.version);
+  await store.runs.put(
+    { ...run, pull: coordinates, version: run.version + 1 } as RunRecord,
+    run.version,
+  );
 
   log.info("run queued for a pull request", { repo: input.repoKey, run: run.number });
   return run;
@@ -184,12 +187,17 @@ export function createPullRequestTrigger(
  * that is no longer there. Compare-and-set in a small loop because the merge queue and the
  * review routes write the same record.
  */
-function moveHead(store: RepoStore, pullId: string, headSha: string, now: number): void {
+async function moveHead(
+  store: RepoStore,
+  pullId: string,
+  headSha: string,
+  now: number,
+): Promise<void> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const current = store.pulls.get(pullId);
+    const current = await store.pulls.get(pullId);
     if (!current || current.headSha === headSha) return;
     try {
-      store.pulls.put(
+      await store.pulls.put(
         { ...current, headSha, updatedAt: now, version: current.version + 1 },
         current.version,
       );
@@ -209,13 +217,18 @@ function moveHead(store: RepoStore, pullId: string, headSha: string, now: number
  * wrong place reports under a check name nobody merges on. Moving the head is still
  * required, or the pull points at a commit that no longer exists on the branch.
  */
-function moveForeignHeads(deps: ApiDeps, repoKey: string, branch: string, headSha: string): void {
-  for (const meta of deps.store.repositories.list()) {
+async function moveForeignHeads(
+  deps: ApiDeps,
+  repoKey: string,
+  branch: string,
+  headSha: string,
+): Promise<void> {
+  for (const meta of await deps.store.repositories.list()) {
     if (meta.key === repoKey) continue;
     const other = deps.store.repo(meta.key);
-    for (const pull of other.pulls.list()) {
+    for (const pull of await other.pulls.list()) {
       if (pull.state !== "open" || pull.headRepo !== repoKey || pull.headRef !== branch) continue;
-      moveHead(other, pull.id, headSha, deps.now());
+      await moveHead(other, pull.id, headSha, deps.now());
     }
   }
 }
@@ -243,18 +256,18 @@ export function createPushTrigger(deps: ApiDeps): (input: PushTriggerInput) => P
       // A pull request in another repository can name this one's branch as its head. Those
       // heads move here, and the pull lives over there, so the scan is across repositories
       // rather than inside this one.
-      moveForeignHeads(deps, input.repoKey, branch, input.after);
+      await moveForeignHeads(deps, input.repoKey, branch, input.after);
 
-      const pull = store.pulls
-        .list()
-        .find((candidate) => candidate.state === "open" && candidate.headRef === branch);
+      const pull = (await store.pulls.list()).find(
+        (candidate) => candidate.state === "open" && candidate.headRef === branch,
+      );
 
       // A branch with an open pull request is tested as that pull request, once: two runs of
       // one pipeline on one commit report under the same check names and race to overwrite
       // each other, and the pull request is the thing a reviewer gates on. This is also
       // where `synchronize` happens — a push is the only way a head branch moves.
       if (pull && found.pipeline.builds?.pull_request === BUILD_TARGETS.pull_request) {
-        moveHead(store, pull.id, input.after, deps.now());
+        await moveHead(store, pull.id, input.after, deps.now());
         await startPullRequestRun(deps, {
           repoKey: input.repoKey,
           number: pull.number,
@@ -274,7 +287,7 @@ export function createPushTrigger(deps: ApiDeps): (input: PushTriggerInput) => P
         return;
       }
 
-      const run = createRun(store, {
+      const run = await createRun(store, {
         repo: input.repoKey,
         sha: input.after,
         ref: input.ref,

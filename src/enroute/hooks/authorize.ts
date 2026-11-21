@@ -43,9 +43,9 @@ export interface AuthorizeDeps {
   /** False until the registry has loaded at least once. */
   registryReady?: () => boolean;
   /** Revoked `jti`s (D24). */
-  isRevoked?: (jti: string) => boolean;
+  isRevoked?: (jti: string) => boolean | Promise<boolean>;
   /** Whether the repository is public, which makes reads anonymous (D31). */
-  isPublic?: (repoKey: string) => boolean;
+  isPublic?: (repoKey: string) => boolean | Promise<boolean>;
   /**
    * The upstream a repository mirrors, when it mirrors one (D44).
    *
@@ -54,7 +54,7 @@ export interface AuthorizeDeps {
    * letting the push land is the difference between a refusal and a silently deleted
    * commit.
    */
-  mirrorUpstream?: (repoKey: string) => string | undefined;
+  mirrorUpstream?: (repoKey: string) => string | undefined | Promise<string | undefined>;
   /**
    * Resolves a token's claims into group roles (D36). Without it this falls back to the
    * claims alone, which is what a hook-only test wants and what a Korrekt-managed group
@@ -62,14 +62,15 @@ export interface AuthorizeDeps {
    */
   accessFor?: (claims: { login: string; groups: string[] }) =>
     | { writes: Set<string>; reads: Set<string>; admin: boolean }
-    | undefined;
+    | undefined
+    | Promise<{ writes: Set<string>; reads: Set<string>; admin: boolean } | undefined>;
 }
 
-export function decideAuthorize(
+export async function decideAuthorize(
   call: AuthorizeCall,
   deps: AuthorizeDeps,
   now: number,
-): Uint8Array {
+): Promise<Uint8Array> {
   const repoKey = repoKeyFromPath(call.repoPath);
 
   const secret = deps.tokenSecret;
@@ -91,13 +92,13 @@ export function decideAuthorize(
     if (deps.repoExists && !deps.repoExists(repoKey)) {
       return encodeAuthorizeDenied({ denial: "DENIAL_NOT_FOUND" });
     }
-    if (call.access === "ACCESS_READ" && deps.isPublic?.(repoKey)) {
+    if (call.access === "ACCESS_READ" && (await deps.isPublic?.(repoKey))) {
       return encodeAuthorizeGranted({ repoKey, actor: "anonymous" });
     }
     return unauthorised(HELP);
   }
 
-  const result = verifyToken(token, secret, now, { isRevoked: deps.isRevoked });
+  const result = await verifyToken(token, secret, now, { isRevoked: deps.isRevoked });
   if (!result.ok) {
     // Logged, never returned: which check failed is not the caller's business.
     log.warn("authorize token rejected", { reason: result.reason, repo: call.repoPath });
@@ -135,7 +136,8 @@ export function decideAuthorize(
     return encodeAuthorizeGranted({ repoKey, actor: result.claims.sub });
   }
 
-  const upstream = call.access === "ACCESS_WRITE" ? deps.mirrorUpstream?.(repoKey) : undefined;
+  const upstream =
+    call.access === "ACCESS_WRITE" ? await deps.mirrorUpstream?.(repoKey) : undefined;
   if (upstream) {
     // The copy lives with the mirror, so the hook and the API cannot explain the same
     // refusal two different ways (D44).
@@ -145,7 +147,8 @@ export function decideAuthorize(
     });
   }
 
-  if (!mayAccess(result.claims.groups, repoKey, call.access, deps.accessFor?.(result.claims))) {
+  const access = await deps.accessFor?.(result.claims);
+  if (!mayAccess(result.claims.groups, repoKey, call.access, access)) {
     return encodeAuthorizeDenied({ denial: "DENIAL_FORBIDDEN" });
   }
 

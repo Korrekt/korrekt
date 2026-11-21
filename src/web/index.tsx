@@ -7,7 +7,13 @@ import { jsxRenderer } from "hono/jsx-renderer";
 import { canRead, canWrite, type ApiDeps, type ApiEnv } from "../api/v3/helpers";
 import { isValidRefName } from "../api/v3/git-data";
 import { isGroupAdmin as isGroupAdminAccess } from "../api/v3/teams";
-import { accessFromClaims, canRead as canReadAccess, isAdmin as isAdminAccess, type Access } from "../policy/access";
+import {
+  accessFromClaims,
+  canRead as canReadAccess,
+  isAdmin as isAdminAccess,
+  NO_ACCESS,
+  type Access,
+} from "../policy/access";
 import { ANONYMOUS_CLAIMS } from "../auth/authenticate";
 import {
   DEVICE_CODE_INTERVAL_SECONDS,
@@ -140,7 +146,7 @@ const THEME_COOKIE = "korrekt_theme";
  * Audit an action that only exists in the browser (D36): sign-in, sign-out, token
  * minting, device approval. Everything else is recorded by the API route both UIs share.
  */
-function auditWeb(
+async function auditWeb(
   c: WebContext,
   deps: WebDeps,
   input: {
@@ -150,11 +156,11 @@ function auditWeb(
     target?: string;
     detail?: Record<string, unknown>;
   },
-): void {
+): Promise<void> {
   const header = (name: string) => c.req.header(name);
   const ip = clientIp({ get: header });
   const userAgent = clientUserAgent({ get: header });
-  recordAudit(deps.deps.store, {
+  await recordAudit(deps.deps.store, {
     at: deps.now(),
     actor: input.claims ? { sub: input.claims.sub, login: input.claims.login } : null,
     action: input.action,
@@ -376,6 +382,17 @@ export function createWeb(deps: WebDeps): Hono {
    * asks the same question. Keyed on the request, so nothing outlives it.
    */
   const claimsByRequest = new WeakMap<Request, SessionClaims | undefined>();
+  /**
+   * The viewer's avatar hash, read by the session middleware rather than the renderer.
+   * The contract is asynchronous and a JSX renderer is not, so the shell reads what the
+   * middleware already fetched instead of querying the store itself.
+   */
+  const avatarByRequest = new WeakMap<Request, string>();
+  /**
+   * The resolved access, for the same reason: the shell asks whether the viewer is an
+   * administrator, and its renderer cannot await the policy lookup.
+   */
+  const accessByRequest = new WeakMap<Request, Access>();
 
   function stateCookie(value: string, maxAge: number): string {
     return [
@@ -401,24 +418,18 @@ export function createWeb(deps: WebDeps): Hono {
       (props, c) => {
         const theme = cookieValue(c.req.header("cookie"), THEME_COOKIE);
         const url = new URL(c.req.url);
-        // The store read is synchronous, so the shell can show the same face the pages do.
-        // It is also the one lookup the shell cannot fail on: a route with no store
-        // behind it must still render a page.
-        const avatar = props.viewer
-          ? deps.deps.store?.avatars?.get(props.viewer.login.toLowerCase())
-          : undefined;
-        // The renderer runs inside the route, so this is the answer the route already
-        // computed; without the cache it would be a second cryptographic verify per page.
-        const claims = claimsByRequest.get(c.req.raw);
+        // Cached by the middleware, where awaiting is legal: a route with no store behind
+        // it must still render a page, so a failed read simply means no avatar.
+        const viewerAvatar = props.viewer ? avatarByRequest.get(c.req.raw) : undefined;
         return (
           <Layout
             {...props}
             theme={theme === "light" || theme === "dark" ? theme : undefined}
             next={`${url.pathname}${url.search}`}
-            viewerAvatar={avatar?.hash}
+            viewerAvatar={viewerAvatar}
             // Only an instance administrator is offered the section, so nobody is shown a
             // door that opens onto a 403.
-            admin={isAdminAccess(accessFromClaims(deps.deps.store, claims))}
+            admin={isAdminAccess(accessByRequest.get(c.req.raw) ?? NO_ACCESS)}
             current={url.pathname}
             cssVersion={cssVersion}
             docsUrl={deps.docsUrl}
@@ -443,7 +454,24 @@ export function createWeb(deps: WebDeps): Hono {
   // Read the session before any route runs, so the shell can answer "who is this, and are
   // they an administrator" without every route passing it down.
   web.use("*", async (c, next) => {
-    await sessionClaims(c);
+    const claims = await sessionClaims(c);
+    // Only a page the shell renders needs these; asset and avatar responses never do.
+    const path = new URL(c.req.url).pathname;
+    if (!path.startsWith("/assets/") && !path.startsWith("/avatars/")) {
+      try {
+        accessByRequest.set(c.req.raw, await accessFromClaims(deps.deps.store, claims));
+      } catch {
+        // A page must still render when the policy cannot be read; it just shows no door.
+      }
+      if (claims) {
+        try {
+          const avatar = await deps.deps.store.avatars.get(claims.login.toLowerCase());
+          if (avatar) avatarByRequest.set(c.req.raw, avatar.hash);
+        } catch {
+          // The shell showing the generated face is better than a page that will not render.
+        }
+      }
+    }
     await next();
   });
 
@@ -496,14 +524,14 @@ export function createWeb(deps: WebDeps): Hono {
     if (!renewed) return;
 
     try {
-      const previous = store.sessions.get(claims.jti);
+      const previous = await store.sessions.get(claims.jti);
       if (previous) {
-        store.sessions.put(
+        await store.sessions.put(
           { ...previous, endedAt: now, version: previous.version + 1 },
           previous.version,
         );
       }
-      store.sessions.put(
+      await store.sessions.put(
         {
           id: renewed.claims.jti,
           version: 1,
@@ -515,8 +543,8 @@ export function createWeb(deps: WebDeps): Hono {
         },
         0,
       );
-      if (!store.revocations.has(claims.jti)) {
-        store.revocations.put(
+      if (!(await store.revocations.has(claims.jti))) {
+        await store.revocations.put(
           {
             id: claims.jti,
             sub: claims.sub,
@@ -825,7 +853,7 @@ export function createWeb(deps: WebDeps): Hono {
     if (!token) return undefined;
 
     try {
-      deps.deps.store.sessions.put(
+      await deps.deps.store.sessions.put(
         {
           id: jti,
           version: 1,
@@ -952,8 +980,8 @@ export function createWeb(deps: WebDeps): Hono {
 
     c.header("Set-Cookie", deps.session.cookie(token));
     c.header("Set-Cookie", stateCookie("", 0), { append: true });
-    notePerson(identity.login, identity.name, identity.email);
-    auditWeb(c, deps, {
+    await notePerson(identity.login, identity.name, identity.email);
+    await auditWeb(c, deps, {
       action: "session.login",
       claims: { sub: identity.sub, login: identity.login },
       detail: { method: "oidc", groups: identity.groups.length },
@@ -966,12 +994,12 @@ export function createWeb(deps: WebDeps): Hono {
    * picker, an audit actor and a notification recipient all need one (D36). An existing
    * profile is never touched — the person's own edits win over whatever the IdP says.
    */
-  function notePerson(login: string, name?: string, email?: string): void {
+  async function notePerson(login: string, name?: string, email?: string): Promise<void> {
     // Some tests mount the web layer without a store; a profile row is never worth a 500.
     const users = deps.deps?.store?.users;
-    if (!login || !users || users.has(login)) return;
+    if (!login || !users || (await users.has(login))) return;
     try {
-      users.put(
+      await users.put(
         {
           id: login,
           version: 1,
@@ -1021,12 +1049,12 @@ export function createWeb(deps: WebDeps): Hono {
     }
 
     c.header("Set-Cookie", deps.session.cookie(token));
-    notePerson(
+    await notePerson(
       login,
       String(form.name ?? "").trim() || undefined,
       String(form.email ?? "").trim() || undefined,
     );
-    auditWeb(c, deps, {
+    await auditWeb(c, deps, {
       action: "session.login",
       claims: { sub: String(form.sub ?? "").trim() || login, login },
       detail: { method: "development", groups: groups.length },
@@ -1055,11 +1083,11 @@ export function createWeb(deps: WebDeps): Hono {
     }
   };
 
-  function pruneDeviceCodes(): void {
+  async function pruneDeviceCodes(): Promise<void> {
     const cutoff = deps.now() - 3_600;
-    for (const record of deps.deps.store.deviceCodes.list()) {
+    for (const record of await deps.deps.store.deviceCodes.list()) {
       if (record.expiresAt < cutoff) {
-        deps.deps.store.deviceCodes.delete(record.id, record.version);
+        await deps.deps.store.deviceCodes.delete(record.id, record.version);
       }
     }
   }
@@ -1073,7 +1101,7 @@ export function createWeb(deps: WebDeps): Hono {
     }
 
     const body = await readDeviceBody(c);
-    pruneDeviceCodes();
+    await pruneDeviceCodes();
 
     const now = deps.now();
     const record: DeviceCodeRecord = {
@@ -1088,7 +1116,7 @@ export function createWeb(deps: WebDeps): Hono {
       interval: DEVICE_CODE_INTERVAL_SECONDS,
       createdAt: now,
     };
-    deps.deps.store.deviceCodes.put(record, 0);
+    await deps.deps.store.deviceCodes.put(record, 0);
 
     return c.json({
       device_code: record.deviceCode,
@@ -1108,9 +1136,9 @@ export function createWeb(deps: WebDeps): Hono {
     }
 
     const code = String(body.device_code ?? "");
-    const record = deps.deps.store.deviceCodes
-      .list()
-      .find((candidate) => candidate.deviceCode === code);
+    const record = (await deps.deps.store.deviceCodes.list()).find(
+      (candidate) => candidate.deviceCode === code,
+    );
     if (!record) return c.json({ error: "invalid_grant" });
     if (record.expiresAt <= deps.now()) return c.json({ error: "expired_token" });
     if (record.status === "denied") return c.json({ error: "access_denied" });
@@ -1151,14 +1179,12 @@ export function createWeb(deps: WebDeps): Hono {
       .map((index) => String(form[`c${index}`] ?? ""))
       .join("");
     const userCode = normaliseUserCode(boxes || String(form.user_code ?? ""));
-    const record = deps.deps.store.deviceCodes
-      .list()
-      .find(
-        (candidate) =>
-          candidate.userCode === userCode &&
-          candidate.status === "pending" &&
-          candidate.expiresAt > deps.now(),
-      );
+    const record = (await deps.deps.store.deviceCodes.list()).find(
+      (candidate) =>
+        candidate.userCode === userCode &&
+        candidate.status === "pending" &&
+        candidate.expiresAt > deps.now(),
+    );
 
     if (!record) {
       return c.render(
@@ -1182,7 +1208,7 @@ export function createWeb(deps: WebDeps): Hono {
       );
     }
 
-    deps.deps.store.deviceCodes.put(
+    await deps.deps.store.deviceCodes.put(
       {
         ...record,
         status: "approved",
@@ -1193,7 +1219,7 @@ export function createWeb(deps: WebDeps): Hono {
       record.version,
     );
 
-    auditWeb(c, deps, {
+    await auditWeb(c, deps, {
       action: "device.approve",
       claims,
       target: record.clientId || "device",
@@ -1208,7 +1234,7 @@ export function createWeb(deps: WebDeps): Hono {
   web.post("/logout", async (c) => {
     const claims = await sessionClaims(c);
     if (claims) {
-      auditWeb(c, deps, {
+      await auditWeb(c, deps, {
         action: "session.logout",
         claims,
         detail: { method: deps.oidc?.enabled ? "oidc" : "browser" },
@@ -1222,15 +1248,15 @@ export function createWeb(deps: WebDeps): Hono {
     if (claims && deps.deps.store) {
       try {
         const store = deps.deps.store;
-        const record = store.sessions.get(claims.jti);
+        const record = await store.sessions.get(claims.jti);
         if (record && record.endedAt === undefined) {
-          store.sessions.put(
+          await store.sessions.put(
             { ...record, endedAt: deps.now(), version: record.version + 1 },
             record.version,
           );
         }
-        if (!store.revocations.has(claims.jti)) {
-          store.revocations.put(
+        if (!(await store.revocations.has(claims.jti))) {
+          await store.revocations.put(
             {
               id: claims.jti,
               sub: claims.sub,
@@ -1271,7 +1297,7 @@ export function createWeb(deps: WebDeps): Hono {
       blog?: string;
       pronouns?: string;
     }>(c, `/users/${login}`);
-    const avatar = deps.deps.store.avatars.get(login);
+    const avatar = await deps.deps.store.avatars.get(login);
     return c.render(
       <SettingsProfilePage
         user={user ?? { login }}
@@ -1332,8 +1358,8 @@ export function createWeb(deps: WebDeps): Hono {
     const file = `${owner.replace(/[^a-z0-9._-]/gi, "_")}-${hash}.${kind.extension}`;
     await Bun.write(join(deps.deps.store.avatarDir(), file), bytes);
 
-    const existing = deps.deps.store.avatars.get(owner);
-    deps.deps.store.avatars.put(
+    const existing = await deps.deps.store.avatars.get(owner);
+    await deps.deps.store.avatars.put(
       {
         id: owner,
         version: (existing?.version ?? 0) + 1,
@@ -1356,7 +1382,7 @@ export function createWeb(deps: WebDeps): Hono {
     const stored = await storeAvatar(login, form.avatar);
     if (!stored.ok) return c.text(`${stored.message}\n`, 422);
 
-    auditWeb(c, deps, {
+    await auditWeb(c, deps, {
       action: "profile.avatar",
       claims: { sub: login, login },
       target: login,
@@ -1370,7 +1396,7 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const group = (c.req.param("group") ?? "").toLowerCase();
-    if (!isGroupAdminClaims(accessOf(await groupClaims(c)), group)) {
+    if (!isGroupAdminClaims(await accessOf(await groupClaims(c)), group)) {
       return c.text("Only a group admin can change the group's avatar.\n", 403);
     }
 
@@ -1378,7 +1404,7 @@ export function createWeb(deps: WebDeps): Hono {
     const stored = await storeAvatar(group, form.avatar);
     if (!stored.ok) return c.text(`${stored.message}\n`, 422);
 
-    auditWeb(c, deps, {
+    await auditWeb(c, deps, {
       action: "group.update",
       claims: { sub: login, login },
       scope: group,
@@ -1391,8 +1417,8 @@ export function createWeb(deps: WebDeps): Hono {
   web.post("/settings/avatar/delete", async (c) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
-    const existing = deps.deps.store.avatars.get(login);
-    if (existing) deps.deps.store.avatars.delete(existing.id, existing.version);
+    const existing = await deps.deps.store.avatars.get(login);
+    if (existing) await deps.deps.store.avatars.delete(existing.id, existing.version);
     return c.redirect("/settings/profile?status=saved", 303);
   });
 
@@ -1444,7 +1470,7 @@ export function createWeb(deps: WebDeps): Hono {
     if (!login) return c.redirect("/login", 303);
     const token = c.req.query("token") ?? "";
 
-    const record = deps.deps.store.users.get(login);
+    const record = await deps.deps.store.users.get(login);
     const emails = (record?.emails ?? []).map((entry) => ({ ...entry }));
     const target = emails.find((entry) => entry.token && entry.token === token);
     if (!record || !target) {
@@ -1458,11 +1484,11 @@ export function createWeb(deps: WebDeps): Hono {
     delete target.token;
     if (!emails.some((entry) => entry.primary)) target.primary = true;
 
-    deps.deps.store.users.put(
+    await deps.deps.store.users.put(
       { ...record, emails, version: record.version + 1, updatedAt: deps.now() },
       record.version,
     );
-    auditWeb(c, deps, {
+    await auditWeb(c, deps, {
       action: "email.verify",
       claims: { sub: login, login },
       target: target.address,
@@ -1479,17 +1505,17 @@ export function createWeb(deps: WebDeps): Hono {
     if (!claims) return c.redirect("/login", 303);
 
     const mine = (login: string) => login === claims.login;
-    const profile = deps.deps.store.users.get(claims.login);
+    const profile = await deps.deps.store.users.get(claims.login);
     const repositories: Array<Record<string, unknown>> = [];
     const issues: Array<Record<string, unknown>> = [];
     const pulls: Array<Record<string, unknown>> = [];
 
-    for (const meta of deps.deps.store.repositories.list()) {
+    for (const meta of await deps.deps.store.repositories.list()) {
       if (meta.createdBy.login === claims.login) {
         repositories.push({ key: meta.key, description: meta.description, private: meta.private });
       }
       const repo = deps.deps.store.repo(meta.key);
-      for (const issue of repo.issues.list()) {
+      for (const issue of await repo.issues.list()) {
         if (!mine(issue.author.login)) continue;
         issues.push({
           repo: meta.key,
@@ -1500,7 +1526,7 @@ export function createWeb(deps: WebDeps): Hono {
           createdAt: issue.createdAt,
         });
       }
-      for (const pull of repo.pulls.list()) {
+      for (const pull of await repo.pulls.list()) {
         if (!mine(pull.author.login)) continue;
         pulls.push({
           repo: meta.key,
@@ -1545,12 +1571,10 @@ export function createWeb(deps: WebDeps): Hono {
       return c.text(`Type ${claims.login} to confirm.\n`, 422);
     }
 
-    const blocking = deps.deps.store.groups
-      .list()
-      .filter((group) => {
-        const source = group.membershipSource === "korrekt";
-        return source && (group.admins ?? []).includes(claims.login) && (group.admins ?? []).length === 1;
-      });
+    const blocking = (await deps.deps.store.groups.list()).filter((group) => {
+      const source = group.membershipSource === "korrekt";
+      return source && (group.admins ?? []).includes(claims.login) && (group.admins ?? []).length === 1;
+    });
     if (blocking.length > 0) {
       return c.text(
         `Add another admin to ${blocking.map((group) => group.key).join(", ")} first.\n`,
@@ -1558,24 +1582,24 @@ export function createWeb(deps: WebDeps): Hono {
       );
     }
 
-    const record = deps.deps.store.users.get(claims.login);
-    if (record) deps.deps.store.users.delete(record.id, record.version);
-    for (const edge of deps.deps.store.follows.list()) {
+    const record = await deps.deps.store.users.get(claims.login);
+    if (record) await deps.deps.store.users.delete(record.id, record.version);
+    for (const edge of await deps.deps.store.follows.list()) {
       if (edge.follower === claims.login || edge.followee === claims.login) {
-        deps.deps.store.follows.delete(edge.id, edge.version);
+        await deps.deps.store.follows.delete(edge.id, edge.version);
       }
     }
-    const avatar = deps.deps.store.avatars.get(claims.login);
-    if (avatar) deps.deps.store.avatars.delete(avatar.id, avatar.version);
+    const avatar = await deps.deps.store.avatars.get(claims.login);
+    if (avatar) await deps.deps.store.avatars.delete(avatar.id, avatar.version);
 
-    for (const session of deps.deps.store.sessions.list()) {
+    for (const session of await deps.deps.store.sessions.list()) {
       if (session.login !== claims.login || session.endedAt !== undefined) continue;
-      deps.deps.store.sessions.put(
+      await deps.deps.store.sessions.put(
         { ...session, endedAt: deps.now(), version: session.version + 1 },
         session.version,
       );
-      if (!deps.deps.store.revocations.has(session.id)) {
-        deps.deps.store.revocations.put(
+      if (!(await deps.deps.store.revocations.has(session.id))) {
+        await deps.deps.store.revocations.put(
           {
             id: session.id,
             sub: claims.sub,
@@ -1589,7 +1613,7 @@ export function createWeb(deps: WebDeps): Hono {
       }
     }
 
-    auditWeb(c, deps, { action: "profile.delete", claims, target: claims.login });
+    await auditWeb(c, deps, { action: "profile.delete", claims, target: claims.login });
     c.header("Set-Cookie", deps.session.clearCookie());
     return c.redirect("/", 303);
   });
@@ -1609,13 +1633,15 @@ export function createWeb(deps: WebDeps): Hono {
     const claims = await sessionClaims(c);
     if (!claims) return c.redirect("/login", 303);
 
-    const active = deps.deps.store.sessions
-      .list()
+    const revoked = new Set(
+      (await deps.deps.store.revocations.list()).map((record) => record.id),
+    );
+    const active = (await deps.deps.store.sessions.list())
       .filter(
         (record) =>
           record.login === claims.login &&
           record.endedAt === undefined &&
-          !deps.deps.store.revocations.has(record.id),
+          !revoked.has(record.id),
       )
       .sort((left, right) => right.lastSeenAt - left.lastSeenAt);
 
@@ -1643,11 +1669,11 @@ export function createWeb(deps: WebDeps): Hono {
     const claims = await sessionClaims(c);
     if (!claims) return c.redirect("/login", 303);
 
-    for (const record of deps.deps.store.sessions.list()) {
+    for (const record of await deps.deps.store.sessions.list()) {
       if (record.login !== claims.login || record.endedAt !== undefined) continue;
       try {
-        if (!deps.deps.store.revocations.has(record.id)) {
-          deps.deps.store.revocations.put(
+        if (!(await deps.deps.store.revocations.has(record.id))) {
+          await deps.deps.store.revocations.put(
             {
               id: record.id,
               sub: claims.sub,
@@ -1659,7 +1685,7 @@ export function createWeb(deps: WebDeps): Hono {
             0,
           );
         }
-        deps.deps.store.sessions.put(
+        await deps.deps.store.sessions.put(
           { ...record, endedAt: deps.now(), version: record.version + 1 },
           record.version,
         );
@@ -1668,7 +1694,7 @@ export function createWeb(deps: WebDeps): Hono {
       }
     }
 
-    auditWeb(c, deps, {
+    await auditWeb(c, deps, {
       action: "session.revoke",
       claims,
       target: claims.login,
@@ -1707,7 +1733,7 @@ export function createWeb(deps: WebDeps): Hono {
 
     // Send the link through the transport from D37. Without a relay the address is added
     // unverified and the page says it cannot be proven here.
-    const record = deps.deps.store.users.get(login);
+    const record = await deps.deps.store.users.get(login);
     const pending = (record?.emails ?? []).find(
       (entry) => entry.address === address && entry.token,
     );
@@ -1721,7 +1747,7 @@ export function createWeb(deps: WebDeps): Hono {
         about: "email verification",
         at: deps.now(),
       });
-      auditWeb(c, deps, {
+      await auditWeb(c, deps, {
         action: "email.add",
         claims: { sub: login, login },
         target: address,
@@ -1820,7 +1846,7 @@ export function createWeb(deps: WebDeps): Hono {
     const token = mintAccessToken(claims, days);
     if (!token) return c.text("KORREKT_TOKEN_SECRET is not configured\n", 500);
 
-    auditWeb(c, deps, {
+    await auditWeb(c, deps, {
       action: "token.create",
       claims,
       target: claims.login,
@@ -1839,12 +1865,12 @@ export function createWeb(deps: WebDeps): Hono {
 
     const form = await c.req.parseBody();
     const token = String(form.token ?? "").trim();
-    const result = verifyToken(token, deps.tokenSecret, deps.now());
+    const result = await verifyToken(token, deps.tokenSecret, deps.now());
 
     let flash = "That token could not be verified.";
     if (result.ok && result.claims.jti) {
       try {
-        deps.deps.store.revocations.put(
+        await deps.deps.store.revocations.put(
           {
             id: result.claims.jti,
             sub: result.claims.sub,
@@ -1855,7 +1881,7 @@ export function createWeb(deps: WebDeps): Hono {
           0,
         );
         flash = "Token revoked.";
-        auditWeb(c, deps, {
+        await auditWeb(c, deps, {
           action: "token.revoke",
           claims,
           target: result.claims.sub,
@@ -1899,7 +1925,7 @@ export function createWeb(deps: WebDeps): Hono {
 
   web.get("/avatars/:login", async (c) => {
     const login = c.req.param("login");
-    const stored = deps.deps.store.avatars.get(login);
+    const stored = await deps.deps.store.avatars.get(login);
 
     if (stored) {
       const file = Bun.file(join(deps.deps.store.avatarDir(), stored.file));
@@ -1948,7 +1974,7 @@ export function createWeb(deps: WebDeps): Hono {
 
   web.get("/groups/new", async (c) => {
     const login = await viewer(c);
-    const canCreate = isAdminClaims(accessOf(await groupClaims(c)));
+    const canCreate = isAdminClaims(await accessOf(await groupClaims(c)));
     if (!login && !canCreate) return c.redirect("/login", 303);
     return c.render(<NewGroupPage canCreate={canCreate} login={login} />, {
       title: "New group",
@@ -2076,17 +2102,21 @@ export function createWeb(deps: WebDeps): Hono {
 
     for (const repoKey of repos) {
       const repo = deps.deps.store.repo(repoKey);
-      const labels = new Map(repo.labels.list().map((label) => [label.name, label.color]));
-      const milestones = new Map(repo.milestones.list().map((item) => [item.number, item.title]));
-      const comments = repo.comments.list();
+      const labels = new Map(
+        (await repo.labels.list()).map((label) => [label.name, label.color]),
+      );
+      const milestones = new Map(
+        (await repo.milestones.list()).map((item) => [item.number, item.title]),
+      );
+      const comments = await repo.comments.list();
       const reviewedBy = new Map<number, string[]>();
-      for (const review of repo.reviews.list()) {
+      for (const review of await repo.reviews.list()) {
         const logins = reviewedBy.get(review.pullNumber) ?? [];
         logins.push(review.author.login);
         reviewedBy.set(review.pullNumber, logins);
       }
       const reviewComments = new Map<number, Array<{ body: string; login: string }>>();
-      for (const comment of repo.reviewComments.list()) {
+      for (const comment of await repo.reviewComments.list()) {
         const bodies = reviewComments.get(comment.pullNumber) ?? [];
         bodies.push({ body: comment.body, login: comment.author.login });
         reviewComments.set(comment.pullNumber, bodies);
@@ -2118,7 +2148,7 @@ export function createWeb(deps: WebDeps): Hono {
 
       const entries =
         kind === "issues"
-          ? repo.issues.list().map((issue) => {
+          ? (await repo.issues.list()).map((issue) => {
               const discussion = thread("issue", issue.number);
               const subject: SearchSubject = {
                 kind: "issue",
@@ -2151,7 +2181,7 @@ export function createWeb(deps: WebDeps): Hono {
                 subject,
               };
             })
-          : repo.pulls.list().map((pull) => {
+          : (await repo.pulls.list()).map((pull) => {
               const discussion = thread("pull", pull.number);
               const subject: SearchSubject = {
                 kind: "pull",
@@ -2562,8 +2592,10 @@ export function createWeb(deps: WebDeps): Hono {
   }
 
   /** Groups are rendered with their avatar version so a new image is not a stale one. */
-  const withAvatar = <T extends { login: string }>(group: T): T & { avatar?: string } => {
-    const avatar = deps.deps.store.avatars.get(group.login.toLowerCase());
+  const withAvatar = async <T extends { login: string }>(
+    group: T,
+  ): Promise<T & { avatar?: string }> => {
+    const avatar = await deps.deps.store.avatars.get(group.login.toLowerCase());
     return avatar ? { ...group, avatar: avatar.hash } : group;
   };
 
@@ -2578,7 +2610,7 @@ export function createWeb(deps: WebDeps): Hono {
 
   // Access is resolved once per page from the session claims and the store, because a
   // Korrekt-managed group's roster can change while a session is still valid (D36).
-  const accessOf = (claims: { login: string; groups: string[] }): Access =>
+  const accessOf = async (claims: { login: string; groups: string[] }): Promise<Access> =>
     accessFromClaims(deps.deps.store, claims);
   const isAdminClaims = (access: Access) => isAdminAccess(access);
   const isGroupAdminClaims = (access: Access, group: string) =>
@@ -2589,14 +2621,16 @@ export function createWeb(deps: WebDeps): Hono {
 
   const loadGroup = async (c: WebContext, group: string) => {
     const org = await apiJson<OrgJson>(c, `/orgs/${group}`);
-    return org ? withAvatar(org) : org;
+    return org ? await withAvatar(org) : org;
   };
 
   web.get("/groups", async (c) => {
     const login = await viewer(c);
     const claims = await groupClaims(c);
-    const groups = ((await apiJson<OrgJson[]>(c, "/user/orgs")) ?? []).map(withAvatar);
-    return c.render(<GroupsPage groups={groups} canCreate={isAdminClaims(accessOf(claims))} />, {
+    const groups = await Promise.all(
+      ((await apiJson<OrgJson[]>(c, "/user/orgs")) ?? []).map(withAvatar),
+    );
+    return c.render(<GroupsPage groups={groups} canCreate={isAdminClaims(await accessOf(claims))} />, {
       title: "Groups",
       viewer: login ? { login } : null,
     });
@@ -2642,7 +2676,7 @@ export function createWeb(deps: WebDeps): Hono {
         group={org}
         teams={teams}
         repos={repos}
-        canAdmin={isGroupAdminClaims(accessOf(claims), group)}
+        canAdmin={isGroupAdminClaims(await accessOf(claims), group)}
         membershipSource={
           source?.membership_source === "korrekt" ? "korrekt" : "idp"
         }
@@ -2741,7 +2775,7 @@ export function createWeb(deps: WebDeps): Hono {
           ...(assignee ? { assignee } : {}),
           ...(label ? { label } : {}),
         }}
-        canWrite={isGroupAdminClaims(accessOf(claims), group)}
+        canWrite={isGroupAdminClaims(await accessOf(claims), group)}
         viewer={login}
       />,
       { title: `${org.name || group} issues`, viewer: login ? { login } : null },
@@ -2759,7 +2793,7 @@ export function createWeb(deps: WebDeps): Hono {
       <GroupTeamsPage
         group={org}
         teams={teams}
-        canAdmin={isGroupAdminClaims(accessOf(claims), group)}
+        canAdmin={isGroupAdminClaims(await accessOf(claims), group)}
       />,
       { title: `${org.name || group} teams`, viewer: login ? { login } : null },
     );
@@ -2793,7 +2827,7 @@ export function createWeb(deps: WebDeps): Hono {
     const team = await apiJson<TeamJson>(c, `/orgs/${group}/teams/${slug}`);
     if (!org || !team) return c.notFound();
     const canManage =
-      isGroupAdminClaims(accessOf(claims), group) || team.maintainers.includes(login ?? "");
+      isGroupAdminClaims(await accessOf(claims), group) || team.maintainers.includes(login ?? "");
     const groupRepos =
       (await apiJson<RepoJson[]>(c, `/users/${group}/repos?per_page=100`))?.map(
         (repo) => repo.full_name,
@@ -2888,7 +2922,7 @@ export function createWeb(deps: WebDeps): Hono {
         c,
         `/orgs/${group}/membership-source`,
       )) ?? { membership_source: "idp", members: [], admins: [] };
-    const canAdmin = isGroupAdminClaims(accessOf(claims), group);
+    const canAdmin = isGroupAdminClaims(await accessOf(claims), group);
 
     // The hooks routes answer 403 to anyone but a group admin; an ordinary member sees the
     // page without the section rather than an error.
@@ -3093,7 +3127,7 @@ export function createWeb(deps: WebDeps): Hono {
     const group = (c.req.param("group") ?? "").toLowerCase();
     const org = await loadGroup(c, group);
     if (!org) return c.notFound();
-    if (!isGroupAdminClaims(accessOf(claims), group)) {
+    if (!isGroupAdminClaims(await accessOf(claims), group)) {
       return fail(c, 403, "Only a group admin can read the audit log.", {
         title: "Audit log",
         viewer: login ? { login } : null,
@@ -3160,15 +3194,13 @@ export function createWeb(deps: WebDeps): Hono {
     let openIssues = 0;
     let openPulls = 0;
     for (const key of deps.deps.registry.keys()) {
-      const meta = deps.deps.store.repositories.get(key);
-      if (!meta || !canReadAccess(accessOf(claims), key, meta)) continue;
+      const meta = await deps.deps.store.repositories.get(key);
+      if (!meta || !canReadAccess(await accessOf(claims), key, meta)) continue;
       if (key.split("/")[0] === target) repositories += 1;
       const bucket = deps.deps.store.repo(key);
-      openIssues += bucket.issues
-        .list()
+      openIssues += (await bucket.issues.list())
         .filter((issue) => issue.author.login === target && issue.state === "open").length;
-      openPulls += bucket.pulls
-        .list()
+      openPulls += (await bucket.pulls.list())
         .filter((pull) => pull.author.login === target && pull.state === "open").length;
     }
 
@@ -3961,7 +3993,7 @@ export function createWeb(deps: WebDeps): Hono {
         repo={repo}
         runs={runs}
         viewer={login}
-        canWrite={canWrite(accessOf(claims), key)}
+        canWrite={canWrite(await accessOf(claims), key)}
         flash={
           c.req.query("status") === "queued"
             ? "Pipeline queued. A runner picks it up when it next polls."
@@ -4034,11 +4066,15 @@ export function createWeb(deps: WebDeps): Hono {
     // The log is read straight off the data volume: the API has no streaming endpoint yet,
     // and a tail is what a person looks at first.
     const store = deps.deps.store.repo(key);
-    const record = store.runs.list().find((candidate) => candidate.number === run.number);
+    const record = (await store.runs.list()).find(
+      (candidate) => candidate.number === run.number,
+    );
     let log = "";
     if (record) {
       const dir = store.runDir(record.id);
-      for (const job of store.jobs.list().filter((candidate) => candidate.runId === record.id)) {
+      for (const job of (await store.jobs.list()).filter(
+        (candidate) => candidate.runId === record.id,
+      )) {
         const file = Bun.file(`${dir}/${job.id}.log`);
         if (!(await file.exists())) continue;
         log += `== ${job.name} ==\n${(await file.text()).slice(-40_000)}\n`;

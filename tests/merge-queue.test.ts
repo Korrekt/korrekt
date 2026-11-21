@@ -31,11 +31,11 @@ function rawTree(): Uint8Array {
   return out;
 }
 
-function fixture() {
+async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-queue-"));
   dirs.push(dir);
   const store = createJsonlStore({ dataDir: dir, lock: false });
-  store.repositories.put(
+  await store.repositories.put(
     {
       id: "acme/widgets",
       key: "acme/widgets",
@@ -140,17 +140,17 @@ function fixture() {
     createdAt: NOW,
     updatedAt: NOW,
   };
-  store.repo("acme/widgets").pulls.put(pull, 0);
+  await store.repo("acme/widgets").pulls.put(pull, 0);
   return { deps, store, pull, calls: () => createCalls };
 }
 
 describe("merge queue", () => {
   test("merges a queued pull request once", async () => {
-    const { deps, store, pull, calls } = fixture();
+    const { deps, store, pull, calls } = await fixture();
     const queue = createMergeQueue({ deps });
     deps.mergeQueue = queue;
 
-    const entry = queue.enqueue("acme/widgets", pull, {
+    const entry = await queue.enqueue("acme/widgets", pull, {
       sub: "user-1",
       login: "octocat",
     });
@@ -158,26 +158,26 @@ describe("merge queue", () => {
 
     for (let attempt = 0; attempt < 50; attempt++) {
       await Bun.sleep(5);
-      if (queue.list("acme/widgets")[0]?.state === "merged") break;
+      if ((await queue.list("acme/widgets"))[0]?.state === "merged") break;
     }
 
-    const done = queue.list("acme/widgets")[0];
+    const done = (await queue.list("acme/widgets"))[0];
     expect(done?.state).toBe("merged");
     expect(done?.mergeCommit).toBe(MERGED);
-    expect(store.repo("acme/widgets").pulls.get("7")?.state).toBe("merged");
+    expect((await store.repo("acme/widgets").pulls.get("7"))?.state).toBe("merged");
     expect(calls()).toBe(1);
     queue.stop();
   });
 
   test("fails instead of merging a head that changed while queued", async () => {
-    const { deps, store, pull, calls } = fixture();
+    const { deps, store, pull, calls } = await fixture();
     const queue = createMergeQueue({ deps });
     deps.mergeQueue = queue;
 
-    queue.enqueue("acme/widgets", pull, { sub: "user-1", login: "octocat" });
-    const current = store.repo("acme/widgets").pulls.get("7");
+    await queue.enqueue("acme/widgets", pull, { sub: "user-1", login: "octocat" });
+    const current = await store.repo("acme/widgets").pulls.get("7");
     if (current) {
-      store.repo("acme/widgets").pulls.put(
+      await store.repo("acme/widgets").pulls.put(
         { ...current, headSha: "9".repeat(40), version: current.version + 1 },
         current.version,
       );
@@ -185,24 +185,24 @@ describe("merge queue", () => {
 
     for (let attempt = 0; attempt < 50; attempt++) {
       await Bun.sleep(5);
-      if (queue.list("acme/widgets")[0]?.state === "failed") break;
+      if ((await queue.list("acme/widgets"))[0]?.state === "failed") break;
     }
 
-    const done = queue.list("acme/widgets")[0];
+    const done = (await queue.list("acme/widgets"))[0];
     expect(done?.state).toBe("failed");
     expect(done?.error).toContain("head branch changed");
-    expect(store.repo("acme/widgets").pulls.get("7")?.state).toBe("open");
+    expect((await store.repo("acme/widgets").pulls.get("7"))?.state).toBe("open");
     expect(calls()).toBe(0);
     queue.stop();
   });
 
-  test("removes an entry before the worker starts", () => {
-    const { deps, store, pull, calls } = fixture();
+  test("removes an entry before the worker starts", async () => {
+    const { deps, store, pull, calls } = await fixture();
     const queue = createMergeQueue({ deps });
-    queue.enqueue("acme/widgets", pull, { sub: "user-1", login: "octocat" });
-    queue.remove("acme/widgets", 7);
-    expect(queue.list("acme/widgets")).toEqual([]);
-    expect(store.repo("acme/widgets").pulls.get("7")?.state).toBe("open");
+    await queue.enqueue("acme/widgets", pull, { sub: "user-1", login: "octocat" });
+    await queue.remove("acme/widgets", 7);
+    expect(await queue.list("acme/widgets")).toEqual([]);
+    expect((await store.repo("acme/widgets").pulls.get("7"))?.state).toBe("open");
     expect(calls()).toBe(0);
     queue.stop();
   });

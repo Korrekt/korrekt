@@ -133,83 +133,88 @@ interface SizeRow {
  * One file per collection, so an operator can see which log is growing. The store reads
  * these names from `src/store/store.ts`; a rename there must move here too.
  */
-function globalRows(deps: ApiDeps, dir: string): SizeRow[] {
+async function globalRows(deps: ApiDeps, dir: string): Promise<SizeRow[]> {
   const store = deps.store;
   return [
-    { name: "repositories", file: "repositories.jsonl", count: store.repositories.list().length },
-    { name: "revocations", file: "revocations.jsonl", count: store.revocations.list().length },
-    { name: "notifications", file: "notifications.jsonl", count: store.notifications.list().length },
-    { name: "users", file: "users.jsonl", count: store.users.list().length },
-    { name: "groups", file: "groups.jsonl", count: store.groups.list().length },
-    { name: "teams", file: "teams.jsonl", count: store.teams.list().length },
-    { name: "deviceCodes", file: "device-codes.jsonl", count: store.deviceCodes.list().length },
-    { name: "audit", file: "audit.jsonl", count: store.audit.list().length },
-    { name: "outbox", file: "outbox.jsonl", count: store.outbox.list().length },
-    { name: "avatars", file: "avatars.jsonl", count: store.avatars.list().length },
-    { name: "sessions", file: "sessions.jsonl", count: store.sessions.list().length },
-    { name: "follows", file: "follows.jsonl", count: store.follows.list().length },
+    { name: "repositories", file: "repositories.jsonl", count: (await store.repositories.list()).length },
+    { name: "revocations", file: "revocations.jsonl", count: (await store.revocations.list()).length },
+    { name: "notifications", file: "notifications.jsonl", count: (await store.notifications.list()).length },
+    { name: "users", file: "users.jsonl", count: (await store.users.list()).length },
+    { name: "groups", file: "groups.jsonl", count: (await store.groups.list()).length },
+    { name: "teams", file: "teams.jsonl", count: (await store.teams.list()).length },
+    { name: "deviceCodes", file: "device-codes.jsonl", count: (await store.deviceCodes.list()).length },
+    { name: "audit", file: "audit.jsonl", count: (await store.audit.list()).length },
+    { name: "outbox", file: "outbox.jsonl", count: (await store.outbox.list()).length },
+    { name: "avatars", file: "avatars.jsonl", count: (await store.avatars.list()).length },
+    { name: "sessions", file: "sessions.jsonl", count: (await store.sessions.list()).length },
+    { name: "follows", file: "follows.jsonl", count: (await store.follows.list()).length },
     {
       name: "groupWebhooks",
       file: "group-webhooks.jsonl",
-      count: store.groupWebhooks.list().length,
+      count: (await store.groupWebhooks.list()).length,
     },
     {
       name: "groupWebhookDeliveries",
       file: "group-webhook-deliveries.jsonl",
-      count: store.groupWebhookDeliveries.list().length,
+      count: (await store.groupWebhookDeliveries.list()).length,
     },
   ].map(({ name, file, count }) => ({ name, count, bytes: fileBytes(join(dir, file)) }));
 }
 
 /** The per-repository buckets `store.repo(key)` holds, aggregated across repositories. */
-const REPO_BUCKETS: Array<{ name: string; file: string; count: (repo: RepoStore) => number }> = [
-  { name: "issues", file: "issues.jsonl", count: (repo) => repo.issues.list().length },
-  { name: "comments", file: "comments.jsonl", count: (repo) => repo.comments.list().length },
-  { name: "pulls", file: "pulls.jsonl", count: (repo) => repo.pulls.list().length },
-  { name: "reviews", file: "reviews.jsonl", count: (repo) => repo.reviews.list().length },
+const REPO_BUCKETS: Array<{ name: string; file: string; count: (repo: RepoStore) => Promise<number> }> = [
+  { name: "issues", file: "issues.jsonl", count: async (repo) => (await repo.issues.list()).length },
+  { name: "comments", file: "comments.jsonl", count: async (repo) => (await repo.comments.list()).length },
+  { name: "pulls", file: "pulls.jsonl", count: async (repo) => (await repo.pulls.list()).length },
+  { name: "reviews", file: "reviews.jsonl", count: async (repo) => (await repo.reviews.list()).length },
   {
     name: "reviewComments",
     file: "review-comments.jsonl",
-    count: (repo) => repo.reviewComments.list().length,
+    count: async (repo) => (await repo.reviewComments.list()).length,
   },
-  { name: "labels", file: "labels.jsonl", count: (repo) => repo.labels.list().length },
-  { name: "milestones", file: "milestones.jsonl", count: (repo) => repo.milestones.list().length },
+  { name: "labels", file: "labels.jsonl", count: async (repo) => (await repo.labels.list()).length },
+  { name: "milestones", file: "milestones.jsonl", count: async (repo) => (await repo.milestones.list()).length },
   {
     name: "protections",
     file: "protections.jsonl",
-    count: (repo) => repo.protections.list().length,
+    count: async (repo) => (await repo.protections.list()).length,
   },
-  { name: "stars", file: "stars.jsonl", count: (repo) => repo.stars.list().length },
-  { name: "watches", file: "watches.jsonl", count: (repo) => repo.watches.list().length },
-  { name: "releases", file: "releases.jsonl", count: (repo) => repo.releases.list().length },
-  { name: "webhooks", file: "webhooks.jsonl", count: (repo) => repo.webhooks.list().length },
+  { name: "stars", file: "stars.jsonl", count: async (repo) => (await repo.stars.list()).length },
+  { name: "watches", file: "watches.jsonl", count: async (repo) => (await repo.watches.list()).length },
+  { name: "releases", file: "releases.jsonl", count: async (repo) => (await repo.releases.list()).length },
+  { name: "webhooks", file: "webhooks.jsonl", count: async (repo) => (await repo.webhooks.list()).length },
   {
     name: "webhookDeliveries",
     file: "webhook-deliveries.jsonl",
-    count: (repo) => repo.webhookDeliveries.list().length,
+    count: async (repo) => (await repo.webhookDeliveries.list()).length,
   },
-  { name: "mergeQueue", file: "merge-queue.jsonl", count: (repo) => repo.mergeQueue.list().length },
-  { name: "checkRuns", file: "check-runs.jsonl", count: (repo) => repo.checkRuns.list().length },
-  { name: "statuses", file: "statuses.jsonl", count: (repo) => repo.statuses.list().length },
-  { name: "runs", file: "runs.jsonl", count: (repo) => repo.runs.list().length },
-  { name: "jobs", file: "jobs.jsonl", count: (repo) => repo.jobs.list().length },
-  { name: "artifacts", file: "artifacts.jsonl", count: (repo) => repo.artifacts.list().length },
-  { name: "counters", file: "counters.jsonl", count: (repo) => repo.counters.list().length },
+  { name: "mergeQueue", file: "merge-queue.jsonl", count: async (repo) => (await repo.mergeQueue.list()).length },
+  { name: "checkRuns", file: "check-runs.jsonl", count: async (repo) => (await repo.checkRuns.list()).length },
+  { name: "statuses", file: "statuses.jsonl", count: async (repo) => (await repo.statuses.list()).length },
+  { name: "runs", file: "runs.jsonl", count: async (repo) => (await repo.runs.list()).length },
+  { name: "jobs", file: "jobs.jsonl", count: async (repo) => (await repo.jobs.list()).length },
+  { name: "artifacts", file: "artifacts.jsonl", count: async (repo) => (await repo.artifacts.list()).length },
+  { name: "counters", file: "counters.jsonl", count: async (repo) => (await repo.counters.list()).length },
 ];
 
-function repoRows(dir: string, repos: RepoStore[]): SizeRow[] {
-  return REPO_BUCKETS.map((bucket) => ({
-    name: `repository.${bucket.name}`,
-    count: repos.reduce((total, repo) => total + bucket.count(repo), 0),
-    bytes: repos.reduce((total, repo) => total + repoFileBytes(dir, repo.key, bucket.file), 0),
-  }));
+async function repoRows(dir: string, repos: RepoStore[]): Promise<SizeRow[]> {
+  return Promise.all(
+    REPO_BUCKETS.map(async (bucket) => {
+      const counts = await Promise.all(repos.map((repo) => bucket.count(repo)));
+      return {
+        name: `repository.${bucket.name}`,
+        count: counts.reduce((total, count) => total + count, 0),
+        bytes: repos.reduce((total, repo) => total + repoFileBytes(dir, repo.key, bucket.file), 0),
+      };
+    }),
+  );
 }
 
 /** Every repository the store knows, opened for reading. One that cannot be opened is
  * skipped rather than failing the whole report over a bad key. */
-function repoStores(deps: ApiDeps): RepoStore[] {
+async function repoStores(deps: ApiDeps): Promise<RepoStore[]> {
   const stores: RepoStore[] = [];
-  for (const meta of deps.store.repositories.list()) {
+  for (const meta of await deps.store.repositories.list()) {
     try {
       stores.push(deps.store.repo(meta.key));
     } catch {
@@ -255,17 +260,17 @@ async function probeEnroute(deps: ApiDeps): Promise<{
 
 export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.use("/admin/*", async (c, next) => {
-    if (!isAdmin(accessOf(c))) {
+    if (!isAdmin(await accessOf(c))) {
       return c.json({ message: "Not Found" }, 404);
     }
     await next();
   });
 
-  api.get("/admin/status", (c) =>
+  api.get("/admin/status", async (c) =>
     sendJson(c, {
-      repositories: deps.store.repositories.list().length,
-      revocations: deps.store.revocations.list().length,
-      notifications: deps.store.notifications.list().length,
+      repositories: (await deps.store.repositories.list()).length,
+      revocations: (await deps.store.revocations.list()).length,
+      notifications: (await deps.store.notifications.list()).length,
       corruption: deps.store.corruption() ?? null,
       registry: {
         ready: deps.registry.ready(),
@@ -277,10 +282,10 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }),
   );
 
-  api.get("/admin/repositories", (c) =>
+  api.get("/admin/repositories", async (c) =>
     sendJson(
       c,
-      deps.store.repositories.list().map((repository) => ({
+      (await deps.store.repositories.list()).map((repository) => ({
         key: repository.key,
         description: repository.description,
         private: repository.private,
@@ -306,10 +311,10 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
    * call, with the same logging, so a run here is not a rehearsal — and it costs nothing
    * when there is nothing to prune.
    */
-  api.post("/admin/maintenance", (c) => {
+  api.post("/admin/maintenance", async (c) => {
     const at = deps.now();
-    const retention = runRetention(deps.store, at, retentionFromEnv());
-    const reap = reapAll(deps.store, { now: at, publicUrl: deps.publicUrl });
+    const retention = await runRetention(deps.store, at, retentionFromEnv());
+    const reap = await reapAll(deps.store, { now: at, publicUrl: deps.publicUrl });
     return sendJson(c, { at, retention, reap });
   });
 
@@ -322,22 +327,22 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/admin/overview", async (c) => {
     const now = deps.now();
     const dir = storeDir(deps);
-    const repos = repoStores(deps);
+    const repos = await repoStores(deps);
 
-    const records = [...globalRows(deps, dir), ...repoRows(dir, repos)].sort(
+    const records = [...(await globalRows(deps, dir)), ...(await repoRows(dir, repos))].sort(
       (left, right) => right.bytes - left.bytes || left.name.localeCompare(right.name),
     );
 
-    const runs = repos.flatMap((repo) => repo.runs.list());
-    const jobs = repos.flatMap((repo) => repo.jobs.list());
-    const artifacts = repos.flatMap((repo) => repo.artifacts.list());
+    const runs = (await Promise.all(repos.map((repo) => repo.runs.list()))).flat();
+    const jobs = (await Promise.all(repos.map((repo) => repo.jobs.list()))).flat();
+    const artifacts = (await Promise.all(repos.map((repo) => repo.artifacts.list()))).flat();
     const withStatus = (items: Array<{ status: string }>, status: string) =>
       items.filter((item) => item.status === status).length;
 
     // The cache, not Enroute itself: a registry that has never loaded reports every
     // stored repository as missing from Git, which is exactly the uncertainty the panel
     // should show rather than hide.
-    const storeKeys = new Set(deps.store.repositories.list().map((meta) => meta.key));
+    const storeKeys = new Set((await deps.store.repositories.list()).map((meta) => meta.key));
     const registryKeys = new Set(deps.registry.keys());
     const missingFromGit = [...storeKeys].filter((key) => !registryKeys.has(key)).sort();
     const missingFromStore = [...registryKeys].filter((key) => !storeKeys.has(key)).sort();
@@ -345,6 +350,18 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const oldestQueued = runs
       .filter((run) => run.status === "queued")
       .sort((left, right) => left.createdAt - right.createdAt)[0];
+
+    const issueCount = (await Promise.all(repos.map((repo) => repo.issues.list()))).reduce(
+      (total, items) => total + items.length,
+      0,
+    );
+    const pullCount = (await Promise.all(repos.map((repo) => repo.pulls.list()))).reduce(
+      (total, items) => total + items.length,
+      0,
+    );
+    const repoWebhookCount = (
+      await Promise.all(repos.map((repo) => repo.webhooks.list()))
+    ).reduce((total, items) => total + items.length, 0);
 
     return sendJson(c, {
       version: deps.ghesVersion,
@@ -369,12 +386,12 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       },
       enroute: await probeEnroute(deps),
       counts: {
-        users: deps.store.users.list().length,
-        groups: deps.store.groups.list().length,
-        teams: deps.store.teams.list().length,
+        users: (await deps.store.users.list()).length,
+        groups: (await deps.store.groups.list()).length,
+        teams: (await deps.store.teams.list()).length,
         repositories: storeKeys.size,
-        issues: repos.reduce((total, repo) => total + repo.issues.list().length, 0),
-        pulls: repos.reduce((total, repo) => total + repo.pulls.list().length, 0),
+        issues: issueCount,
+        pulls: pullCount,
         runs: {
           total: runs.length,
           queued: withStatus(runs, "queued"),
@@ -387,19 +404,17 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
           running: withStatus(jobs, "running"),
           failed: withStatus(jobs, "failure"),
         },
-        notifications: deps.store.notifications.list().length,
+        notifications: (await deps.store.notifications.list()).length,
         // Group webhooks fire for every repository the group owns, so an operator
         // counting "webhooks" means both kinds.
-        webhooks:
-          repos.reduce((total, repo) => total + repo.webhooks.list().length, 0) +
-          deps.store.groupWebhooks.list().length,
-        revocations: deps.store.revocations.list().length,
-        sessions: deps.store.sessions.list().length,
+        webhooks: repoWebhookCount + (await deps.store.groupWebhooks.list()).length,
+        revocations: (await deps.store.revocations.list()).length,
+        sessions: (await deps.store.sessions.list()).length,
         artifacts: {
           count: artifacts.length,
           bytes: artifacts.reduce((total, artifact) => total + artifact.sizeBytes, 0),
         },
-        audit: deps.store.audit.list().length,
+        audit: (await deps.store.audit.list()).length,
       },
       queue: {
         queued: withStatus(jobs, "queued"),
@@ -424,9 +439,9 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
    * login that exists solely as an issue author still owns content, and an admin asking
    * who is here should not have to cross-reference two pages.
    */
-  api.get("/admin/users", (c) => {
+  api.get("/admin/users", async (c) => {
     const store = deps.store;
-    const repos = repoStores(deps);
+    const repos = await repoStores(deps);
 
     const seen = new Map<string, { name?: string; firstSeen: number }>();
     const note = (login: string | undefined, name?: string, at?: number): void => {
@@ -443,44 +458,44 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       if (at !== undefined && at < current.firstSeen) current.firstSeen = at;
     };
 
-    for (const record of store.users.list()) note(record.login, record.displayName);
-    for (const meta of store.repositories.list()) {
+    for (const record of await store.users.list()) note(record.login, record.displayName);
+    for (const meta of await store.repositories.list()) {
       note(meta.createdBy.login, meta.createdBy.name, meta.createdAt);
     }
     for (const repo of repos) {
-      for (const issue of repo.issues.list()) {
+      for (const issue of await repo.issues.list()) {
         note(issue.author.login, issue.author.name, issue.createdAt);
       }
-      for (const pull of repo.pulls.list()) {
+      for (const pull of await repo.pulls.list()) {
         note(pull.author.login, pull.author.name, pull.createdAt);
       }
     }
-    for (const group of store.groups.list()) {
+    for (const group of await store.groups.list()) {
       for (const login of group.members ?? []) note(login);
       for (const login of group.admins ?? []) note(login);
     }
 
     const sessions = new Map<string, number>();
-    for (const session of store.sessions.list()) {
+    for (const session of await store.sessions.list()) {
       sessions.set(session.login, (sessions.get(session.login) ?? 0) + 1);
       note(session.login, undefined, session.createdAt);
     }
 
     const owned = new Map<string, number>();
-    for (const meta of store.repositories.list()) {
+    for (const meta of await store.repositories.list()) {
       const owner = ownerOf(meta.key);
       owned.set(owner, (owned.get(owner) ?? 0) + 1);
     }
 
     const groupsByLogin = new Map<string, string[]>();
-    for (const group of store.groups.list()) {
+    for (const group of await store.groups.list()) {
       for (const login of new Set([...(group.members ?? []), ...(group.admins ?? [])])) {
         groupsByLogin.set(login, [...(groupsByLogin.get(login) ?? []), group.key]);
       }
     }
 
     const teamsByLogin = new Map<string, string[]>();
-    for (const team of store.teams.list()) {
+    for (const team of await store.teams.list()) {
       for (const login of new Set([...team.members, ...team.maintainers])) {
         teamsByLogin.set(login, [
           ...(teamsByLogin.get(login) ?? []),
@@ -489,48 +504,49 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       }
     }
 
-    const users = [...seen.entries()]
-      .map(([login, evidence]) => {
-        const profile = store.users.get(login);
-        const addresses = profile?.emails ?? [];
-        const accountEmailIsListed =
-          profile?.email !== undefined &&
-          addresses.some((address) => address.address === profile.email);
-        // The account-level address is the one the IdP asserted, which is why it counts
-        // as an address even when nobody has verified it through the mail flow.
-        const primary =
-          addresses.find((address) => address.primary) ??
-          (profile?.email && !accountEmailIsListed
-            ? { address: profile.email, verified: false }
-            : undefined);
+    const users = (
+      await Promise.all(
+        [...seen.entries()].map(async ([login, evidence]) => {
+          const profile = await store.users.get(login);
+          const addresses = profile?.emails ?? [];
+          const accountEmailIsListed =
+            profile?.email !== undefined &&
+            addresses.some((address) => address.address === profile.email);
+          // The account-level address is the one the IdP asserted, which is why it counts
+          // as an address even when nobody has verified it through the mail flow.
+          const primary =
+            addresses.find((address) => address.primary) ??
+            (profile?.email && !accountEmailIsListed
+              ? { address: profile.email, verified: false }
+              : undefined);
 
-        return {
-          login,
-          name: profile?.displayName || evidence.name || null,
-          emails: addresses.length + (accountEmailIsListed || !profile?.email ? 0 : 1),
-          primary_email: primary?.address ?? null,
-          verified: primary?.verified ?? false,
-          groups: (groupsByLogin.get(login) ?? []).sort(),
-          teams: (teamsByLogin.get(login) ?? []).sort(),
-          repositories: owned.get(login) ?? 0,
-          sessions: sessions.get(login) ?? 0,
-          // The store keeps no join date. The earliest thing it saw this login do is the
-          // closest honest answer, and null when nothing about them carried a timestamp.
-          created_at: Number.isFinite(evidence.firstSeen) ? iso(evidence.firstSeen) : null,
-          url: apiUrl(deps, `/users/${login}`),
-        };
-      })
-      .sort((left, right) => left.login.localeCompare(right.login));
+          return {
+            login,
+            name: profile?.displayName || evidence.name || null,
+            emails: addresses.length + (accountEmailIsListed || !profile?.email ? 0 : 1),
+            primary_email: primary?.address ?? null,
+            verified: primary?.verified ?? false,
+            groups: (groupsByLogin.get(login) ?? []).sort(),
+            teams: (teamsByLogin.get(login) ?? []).sort(),
+            repositories: owned.get(login) ?? 0,
+            sessions: sessions.get(login) ?? 0,
+            // The store keeps no join date. The earliest thing it saw this login do is the
+            // closest honest answer, and null when nothing about them carried a timestamp.
+            created_at: Number.isFinite(evidence.firstSeen) ? iso(evidence.firstSeen) : null,
+            url: apiUrl(deps, `/users/${login}`),
+          };
+        }),
+      )
+    ).sort((left, right) => left.login.localeCompare(right.login));
 
     return sendJson(c, { total_count: users.length, users });
   });
 
-  api.get("/admin/groups", (c) => {
-    const teams = deps.store.teams.list();
-    const repositories = deps.store.repositories.list();
+  api.get("/admin/groups", async (c) => {
+    const teams = await deps.store.teams.list();
+    const repositories = await deps.store.repositories.list();
 
-    const groups = deps.store.groups
-      .list()
+    const groups = (await deps.store.groups.list())
       .map((group) => ({
         key: group.key,
         name: group.name,
@@ -549,10 +565,10 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, { total_count: groups.length, groups });
   });
 
-  api.get("/admin/revocations", (c) =>
+  api.get("/admin/revocations", async (c) =>
     sendJson(
       c,
-      deps.store.revocations.list().map((revocation) => ({
+      (await deps.store.revocations.list()).map((revocation) => ({
         jti: revocation.id,
         sub: revocation.sub,
         exp: revocation.exp,
@@ -566,10 +582,10 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const body = await readJson(c);
     const jti = typeof body?.jti === "string" ? body.jti.trim() : "";
     if (!body || !jti) return unprocessable(c, "jti is required.");
-    if (deps.store.revocations.has(jti)) {
+    if (await deps.store.revocations.has(jti)) {
       return c.json({ message: "That token is already revoked." }, 409);
     }
-    deps.store.revocations.put(
+    await deps.store.revocations.put(
       {
         id: jti,
         sub: typeof body.sub === "string" ? body.sub : "",
@@ -580,7 +596,7 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       },
       0,
     );
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "admin.revoke",
       claims: c.get("claims"),
       target: jti,
@@ -589,17 +605,17 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, { jti, revoked: true }, 201);
   });
 
-  api.delete("/admin/revocations/:jti", (c) => {
+  api.delete("/admin/revocations/:jti", async (c) => {
     const jti = c.req.param("jti");
-    const record = deps.store.revocations.get(jti);
-    if (record) deps.store.revocations.delete(record.id, record.version);
+    const record = await deps.store.revocations.get(jti);
+    if (record) await deps.store.revocations.delete(record.id, record.version);
     return c.body(null, 204);
   });
 
   // D36: newest first, filtered, and exportable. A record is evidence, so the CSV carries
   // the same fields the JSON does rather than a summary of them.
-  api.get("/admin/audit", (c) => {
-    const result = selectAudit(deps.store.audit.list(), queryFrom(c.req.query()));
+  api.get("/admin/audit", async (c) => {
+    const result = selectAudit(await deps.store.audit.list(), queryFrom(c.req.query()));
     if (c.req.query("format") === "csv") {
       return c.body(auditCsv(result.records), 200, {
         "content-type": "text/csv; charset=utf-8",
@@ -618,18 +634,17 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
    * The mail delivery log (D37). Queued, sent and failed, newest first: an operator asking
    * "did the invitation go out" should not have to read the journal.
    */
-  api.get("/admin/mail", (c) => {
+  api.get("/admin/mail", async (c) => {
     const status = c.req.query("status");
-    const records = deps.store.outbox
-      .list()
+    const records = (await deps.store.outbox.list())
       .filter((record) => !status || record.status === status)
       .sort((left, right) => right.createdAt - left.createdAt)
       .slice(0, 200);
     return sendJson(c, {
       queue: {
-        queued: deps.store.outbox.list().filter((r) => r.status === "queued").length,
-        sent: deps.store.outbox.list().filter((r) => r.status === "sent").length,
-        failed: deps.store.outbox.list().filter((r) => r.status === "failed").length,
+        queued: (await deps.store.outbox.list()).filter((r) => r.status === "queued").length,
+        sent: (await deps.store.outbox.list()).filter((r) => r.status === "sent").length,
+        failed: (await deps.store.outbox.list()).filter((r) => r.status === "failed").length,
       },
       messages: records,
     });

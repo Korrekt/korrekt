@@ -190,7 +190,7 @@ describe("outbox", () => {
     const db = store();
     let now = 1_700_000_000;
 
-    enqueueMail(db, {
+    await enqueueMail(db, {
       to: "octocat@example.com",
       from: "korrekt@localhost",
       subject: "Queued",
@@ -204,7 +204,7 @@ describe("outbox", () => {
     );
     expect(result.sent).toBe(1);
     expect(server.messages).toHaveLength(1);
-    expect(db.outbox.list()[0]).toMatchObject({ status: "sent", attempts: 1 });
+    expect((await db.outbox.list())[0]).toMatchObject({ status: "sent", attempts: 1 });
     now += 1;
   });
 
@@ -212,7 +212,7 @@ describe("outbox", () => {
     const failing = sink({ rejectWith: 451 });
     const db = store();
     const now = 1_700_000_000;
-    enqueueMail(db, {
+    await enqueueMail(db, {
       to: "octocat@example.com",
       from: "korrekt@localhost",
       subject: "Retry me",
@@ -222,7 +222,7 @@ describe("outbox", () => {
 
     const first = await drainOutbox({ store: db, config: configFor(failing.port), now: () => now });
     expect(first.retried).toBe(1);
-    const record = db.outbox.list()[0]!;
+    const record = (await db.outbox.list())[0]!;
     expect(record.status).toBe("queued");
     expect(record.nextAttemptAt).toBeGreaterThan(now);
 
@@ -242,7 +242,7 @@ describe("outbox", () => {
     const failing = sink({ rejectWith: 554 });
     const db = store();
     const now = 1_700_000_000;
-    enqueueMail(db, {
+    await enqueueMail(db, {
       to: "octocat@example.com",
       from: "korrekt@localhost",
       subject: "Never",
@@ -252,15 +252,15 @@ describe("outbox", () => {
 
     const result = await drainOutbox({ store: db, config: configFor(failing.port), now: () => now });
     expect(result.failed).toBe(1);
-    expect(db.outbox.list()[0]!.status).toBe("failed");
+    expect((await db.outbox.list())[0]!.status).toBe("failed");
   });
 });
 
 describe("notification email", () => {
-  const person = (db: ReturnType<typeof store>, extra: Partial<UserRecord>) => {
+  const person = async (db: ReturnType<typeof store>, extra: Partial<UserRecord>) => {
     const id = extra.login ?? "octocat";
-    const existing = db.users.get(id);
-    db.users.put(
+    const existing = await db.users.get(id);
+    await db.users.put(
       {
         id,
         version: (existing?.version ?? 0) + 1,
@@ -272,27 +272,27 @@ describe("notification email", () => {
     );
   };
 
-  test("is off until the person asks for it, and then per reason", () => {
+  test("is off until the person asks for it, and then per reason", async () => {
     const db = store();
-    person(db, { login: "octocat", email: "octocat@example.com" });
-    expect(wantsEmail(db, "octocat", "assign")).toBe(false);
+    await person(db, { login: "octocat", email: "octocat@example.com" });
+    expect(await wantsEmail(db, "octocat", "assign")).toBe(false);
 
-    person(db, {
+    await person(db, {
       login: "octocat",
       email: "octocat@example.com",
       version: 2,
       notificationPrefs: { email: true, events: { mention: false } },
     });
-    expect(wantsEmail(db, "octocat", "assign")).toBe(true);
-    expect(wantsEmail(db, "octocat", "mention")).toBe(false);
+    expect(await wantsEmail(db, "octocat", "assign")).toBe(true);
+    expect(await wantsEmail(db, "octocat", "mention")).toBe(false);
   });
 
-  test("never guesses an address from a login", () => {
+  test("never guesses an address from a login", async () => {
     const db = store();
-    person(db, { login: "octocat", notificationPrefs: { email: true } });
-    expect(wantsEmail(db, "octocat", "assign")).toBe(false);
+    await person(db, { login: "octocat", notificationPrefs: { email: true } });
+    expect(await wantsEmail(db, "octocat", "assign")).toBe(false);
     expect(
-      queueNotificationEmail(
+      await queueNotificationEmail(
         db,
         {
           login: "octocat",
@@ -309,7 +309,7 @@ describe("notification email", () => {
         1_700_000_000,
       ),
     ).toBe(false);
-    expect(db.outbox.list()).toHaveLength(0);
+    expect(await db.outbox.list()).toHaveLength(0);
   });
 
   test("composes a message that names the actor, the subject and how to stop", () => {

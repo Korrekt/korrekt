@@ -46,7 +46,7 @@ function repoAllowed(query: SearchQuery, key: string): boolean {
   return positive.length === 0 || positive.some((value) => value.toLowerCase() === lower);
 }
 
-function issueSearchJson(
+async function issueSearchJson(
   deps: ApiDeps,
   repo: string,
   issue: {
@@ -76,7 +76,7 @@ function issueSearchJson(
     node_id: nodeId(pull ? "PullRequest" : "Issue", `${repo}#${issue.number}`),
     number: issue.number,
     title: issue.title,
-    user: userJson(deps, issue.author.login),
+    user: await userJson(deps, issue.author.login),
     labels: issue.labels.map((name) => ({
       id: numericId(`label:${repo}:${name}`),
       name,
@@ -88,8 +88,8 @@ function issueSearchJson(
     // it merged, and `is:merged` is handled by the query matcher.
     state: issue.state === "open" ? "open" : "closed",
     locked: false,
-    assignee: issue.assignees[0] ? userJson(deps, issue.assignees[0]) : null,
-    assignees: issue.assignees.map((login) => userJson(deps, login)),
+    assignee: issue.assignees[0] ? await userJson(deps, issue.assignees[0]) : null,
+    assignees: await Promise.all(issue.assignees.map((login) => userJson(deps, login))),
     milestone: null,
     comments: commentCount,
     created_at: iso(issue.createdAt),
@@ -172,8 +172,8 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       } catch {
         continue;
       }
-      const meta = metaFor(deps, key, repo, claims);
-      if (!canRead(accessOf(c), key, meta)) continue;
+      const meta = await metaFor(deps, key, repo, claims);
+      if (!canRead(await accessOf(c), key, meta)) continue;
 
       let branch = meta.defaultBranch;
       let branchSha: string | undefined;
@@ -229,7 +229,7 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
           url,
           html_url: htmlUrl(deps, `/${key}/blob/${branch}/${entry.path}#L${line}`),
           git_url: apiUrl(deps, `/repos/${key}/git/blobs/${entry.objectId}`),
-          repository: repositoryJson(deps, meta, repo, claims),
+          repository: await repositoryJson(deps, meta, repo, claims),
           score: 1,
           text_matches: [
             {
@@ -299,8 +299,8 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       } catch {
         continue;
       }
-      const meta = metaFor(deps, key, repo, claims);
-      if (!canRead(accessOf(c), key, meta)) continue;
+      const meta = await metaFor(deps, key, repo, claims);
+      if (!canRead(await accessOf(c), key, meta)) continue;
 
       // Walk from the default branch *commit*, which is what ListCommits takes; passing the
       // branch name is a look-alike that fails and would silently produce no results.
@@ -386,8 +386,8 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       } catch {
         continue;
       }
-      const meta = metaFor(deps, key, repo, claims);
-      if (!canRead(accessOf(c), key, meta)) continue;
+      const meta = await metaFor(deps, key, repo, claims);
+      if (!canRead(await accessOf(c), key, meta)) continue;
 
       const subject: SearchSubject = {
         kind: "repository",
@@ -402,7 +402,7 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         updatedAt: meta.updatedAt,
       };
       if (!matchesSearchQuery(query, subject, { viewer: claims.login })) continue;
-      items.push(repositoryJson(deps, meta, repo, claims));
+      items.push(await repositoryJson(deps, meta, repo, claims));
     }
 
     const page = pagination(c);
@@ -414,7 +414,7 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     });
   });
 
-  api.get("/search/issues", (c) => {
+  api.get("/search/issues", async (c) => {
     const claims = c.get("claims");
     const query = parseSearchQuery(c.req.query("q") ?? "");
     const viewer = claims.login;
@@ -422,16 +422,18 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     for (const key of deps.registry.keys()) {
       if (!repoAllowed(query, key)) continue;
-      const meta = deps.store.repositories.get(key);
+      const meta = await deps.store.repositories.get(key);
       // A repository with no metadata is private; search must not disclose it.
-      if (!meta || !canRead(accessOf(c), key, meta)) continue;
+      if (!meta || !canRead(await accessOf(c), key, meta)) continue;
 
       const repo = deps.store.repo(key);
-      const comments = repo.comments.list();
-      const milestones = new Map(repo.milestones.list().map((item) => [item.number, item.title]));
+      const comments = await repo.comments.list();
+      const milestones = new Map(
+        (await repo.milestones.list()).map((item) => [item.number, item.title]),
+      );
 
       const reviewComments = new Map<number, Array<{ body: string; login: string }>>();
-      for (const comment of repo.reviewComments.list()) {
+      for (const comment of await repo.reviewComments.list()) {
         const bodies = reviewComments.get(comment.pullNumber) ?? [];
         bodies.push({ body: comment.body, login: comment.author.login });
         reviewComments.set(comment.pullNumber, bodies);
@@ -459,7 +461,7 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         return { texts, mentions };
       };
 
-      for (const issue of repo.issues.list()) {
+      for (const issue of await repo.issues.list()) {
         const discussion = thread("issue", issue.number);
         const texts = discussion.texts;
         const bodyMentions =
@@ -490,19 +492,19 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         };
         if (!matchesSearchQuery(query, subject, { viewer })) continue;
         matched.push({
-          item: issueSearchJson(deps, key, issue, false, texts.length),
+          item: await issueSearchJson(deps, key, issue, false, texts.length),
           subject,
         });
       }
 
       const reviewedBy = new Map<number, string[]>();
-      for (const review of repo.reviews.list()) {
+      for (const review of await repo.reviews.list()) {
         const logins = reviewedBy.get(review.pullNumber) ?? [];
         logins.push(review.author.login);
         reviewedBy.set(review.pullNumber, logins);
       }
 
-      for (const pull of repo.pulls.list()) {
+      for (const pull of await repo.pulls.list()) {
         const discussion = thread("pull", pull.number);
         const texts = discussion.texts;
         const bodyMentions =
@@ -533,7 +535,7 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         };
         if (!matchesSearchQuery(query, subject, { viewer })) continue;
         matched.push({
-          item: issueSearchJson(
+          item: await issueSearchJson(
             deps,
             key,
             {
@@ -567,25 +569,27 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     });
   });
 
-  api.get("/search/users", (c) => {
+  api.get("/search/users", async (c) => {
     const raw = (c.req.query("q") ?? "").toLowerCase();
     const logins = new Set<string>();
 
     for (const key of deps.registry.keys()) {
-      const meta = deps.store.repositories.get(key);
-      if (!meta || !canRead(accessOf(c), key, meta)) continue;
+      const meta = await deps.store.repositories.get(key);
+      if (!meta || !canRead(await accessOf(c), key, meta)) continue;
       const repo = deps.store.repo(key);
-      for (const issue of repo.issues.list()) {
+      for (const issue of await repo.issues.list()) {
         logins.add(issue.author.login);
         for (const login of issue.assignees) logins.add(login);
       }
-      for (const pull of repo.pulls.list()) logins.add(pull.author.login);
+      for (const pull of await repo.pulls.list()) logins.add(pull.author.login);
     }
 
-    const items = [...logins]
-      .filter((login) => login.toLowerCase().includes(raw))
-      .sort()
-      .map((login) => userJson(deps, login));
+    const items = await Promise.all(
+      [...logins]
+        .filter((login) => login.toLowerCase().includes(raw))
+        .sort()
+        .map((login) => userJson(deps, login)),
+    );
     const page = pagination(c);
     setLink(c, items.length, page);
     return sendJson(c, {

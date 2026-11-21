@@ -22,11 +22,11 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function fixture() {
+async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-graphql-gh-"));
   dirs.push(dir);
   const store = createJsonlStore({ dataDir: dir, lock: false });
-  store.repositories.put(
+  await store.repositories.put(
     {
       id: "acme/widgets",
       key: "acme/widgets",
@@ -41,7 +41,7 @@ function fixture() {
     },
     0,
   );
-  store.repo("acme/widgets").pulls.put(
+  await store.repo("acme/widgets").pulls.put(
     {
       id: "7",
       version: 1,
@@ -60,7 +60,7 @@ function fixture() {
     },
     0,
   );
-  store.repo("acme/widgets").reviews.put(
+  await store.repo("acme/widgets").reviews.put(
     {
       id: "review-1",
       version: 1,
@@ -73,7 +73,7 @@ function fixture() {
     },
     0,
   );
-  store.repo("acme/widgets").protections.put(
+  await store.repo("acme/widgets").protections.put(
     {
       id: "refs/heads/main",
       version: 1,
@@ -188,7 +188,7 @@ function fixture() {
 
 async function run(
   source: string,
-  context: ReturnType<typeof fixture>,
+  context: Awaited<ReturnType<typeof fixture>>,
 ): Promise<Record<string, any>> {
   const result = await graphql({
     schema: context.schema,
@@ -203,7 +203,7 @@ async function run(
  * Makes the fake client serve one tree. The resolvers only ask for paths and for the
  * opening text of at most one blob, so an object id per path is fidelity enough.
  */
-function serveTree(context: ReturnType<typeof fixture>, blobs: Record<string, string>): void {
+function serveTree(context: Awaited<ReturnType<typeof fixture>>, blobs: Record<string, string>): void {
   const ids = new Map<string, string>();
   const contents = new Map<string, string>();
   Object.entries(blobs).forEach(([path, text], index) => {
@@ -248,12 +248,12 @@ const MIT_TEXT = [
 
 describe("gh graphql coverage", () => {
   test("repository counters reflect the projection", async () => {
-    const context = fixture();
-    context.deps.store.repo("acme/widgets").stars.put(
+    const context = await fixture();
+    await context.deps.store.repo("acme/widgets").stars.put(
       { id: "octocat", version: 1, login: "octocat", createdAt: NOW },
       0,
     );
-    context.deps.store.repo("acme/widgets").issues.put(
+    await context.deps.store.repo("acme/widgets").issues.put(
       {
         id: "1",
         version: 1,
@@ -288,7 +288,7 @@ describe("gh graphql coverage", () => {
   });
 
   test("pull request status fields used by gh pr status and checks", async () => {
-    const context = fixture();
+    const context = await fixture();
     const data = await run(
       `query {
         repository(owner: "acme", name: "widgets") {
@@ -317,7 +317,7 @@ describe("gh graphql coverage", () => {
   });
 
   test("search returns pull requests for gh pr status", async () => {
-    const context = fixture();
+    const context = await fixture();
     const data = await run(
       `query {
         search(query: "repo:acme/widgets state:open is:pr author:hubot", type: ISSUE, first: 10) {
@@ -332,8 +332,8 @@ describe("gh graphql coverage", () => {
   });
 
   test("an issue search returns issues, not only pull requests", async () => {
-    const context = fixture();
-    context.deps.store.repo("acme/widgets").issues.put(
+    const context = await fixture();
+    await context.deps.store.repo("acme/widgets").issues.put(
       {
         id: "1",
         version: 1,
@@ -380,7 +380,7 @@ describe("gh graphql coverage", () => {
   });
 
   test("resolves author:@me from the token", async () => {
-    const context = fixture();
+    const context = await fixture();
     const data = await run(
       `query {
         search(query: "repo:acme/widgets state:open is:pr author:@me", type: ISSUE, first: 10) {
@@ -407,7 +407,7 @@ describe("gh graphql coverage", () => {
   });
 
   test("a review-requested search is empty but shaped", async () => {
-    const context = fixture();
+    const context = await fixture();
     const data = await run(
       `query {
         search(query: "repo:acme/widgets state:open review-requested:", type: ISSUE, first: 10) {
@@ -426,10 +426,10 @@ describe("gh graphql coverage", () => {
   // The resolver this replaced answered any `review-requested:` with an empty page and
   // silently ignored `mentions:` and `archived:`, so the CLI showed one section of three.
   test("gh status finds one pull request in Assigned, Review Requests and Mentions", async () => {
-    const context = fixture();
+    const context = await fixture();
     const bucket = context.deps.store.repo("acme/widgets");
-    const seeded = bucket.pulls.get("7")!;
-    bucket.pulls.put(
+    const seeded = (await bucket.pulls.get("7"))!;
+    await bucket.pulls.put(
       {
         ...seeded,
         version: seeded.version + 1,
@@ -438,7 +438,7 @@ describe("gh graphql coverage", () => {
       },
       seeded.version,
     );
-    bucket.comments.put(
+    await bucket.comments.put(
       {
         id: "mention-1",
         version: 1,
@@ -453,7 +453,7 @@ describe("gh graphql coverage", () => {
     );
     // Open, unassigned, nobody asked to review and nobody named it. It must not appear in
     // any section, or `mentions:` would be the match-everything bug in a new place.
-    bucket.pulls.put(
+    await bucket.pulls.put(
       { ...seeded, id: "8", version: 1, number: 8, title: "Unrelated", updatedAt: NOW + 5 },
       0,
     );
@@ -483,9 +483,9 @@ describe("gh graphql coverage", () => {
   });
 
   test("mentions: answers issues, and the viewer's own words do not count", async () => {
-    const context = fixture();
+    const context = await fixture();
     const bucket = context.deps.store.repo("acme/widgets");
-    bucket.issues.put(
+    await bucket.issues.put(
       {
         id: "1",
         version: 1,
@@ -503,7 +503,7 @@ describe("gh graphql coverage", () => {
       },
       0,
     );
-    bucket.issues.put(
+    await bucket.issues.put(
       {
         id: "2",
         version: 1,
@@ -521,7 +521,7 @@ describe("gh graphql coverage", () => {
       },
       0,
     );
-    bucket.comments.put(
+    await bucket.comments.put(
       {
         id: "1",
         version: 1,
@@ -535,7 +535,7 @@ describe("gh graphql coverage", () => {
       0,
     );
     // Written by the viewer: naming yourself does not put the issue on your own status.
-    bucket.comments.put(
+    await bucket.comments.put(
       {
         id: "2",
         version: 1,
@@ -563,11 +563,11 @@ describe("gh graphql coverage", () => {
   // The sort is not a second ordering: `sort:updated-desc` is the default in both halves,
   // and `gh status` prints the first row it gets, so the two sequences must be equal.
   test("sort:updated-desc orders GraphQL and REST identically", async () => {
-    const context = fixture();
+    const context = await fixture();
     const bucket = context.deps.store.repo("acme/widgets");
-    const pull = bucket.pulls.get("7")!;
-    bucket.pulls.put({ ...pull, version: pull.version + 1, updatedAt: NOW + 20 }, pull.version);
-    bucket.issues.put(
+    const pull = (await bucket.pulls.get("7"))!;
+    await bucket.pulls.put({ ...pull, version: pull.version + 1, updatedAt: NOW + 20 }, pull.version);
+    await bucket.issues.put(
       {
         id: "1",
         version: 1,
@@ -585,7 +585,7 @@ describe("gh graphql coverage", () => {
       },
       0,
     );
-    bucket.issues.put(
+    await bucket.issues.put(
       {
         id: "2",
         version: 1,
@@ -625,9 +625,9 @@ describe("gh graphql coverage", () => {
   });
 
   test("pull request labels, assignees, review requests and comments resolve from records", async () => {
-    const context = fixture();
+    const context = await fixture();
     const bucket = context.deps.store.repo("acme/widgets");
-    bucket.labels.put(
+    await bucket.labels.put(
       {
         id: "bug",
         version: 1,
@@ -638,12 +638,12 @@ describe("gh graphql coverage", () => {
       0,
     );
 
-    const seeded = bucket.pulls.get("7")!;
-    bucket.pulls.put(
+    const seeded = (await bucket.pulls.get("7"))!;
+    await bucket.pulls.put(
       { ...seeded, version: seeded.version + 1, requestedReviewers: ["monalisa"] },
       seeded.version,
     );
-    bucket.comments.put(
+    await bucket.comments.put(
       {
         id: "comment-1",
         version: 1,
@@ -691,7 +691,7 @@ describe("gh graphql coverage", () => {
       totalCount: 1,
     });
 
-    const current = bucket.pulls.get("7")!;
+    const current = (await bucket.pulls.get("7"))!;
     // The projection is opaque JSON, so a record that does carry these lists is honoured
     // rather than overwritten by a constant — which is what `gh pr list` was printing.
     const withNames = {
@@ -700,7 +700,7 @@ describe("gh graphql coverage", () => {
       labels: ["bug"],
       assignees: ["octocat"],
     };
-    bucket.pulls.put(withNames, current.version);
+    await bucket.pulls.put(withNames, current.version);
 
     const after = (await run(query, context)).repository.pullRequest;
     expect(after.labels).toEqual({
@@ -722,9 +722,9 @@ describe("gh graphql coverage", () => {
   });
 
   test("repository topics resolve from the projection", async () => {
-    const context = fixture();
-    const meta = context.deps.store.repositories.get("acme/widgets")!;
-    context.deps.store.repositories.put(
+    const context = await fixture();
+    const meta = (await context.deps.store.repositories.get("acme/widgets"))!;
+    await context.deps.store.repositories.put(
       { ...meta, version: meta.version + 1, topics: ["forge", "git"] },
       meta.version,
     );
@@ -747,7 +747,7 @@ describe("gh graphql coverage", () => {
   // through the labelable mutation on a *pull* id. Every one of those steps failed on a
   // missing field or a pull the mutation did not know about.
   test("a pull is labelable and assignable through the mutations gh uses", async () => {
-    const context = fixture();
+    const context = await fixture();
     const prId = btoa("PullRequestacme/widgets#7");
     const labelId = btoa("Labelacme/widgets#bug");
     const userId = btoa("Userhubot");
@@ -800,7 +800,7 @@ describe("gh graphql coverage", () => {
   // latestRelease,languages,licenseInfo,primaryLanguage`: one query carries all four fields,
   // and three of them were absent here, so the whole command died on a schema error.
   test("repo view --json reports the languages in the default branch tree", async () => {
-    const context = fixture();
+    const context = await fixture();
     serveTree(context, {
       "README.md": "# widgets",
       "src/index.ts": "export const a = 1;",
@@ -833,7 +833,7 @@ describe("gh graphql coverage", () => {
   });
 
   test("an MIT LICENSE file resolves licenseInfo", async () => {
-    const context = fixture();
+    const context = await fixture();
     serveTree(context, { LICENSE: MIT_TEXT, "src/index.ts": "export const a = 1;" });
 
     const data = await run(
@@ -849,7 +849,7 @@ describe("gh graphql coverage", () => {
   });
 
   test("a repository with no licence file reports licenseInfo null", async () => {
-    const context = fixture();
+    const context = await fixture();
     serveTree(context, { "README.md": "# widgets", "src/index.ts": "export const a = 1;" });
 
     const data = await run(
@@ -862,7 +862,7 @@ describe("gh graphql coverage", () => {
   // A licence file whose text matches nothing this forge knows is not a licence it can name:
   // `gh repo view` shows whatever it is given as fact, so a guess is worse than `null`.
   test("a LICENSE whose text is unrecognised reports null, not a guess", async () => {
-    const context = fixture();
+    const context = await fixture();
     serveTree(context, {
       "LICENSE.txt": "All rights reserved. Ask the author before you do anything.",
       "src/index.ts": "export const a = 1;",
@@ -876,7 +876,7 @@ describe("gh graphql coverage", () => {
   });
 
   test("a tree that cannot be read answers null rather than a guessed language", async () => {
-    const context = fixture();
+    const context = await fixture();
     (context.deps.enroute as unknown as { listTree: () => Promise<never> }).listTree = async () => {
       throw new Error("object store unavailable");
     };
@@ -895,7 +895,7 @@ describe("gh graphql coverage", () => {
   });
 
   test("latestRelease is null without releases and the newest when there are", async () => {
-    const context = fixture();
+    const context = await fixture();
     const query = `{ repository(owner: "acme", name: "widgets") {
       latestRelease { tagName name url }
     } }`;
@@ -925,10 +925,10 @@ describe("gh graphql coverage", () => {
       assets: [],
     });
 
-    bucket.releases.put(release("1", "v1.0.0", "First", NOW), 0);
-    bucket.releases.put(release("2", "v1.1.0", "Second", NOW + 60), 0);
+    await bucket.releases.put(release("1", "v1.0.0", "First", NOW), 0);
+    await bucket.releases.put(release("2", "v1.1.0", "Second", NOW + 60), 0);
     // A draft has not been published, so it is not the repository's latest release.
-    bucket.releases.put(release("3", "v9.0.0", "Draft", NOW + 120, true), 0);
+    await bucket.releases.put(release("3", "v9.0.0", "Draft", NOW + 120, true), 0);
 
     const data = await run(query, context);
     expect(data.repository.latestRelease).toEqual({
@@ -956,10 +956,10 @@ describe("gh graphql coverage", () => {
   // Three more shapes a live `gh` sweep sent, each of which failed the whole command before
   // its field or argument existed.
   test("the queries gh label list and gh org list send", async () => {
-    const context = fixture();
+    const context = await fixture();
     const bucket = context.deps.store.repo("acme/widgets");
-    bucket.labels.put({ id: "bug", version: 1, name: "bug", color: "ededed", description: "" }, 0);
-    bucket.labels.put({ id: "chore", version: 1, name: "chore", color: "ededed", description: "" }, 0);
+    await bucket.labels.put({ id: "bug", version: 1, name: "bug", color: "ededed", description: "" }, 0);
+    await bucket.labels.put({ id: "chore", version: 1, name: "chore", color: "ededed", description: "" }, 0);
 
     // An empty query means every label, which is what gh sends when no filter is typed.
     const all = await run(
@@ -987,9 +987,9 @@ describe("gh graphql coverage", () => {
   });
 
   test("gh issue status filters states inside filterBy", async () => {
-    const context = fixture();
+    const context = await fixture();
     const bucket = context.deps.store.repo("acme/widgets");
-    bucket.issues.put(
+    await bucket.issues.put(
       {
         id: "open-1",
         version: 1,

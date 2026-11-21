@@ -23,7 +23,7 @@ export interface ApiDeps {
   ghesVersion: string;
   tokenSecret: string | undefined;
   now: () => number;
-  isRevoked?: (jti: string) => boolean;
+  isRevoked?: (jti: string) => boolean | Promise<boolean>;
   session?: SessionService;
   /** Fan-out for repository webhooks. Absent in API-only tests. */
   webhooks?: WebhookDispatcher;
@@ -80,8 +80,10 @@ export const isAdmin = isAdminAccess;
  * request from the claims and the store, because a Korrekt-managed group's roster can
  * change while a token is still valid.
  */
-export function accessOf(c: ApiContext): Access {
-  return c.get("access") ?? accessFromClaims(undefined, c.get("claims"));
+export async function accessOf(c: ApiContext): Promise<Access> {
+  const resolved = c.get("access");
+  if (resolved) return await resolved;
+  return await accessFromClaims(undefined, c.get("claims"));
 }
 
 export function actorFromClaims(claims: TokenClaims, publicUrl: string): Actor {
@@ -101,7 +103,7 @@ export function actorFromClaims(claims: TokenClaims, publicUrl: string): Actor {
  * come from the request because the store has no idea who is connected; they are absent
  * rather than guessed when a proxy did not supply them.
  */
-export function auditRequest(
+export async function auditRequest(
   c: ApiContext,
   deps: ApiDeps,
   input: {
@@ -111,10 +113,10 @@ export function auditRequest(
     target?: string;
     detail?: Record<string, unknown>;
   },
-): void {
+): Promise<void> {
   const claims = input.claims ?? c.get("claims");
   const header = (name: string) => c.req.header(name);
-  recordAudit(deps.store, {
+  await recordAudit(deps.store, {
     at: deps.now(),
     actor: claims ? { sub: claims.sub, login: claims.login } : null,
     action: input.action,
@@ -176,14 +178,14 @@ function synthesizedMeta(
 }
 
 /** The metadata a route should use, without writing a synthetic record. */
-export function metaFor(
+export async function metaFor(
   deps: ApiDeps,
   key: string,
   repo: EnrouteRepository,
   claims: TokenClaims,
-): RepositoryMeta {
+): Promise<RepositoryMeta> {
   return (
-    deps.store.repositories.get(key) ??
+    (await deps.store.repositories.get(key)) ??
     synthesizedMeta(key, repo, deps.now(), claims, deps.publicUrl)
   );
 }
@@ -251,7 +253,7 @@ export async function loadRepo(
     throw error;
   }
 
-  const meta = metaFor(deps, key, repo, claims);
+  const meta = await metaFor(deps, key, repo, claims);
 
   // A runner credential is granted by its claim, not by a group roster it does not have
   // (D43). Reaching here means the claim names this repository and the route is the
@@ -259,13 +261,13 @@ export async function loadRepo(
   // lease, which needs a write on the *job*, not on the repository.
   if (scope.kind === "runner") return { key, owner, name, meta, repo, claims };
 
-  if (!canRead(accessOf(c), key, meta)) {
+  if (!canRead(await accessOf(c), key, meta)) {
     // A private repository the caller may not read is indistinguishable from
     // one that does not exist, which is what GitHub does too.
     return notFound(c, "Not Found");
   }
 
-  if (access === "write" && !canWrite(accessOf(c), key)) {
+  if (access === "write" && !canWrite(await accessOf(c), key)) {
     // The permission travels as data as well as prose so a client that renders the
     // refusal (the web tier does) can name it without parsing an English sentence.
     return forbidden(c, "You do not have write access to this repository.", "push");
@@ -333,8 +335,8 @@ export function nodeId(kind: string, id: string | number): string {
 }
 
 /** Hash-qualified when the person uploaded one, so a new face is a new URL. */
-export function avatarUrl(deps: ApiDeps, login: string): string {
-  const record = deps.store.avatars?.get(login);
+export async function avatarUrl(deps: ApiDeps, login: string): Promise<string> {
+  const record = await deps.store.avatars?.get(login);
   return htmlUrl(deps, `/avatars/${login}${record ? `?v=${record.hash}` : ""}`);
 }
 
@@ -346,16 +348,16 @@ export function htmlUrl(deps: ApiDeps, path: string): string {
   return `${deps.publicUrl}${path}`;
 }
 
-export function userJson(
+export async function userJson(
   deps: ApiDeps,
   login: string,
   claims?: TokenClaims,
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   const id = numericId(`user:${login}`);
   const url = apiUrl(deps, `/users/${login}`);
   // Presentation only: a profile never decides access (D5), so it is read here and
   // nowhere else.
-  const profile = deps.store.users.get(login);
+  const profile = await deps.store.users.get(login);
 
   return {
     login,
@@ -375,10 +377,8 @@ export function userJson(
     events_url: `${url}/events{/privacy}`,
     received_events_url: `${url}/received_events`,
     type: "User",
-    followers:
-      deps.store.follows?.list().filter((edge) => edge.followee === login).length ?? 0,
-    following:
-      deps.store.follows?.list().filter((edge) => edge.follower === login).length ?? 0,
+    followers: (await deps.store.follows?.list())?.filter((edge) => edge.followee === login).length ?? 0,
+    following: (await deps.store.follows?.list())?.filter((edge) => edge.follower === login).length ?? 0,
     site_admin: (claims?.groups ?? []).includes("korrekt:admin"),
     name: profile?.displayName || claims?.name || login,
     ...(claims?.email ? { email: claims.email } : {}),
@@ -389,12 +389,12 @@ export function userJson(
   };
 }
 
-export function viewerJson(
+export async function viewerJson(
   deps: ApiDeps,
   claims: TokenClaims,
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   return {
-    ...userJson(deps, claims.login, claims),
+    ...(await userJson(deps, claims.login, claims)),
     company: null,
     blog: "",
     location: null,
@@ -404,10 +404,8 @@ export function viewerJson(
     twitter_username: null,
     public_repos: 0,
     public_gists: 0,
-    followers:
-      deps.store.follows?.list().filter((edge) => edge.followee === claims.login).length ?? 0,
-    following:
-      deps.store.follows?.list().filter((edge) => edge.follower === claims.login).length ?? 0,
+    followers: (await deps.store.follows?.list())?.filter((edge) => edge.followee === claims.login).length ?? 0,
+    following: (await deps.store.follows?.list())?.filter((edge) => edge.follower === claims.login).length ?? 0,
     created_at: iso(claims.iat ?? deps.now()),
     updated_at: iso(claims.iat ?? deps.now()),
     private_gists: 0,
@@ -420,25 +418,26 @@ export function viewerJson(
   };
 }
 
-export function repositoryJson(
+export async function repositoryJson(
   deps: ApiDeps,
   meta: RepositoryMeta,
   repo: EnrouteRepository,
   claims: TokenClaims,
   access?: Access,
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   const key = meta.key;
   const base = apiUrl(deps, `/repos/${key}`);
-  const write = canWrite(access ?? accessFromClaims(deps.store, claims), key);
+  const write = canWrite(access ?? (await accessFromClaims(deps.store, claims)), key);
   const push = repo.lastPush ?? meta.updatedAt;
-  // Counters are derived from the projection on every read: there is one writer (D7), so
-  // there is nothing to cache and nothing to drift.
+  // Counts are queries now, not a projection (0007): the store answers, nothing caches.
   const bucket = deps.store.repo(key);
-  const stargazers = bucket.stars.list().length;
-  const subscribers = bucket.watches.list().length;
+  const stargazers = await bucket.stars.size();
+  const subscribers = await bucket.watches.size();
+  const issues = await bucket.issues.list();
+  const pulls = await bucket.pulls.list();
   const openIssues =
-    bucket.issues.list().filter((issue) => issue.state === "open").length +
-    bucket.pulls.list().filter((pull) => pull.state === "open").length;
+    issues.filter((issue) => issue.state === "open").length +
+    pulls.filter((pull) => pull.state === "open").length;
 
   return {
     id: numericId(`repo:${key}`),
@@ -446,7 +445,7 @@ export function repositoryJson(
     name: nameOf(key),
     full_name: key,
     private: meta.private,
-    owner: userJson(deps, ownerOf(key), claims),
+    owner: await userJson(deps, ownerOf(key), claims),
     html_url: htmlUrl(deps, `/${key}`),
     description: meta.description,
     homepage: meta.homepage ?? "",
@@ -538,8 +537,10 @@ export function repositoryJson(
     // for a real viewer: absent means "nobody to star as", not "not starred".
     ...(claims.login
       ? {
-          viewer_starred: bucket.stars.has(claims.login),
-          viewer_watching: bucket.watches.has(claims.login),
+          // Awaited, not embedded: a Promise in an object literal serialises as `{}`,
+          // and a client reads that as "starred".
+          viewer_starred: await bucket.stars.has(claims.login),
+          viewer_watching: await bucket.watches.has(claims.login),
         }
       : {}),
   };
@@ -670,7 +671,7 @@ export async function resolveRef(
   // Korrekt's record wins over Enroute's HEAD: Enroute reads a default branch only when it
   // creates the repository and cannot be told a different one afterwards, so a mirror that
   // adopted the upstream's branch would read its own HEAD as a ref that is not there.
-  const recorded = deps.store.repositories.get(key)?.defaultBranch;
+  const recorded = (await deps.store.repositories.get(key))?.defaultBranch;
   const fallback = (recorded ?? defaultBranch).replace(/^refs\/heads\//, "");
   const wanted = ref && ref !== "" ? ref : fallback;
 

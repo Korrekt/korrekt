@@ -13,13 +13,13 @@ const CLAIMS = {
 };
 
 describe("verifyToken", () => {
-  test("a minted token verifies and round-trips its claims", () => {
+  test("a minted token verifies and round-trips its claims", async () => {
     const token = mintToken(CLAIMS, SECRET);
 
-    expect(verifyToken(token, SECRET, NOW)).toEqual({ ok: true, claims: CLAIMS });
+    expect(await verifyToken(token, SECRET, NOW)).toEqual({ ok: true, claims: CLAIMS });
   });
 
-  test("a payload swapped for another token's payload is refused", () => {
+  test("a payload swapped for another token's payload is refused", async () => {
     // The attack: keep a signature you have, rewrite what it covers.
     const mine = mintToken(CLAIMS, SECRET);
     const richer = mintToken(
@@ -31,43 +31,43 @@ describe("verifyToken", () => {
     const [version, , signature] = mine.split(".");
     const forged = `${version}.${richerPayload}.${signature}`;
 
-    const result = verifyToken(forged, SECRET, NOW);
+    const result = await verifyToken(forged, SECRET, NOW);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason).toBe("signature mismatch");
   });
 
-  test("a token signed with another secret is refused", () => {
+  test("a token signed with another secret is refused", async () => {
     const token = mintToken(CLAIMS, "some-other-secret");
 
-    const result = verifyToken(token, SECRET, NOW);
+    const result = await verifyToken(token, SECRET, NOW);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason).toBe("signature mismatch");
   });
 
-  test("an expired token is refused", () => {
+  test("an expired token is refused", async () => {
     const token = mintToken({ ...CLAIMS, exp: NOW - 1 }, SECRET);
 
-    const result = verifyToken(token, SECRET, NOW);
+    const result = await verifyToken(token, SECRET, NOW);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason).toBe("token expired");
   });
 
-  test("an expiry boundary is exclusive", () => {
+  test("an expiry boundary is exclusive", async () => {
     const token = mintToken({ ...CLAIMS, exp: NOW }, SECRET);
-    expect(verifyToken(token, SECRET, NOW).ok).toBe(false);
+    expect((await verifyToken(token, SECRET, NOW)).ok).toBe(false);
   });
 
-  test("malformed tokens are refused rather than thrown", () => {
+  test("malformed tokens are refused rather than thrown", async () => {
     for (const token of ["", "k1", "k1.only-two", "k2.a.b", "k1.!!!.???"]) {
-      expect(verifyToken(token, SECRET, NOW).ok).toBe(false);
+      expect((await verifyToken(token, SECRET, NOW)).ok).toBe(false);
     }
   });
 
-  test("a valid signature over unusable claims is refused", () => {
+  test("a valid signature over unusable claims is refused", async () => {
     // Correctly signed, but `sub` is empty — a claim shape we do not accept.
     const token = mintToken({ ...CLAIMS, sub: "" }, SECRET);
 
-    const result = verifyToken(token, SECRET, NOW);
+    const result = await verifyToken(token, SECRET, NOW);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason).toBe("malformed claims");
   });

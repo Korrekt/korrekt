@@ -6,7 +6,10 @@ import { config } from "./config";
 import { createEnrouteClient } from "./enroute/api/client";
 import { createRepositoryRegistry } from "./enroute/api/registry";
 import { createPublicKeyLoader } from "./enroute/hooks/keys";
-import { createJsonlStore } from "./store/store";
+import { SchemaMismatchError, migrate } from "./store/migrate";
+import { EXPECTED_SCHEMA_VERSION } from "./store/schema";
+import { rqliteDriver } from "./store/sql";
+import { createSqlStore } from "./store/sql-store";
 import { createMergeQueue } from "./policy/merge-queue";
 import { reapAll, retentionFromEnv, runRetention } from "./ci/queue";
 import { MIRROR_TICK_SECONDS, runDueMirrors } from "./api/v3/mirror";
@@ -16,13 +19,40 @@ import { parseSmtpUrl } from "./mail/smtp";
 import { drainOutbox } from "./mail/outbox";
 import { createWebhookDispatcher } from "./webhooks/deliver";
 import { log } from "./lib/logger";
+import { hostname } from "node:os";
 
 const enroute = createEnrouteClient({ address: config.grpcAddress });
 const registry = createRepositoryRegistry(enroute);
-const store = createJsonlStore({
+const storeDriver = rqliteDriver({ url: config.storeUrl });
+const store = await createSqlStore({
+  driver: storeDriver,
+  now: () => Math.floor(Date.now() / 1000),
   dataDir: config.dataDir,
-  allowCorruptTail: config.allowCorruptTail,
 });
+
+// Migrations run before anything answers a request. A replica whose schema does not
+// match its binary refuses to serve rather than writing through a shape it does not
+// understand (0007 store-4). Failing here is the loud version of that.
+try {
+  const outcome = await migrate({
+    driver: storeDriver,
+    owner: `${hostname()}-${process.pid}`,
+    now: Math.floor(Date.now() / 1000),
+    expectedVersion: EXPECTED_SCHEMA_VERSION,
+  });
+  if (outcome.applied.length > 0) {
+    log.info("store migrated", { version: outcome.version, applied: outcome.applied });
+  }
+} catch (error) {
+  log.error("the store could not be migrated; refusing to serve", {
+    ...(error instanceof SchemaMismatchError
+      ? { expected: error.expected, found: error.found }
+      : error instanceof Error
+        ? { error: error.message }
+        : { error: String(error) }),
+  });
+  process.exit(1);
+}
 
 // The first load runs in the background. Until it succeeds, `authorize` fails
 // closed with a 500 rather than calling every repository missing (D10).
@@ -93,13 +123,13 @@ export const app = createApp({
     repoExists: (repoKey) => registry.has(repoKey),
     registryReady: () => registry.ready(),
     isRevoked,
-    isPublic: (repoKey) => store.repositories.get(repoKey)?.private === false,
-    mirrorUpstream: (repoKey) => store.repositories.get(repoKey)?.mirror?.upstream,
+    isPublic: async (repoKey) => (await store.repositories.get(repoKey))?.private === false,
+    mirrorUpstream: async (repoKey) => (await store.repositories.get(repoKey))?.mirror?.upstream,
     accessFor: (claims) => accessFromClaims(store, claims),
   },
   policy: {
     protections: (repoKey) => store.repo(repoKey).protections.list(),
-    defaultBranch: (repoKey) => store.repositories.get(repoKey)?.defaultBranch,
+    defaultBranch: async (repoKey) => (await store.repositories.get(repoKey))?.defaultBranch,
     publicUrl: config.publicUrl,
   },
   api: {
@@ -130,7 +160,7 @@ export const app = createApp({
   },
 });
 
-mergeQueue.start();
+void mergeQueue.start();
 
 /**
  * Retention (D7). A timer beside the mail drain, not a request path: a pruner that throws
@@ -140,7 +170,7 @@ mergeQueue.start();
  */
 const retention = retentionFromEnv();
 const retentionTimer = setInterval(
-  () => runRetention(store, now(), retention),
+  () => void runRetention(store, now(), retention),
   retention.intervalSeconds * 1000,
 );
 retentionTimer.unref?.();
@@ -152,7 +182,7 @@ retentionTimer.unref?.();
  * forever with no explanation anywhere.
  */
 const reaperTimer = setInterval(
-  () => reapAll(store, { now: now(), publicUrl: config.publicUrl }),
+  () => void reapAll(store, { now: now(), publicUrl: config.publicUrl }),
   60_000,
 );
 reaperTimer.unref?.();
@@ -207,7 +237,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     mergeQueue.stop();
     registry.stop();
     enroute.close();
-    store.close();
+    void store.close();
     process.exit(0);
   });
 }

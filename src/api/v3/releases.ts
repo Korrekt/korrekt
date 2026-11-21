@@ -35,7 +35,7 @@ async function readJson(c: ApiContext): Promise<Record<string, any> | undefined>
   }
 }
 
-function assetJson(
+async function assetJson(
   deps: ApiDeps,
   key: string,
   release: ReleaseRecord,
@@ -54,11 +54,11 @@ function assetJson(
     download_count: asset.downloadCount,
     created_at: iso(asset.createdAt),
     updated_at: iso(asset.createdAt),
-    uploader: userJson(deps, release.author.login),
+    uploader: await userJson(deps, release.author.login),
   };
 }
 
-function releaseJson(deps: ApiDeps, key: string, release: ReleaseRecord) {
+async function releaseJson(deps: ApiDeps, key: string, release: ReleaseRecord) {
   return {
     url: apiUrl(deps, `/repos/${key}/releases/${numericId(release.id)}`),
     assets_url: apiUrl(
@@ -69,7 +69,7 @@ function releaseJson(deps: ApiDeps, key: string, release: ReleaseRecord) {
     html_url: htmlUrl(deps, `/${key}/releases/tag/${release.tagName}`),
     id: numericId(release.id),
     node_id: nodeId("Release", release.id),
-    author: userJson(deps, release.author.login),
+    author: await userJson(deps, release.author.login),
     tag_name: release.tagName,
     target_commitish: release.target,
     name: release.name || release.tagName,
@@ -77,20 +77,20 @@ function releaseJson(deps: ApiDeps, key: string, release: ReleaseRecord) {
     prerelease: release.prerelease,
     created_at: iso(release.createdAt),
     published_at: release.publishedAt ? iso(release.publishedAt) : null,
-    assets: release.assets.map((asset) => assetJson(deps, key, release, asset)),
+    assets: await Promise.all(
+      release.assets.map((asset) => assetJson(deps, key, release, asset)),
+    ),
     tarball_url: null,
     zipball_url: null,
     body: release.body,
   };
 }
 
-function findRelease(
+async function findRelease(
   repo: ReturnType<ApiDeps["store"]["repo"]>,
   id: number,
-): ReleaseRecord | undefined {
-  return repo.releases
-    .list()
-    .find((release) => numericId(release.id) === id);
+): Promise<ReleaseRecord | undefined> {
+  return (await repo.releases.list()).find((release) => numericId(release.id) === id);
 }
 
 function safeName(name: string): string {
@@ -102,16 +102,16 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
     const showDrafts = c.req.query("draft") === "true";
-    const items = deps.store
-      .repo(loaded.key)
-      .releases.list()
+    const items = (await deps.store.repo(loaded.key).releases.list())
       .filter((release) => showDrafts || !release.draft)
       .sort((left, right) => right.createdAt - left.createdAt);
     const page = pagination(c);
     setLink(c, items.length, page);
     return sendJson(
       c,
-      paginate(items, page).map((release) => releaseJson(deps, loaded.key, release)),
+      await Promise.all(
+        paginate(items, page).map((release) => releaseJson(deps, loaded.key, release)),
+      ),
     );
   });
 
@@ -158,7 +158,7 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       ...(draft ? {} : { publishedAt: now }),
       assets: [],
     };
-    repo.releases.put(release, 0);
+    await repo.releases.put(release, 0);
     deps.webhooks?.emit({
       repo: loaded.key,
       event: "release",
@@ -166,34 +166,33 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       actor,
       data: { release: releasePayload(release) },
     });
-    return sendJson(c, releaseJson(deps, loaded.key, release), 201);
+    return sendJson(c, await releaseJson(deps, loaded.key, release), 201);
   });
 
   api.get("/repos/:owner/:repo/releases/tags/:tag", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
     const tag = c.req.param("tag");
-    const release = deps.store
-      .repo(loaded.key)
-      .releases.list()
-      .find((candidate) => candidate.tagName === tag && !candidate.draft);
+    const release = (await deps.store.repo(loaded.key).releases.list()).find(
+      (candidate) => candidate.tagName === tag && !candidate.draft,
+    );
     if (!release) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, releaseJson(deps, loaded.key, release));
+    return sendJson(c, await releaseJson(deps, loaded.key, release));
   });
 
   api.get("/repos/:owner/:repo/releases/:id", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
-    const release = findRelease(deps.store.repo(loaded.key), Number(c.req.param("id")));
+    const release = await findRelease(deps.store.repo(loaded.key), Number(c.req.param("id")));
     if (!release) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, releaseJson(deps, loaded.key, release));
+    return sendJson(c, await releaseJson(deps, loaded.key, release));
   });
 
   api.patch("/repos/:owner/:repo/releases/:id", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
     const repo = deps.store.repo(loaded.key);
-    const release = findRelease(repo, Number(c.req.param("id")));
+    const release = await findRelease(repo, Number(c.req.param("id")));
     const body = await readJson(c);
     if (!release || !body) return c.json({ message: "Not Found" }, 404);
 
@@ -208,7 +207,7 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       ...(!draft && !release.publishedAt ? { publishedAt: deps.now() } : {}),
       version: release.version + 1,
     };
-    repo.releases.put(updated, release.version);
+    await repo.releases.put(updated, release.version);
     deps.webhooks?.emit({
       repo: loaded.key,
       event: "release",
@@ -221,16 +220,16 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       actor: actorFromClaims(loaded.claims, deps.publicUrl),
       data: { release: releasePayload(updated) },
     });
-    return sendJson(c, releaseJson(deps, loaded.key, updated));
+    return sendJson(c, await releaseJson(deps, loaded.key, updated));
   });
 
   api.delete("/repos/:owner/:repo/releases/:id", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
     const repo = deps.store.repo(loaded.key);
-    const release = findRelease(repo, Number(c.req.param("id")));
+    const release = await findRelease(repo, Number(c.req.param("id")));
     if (!release) return c.json({ message: "Not Found" }, 404);
-    repo.releases.delete(release.id, release.version);
+    await repo.releases.delete(release.id, release.version);
     deps.webhooks?.emit({
       repo: loaded.key,
       event: "release",
@@ -245,7 +244,7 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
     const repo = deps.store.repo(loaded.key);
-    const release = findRelease(repo, Number(c.req.param("id")));
+    const release = await findRelease(repo, Number(c.req.param("id")));
     if (!release) return c.json({ message: "Not Found" }, 404);
 
     const name = safeName(c.req.query("name") ?? "");
@@ -270,8 +269,8 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       assets: [...release.assets, asset],
       version: release.version + 1,
     };
-    repo.releases.put(updated, release.version);
-    return sendJson(c, assetJson(deps, loaded.key, updated, asset), 201);
+    await repo.releases.put(updated, release.version);
+    return sendJson(c, await assetJson(deps, loaded.key, updated, asset), 201);
   });
 
   api.get("/repos/:owner/:repo/releases/assets/:id", async (c) => {
@@ -281,7 +280,7 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const id = Number(c.req.param("id"));
     let found: { release: ReleaseRecord; asset: ReleaseAsset } | undefined;
 
-    for (const release of repo.releases.list()) {
+    for (const release of await repo.releases.list()) {
       for (const asset of release.assets) {
         if (numericId(asset.id) === id) found = { release, asset };
       }
@@ -301,7 +300,7 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: found.release.version + 1,
     };
     try {
-      repo.releases.put(updated, found.release.version);
+      await repo.releases.put(updated, found.release.version);
     } catch {
       // A failed counter update must not withhold the bytes.
     }
@@ -321,7 +320,7 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const id = Number(c.req.param("id"));
     let found: { release: ReleaseRecord; asset: ReleaseAsset } | undefined;
 
-    for (const release of repo.releases.list()) {
+    for (const release of await repo.releases.list()) {
       for (const asset of release.assets) {
         if (numericId(asset.id) === id) found = { release, asset };
       }
@@ -336,7 +335,7 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       assets: found.release.assets.filter((asset) => asset.id !== found?.asset.id),
       version: found.release.version + 1,
     };
-    repo.releases.put(updated, found.release.version);
+    await repo.releases.put(updated, found.release.version);
     return c.body(null, 204);
   });
 }

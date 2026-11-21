@@ -36,7 +36,7 @@ import { log } from "../../lib/logger";
  * matched without assuming the `/api/v3` mount, because the API host serves
  * the same router unprefixed.
  */
-function publicRead(method: string, path: string, deps: ApiDeps): boolean {
+async function publicRead(method: string, path: string, deps: ApiDeps): Promise<boolean> {
   if (method !== "GET" && method !== "HEAD") return false;
   if (/\/repositories$/.test(path)) return true;
   // A profile and the repositories it owns are public: both go through `canRead`.
@@ -50,7 +50,7 @@ function publicRead(method: string, path: string, deps: ApiDeps): boolean {
   if (!match) return false;
 
   const key = `${decodeURIComponent(match[1] ?? "")}/${decodeURIComponent(match[2] ?? "")}`;
-  const meta = deps.store.repositories.get(key);
+  const meta = await deps.store.repositories.get(key);
   return meta !== undefined && !meta.private;
 }
 
@@ -75,9 +75,9 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
     if (!result.ok) {
       // Public repositories are readable without a credential (D31). Everything
       // else still needs one, and nothing anonymous may change state.
-      if (publicRead(c.req.method, c.req.path, deps)) {
+      if (await publicRead(c.req.method, c.req.path, deps)) {
         c.set("claims", ANONYMOUS_CLAIMS);
-        c.set("access", accessFromClaims(deps.store, ANONYMOUS_CLAIMS));
+        c.set("access", await accessFromClaims(deps.store, ANONYMOUS_CLAIMS));
         return next();
       }
       log.warn("API authentication refused", { reason: result.reason });
@@ -85,7 +85,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
     }
 
     c.set("claims", result.claims);
-    c.set("access", accessFromClaims(deps.store, result.claims));
+    c.set("access", await accessFromClaims(deps.store, result.claims));
     // A runner credential reaches the runner protocol and its own repository's reads, and
     // nothing else — the routes that never load a repository (/user, /search, /admin) still
     // have to refuse it (D43).

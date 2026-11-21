@@ -86,7 +86,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }),
   );
 
-  api.get("/user", (c) => sendJson(c, viewerJson(deps, c.get("claims"))));
+  api.get("/user", async (c) => sendJson(c, await viewerJson(deps, c.get("claims"))));
 
   // A Korrekt extension. GitHub's `PATCH /user` shape, minus the fields that belong to
   // the identity provider: a display name, a bio, a location, a website.
@@ -101,7 +101,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return apiError(c, 422, "A JSON body is required.");
     }
 
-    const existing = deps.store.users.get(claims.login);
+    const existing = await deps.store.users.get(claims.login);
     const pick = (key: string, max: number) =>
       text(body[key], max) ?? existing?.[key as keyof UserRecord] as string | undefined;
 
@@ -116,18 +116,18 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       pronouns: pick("pronouns", 40),
       updatedAt: deps.now(),
     };
-    deps.store.users.put(record, existing?.version ?? 0);
-    return sendJson(c, userJson(deps, claims.login, claims));
+    await deps.store.users.put(record, existing?.version ?? 0);
+    return sendJson(c, await userJson(deps, claims.login, claims));
   });
 
   /**
    * Notification preferences (D37). Email is off until asked for; turning the master
    * switch off leaves the per-reason choices alone, so turning it back on restores them.
    */
-  api.get("/user/notification-preferences", (c) => {
+  api.get("/user/notification-preferences", async (c) => {
     const claims = c.get("claims");
     if (!claims.login) return apiError(c, 401, "Requires authentication");
-    const record = deps.store.users.get(claims.login);
+    const record = await deps.store.users.get(claims.login);
     return sendJson(c, {
       email_available: Boolean(deps.mailFrom),
       email: record?.notificationPrefs?.email ?? false,
@@ -145,7 +145,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       | undefined;
     if (!body) return apiError(c, 422, "A JSON body is required.");
 
-    const existing = deps.store.users.get(claims.login);
+    const existing = await deps.store.users.get(claims.login);
     const events: Record<string, boolean> = {};
     if (typeof body.events === "object" && body.events !== null) {
       for (const [reason, value] of Object.entries(body.events as Record<string, unknown>)) {
@@ -161,7 +161,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       notificationPrefs: { email: body.email === true, events },
       updatedAt: deps.now(),
     };
-    deps.store.users.put(record, existing?.version ?? 0);
+    await deps.store.users.put(record, existing?.version ?? 0);
     return sendJson(c, {
       email_available: Boolean(deps.mailFrom),
       email: record.notificationPrefs?.email ?? false,
@@ -175,10 +175,10 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
    * is what notifications go to; adding an address mints a token that the verification
    * page consumes, so an address nobody proved they own is never used.
    */
-  api.get("/user/emails", (c) => {
+  api.get("/user/emails", async (c) => {
     const claims = c.get("claims");
     if (!claims.login) return apiError(c, 401, "Requires authentication");
-    const record = deps.store.users.get(claims.login);
+    const record = await deps.store.users.get(claims.login);
     return sendJson(c, emailList(record, claims.email));
   });
 
@@ -194,7 +194,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return apiError(c, 422, "That is not an email address.");
     }
 
-    const existing = deps.store.users.get(claims.login);
+    const existing = await deps.store.users.get(claims.login);
     const emails = [...(existing?.emails ?? [])];
     if (emails.some((entry) => entry.address === address)) {
       return apiError(c, 422, "That address is already on this account.");
@@ -212,7 +212,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       addedAt: deps.now(),
     });
 
-    deps.store.users.put(
+    await deps.store.users.put(
       {
         ...(existing ?? { id: claims.login, version: 0, login: claims.login, updatedAt: 0 }),
         id: claims.login,
@@ -224,7 +224,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       existing?.version ?? 0,
     );
 
-    return sendJson(c, emailList(deps.store.users.get(claims.login), claims.email), 201);
+    return sendJson(c, emailList(await deps.store.users.get(claims.login), claims.email), 201);
   });
 
   api.patch("/user/emails", async (c) => {
@@ -236,7 +236,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const address = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     if (!address) return apiError(c, 422, "email is required.");
 
-    const existing = deps.store.users.get(claims.login);
+    const existing = await deps.store.users.get(claims.login);
     const emails = (existing?.emails ?? []).map((entry) => ({ ...entry }));
     const target = emails.find((entry) => entry.address === address);
     if (!target) return apiError(c, 404, "Not Found");
@@ -252,11 +252,11 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       target.visibility = body.visibility;
     }
 
-    deps.store.users.put(
+    await deps.store.users.put(
       { ...existing!, emails, version: (existing?.version ?? 0) + 1, updatedAt: deps.now() },
       existing?.version ?? 0,
     );
-    return sendJson(c, emailList(deps.store.users.get(claims.login), claims.email));
+    return sendJson(c, emailList(await deps.store.users.get(claims.login), claims.email));
   });
 
   api.delete("/user/emails", async (c) => {
@@ -265,7 +265,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const address = (c.req.query("email") ?? "").trim().toLowerCase();
     if (!address) return apiError(c, 422, "email is required.");
 
-    const existing = deps.store.users.get(claims.login);
+    const existing = await deps.store.users.get(claims.login);
     const emails = (existing?.emails ?? []).filter((entry) => entry.address !== address);
     if (emails.length === (existing?.emails ?? []).length) {
       return apiError(c, 404, "Not Found");
@@ -276,14 +276,16 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       if (next) next.primary = true;
     }
 
-    deps.store.users.put(
+    await deps.store.users.put(
       { ...existing!, emails, version: (existing?.version ?? 0) + 1, updatedAt: deps.now() },
       existing?.version ?? 0,
     );
     return c.body(null, 204);
   });
 
-  api.get("/users/:login", (c) => sendJson(c, userJson(deps, c.req.param("login"))));
+  api.get("/users/:login", async (c) =>
+    sendJson(c, await userJson(deps, c.req.param("login"))),
+  );
 
   /**
    * `gh status` loads the caller's activity feed before it composes its sections, and a 404
@@ -359,11 +361,11 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   );
 
   // A small, honest org surface: an owner exists while its group claim does.
-  api.get("/orgs/:org", (c) => {
+  api.get("/orgs/:org", async (c) => {
     const org = c.req.param("org");
     const claims = c.get("claims");
-    if (!visibleGroup(deps, accessOf(c), org)) return c.json({ message: "Not Found" }, 404);
+    if (!(await visibleGroup(deps, await accessOf(c), org))) return c.json({ message: "Not Found" }, 404);
 
-    return sendJson(c, groupJson(deps, org, deps.store.groups.get(org)));
+    return sendJson(c, groupJson(deps, org, await deps.store.groups.get(org)));
   });
 }

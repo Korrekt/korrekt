@@ -37,107 +37,107 @@ function issue(id: string, number: number, version: number): IssueRecord {
 }
 
 describe("jsonl store", () => {
-  test("round-trips a record through the log and a reopen", () => {
+  test("round-trips a record through the log and a reopen", async () => {
     const dir = dataDir();
     const first = createJsonlStore({ dataDir: dir, lock: false });
-    first.repo("acme/widgets").issues.put(issue("1", 1, 1), 0);
-    first.close();
+    await first.repo("acme/widgets").issues.put(issue("1", 1, 1), 0);
+    await first.close();
 
     const second = createJsonlStore({ dataDir: dir, lock: false });
-    expect(second.repo("acme/widgets").issues.get("1")?.title).toBe("Issue 1");
-    second.close();
+    expect((await second.repo("acme/widgets").issues.get("1"))?.title).toBe("Issue 1");
+    await second.close();
   });
 
-  test("a snapshot plus its tail replays to the same state", () => {
+  test("a snapshot plus its tail replays to the same state", async () => {
     const dir = dataDir();
     const first = createJsonlStore({ dataDir: dir, lock: false });
     const issues = first.repo("acme/widgets").issues;
-    issues.put(issue("1", 1, 1), 0);
-    first.flush();
-    issues.put(issue("2", 2, 1), 0);
-    first.close();
+    await issues.put(issue("1", 1, 1), 0);
+    await first.flush();
+    await issues.put(issue("2", 2, 1), 0);
+    await first.close();
 
     const second = createJsonlStore({ dataDir: dir, lock: false });
-    expect(second.repo("acme/widgets").issues.list().map((i) => i.id)).toEqual([
+    expect((await second.repo("acme/widgets").issues.list()).map((i) => i.id)).toEqual([
       "1",
       "2",
     ]);
-    second.close();
+    await second.close();
   });
 
-  test("compare-and-set refuses two writers from the same version", () => {
+  test("compare-and-set refuses two writers from the same version", async () => {
     const store = createJsonlStore({ dataDir: dataDir(), lock: false });
     const issues = store.repo("acme/widgets").issues;
 
     const record = issue("1", 1, 1);
-    issues.put(record, 0);
+    await issues.put(record, 0);
 
-    expect(() => issues.put(issue("1", 1, 2), 0)).toThrow(ConflictError);
-    expect(() => issues.put(issue("1", 1, 1), 1)).toThrow(ConflictError);
+    await expect(issues.put(issue("1", 1, 2), 0)).rejects.toThrow(ConflictError);
+    await expect(issues.put(issue("1", 1, 1), 1)).rejects.toThrow(ConflictError);
 
-    issues.put(issue("1", 1, 2), 1);
-    expect(issues.get("1")?.version).toBe(2);
-    store.close();
+    await issues.put(issue("1", 1, 2), 1);
+    expect((await issues.get("1"))?.version).toBe(2);
+    await store.close();
   });
 
-  test("delete is a tombstone, so a reopen does not resurrect the record", () => {
+  test("delete is a tombstone, so a reopen does not resurrect the record", async () => {
     const dir = dataDir();
     const first = createJsonlStore({ dataDir: dir, lock: false });
-    first.repo("acme/widgets").issues.put(issue("1", 1, 1), 0);
-    first.repo("acme/widgets").issues.delete("1", 1);
-    first.close();
+    await first.repo("acme/widgets").issues.put(issue("1", 1, 1), 0);
+    await first.repo("acme/widgets").issues.delete("1", 1);
+    await first.close();
 
     const second = createJsonlStore({ dataDir: dir, lock: false });
-    expect(second.repo("acme/widgets").issues.get("1")).toBeUndefined();
-    second.close();
+    expect(await second.repo("acme/widgets").issues.get("1")).toBeUndefined();
+    await second.close();
   });
 
-  test("counters allocate once each and survive a reopen", () => {
+  test("counters allocate once each and survive a reopen", async () => {
     const dir = dataDir();
     const first = createJsonlStore({ dataDir: dir, lock: false });
     const repo = first.repo("acme/widgets");
-    expect(repo.allocate("issue")).toBe(1);
-    expect(repo.allocate("issue")).toBe(2);
+    expect(await repo.allocate("issue")).toBe(1);
+    expect(await repo.allocate("issue")).toBe(2);
     // Issues and pull requests share one sequence, so `/issues/3` and `/pulls/3` cannot be
     // two different objects that a lookup has to guess between.
-    expect(repo.allocate("pull")).toBe(3);
-    first.close();
+    expect(await repo.allocate("pull")).toBe(3);
+    await first.close();
 
     const second = createJsonlStore({ dataDir: dir, lock: false });
-    expect(second.repo("acme/widgets").allocate("issue")).toBe(4);
-    second.close();
+    expect(await second.repo("acme/widgets").allocate("issue")).toBe(4);
+    await second.close();
   });
 
-  test("a partial tail is kept as a prefix and writes are refused", () => {
+  test("a partial tail is kept as a prefix and writes are refused", async () => {
     const dir = dataDir();
     const first = createJsonlStore({ dataDir: dir, lock: false });
-    first.repo("acme/widgets").issues.put(issue("1", 1, 1), 0);
-    first.close();
+    await first.repo("acme/widgets").issues.put(issue("1", 1, 1), 0);
+    await first.close();
 
     appendFileSync(join(dir, "acme", "widgets", "issues.jsonl"), '{"op":"put","rec');
 
     const second = createJsonlStore({ dataDir: dir, lock: false });
     const issues = second.repo("acme/widgets").issues;
-    expect(issues.get("1")?.title).toBe("Issue 1");
+    expect((await issues.get("1"))?.title).toBe("Issue 1");
     expect(second.corruption()).toBeDefined();
-    expect(() => issues.put(issue("2", 2, 1), 0)).toThrow(CorruptStoreError);
-    second.close();
+    await expect(issues.put(issue("2", 2, 1), 0)).rejects.toThrow(CorruptStoreError);
+    await second.close();
   });
 
-  test("a repository key cannot escape the data directory", () => {
+  test("a repository key cannot escape the data directory", async () => {
     const store = createJsonlStore({ dataDir: dataDir(), lock: false });
     expect(() => store.repo("../etc")).toThrow();
     expect(() => store.repo("acme/../../etc")).toThrow();
-    store.close();
+    await store.close();
   });
 
-  test("the writer lock refuses a second live writer", () => {
+  test("the writer lock refuses a second live writer", async () => {
     const dir = dataDir();
     const first = createJsonlStore({ dataDir: dir });
     expect(() => createJsonlStore({ dataDir: dir })).toThrow();
-    first.close();
+    await first.close();
     // Released, so it can be taken again.
     const second = createJsonlStore({ dataDir: dir });
-    second.close();
+    await second.close();
   });
 });

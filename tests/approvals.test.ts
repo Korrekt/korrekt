@@ -63,14 +63,14 @@ function rule(overrides: Partial<ProtectionRecord> = {}): ProtectionRecord {
 }
 
 describe("evaluateApprovals", () => {
-  test("no rule means nothing to satisfy", () => {
-    const result = evaluateApprovals({ rule: undefined, pull, reviews: [] });
+  test("no rule means nothing to satisfy", async () => {
+    const result = await evaluateApprovals({ rule: undefined, pull, reviews: [] });
     expect(result.satisfied).toBe(true);
     expect(result.requirements).toEqual([]);
   });
 
-  test("the author's own approval never counts", () => {
-    const result = evaluateApprovals({
+  test("the author's own approval never counts", async () => {
+    const result = await evaluateApprovals({
       rule: rule({ requiredApprovals: 1 }),
       pull,
       reviews: [review("octocat")],
@@ -79,17 +79,17 @@ describe("evaluateApprovals", () => {
     expect(result.requirements[0]?.have).toBe(0);
   });
 
-  test("a stale approval is dropped only when the rule dismisses stale reviews", () => {
+  test("a stale approval is dropped only when the rule dismisses stale reviews", async () => {
     const stale = review("alice", "b".repeat(40));
 
-    const dismissed = evaluateApprovals({
+    const dismissed = await evaluateApprovals({
       rule: rule({ requiredApprovals: 1, dismissStale: true }),
       pull,
       reviews: [stale],
     });
     expect(dismissed.satisfied).toBe(false);
 
-    const kept = evaluateApprovals({
+    const kept = await evaluateApprovals({
       rule: rule({ requiredApprovals: 1, dismissStale: false }),
       pull,
       reviews: [stale],
@@ -97,8 +97,8 @@ describe("evaluateApprovals", () => {
     expect(kept.satisfied).toBe(true);
   });
 
-  test("one team's approvals never satisfy another team's rule", () => {
-    const result = evaluateApprovals({
+  test("one team's approvals never satisfy another team's rule", async () => {
+    const result = await evaluateApprovals({
       rule: rule({
         requiredApprovals: 1,
         dismissStale: false,
@@ -117,8 +117,8 @@ describe("evaluateApprovals", () => {
     expect(result.message).toContain("@acme/security");
   });
 
-  test("one approval from each team satisfies the rule", () => {
-    const result = evaluateApprovals({
+  test("one approval from each team satisfies the rule", async () => {
+    const result = await evaluateApprovals({
       rule: rule({
         requiredApprovals: 1,
         dismissStale: false,
@@ -136,8 +136,8 @@ describe("evaluateApprovals", () => {
     expect(result.message).toBe("Ready to merge");
   });
 
-  test("a rule naming a team that no longer exists blocks the merge", () => {
-    const result = evaluateApprovals({
+  test("a rule naming a team that no longer exists blocks the merge", async () => {
+    const result = await evaluateApprovals({
       rule: rule({ approvalRules: [{ teams: ["acme/gone"], minApprovals: 1 }] }),
       pull,
       reviews: [review("alice"), review("bob"), review("carol")],
@@ -148,8 +148,8 @@ describe("evaluateApprovals", () => {
     expect(result.requirements[0]?.label).toContain("team missing");
   });
 
-  test("a rule may accept any of several teams", () => {
-    const result = evaluateApprovals({
+  test("a rule may accept any of several teams", async () => {
+    const result = await evaluateApprovals({
       rule: rule({ approvalRules: [{ teams: ["acme/core", "acme/security"], minApprovals: 1 }] }),
       pull,
       reviews: [review("carol")],
@@ -159,8 +159,8 @@ describe("evaluateApprovals", () => {
     expect(result.satisfied).toBe(true);
   });
 
-  test("a changes-requested review is not an approval", () => {
-    const result = evaluateApprovals({
+  test("a changes-requested review is not an approval", async () => {
+    const result = await evaluateApprovals({
       rule: rule({ requiredApprovals: 1 }),
       pull,
       reviews: [review("alice", HEAD, "changes_requested")],

@@ -39,8 +39,11 @@ export interface EmailCandidate {
  * The address notifications go to: the primary verified one on the account, falling back
  * to the address the IdP asserted at sign-in. Nothing unverified is ever used (D37).
  */
-export function notificationAddress(store: Store, login: string): string | undefined {
-  const record = store.users.get(login);
+export async function notificationAddress(
+  store: Store,
+  login: string,
+): Promise<string | undefined> {
+  const record = await store.users.get(login);
   if (!record) return undefined;
   const primary = (record.emails ?? []).find((entry) => entry.primary && entry.verified);
   if (primary) return primary.address;
@@ -49,10 +52,14 @@ export function notificationAddress(store: Store, login: string): string | undef
 }
 
 /** Whether this person wants email for this reason, right now. */
-export function wantsEmail(store: Store, login: string, reason: NotificationReason): boolean {
-  const record = store.users.get(login);
+export async function wantsEmail(
+  store: Store,
+  login: string,
+  reason: NotificationReason,
+): Promise<boolean> {
+  const record = await store.users.get(login);
   if (!record) return false;
-  if (!notificationAddress(store, login)) return false;
+  if (!(await notificationAddress(store, login))) return false;
   const prefs = record.notificationPrefs;
   if (!prefs?.email) return false;
   // An explicit false turns a reason off; anything else inherits the master switch.
@@ -81,26 +88,26 @@ export function composeEmail(input: EmailCandidate, publicUrl: string): {
   return { subject, text };
 }
 
-export function queueNotificationEmail(
+export async function queueNotificationEmail(
   store: Store,
   input: EmailCandidate,
   publicUrl: string,
   from: string,
   at: number,
-): boolean {
-  if (!wantsEmail(store, input.login, input.reason)) return false;
-  const address = notificationAddress(store, input.login);
+): Promise<boolean> {
+  if (!(await wantsEmail(store, input.login, input.reason))) return false;
+  const address = await notificationAddress(store, input.login);
   if (!address) return false;
 
   const { subject, text } = composeEmail(input, publicUrl);
   return (
-    enqueueMail(store, {
+    (await enqueueMail(store, {
       to: address,
       from,
       subject,
       text,
       about: `${input.repo}${input.subjectNumber !== undefined ? `#${input.subjectNumber}` : ""}`,
       at,
-    }) !== undefined
+    })) !== undefined
   );
 }

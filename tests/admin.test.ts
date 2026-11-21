@@ -59,15 +59,15 @@ function repository(key: string, createdAt = NOW): RepositoryMeta {
  * Two repositories in the store, one of them absent from the registry: the drift the
  * overview is supposed to surface. `widgets` carries the issue, run and job fixtures.
  */
-function fixture(options: { enrouteFails?: boolean } = {}) {
+async function fixture(options: { enrouteFails?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-admin-"));
   dirs.push(dir);
   const store = createJsonlStore({ dataDir: dir, lock: false });
 
-  store.repositories.put(repository("acme/widgets"), 0);
-  store.repositories.put(repository("acme/api", NOW - 1000), 0);
+  await store.repositories.put(repository("acme/widgets"), 0);
+  await store.repositories.put(repository("acme/api", NOW - 1000), 0);
 
-  store.users.put(
+  await store.users.put(
     {
       id: "octocat",
       version: 1,
@@ -88,7 +88,7 @@ function fixture(options: { enrouteFails?: boolean } = {}) {
     0,
   );
 
-  store.groups.put(
+  await store.groups.put(
     {
       id: "acme",
       version: 1,
@@ -104,7 +104,7 @@ function fixture(options: { enrouteFails?: boolean } = {}) {
     0,
   );
   // A record written before the switch: absent means the IdP still decides.
-  store.groups.put(
+  await store.groups.put(
     {
       id: "beta",
       version: 1,
@@ -117,7 +117,7 @@ function fixture(options: { enrouteFails?: boolean } = {}) {
     0,
   );
 
-  store.teams.put(
+  await store.teams.put(
     {
       id: "acme/builders",
       version: 1,
@@ -133,7 +133,7 @@ function fixture(options: { enrouteFails?: boolean } = {}) {
     0,
   );
 
-  store.sessions.put(
+  await store.sessions.put(
     {
       id: "session-1",
       version: 1,
@@ -145,7 +145,7 @@ function fixture(options: { enrouteFails?: boolean } = {}) {
   );
 
   const widgets = store.repo("acme/widgets");
-  widgets.issues.put(
+  await widgets.issues.put(
     {
       id: "issue-1",
       version: 1,
@@ -165,7 +165,7 @@ function fixture(options: { enrouteFails?: boolean } = {}) {
     0,
   );
 
-  widgets.runs.put(
+  await widgets.runs.put(
     {
       id: "run-1",
       version: 1,
@@ -201,9 +201,9 @@ function fixture(options: { enrouteFails?: boolean } = {}) {
     attempts: 1,
     ...(leaseExpiresAt !== undefined ? { leaseExpiresAt } : {}),
   });
-  widgets.jobs.put(job("build", "queued"), 0);
+  await widgets.jobs.put(job("build", "queued"), 0);
   // Holding a lease that already expired: no worker will ever report it back.
-  widgets.jobs.put(job("lint", "running", NOW - 10), 0);
+  await widgets.jobs.put(job("lint", "running", NOW - 10), 0);
 
   const enroute = {
     async listRepositories() {
@@ -238,7 +238,7 @@ function fixture(options: { enrouteFails?: boolean } = {}) {
 
 describe("the admin API", () => {
   test("every admin route is not found for a caller who is not an admin", async () => {
-    const { api } = fixture();
+    const { api } = await fixture();
     const routes = [
       "/admin/overview",
       "/admin/users",
@@ -254,7 +254,7 @@ describe("the admin API", () => {
   });
 
   test("the overview counts the store and reports drift against the registry", async () => {
-    const { api, dir } = fixture();
+    const { api, dir } = await fixture();
     const response = await api.request(get("/admin/overview"));
     expect(response.status).toBe(200);
 
@@ -300,7 +300,7 @@ describe("the admin API", () => {
   });
 
   test("a repository list carries both presence flags", async () => {
-    const { api } = fixture();
+    const { api } = await fixture();
     const listed = (await (await api.request(get("/admin/repositories"))).json()) as any[];
     const byKey = new Map(listed.map((row) => [row.key, row]));
 
@@ -309,7 +309,7 @@ describe("the admin API", () => {
   });
 
   test("an unreachable Enroute is reported, not thrown", async () => {
-    const { api } = fixture({ enrouteFails: true });
+    const { api } = await fixture({ enrouteFails: true });
     const response = await api.request(get("/admin/overview"));
     expect(response.status).toBe(200);
 
@@ -319,7 +319,7 @@ describe("the admin API", () => {
   });
 
   test("the people listing includes a login that only exists as an issue author", async () => {
-    const { api } = fixture();
+    const { api } = await fixture();
     const body = (await (await api.request(get("/admin/users"))).json()) as any;
 
     const byLogin = new Map(body.users.map((row: any) => [row.login, row]));
@@ -348,7 +348,7 @@ describe("the admin API", () => {
   });
 
   test("the group listing reports where membership comes from and what it holds", async () => {
-    const { api } = fixture();
+    const { api } = await fixture();
     const body = (await (await api.request(get("/admin/groups"))).json()) as any;
     const byKey = new Map(body.groups.map((row: any) => [row.key, row]));
 
@@ -366,7 +366,7 @@ describe("the admin API", () => {
   // The timers run hourly, which is the right cadence but a bad way to find out whether a
   // pass does what the settings say. This is the same code path, from the same process.
   test("maintenance runs the retention pass and the reaper on demand", async () => {
-    const { api, store } = fixture();
+    const { api, store } = await fixture();
     const response = await api.request(
       new Request("http://api.github.localhost/admin/maintenance", {
         method: "POST",
@@ -380,11 +380,11 @@ describe("the admin API", () => {
     // The queued run keeps its jobs (retention never touches a live run), and the reaper
     // re-queues the job whose lease expired rather than leaving it running forever.
     expect(body.reap).toMatchObject({ requeued: 1 });
-    expect(store.repo("acme/widgets").jobs.get("lint")?.status).toBe("queued");
+    expect((await store.repo("acme/widgets").jobs.get("lint"))?.status).toBe("queued");
   });
 
   test("maintenance is not found for a caller who is not an admin", async () => {
-    const { api } = fixture();
+    const { api } = await fixture();
     const response = await api.request(
       new Request("http://api.github.localhost/admin/maintenance", {
         method: "POST",

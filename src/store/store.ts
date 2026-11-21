@@ -255,16 +255,16 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       artifacts,
       counters,
 
-      allocate(kind) {
+      async allocate(kind): Promise<number> {
         // Issues and pull requests share one sequence, as GitHub's do: a client holds a
         // number and expects `/issues/N` and `/pulls/N` to be the same object's two views.
         // Separate counters let the same number exist twice, and a lookup cannot tell them
         // apart (the issue bucket wins), so a label write could land on the wrong record.
         const id = kind === "pull" ? "issue" : kind;
-        const current = counters.get(id);
+        const current = await counters.get(id);
         const next = current?.next ?? 1;
 
-        counters.put(
+        await counters.put(
           {
             id,
             next: next + 1,
@@ -288,8 +288,8 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
         return dir;
       },
 
-      flush() {
-        bucket.flush();
+      async flush() {
+        await bucket.flush();
       },
 
       corruption() {
@@ -324,13 +324,13 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       return dir;
     },
 
-    flush() {
-      global.flush();
-      for (const state of repos.values()) state.flush();
+    async flush() {
+      await global.flush();
+      for (const state of repos.values()) await state.flush();
     },
 
-    close() {
-      store.flush();
+    async close() {
+      await store.flush();
       releaseLock();
     },
 

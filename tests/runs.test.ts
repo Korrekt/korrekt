@@ -62,7 +62,7 @@ const pipeline = (jobs: string[]) => {
   return parsed.pipeline;
 };
 
-function start(store: ReturnType<typeof repo>, needs = false) {
+async function start(store: ReturnType<typeof repo>, needs = false) {
   const parsed = needs
     ? parsePipeline(
         [
@@ -141,124 +141,128 @@ describe("parsePipeline", () => {
 });
 
 describe("the job queue", () => {
-  test("a job is leased once, and its needs gate the next one", () => {
+  test("a job is leased once, and its needs gate the next one", async () => {
     const store = repo();
-    start(store, true);
+    await start(store, true);
 
-    const first = leaseJob(store, { runner: "w1", leasedBy: "octocat", now: NOW });
+    const first = await leaseJob(store, { runner: "w1", leasedBy: "octocat", now: NOW });
     expect(first?.name).toBe("build");
     // `after` needs `build`, which is still running.
-    expect(leaseJob(store, { runner: "w2", leasedBy: "octocat", now: NOW })).toBeUndefined();
+    expect(await leaseJob(store, { runner: "w2", leasedBy: "octocat", now: NOW })).toBeUndefined();
 
-    completeJob(store, { jobId: first!.id, leasedBy: "octocat", conclusion: "success", now: NOW + 1 });
-    const second = leaseJob(store, { runner: "w2", leasedBy: "octocat", now: NOW + 2 });
+    await completeJob(store, { jobId: first!.id, leasedBy: "octocat", conclusion: "success", now: NOW + 1 });
+    const second = await leaseJob(store, { runner: "w2", leasedBy: "octocat", now: NOW + 2 });
     expect(second?.name).toBe("after");
   });
 
-  test("the run turns green only when every job is done", () => {
+  test("the run turns green only when every job is done", async () => {
     const store = repo();
-    const run = start(store);
-    const job = leaseJob(store, { runner: "w1", leasedBy: "octocat", now: NOW })!;
-    completeJob(store, { jobId: job.id, leasedBy: "octocat", conclusion: "success", now: NOW + 1 });
+    const run = await start(store);
+    const job = (await leaseJob(store, { runner: "w1", leasedBy: "octocat", now: NOW }))!;
+    await completeJob(store, { jobId: job.id, leasedBy: "octocat", conclusion: "success", now: NOW + 1 });
 
-    expect(store.runs.get(run.id)?.status).toBe("success");
+    expect((await store.runs.get(run.id))?.status).toBe("success");
   });
 
-  test("one failure fails the run immediately", () => {
+  test("one failure fails the run immediately", async () => {
     const store = repo();
-    const run = start(store, true);
-    const job = leaseJob(store, { runner: "w1", leasedBy: "octocat", now: NOW })!;
-    completeJob(store, { jobId: job.id, leasedBy: "octocat", conclusion: "failure", now: NOW + 1 });
-    expect(store.runs.get(run.id)?.status).toBe("failure");
+    const run = await start(store, true);
+    const job = (await leaseJob(store, { runner: "w1", leasedBy: "octocat", now: NOW }))!;
+    await completeJob(store, { jobId: job.id, leasedBy: "octocat", conclusion: "failure", now: NOW + 1 });
+    expect((await store.runs.get(run.id))?.status).toBe("failure");
   });
 
-  test("a lease expires back into the queue, and after the last attempt the job fails", () => {
+  test("a lease expires back into the queue, and after the last attempt the job fails", async () => {
     const store = repo();
-    const run = start(store);
+    const run = await start(store);
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      const leased = leaseJob(store, { runner: `w${attempt}`, leasedBy: "octocat", now: NOW + attempt * 1000 })!;
+      const leased = (await leaseJob(store, {
+        runner: `w${attempt}`,
+        leasedBy: "octocat",
+        now: NOW + attempt * 1000,
+      }))!;
       expect(leased.attempts).toBe(attempt);
 
-      const result = reapExpired(store, NOW + attempt * 1000 + LEASE_SECONDS + 1);
+      const result = await reapExpired(store, NOW + attempt * 1000 + LEASE_SECONDS + 1);
       expect(result.requeued + result.failed).toBe(1);
 
-      if (attempt < MAX_ATTEMPTS) expect(store.jobs.get(leased.id)?.status).toBe("queued");
-      else expect(store.jobs.get(leased.id)?.status).toBe("failure");
+      if (attempt < MAX_ATTEMPTS) expect((await store.jobs.get(leased.id))?.status).toBe("queued");
+      else expect((await store.jobs.get(leased.id))?.status).toBe("failure");
     }
 
-    expect(store.runs.get(run.id)?.status).toBe("failure");
+    expect((await store.runs.get(run.id))?.status).toBe("failure");
   });
 
-  test("a heartbeat keeps a lease alive past the original deadline", () => {
+  test("a heartbeat keeps a lease alive past the original deadline", async () => {
     const store = repo();
-    start(store);
-    const job = leaseJob(store, { runner: "w1", leasedBy: "octocat", now: NOW })!;
+    await start(store);
+    const job = (await leaseJob(store, { runner: "w1", leasedBy: "octocat", now: NOW }))!;
 
-    expect(heartbeat(store, job.id, "octocat", NOW + 60)).toBe(true);
+    expect(await heartbeat(store, job.id, "octocat", NOW + 60)).toBe(true);
     // Half-way through the renewed lease, nothing to reclaim.
-    expect(reapExpired(store, NOW + 60 + LEASE_SECONDS - 1)).toEqual({ requeued: 0, failed: 0 });
+    expect(await reapExpired(store, NOW + 60 + LEASE_SECONDS - 1)).toEqual({ requeued: 0, failed: 0 });
     // …and a heartbeat from someone else does not extend it.
-    expect(heartbeat(store, job.id, "someone-else", NOW + 100)).toBe(false);
+    expect(await heartbeat(store, job.id, "someone-else", NOW + 100)).toBe(false);
   });
 
   // Without this, a queue with no worker polling never ages at all: `reapExpired` used to
   // be reached only from the lease route, so the job a required check waits on stayed
   // `queued` for as long as the forge ran.
-  test("a job no worker ever leased is failed after the queue deadline", () => {
+  test("a job no worker ever leased is failed after the queue deadline", async () => {
     const store = repo();
-    const run = start(store);
+    const run = await start(store);
     const publicUrl = "http://github.localhost";
 
-    expect(reapExpired(store, NOW + QUEUE_DEADLINE_SECONDS - 1, { publicUrl })).toEqual({
+    expect(await reapExpired(store, NOW + QUEUE_DEADLINE_SECONDS - 1, { publicUrl })).toEqual({
       requeued: 0,
       failed: 0,
     });
 
-    expect(reapExpired(store, NOW + QUEUE_DEADLINE_SECONDS + 1, { publicUrl })).toEqual({
+    expect(await reapExpired(store, NOW + QUEUE_DEADLINE_SECONDS + 1, { publicUrl })).toEqual({
       requeued: 0,
       failed: 1,
     });
 
-    const job = store.jobs.list()[0]!;
+    const job = (await store.jobs.list())[0]!;
     expect(job.status).toBe("failure");
     expect(job.conclusion).toBe("failure");
     expect(job.error).toContain("no worker leased this job");
-    expect(store.runs.get(run.id)?.status).toBe("failure");
+    expect((await store.runs.get(run.id))?.status).toBe("failure");
 
     // The check a merge gate waits on stops being silent: it has a result, and that
     // result is the truth — the commit was never verified.
-    const check = store.checkRuns.list().find((candidate) => candidate.name === "build");
+    const check = (await store.checkRuns.list()).find((candidate) => candidate.name === "build");
     expect(check?.conclusion).toBe("failure");
     expect(check?.headSha).toBe(SHA);
-    expect(contextResults(store, SHA).get("build")?.state).toBe("failure");
+    expect((await contextResults(store, SHA)).get("build")?.state).toBe("failure");
 
     // A worker that arrives afterwards cannot pick the job back up.
-    expect(leaseJob(store, { runner: "late", leasedBy: "octocat", now: NOW + 5000 })).toBeUndefined();
+    expect(await leaseJob(store, { runner: "late", leasedBy: "octocat", now: NOW + 5000 })).toBeUndefined();
   });
 
-  test("a job waiting on its dependency is not mistaken for a job nobody leased", () => {
+  test("a job waiting on its dependency is not mistaken for a job nobody leased", async () => {
     const store = repo();
-    const run = start(store, true);
-    const build = leaseJob(store, { runner: "w1", leasedBy: "octocat", now: NOW })!;
+    const run = await start(store, true);
+    const build = (await leaseJob(store, { runner: "w1", leasedBy: "octocat", now: NOW }))!;
 
     // The dependency took five deadlines; `after` could not have been leased in that time,
     // so its wait starts when `build` finished rather than when the run was created.
-    completeJob(store, {
+    await completeJob(store, {
       jobId: build.id,
       leasedBy: "octocat",
       conclusion: "success",
       now: NOW + 5 * QUEUE_DEADLINE_SECONDS,
     });
-    const reaped = reapExpired(store, NOW + 5 * QUEUE_DEADLINE_SECONDS + 1);
+    const reaped = await reapExpired(store, NOW + 5 * QUEUE_DEADLINE_SECONDS + 1);
     expect(reaped.failed).toBe(0);
 
-    const after = store.jobs.list().find((job) => job.name === "after")!;
+    const after = (await store.jobs.list()).find((job) => job.name === "after")!;
     expect(after.status).toBe("queued");
     // The run is back to waiting for a worker: `build` is green, `after` has not started.
-    expect(store.runs.get(run.id)?.status).toBe("queued");
+    expect((await store.runs.get(run.id))?.status).toBe("queued");
 
-    const leased = leaseJob(store, {
+    const leased = await leaseJob(store, {
       runner: "w2",
       leasedBy: "octocat",
       now: NOW + 5 * QUEUE_DEADLINE_SECONDS + 2,
@@ -266,11 +270,11 @@ describe("the job queue", () => {
     expect(leased?.name).toBe("after");
   });
 
-  test("the deployment-wide pass reaps repositories nobody is polling", () => {
+  test("the deployment-wide pass reaps repositories nobody is polling", async () => {
     const dir = mkdtempSync(join(tmpdir(), "korrekt-runs-reap-"));
     dirs.push(dir);
     const store = createJsonlStore({ dataDir: dir, lock: false });
-    store.repositories.put(
+    await store.repositories.put(
       {
         id: "acme/widgets",
         key: "acme/widgets",
@@ -285,14 +289,14 @@ describe("the job queue", () => {
       },
       0,
     );
-    start(store.repo("acme/widgets"));
+    await start(store.repo("acme/widgets"));
 
-    const report = reapAll(store, {
+    const report = await reapAll(store, {
       now: NOW + QUEUE_DEADLINE_SECONDS + 1,
       publicUrl: "http://github.localhost",
     });
     expect(report).toMatchObject({ repositories: 1, failed: 1, requeued: 0 });
-    expect(store.repo("acme/widgets").jobs.list()[0]!.status).toBe("failure");
+    expect((await store.repo("acme/widgets").jobs.list())[0]!.status).toBe("failure");
   });
 });
 
@@ -308,11 +312,11 @@ describe("the runner protocol", () => {
     "      - run: echo done",
   ].join("\n");
 
-  function app() {
+  async function app() {
     const dir = mkdtempSync(join(tmpdir(), "korrekt-runs-api-"));
     dirs.push(dir);
     const store = createJsonlStore({ dataDir: dir, lock: false });
-    store.repositories.put(
+    await store.repositories.put(
       {
         id: "acme/widgets",
         key: "acme/widgets",
@@ -366,7 +370,7 @@ describe("the runner protocol", () => {
     });
 
   test("a fake worker leases, logs, completes and reports a check", async () => {
-    const { api, store } = app();
+    const { api, store } = await app();
 
     const created = await api.request(auth("/repos/acme/widgets/runs", {}));
     expect(created.status).toBe(201);
@@ -404,14 +408,16 @@ describe("the runner protocol", () => {
 
     // The finished job is already a check on the commit, so a required check is satisfied
     // the moment the worker reports — before the whole run is green (D38).
-    const check = store
-      .repo("acme/widgets")
-      .checkRuns.list()
-      .find((candidate) => candidate.name === "build");
+    const check = (await store.repo("acme/widgets").checkRuns.list()).find(
+      (candidate) => candidate.name === "build",
+    );
     expect(check?.conclusion).toBe("success");
     expect(check?.headSha).toBe("a".repeat(40));
 
-    const log = await Bun.file(`${store.repo("acme/widgets").runDir(store.repo("acme/widgets").jobs.get(first.job.id)!.runId)}/${first.job.id}.log`).text();
+    const firstJob = (await store.repo("acme/widgets").jobs.get(first.job.id))!;
+    const log = await Bun.file(
+      `${store.repo("acme/widgets").runDir(firstJob.runId)}/${first.job.id}.log`,
+    ).text();
     expect(log).toBe("hello\n");
 
     const finished = await api.request(auth(`/repos/acme/widgets/runner/jobs/${second.job.id}/complete`, { conclusion: "failure" }));
@@ -429,7 +435,7 @@ describe("the runner protocol", () => {
   // A worker with no KORREKT_RUNNER_REPO discovers its repositories this way, so the
   // listing must contain the repository it is expected to lease from.
   test("the repository listing a discovering worker walks names what it may write to", async () => {
-    const { api } = app();
+    const { api } = await app();
 
     const listed = await api.request(auth("/user/repos?per_page=100"));
     expect(listed.status).toBe(200);
@@ -439,7 +445,7 @@ describe("the runner protocol", () => {
   });
 
   test("a run refuses a commit with no pipeline", async () => {
-    const { api } = app();
+    const { api } = await app();
     const response = await api.request(auth("/repos/acme/widgets/runs", {}));
     expect(response.status).toBe(201);
 
@@ -464,11 +470,11 @@ describe("cancelling a run", () => {
     "      - run: echo done",
   ].join("\n");
 
-  function app() {
+  async function app() {
     const dir = mkdtempSync(join(tmpdir(), "korrekt-runs-cancel-"));
     dirs.push(dir);
     const store = createJsonlStore({ dataDir: dir, lock: false });
-    store.repositories.put(
+    await store.repositories.put(
       {
         id: "acme/widgets",
         key: "acme/widgets",
@@ -525,7 +531,7 @@ describe("cancelling a run", () => {
     api.request(auth(`/repos/acme/widgets/actions/runs/${id}/cancel`, {}));
 
   test("a queued run is cancelled at once and stops being leasable", async () => {
-    const { api, store } = app();
+    const { api, store } = await app();
     const created = (await (await api.request(auth("/repos/acme/widgets/runs", {}))).json()) as {
       number: number;
     };
@@ -534,12 +540,12 @@ describe("cancelling a run", () => {
     expect(response.status).toBe(202);
 
     const scope = store.repo("acme/widgets");
-    const run = scope.runs.list().find((candidate) => candidate.number === created.number)!;
+    const run = (await scope.runs.list()).find((candidate) => candidate.number === created.number)!;
     expect(run.status).toBe("cancelled");
     expect(run.completedAt).toBe(NOW);
-    expect(scope.jobs.list().map((job) => job.status)).toEqual(["cancelled", "cancelled"]);
-    expect(scope.jobs.list().every((job) => job.conclusion === "cancelled")).toBe(true);
-    expect(scope.jobs.list()[0]!.error).toContain("cancelled");
+    expect((await scope.jobs.list()).map((job) => job.status)).toEqual(["cancelled", "cancelled"]);
+    expect((await scope.jobs.list()).every((job) => job.conclusion === "cancelled")).toBe(true);
+    expect((await scope.jobs.list())[0]!.error).toContain("cancelled");
 
     // Nothing is left to lease, so the cancelled run cannot be picked back up by a worker.
     expect((await api.request(auth("/repos/acme/widgets/runner/lease", {}))).status).toBe(204);
@@ -553,7 +559,7 @@ describe("cancelling a run", () => {
   });
 
   test("a running run is cancelled, and a worker's late report does not resurrect it", async () => {
-    const { api, store } = app();
+    const { api, store } = await app();
     const created = (await (await api.request(auth("/repos/acme/widgets/runs", {}))).json()) as {
       number: number;
     };
@@ -576,11 +582,11 @@ describe("cancelling a run", () => {
     expect(((await late.json()) as { status: string }).status).toBe("cancelled");
 
     const scope = store.repo("acme/widgets");
-    const run = scope.runs.list().find((candidate) => candidate.number === created.number)!;
+    const run = (await scope.runs.list()).find((candidate) => candidate.number === created.number)!;
     expect(run.status).toBe("cancelled");
-    expect(scope.jobs.get(leased.job.id)!.status).toBe("cancelled");
+    expect((await scope.jobs.get(leased.job.id))!.status).toBe("cancelled");
     // The check says cancelled, not success: nobody verified this commit.
-    expect(scope.checkRuns.list().find((check) => check.name === "build")?.conclusion).toBe(
+    expect((await scope.checkRuns.list()).find((check) => check.name === "build")?.conclusion).toBe(
       "cancelled",
     );
     // The abandoned worker no longer holds a lease it could renew.
@@ -591,7 +597,7 @@ describe("cancelling a run", () => {
   });
 
   test("cancelling a finished run is a 409, and a run that does not exist a 404", async () => {
-    const { api, store } = app();
+    const { api, store } = await app();
     const created = (await (await api.request(auth("/repos/acme/widgets/runs", {}))).json()) as {
       number: number;
     };
@@ -610,8 +616,9 @@ describe("cancelling a run", () => {
       auth(`/repos/acme/widgets/runner/jobs/${second.job.id}/complete`, { conclusion: "success" }),
     );
     expect(
-      store.repo("acme/widgets").runs.list().find((candidate) => candidate.number === created.number)
-        ?.status,
+      (await store.repo("acme/widgets").runs.list()).find(
+        (candidate) => candidate.number === created.number,
+      )?.status,
     ).toBe("success");
 
     expect((await cancel(api, created.number)).status).toBe(409);
@@ -619,15 +626,16 @@ describe("cancelling a run", () => {
 
     // A refused cancel changes nothing about the run it refused to touch.
     expect(
-      store.repo("acme/widgets").runs.list().find((candidate) => candidate.number === created.number)
-        ?.status,
+      (await store.repo("acme/widgets").runs.list()).find(
+        (candidate) => candidate.number === created.number,
+      )?.status,
     ).toBe("success");
   });
 
   // The button on the run page is a plain form, so the answer has to be a redirect back to
   // the page rather than the JSON `gh` reads.
   test("a form post from the run page is sent back to the run", async () => {
-    const { api, store } = app();
+    const { api, store } = await app();
     const created = (await (await api.request(auth("/repos/acme/widgets/runs", {}))).json()) as {
       number: number;
     };
@@ -651,18 +659,19 @@ describe("cancelling a run", () => {
       `http://github.localhost/acme/widgets/runs/${created.number}`,
     );
     expect(
-      store.repo("acme/widgets").runs.list().find((candidate) => candidate.number === created.number)
-        ?.status,
+      (await store.repo("acme/widgets").runs.list()).find(
+        (candidate) => candidate.number === created.number,
+      )?.status,
     ).toBe("cancelled");
   });
 });
 
 describe("the push trigger", () => {
-  function depsWith(ci: string | undefined) {
+  async function depsWith(ci: string | undefined) {
     const dir = mkdtempSync(join(tmpdir(), "korrekt-runs-push-"));
     dirs.push(dir);
     const store = createJsonlStore({ dataDir: dir, lock: false });
-    store.repositories.put(
+    await store.repositories.put(
       {
         id: "acme/widgets",
         key: "acme/widgets",
@@ -709,24 +718,24 @@ describe("the push trigger", () => {
   }
 
   test("a push queues a run for the pushed commit", async () => {
-    const { store, deps } = depsWith("jobs:\n  build:\n    steps:\n      - run: echo hi\n");
+    const { store, deps } = await depsWith("jobs:\n  build:\n    steps:\n      - run: echo hi\n");
     await createPushTrigger(deps)({ repoKey: "acme/widgets", ref: "refs/heads/main", after: "a".repeat(40) });
 
-    const runs = store.repo("acme/widgets").runs.list();
+    const runs = await store.repo("acme/widgets").runs.list();
     expect(runs).toHaveLength(1);
     expect(runs[0]!.sha).toBe("a".repeat(40));
     expect(runs[0]!.event).toBe("push");
-    expect(store.repo("acme/widgets").jobs.list()).toHaveLength(1);
+    expect(await store.repo("acme/widgets").jobs.list()).toHaveLength(1);
   });
 
   test("nothing is queued for a branch push with no pipeline", async () => {
-    const { store, deps } = depsWith(undefined);
+    const { store, deps } = await depsWith(undefined);
     await createPushTrigger(deps)({ repoKey: "acme/widgets", ref: "refs/heads/main", after: "a".repeat(40) });
-    expect(store.repo("acme/widgets").runs.list()).toHaveLength(0);
+    expect(await store.repo("acme/widgets").runs.list()).toHaveLength(0);
   });
 
   test("a tag, a deleted branch and a broken pipeline are all ignored", async () => {
-    const { store, deps } = depsWith("jobs:\n  build:\n    image: alpine\n    typo: yes\n");
+    const { store, deps } = await depsWith("jobs:\n  build:\n    image: alpine\n    typo: yes\n");
     const trigger = createPushTrigger(deps);
 
     await trigger({ repoKey: "acme/widgets", ref: "refs/tags/v1", after: "a".repeat(40) });
@@ -734,11 +743,11 @@ describe("the push trigger", () => {
     // A pipeline with an unknown key is refused rather than half-run.
     await trigger({ repoKey: "acme/widgets", ref: "refs/heads/main", after: "a".repeat(40) });
 
-    expect(store.repo("acme/widgets").runs.list()).toHaveLength(0);
+    expect(await store.repo("acme/widgets").runs.list()).toHaveLength(0);
   });
 
   test("a read failure never propagates: the push has already happened", async () => {
-    const { store, deps } = depsWith("jobs: {}");
+    const { store, deps } = await depsWith("jobs: {}");
     deps.enroute.listTree = async () => {
       throw new Error("enroute is down");
     };
@@ -746,18 +755,18 @@ describe("the push trigger", () => {
     await expect(
       createPushTrigger(deps)({ repoKey: "acme/widgets", ref: "refs/heads/main", after: "a".repeat(40) }),
     ).resolves.toBeUndefined();
-    expect(store.repo("acme/widgets").runs.list()).toHaveLength(0);
+    expect(await store.repo("acme/widgets").runs.list()).toHaveLength(0);
   });
 });
 
 describe("run logs for gh", () => {
   const CI = ["jobs:", "  build:", "    steps:", "      - name: Say hello", "        run: echo hi"].join("\n");
 
-  function app() {
+  async function app() {
     const dir = mkdtempSync(join(tmpdir(), "korrekt-runs-logs-"));
     dirs.push(dir);
     const store = createJsonlStore({ dataDir: dir, lock: false });
-    store.repositories.put(
+    await store.repositories.put(
       {
         id: "acme/widgets",
         key: "acme/widgets",
@@ -810,7 +819,7 @@ describe("run logs for gh", () => {
     });
 
   test("gh workflow run queues the pipeline at the ref it names", async () => {
-    const { api } = app();
+    const { api } = await app();
 
     const dispatched = await api.request(
       auth("/repos/acme/widgets/actions/workflows/1/dispatches", { ref: "main" }),
@@ -846,14 +855,14 @@ describe("run logs for gh", () => {
 
   test("the zip has one file per step, which is the shape gh looks for", async () => {
     const unzip = Bun.which("unzip");
-    const { api, store } = app();
+    const { api, store } = await app();
 
     await api.request(auth("/repos/acme/widgets/runs", {}));
     const leased = (await (await api.request(auth("/repos/acme/widgets/runner/lease", {}))).json()) as {
       job: { id: string };
     };
     const repo = store.repo("acme/widgets");
-    const job = repo.jobs.get(leased.job.id)!;
+    const job = (await repo.jobs.get(leased.job.id))!;
     await Bun.write(
       `${repo.runDir(job.runId)}/${job.id}.log`,
       // Exactly what the worker writes: a checkout line, then one header per step.
@@ -892,11 +901,11 @@ describe("artifacts", () => {
     "      - run: echo hi",
   ].join("\n");
 
-  function app() {
+  async function app() {
     const dir = mkdtempSync(join(tmpdir(), "korrekt-artifacts-"));
     dirs.push(dir);
     const store = createJsonlStore({ dataDir: dir, lock: false });
-    store.repositories.put(
+    await store.repositories.put(
       {
         id: "acme/widgets",
         key: "acme/widgets",
@@ -947,7 +956,7 @@ describe("artifacts", () => {
     });
 
   test("a job uploads what it declared, and the zip comes back", async () => {
-    const { api, store } = app();
+    const { api, store } = await app();
     await api.request(
       authed("/repos/acme/widgets/runs", {
         method: "POST",
@@ -983,11 +992,11 @@ describe("artifacts", () => {
     expect(new Uint8Array(await downloaded.arrayBuffer()).length).toBe(4);
 
     // The store's own record says which job produced it.
-    expect(store.repo("acme/widgets").artifacts.list()[0]!.jobName).toBe("build");
+    expect((await store.repo("acme/widgets").artifacts.list())[0]!.jobName).toBe("build");
   });
 
   test("an artifact the pipeline did not declare is refused", async () => {
-    const { api } = app();
+    const { api } = await app();
     await api.request(
       authed("/repos/acme/widgets/runs", {
         method: "POST",
@@ -1019,7 +1028,7 @@ describe("artifacts", () => {
     void dirsUsed;
     const runDir = store.runDir("run-1");
     await Bun.write(`${runDir}/artifacts/old.zip`, new Uint8Array([1, 2, 3]));
-    store.artifacts.put(
+    await store.artifacts.put(
       {
         id: "old",
         version: 1,
@@ -1036,8 +1045,8 @@ describe("artifacts", () => {
       0,
     );
 
-    expect(pruneArtifacts(store, NOW, 30)).toBe(1);
-    expect(store.artifacts.get("old")!.expiredAt).toBe(NOW);
+    expect(await pruneArtifacts(store, NOW, 30)).toBe(1);
+    expect((await store.artifacts.get("old"))!.expiredAt).toBe(NOW);
     expect(await Bun.file(`${runDir}/artifacts/old.zip`).exists()).toBe(false);
   });
 });

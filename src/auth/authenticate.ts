@@ -22,7 +22,7 @@ export interface AuthenticateOptions {
   tokenSecret: string | undefined;
   now: number;
   /** Revoked `jti`s (D24). */
-  isRevoked?: (jti: string) => boolean;
+  isRevoked?: (jti: string) => boolean | Promise<boolean>;
   /** Browser sessions, accepted alongside a token. */
   session?: SessionService;
 }
@@ -44,7 +44,7 @@ export async function authenticate(
       return { ok: false, reason: "no token secret configured" };
     }
 
-    const result = verifyToken(credential, options.tokenSecret, options.now, {
+    const result = await verifyToken(credential, options.tokenSecret, options.now, {
       isRevoked: options.isRevoked,
     });
 

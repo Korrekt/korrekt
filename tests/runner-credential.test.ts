@@ -108,9 +108,9 @@ function answer(bytes: Uint8Array): Answer {
 describe("a runner credential on the Git path (D43)", () => {
   const deps = { tokenSecret: SECRET, repoExists: () => true };
 
-  test("reads the one repository its claim names", () => {
+  test("reads the one repository its claim names", async () => {
     const result = answer(
-      decideAuthorize(call({ headers: bearer(runnerToken()) }), deps, NOW),
+      await decideAuthorize(call({ headers: bearer(runnerToken()) }), deps, NOW),
     );
 
     expect(result).toEqual({
@@ -120,9 +120,9 @@ describe("a runner credential on the Git path (D43)", () => {
     });
   });
 
-  test("is refused on any other repository, authenticated or not", () => {
+  test("is refused on any other repository, authenticated or not", async () => {
     const result = answer(
-      decideAuthorize(
+      await decideAuthorize(
         call({ repoPath: `${OTHER_REPO}.git`, headers: bearer(runnerToken()) }),
         deps,
         NOW,
@@ -132,26 +132,34 @@ describe("a runner credential on the Git path (D43)", () => {
     expect(result).toEqual({ kind: "denied", denial: FORBIDDEN });
   });
 
-  test("cannot push, which is what stops a worker rewriting the source it tests", () => {
+  test("cannot push, which is what stops a worker rewriting the source it tests", async () => {
     // `ACCESS_WRITE` is `receive-pack`: the ref advertisement and the push itself.
     const result = answer(
-      decideAuthorize(call({ access: "ACCESS_WRITE", headers: bearer(runnerToken()) }), deps, NOW),
+      await decideAuthorize(
+        call({ access: "ACCESS_WRITE", headers: bearer(runnerToken()) }),
+        deps,
+        NOW,
+      ),
     );
 
     expect(result).toEqual({ kind: "denied", denial: FORBIDDEN });
   });
 
-  test("an unspecified access is refused rather than guessed at", () => {
+  test("an unspecified access is refused rather than guessed at", async () => {
     const result = answer(
-      decideAuthorize(call({ access: "ACCESS_UNSPECIFIED", headers: bearer(runnerToken()) }), deps, NOW),
+      await decideAuthorize(
+        call({ access: "ACCESS_UNSPECIFIED", headers: bearer(runnerToken()) }),
+        deps,
+        NOW,
+      ),
     );
 
     expect(result).toEqual({ kind: "denied", denial: FORBIDDEN });
   });
 
-  test("a stored group roster cannot widen a runner credential", () => {
+  test("a stored group roster cannot widen a runner credential", async () => {
     const result = answer(
-      decideAuthorize(
+      await decideAuthorize(
         call({ repoPath: `${OTHER_REPO}.git`, headers: bearer(runnerToken()) }),
         {
           tokenSecret: SECRET,
@@ -169,11 +177,11 @@ describe("a runner credential on the Git path (D43)", () => {
     expect(result).toEqual({ kind: "denied", denial: FORBIDDEN });
   });
 
-  test("an ordinary token is unaffected: it still reads and writes", () => {
+  test("an ordinary token is unaffected: it still reads and writes", async () => {
     const headers = bearer(personToken());
-    expect(answer(decideAuthorize(call({ headers }), deps, NOW)).kind).toBe("granted");
+    expect(answer(await decideAuthorize(call({ headers }), deps, NOW)).kind).toBe("granted");
     expect(
-      answer(decideAuthorize(call({ access: "ACCESS_WRITE", headers }), deps, NOW)).kind,
+      answer(await decideAuthorize(call({ access: "ACCESS_WRITE", headers }), deps, NOW)).kind,
     ).toBe("granted");
   });
 });
@@ -197,11 +205,11 @@ describe("the runner claim's shape", () => {
       NOW,
     );
 
-  test("a well-formed claim survives verification", () => {
-    expect(claims({ repo: OWN_REPO }).ok).toBe(true);
+  test("a well-formed claim survives verification", async () => {
+    expect((await claims({ repo: OWN_REPO })).ok).toBe(true);
   });
 
-  test("an unparseable claim costs the token its validity, never widening it", () => {
+  test("an unparseable claim costs the token its validity, never widening it", async () => {
     for (const runner of [
       "acme/widgets",
       {},
@@ -213,11 +221,11 @@ describe("the runner claim's shape", () => {
       { repo: OWN_REPO, admin: true },
       null,
     ]) {
-      expect(claims(runner).ok).toBe(false);
+      expect((await claims(runner)).ok).toBe(false);
     }
   });
 
-  test("a runner credential carrying groups is not a credential at all", () => {
+  test("a runner credential carrying groups is not a credential at all", async () => {
     // Groups would mean write access to a group; a worker is not a person (D43).
     const both = mintToken(
       {
@@ -231,7 +239,7 @@ describe("the runner claim's shape", () => {
       },
       SECRET,
     );
-    expect(verifyToken(both, SECRET, NOW).ok).toBe(false);
+    expect((await verifyToken(both, SECRET, NOW)).ok).toBe(false);
   });
 });
 
@@ -257,7 +265,7 @@ describe("what a worker can tell about its own credential (D43)", () => {
       jti: "jti-fixed",
     });
 
-    const verified = verifyToken(minted.token, SECRET, NOW);
+    const verified = await verifyToken(minted.token, SECRET, NOW);
     expect(verified.ok).toBe(true);
     if (!verified.ok) return;
     expect(verified.claims.runner).toEqual({ repo: OWN_REPO });
@@ -284,13 +292,13 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function app() {
+async function app() {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-runner-cred-"));
   dirs.push(dir);
   const store = createJsonlStore({ dataDir: dir, lock: false });
 
   for (const key of [OWN_REPO, OTHER_REPO]) {
-    store.repositories.put(
+    await store.repositories.put(
       {
         id: key,
         key,
@@ -312,7 +320,7 @@ function app() {
   );
   if (!parsed.ok) throw new Error(parsed.errors.join("; "));
   for (const key of [OWN_REPO, OTHER_REPO]) {
-    createRun(store.repo(key), {
+    await createRun(store.repo(key), {
       repo: key,
       sha: SHA,
       ref: "refs/heads/main",
@@ -364,7 +372,7 @@ const post = (path: string, token: string, body?: unknown) =>
 
 describe("a runner credential over REST (D43)", () => {
   test("leases a job from its own repository", async () => {
-    const { api } = app();
+    const { api } = await app();
 
     const leased = await api.request(post(`/repos/${OWN_REPO}/runner/lease`, runnerToken(), {}));
 
@@ -374,7 +382,7 @@ describe("a runner credential over REST (D43)", () => {
   });
 
   test("is refused, as not found, on a repository it is not scoped to", async () => {
-    const { api } = app();
+    const { api } = await app();
 
     const leased = await api.request(
       post(`/repos/${OTHER_REPO}/runner/lease`, runnerToken(), {}),
@@ -386,7 +394,7 @@ describe("a runner credential over REST (D43)", () => {
   });
 
   test("cannot reach a person's route on its own repository", async () => {
-    const { api } = app();
+    const { api } = await app();
 
     const response = await api.request(
       new Request(`http://github.localhost/repos/${OWN_REPO}/issues`, {
@@ -403,7 +411,7 @@ describe("a runner credential over REST (D43)", () => {
   });
 
   test("an ordinary write token is unaffected on both repositories", async () => {
-    const { api } = app();
+    const { api } = await app();
 
     for (const key of [OWN_REPO, OTHER_REPO]) {
       const leased = await api.request(post(`/repos/${key}/runner/lease`, personToken(), {}));
@@ -412,7 +420,7 @@ describe("a runner credential over REST (D43)", () => {
   });
 
   test("a repository admin can mint one, and the minted token is scoped", async () => {
-    const { api } = app();
+    const { api } = await app();
 
     const minted = await api.request(
       post(`/repos/${OWN_REPO}/runner/token`, personToken(), { runner: "ip-10-0-0-7" }),
@@ -421,7 +429,7 @@ describe("a runner credential over REST (D43)", () => {
     const body = (await minted.json()) as { token: string; repo: string; expires_at: string };
     expect(body.repo).toBe(OWN_REPO);
 
-    const verified = verifyToken(body.token, SECRET, NOW);
+    const verified = await verifyToken(body.token, SECRET, NOW);
     expect(verified.ok).toBe(true);
     if (!verified.ok) return;
     expect(verified.claims.runner).toEqual({ repo: OWN_REPO });
@@ -437,7 +445,7 @@ describe("a runner credential over REST (D43)", () => {
     ).toBe(404);
     expect(
       answer(
-        decideAuthorize(
+        await decideAuthorize(
           call({ access: "ACCESS_WRITE", headers: bearer(body.token) }),
           { tokenSecret: SECRET, repoExists: () => true },
           NOW,
@@ -447,7 +455,7 @@ describe("a runner credential over REST (D43)", () => {
   });
 
   test("a runner credential cannot mint another one", async () => {
-    const { api } = app();
+    const { api } = await app();
 
     const response = await api.request(
       post(`/repos/${OWN_REPO}/runner/token`, runnerToken(), {}),

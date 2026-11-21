@@ -73,14 +73,14 @@ export async function listRepositoriesFor(
       throw error;
     }
 
-    const meta = metaFor(deps, key, repo, claims);
-    if (!canRead(accessOf(c), key, meta)) continue;
+    const meta = await metaFor(deps, key, repo, claims);
+    if (!canRead(await accessOf(c), key, meta)) continue;
     if (options.publicOnly && meta.private) continue;
     if (visibility === "public" && meta.private) continue;
     if (visibility === "private" && !meta.private) continue;
 
     items.push({
-      json: repositoryJson(deps, meta, repo, claims),
+      json: await repositoryJson(deps, meta, repo, claims),
       sortKey:
         sort === "full_name"
           ? key
@@ -114,7 +114,7 @@ async function createRepository(
   }
 
   const key = `${owner}/${name}`;
-  if (!canWrite(accessOf(c), key)) {
+  if (!canWrite(await accessOf(c), key)) {
     return forbidden(c, `You do not have write access to ${owner}.`);
   }
 
@@ -138,7 +138,7 @@ async function createRepository(
 
   const actor = actorFromClaims(claims, deps.publicUrl);
   const now = deps.now();
-  const existing = deps.store.repositories.get(key);
+  const existing = await deps.store.repositories.get(key);
   let meta: RepositoryMeta;
 
   if (existing) {
@@ -149,7 +149,7 @@ async function createRepository(
       updatedAt: now,
       version: existing.version + 1,
     };
-    deps.store.repositories.put(meta, existing.version);
+    await deps.store.repositories.put(meta, existing.version);
   } else {
     meta = newRepositoryMeta({
       key,
@@ -159,12 +159,12 @@ async function createRepository(
       description: string(body.description) ?? "",
       private: boolean(body.private, true),
     });
-    deps.store.repositories.put(meta, 0);
+    await deps.store.repositories.put(meta, 0);
   }
 
   // The first protection rule every repository gets: the trunk can be moved
   // only through a pull request, never by a force-push or a delete.
-  bootstrapDefaultProtection(deps, key, meta.defaultBranch);
+  await bootstrapDefaultProtection(deps, key, meta.defaultBranch);
 
   if (boolean(body.auto_init, false)) {
     try {
@@ -204,18 +204,22 @@ async function createRepository(
     target: key,
     detail: { private: meta.private, default_branch: meta.defaultBranch },
   });
-  return sendJson(c, repositoryJson(deps, meta, repo, claims), 201);
+  return sendJson(c, await repositoryJson(deps, meta, repo, claims), 201);
 }
 
 /**
  * The trunk rule every new repository gets: the default branch moves only through a pull
  * request, never by a force-push or a delete.
  */
-function bootstrapDefaultProtection(deps: ApiDeps, key: string, defaultBranch: string): void {
+async function bootstrapDefaultProtection(
+  deps: ApiDeps,
+  key: string,
+  defaultBranch: string,
+): Promise<void> {
   const protections = deps.store.repo(key).protections;
   const pattern = `refs/heads/${defaultBranch}`;
-  if (protections.has(pattern)) return;
-  protections.put(
+  if (await protections.has(pattern)) return;
+  await protections.put(
     {
       id: pattern,
       pattern,
@@ -265,7 +269,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     if (loaded instanceof Response) return loaded;
     return sendJson(
       c,
-      repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
+      await repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
     );
   });
 
@@ -284,7 +288,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       );
     }
 
-    const stored = deps.store.repositories.has(loaded.key);
+    const stored = await deps.store.repositories.has(loaded.key);
     const topics = Array.isArray(body.topics) ? normaliseTopics(body.topics) : undefined;
     if (topics === null) {
       return unprocessable(
@@ -303,7 +307,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       version: loaded.meta.version + 1,
     };
 
-    deps.store.repositories.put(updated, stored ? loaded.meta.version : 0);
+    await deps.store.repositories.put(updated, stored ? loaded.meta.version : 0);
     deps.webhooks?.emit({
       repo: loaded.key,
       event: "repository",
@@ -322,7 +326,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
         archived_changed: updated.archived !== loaded.meta.archived,
       },
     });
-    return sendJson(c, repositoryJson(deps, updated, loaded.repo, loaded.claims));
+    return sendJson(c, await repositoryJson(deps, updated, loaded.repo, loaded.claims));
   });
 
   /**
@@ -350,8 +354,8 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       );
     }
 
-    const stored = deps.store.repositories.has(loaded.key);
-    deps.store.repositories.put(
+    const stored = await deps.store.repositories.has(loaded.key);
+    await deps.store.repositories.put(
       {
         ...loaded.meta,
         topics,
@@ -412,7 +416,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     // Run facts describe one upstream, so pointing at a different one drops them: a
     // "last run" against somewhere else would read as current when it is not.
     const keepRun = existing?.upstream === parsed.mirror.upstream ? existing : undefined;
-    const stored = deps.store.repositories.has(loaded.key);
+    const stored = await deps.store.repositories.has(loaded.key);
     const meta: RepositoryMeta = {
       ...loaded.meta,
       mirror: {
@@ -426,7 +430,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       // repository changing as a project, and it must not reorder "recently updated".
       version: loaded.meta.version + 1,
     };
-    deps.store.repositories.put(meta, stored ? loaded.meta.version : 0);
+    await deps.store.repositories.put(meta, stored ? loaded.meta.version : 0);
 
     auditRequest(c, deps, {
       action: "mirror.update",
@@ -454,8 +458,8 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     // Destructured away rather than set to undefined: the projection round-trips through
     // JSONL, and an explicit null would come back as a mirror with no upstream.
     const { mirror: _cleared, ...rest } = loaded.meta;
-    const stored = deps.store.repositories.has(loaded.key);
-    deps.store.repositories.put(
+    const stored = await deps.store.repositories.has(loaded.key);
+    await deps.store.repositories.put(
       { ...rest, version: loaded.meta.version + 1 },
       stored ? loaded.meta.version : 0,
     );
@@ -508,11 +512,11 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
         c,
         UPSTREAM_UNAVAILABLE,
         `The fetch from ${mirror.upstream} failed: ${outcome.error ?? "unknown reason"}`,
-        { mirror: mirrorJson(loaded.key, mirrorOf(deps.store, loaded.key) ?? mirror) },
+        { mirror: mirrorJson(loaded.key, (await mirrorOf(deps.store, loaded.key)) ?? mirror) },
       );
     }
 
-    const state = mirrorOf(deps.store, loaded.key) ?? mirror;
+    const state = (await mirrorOf(deps.store, loaded.key)) ?? mirror;
     return sendJson(c, {
       ...mirrorJson(loaded.key, state),
       outcome: {
@@ -537,8 +541,8 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       actor: actorFromClaims(loaded.claims, deps.publicUrl),
     });
     await deps.enroute.deleteRepository(loaded.key);
-    if (deps.store.repositories.has(loaded.key)) {
-      deps.store.repositories.delete(loaded.key, loaded.meta.version);
+    if (await deps.store.repositories.has(loaded.key)) {
+      await deps.store.repositories.delete(loaded.key, loaded.meta.version);
     }
     // Only after the record is gone: a directory removed while its meta still names the
     // repository would leave a repository that half exists, and the projection would

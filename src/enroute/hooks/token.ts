@@ -51,7 +51,7 @@ export interface TokenClaims {
 
 export interface VerifyOptions {
   /** Called only when the token carries a `jti`. */
-  isRevoked?: (jti: string) => boolean;
+  isRevoked?: (jti: string) => boolean | Promise<boolean>;
 }
 
 export type TokenResult =
@@ -106,12 +106,12 @@ export function mintToken(claims: TokenClaims, secret: string): string {
   return `${VERSION}.${payloadPart}.${b64urlEncode(sign(secret, payloadPart))}`;
 }
 
-export function verifyToken(
+export async function verifyToken(
   token: string,
   secret: string,
   now: number,
   options: VerifyOptions = {},
-): TokenResult {
+): Promise<TokenResult> {
   if (token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
     return { ok: false, reason: "malformed token" };
   }
@@ -143,7 +143,7 @@ export function verifyToken(
   if (!isClaims(parsed)) return { ok: false, reason: "malformed claims" };
   if (parsed.exp <= now) return { ok: false, reason: "token expired" };
 
-  if (parsed.jti && options.isRevoked?.(parsed.jti)) {
+  if (parsed.jti && (await options.isRevoked?.(parsed.jti))) {
     return { ok: false, reason: "token revoked" };
   }
 

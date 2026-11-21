@@ -101,13 +101,13 @@ function deliveryJson(deps: ApiDeps, key: string, delivery: WebhookDeliveryRecor
   };
 }
 
-function hookFromParam(
+async function hookFromParam(
   deps: ApiDeps,
   key: string,
   id: string,
-): WebhookRecord | undefined {
+): Promise<WebhookRecord | undefined> {
   if (!deps.webhooks) return undefined;
-  return deps.store.repo(key).webhooks.list().find((hook) => hook.id === id);
+  return (await deps.store.repo(key).webhooks.list()).find((hook) => hook.id === id);
 }
 
 async function readJson(c: ApiContext): Promise<Record<string, unknown> | undefined> {
@@ -135,7 +135,7 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
 
-    const hooks = deps.store.repo(loaded.key).webhooks.list();
+    const hooks = await deps.store.repo(loaded.key).webhooks.list();
     const page = pagination(c);
     setLink(c, hooks.length, page);
     return sendJson(
@@ -165,7 +165,7 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (refusal) return unprocessable(c, refusal);
 
     const scope = deps.store.repo(loaded.key);
-    if (scope.webhooks.list().length >= MAX_HOOKS) {
+    if ((await scope.webhooks.list()).length >= MAX_HOOKS) {
       return unprocessable(c, `A repository may have at most ${MAX_HOOKS} webhooks.`);
     }
 
@@ -192,7 +192,7 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: 1,
     };
     try {
-      scope.webhooks.put(hook, 0);
+      await scope.webhooks.put(hook, 0);
     } catch {
       return apiError(c, 422, "A webhook with that id already exists; try again.");
     }
@@ -209,7 +209,7 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/repos/:owner/:repo/hooks/:hook_id", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
-    const hook = hookFromParam(deps, loaded.key, c.req.param("hook_id"));
+    const hook = await hookFromParam(deps, loaded.key, c.req.param("hook_id"));
     if (!hook) return apiError(c, 404, "Not Found");
     return sendJson(c, hookJson(deps, loaded.key, hook));
   });
@@ -219,7 +219,7 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
     if (!deps.webhooks) return apiError(c, 500, "Webhooks are not configured");
 
-    const current = hookFromParam(deps, loaded.key, c.req.param("hook_id"));
+    const current = await hookFromParam(deps, loaded.key, c.req.param("hook_id"));
     if (!current) return apiError(c, 404, "Not Found");
 
     const body = await readJson(c);
@@ -261,7 +261,7 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       updatedAt: deps.now(),
       version: current.version + 1,
     };
-    deps.store.repo(loaded.key).webhooks.put(updated, current.version);
+    await deps.store.repo(loaded.key).webhooks.put(updated, current.version);
     auditRequest(c, deps, {
       action: "webhook.update",
       claims: loaded.claims,
@@ -275,9 +275,9 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.delete("/repos/:owner/:repo/hooks/:hook_id", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
-    const current = hookFromParam(deps, loaded.key, c.req.param("hook_id"));
+    const current = await hookFromParam(deps, loaded.key, c.req.param("hook_id"));
     if (!current) return apiError(c, 404, "Not Found");
-    deps.store.repo(loaded.key).webhooks.delete(current.id, current.version);
+    await deps.store.repo(loaded.key).webhooks.delete(current.id, current.version);
     auditRequest(c, deps, {
       action: "webhook.delete",
       claims: loaded.claims,
@@ -291,7 +291,7 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
     if (!deps.webhooks) return apiError(c, 500, "Webhooks are not configured");
-    const hook = hookFromParam(deps, loaded.key, c.req.param("hook_id"));
+    const hook = await hookFromParam(deps, loaded.key, c.req.param("hook_id"));
     if (!hook) return apiError(c, 404, "Not Found");
 
     const delivery = await deps.webhooks.deliver({
@@ -317,12 +317,12 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/repos/:owner/:repo/hooks/:hook_id/deliveries", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
-    const hook = hookFromParam(deps, loaded.key, c.req.param("hook_id"));
+    const hook = await hookFromParam(deps, loaded.key, c.req.param("hook_id"));
     if (!hook) return apiError(c, 404, "Not Found");
 
-    const deliveries = deps.store
-      .repo(loaded.key)
-      .webhookDeliveries.list()
+    const deliveries = (
+      await deps.store.repo(loaded.key).webhookDeliveries.list()
+    )
       .filter((delivery) => delivery.webhookId === hook.id)
       .sort((a, b) => b.createdAt - a.createdAt);
     const page = pagination(c);
@@ -338,9 +338,9 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/repos/:owner/:repo/hooks/:hook_id/deliveries/:delivery_id", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
-    const hook = hookFromParam(deps, loaded.key, c.req.param("hook_id"));
+    const hook = await hookFromParam(deps, loaded.key, c.req.param("hook_id"));
     if (!hook) return apiError(c, 404, "Not Found");
-    const delivery = deps.store
+    const delivery = await deps.store
       .repo(loaded.key)
       .webhookDeliveries.get(c.req.param("delivery_id"));
     if (!delivery || delivery.webhookId !== hook.id) return apiError(c, 404, "Not Found");
@@ -353,9 +353,9 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       const loaded = await loadRepo(c, deps, "write");
       if (loaded instanceof Response) return loaded;
       if (!deps.webhooks) return apiError(c, 500, "Webhooks are not configured");
-      const hook = hookFromParam(deps, loaded.key, c.req.param("hook_id"));
+      const hook = await hookFromParam(deps, loaded.key, c.req.param("hook_id"));
       if (!hook) return apiError(c, 404, "Not Found");
-      const original = deps.store
+      const original = await deps.store
         .repo(loaded.key)
         .webhookDeliveries.get(c.req.param("delivery_id"));
       if (!original || original.webhookId !== hook.id) return apiError(c, 404, "Not Found");

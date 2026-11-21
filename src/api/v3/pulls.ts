@@ -84,12 +84,12 @@ function branchNameOf(ref: string): string {
   return ref.replace(/^refs\/heads\//, "");
 }
 
-function pullJson(
+async function pullJson(
   deps: ApiDeps,
   key: string,
   pull: PullRecord,
   repo: RepoStore,
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   const owner = ownerOf(key);
   const name = nameOf(key);
   // The head is a branch of this repository unless the record names another one, so the
@@ -103,17 +103,19 @@ function pullJson(
   // Labels are joined through the repository's label bucket and shaped by the same
   // helper the issue endpoints use, so `gh pr list --json labels` and `gh issue view`
   // see one shape for one label (GitHub gives the two the same semantics).
-  const labels = (pull.labels ?? []).map((labelName) =>
-    labelJson(
-      deps,
-      key,
-      repo.labels.get(labelName) ?? {
-        id: labelName,
-        name: labelName,
-        color: "ededed",
-        description: "",
-        version: 1,
-      },
+  const labels = await Promise.all(
+    (pull.labels ?? []).map(async (labelName) =>
+      labelJson(
+        deps,
+        key,
+        (await repo.labels.get(labelName)) ?? {
+          id: labelName,
+          name: labelName,
+          color: "ededed",
+          description: "",
+          version: 1,
+        },
+      ),
     ),
   );
 
@@ -129,7 +131,7 @@ function pullJson(
     state: pull.state === "open" ? "open" : "closed",
     locked: false,
     title: pull.title,
-    user: userJson(deps, pull.author.login),
+    user: await userJson(deps, pull.author.login),
     body: pull.body,
     created_at: iso(pull.createdAt),
     updated_at: iso(pull.updatedAt),
@@ -137,10 +139,14 @@ function pullJson(
     merged_at: pull.mergedAt ? iso(pull.mergedAt) : null,
     merge_commit_sha: pull.mergeCommit ?? null,
     assignee: pull.assignees?.[0]
-      ? userJson(deps, pull.assignees[0])
+      ? await userJson(deps, pull.assignees[0])
       : null,
-    assignees: (pull.assignees ?? []).map((login) => userJson(deps, login)),
-    requested_reviewers: (pull.requestedReviewers ?? []).map((login) => userJson(deps, login)),
+    assignees: await Promise.all(
+      (pull.assignees ?? []).map((login) => userJson(deps, login)),
+    ),
+    requested_reviewers: await Promise.all(
+      (pull.requestedReviewers ?? []).map((login) => userJson(deps, login)),
+    ),
     requested_teams: (pull.requestedTeams ?? []).map((id) => {
       const slash = id.indexOf("/");
       return {
@@ -169,14 +175,14 @@ function pullJson(
       label: headLabel,
       ref: pull.headRef,
       sha: pull.headSha,
-      user: userJson(deps, headOwner),
+      user: await userJson(deps, headOwner),
       repo: {
         id: numericId(`repo:${headKey}`),
         node_id: nodeId("Repository", headKey),
         name: headName,
         full_name: headKey,
-        private: deps.store.repositories.get(headKey)?.private ?? false,
-        owner: userJson(deps, headOwner),
+        private: (await deps.store.repositories.get(headKey))?.private ?? false,
+        owner: await userJson(deps, headOwner),
         url: apiUrl(deps, `/repos/${headKey}`),
         html_url: htmlUrl(deps, `/${headKey}`),
       },
@@ -185,14 +191,14 @@ function pullJson(
       label: `${owner}:${pull.baseRef}`,
       ref: pull.baseRef,
       sha: pull.baseSha,
-      user: userJson(deps, owner),
+      user: await userJson(deps, owner),
       repo: {
         id: numericId(`repo:${key}`),
         node_id: nodeId("Repository", key),
         name,
         full_name: key,
-        private: deps.store.repositories.get(key)?.private ?? false,
-        owner: userJson(deps, owner),
+        private: (await deps.store.repositories.get(key))?.private ?? false,
+        owner: await userJson(deps, owner),
         url: apiUrl(deps, `/repos/${key}`),
         html_url: htmlUrl(deps, `/${key}`),
       },
@@ -210,7 +216,7 @@ function pullJson(
     merged: pull.state === "merged",
     mergeable: pull.state === "open",
     mergeable_state: pull.state === "open" ? "clean" : "unknown",
-    merged_by: pull.mergedBy ? userJson(deps, pull.mergedBy.login) : null,
+    merged_by: pull.mergedBy ? await userJson(deps, pull.mergedBy.login) : null,
     comments: 0,
     review_comments: 0,
     maintainer_can_modify: false,
@@ -221,21 +227,25 @@ function pullJson(
   };
 }
 
-function findPull(repo: RepoStore, number: number): PullRecord | undefined {
-  return repo.pulls.get(String(number));
+async function findPull(
+  repo: RepoStore,
+  number: number,
+): Promise<PullRecord | undefined> {
+  return await repo.pulls.get(String(number));
 }
 
-function mutatePull(
+async function mutatePull(
   repo: RepoStore,
   number: number,
   change: (pull: PullRecord) => PullRecord,
-): PullRecord | undefined {
+): Promise<PullRecord | undefined> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const current = findPull(repo, number);
+    const current = await findPull(repo, number);
     if (!current) return undefined;
     const next = { ...change(current), version: current.version + 1 };
     try {
-      return repo.pulls.put(next, current.version);
+      // Await inside the try: a conflict is a rejection, and the retry depends on it.
+      return await repo.pulls.put(next, current.version);
     } catch (error) {
       if (error instanceof ConflictError) continue;
       throw error;
@@ -282,7 +292,7 @@ async function probeRepository(
     if (error instanceof EnrouteError && error.code === 5) return false;
     throw error;
   }
-  return canRead(access, key, metaFor(deps, key, repo, claims));
+  return canRead(access, key, await metaFor(deps, key, repo, claims));
 }
 
 /**
@@ -376,17 +386,15 @@ function crossRepositoryRefusal(
   );
 }
 
-function protectionFor(
+async function protectionFor(
   repo: RepoStore,
   refname: string,
-): ProtectionRecord | undefined {
-  return repo.protections
-    .list()
-    .find((rule) =>
-      rule.pattern.endsWith("*")
-        ? refname.startsWith(rule.pattern.slice(0, -1))
-        : rule.pattern === refname,
-    );
+): Promise<ProtectionRecord | undefined> {
+  return (await repo.protections.list()).find((rule) =>
+    rule.pattern.endsWith("*")
+      ? refname.startsWith(rule.pattern.slice(0, -1))
+      : rule.pattern === refname,
+  );
 }
 
 async function mergeability(
@@ -441,11 +449,11 @@ async function mergeability(
     };
   }
 
-  const rule = protectionFor(repo, `refs/heads/${pull.baseRef}`);
-  const evaluation = evaluateApprovals({
+  const rule = await protectionFor(repo, `refs/heads/${pull.baseRef}`);
+  const evaluation = await evaluateApprovals({
     rule,
     pull,
-    reviews: repo.reviews.list(),
+    reviews: await repo.reviews.list(),
     team: (id) => deps.store.teams.get(id),
   });
   if (!evaluation.satisfied) {
@@ -464,7 +472,7 @@ async function mergeability(
   // not see yet leaves the record stale, and gating the stale commit would let a new push
   // through on an old green build.
   const actualHead = (await branchSha(deps, key, pull.headRef)) ?? pull.headSha;
-  const unsatisfied = unsatisfiedChecks(repo, actualHead, rule?.requiredStatusChecks);
+  const unsatisfied = await unsatisfiedChecks(repo, actualHead, rule?.requiredStatusChecks);
   if (unsatisfied.length > 0) {
     return {
       mergeable: false,
@@ -511,7 +519,7 @@ export async function mergePullRequest(
   options: MergeRequestOptions = {},
 ): Promise<MergeOutcome> {
   const repo = deps.store.repo(key);
-  const pull = findPull(repo, requested.number);
+  const pull = await findPull(repo, requested.number);
   if (!pull) return { ok: false, status: 404, message: "Not Found" };
   if (pull.state !== "open") {
     return { ok: false, status: 405, message: "Pull request is not open" };
@@ -570,7 +578,7 @@ export async function mergePullRequest(
     });
 
     const now = deps.now();
-    const updated = mutatePull(repo, pull.number, (current) => ({
+    const updated = await mutatePull(repo, pull.number, (current) => ({
       ...current,
       state: "merged",
       mergedBy: actor,
@@ -591,7 +599,7 @@ export async function mergePullRequest(
 
     // The source branch is not the merge itself; deleting it is an ordinary
     // ref update, and only when the rule for it allows deletion.
-    const headRule = protectionFor(repo, `refs/heads/${pull.headRef}`);
+    const headRule = await protectionFor(repo, `refs/heads/${pull.headRef}`);
     if (pull.headRef !== pull.baseRef && !headRule?.blockDelete) {
       try {
         await deps.enroute.updateRefs(key, [
@@ -602,7 +610,7 @@ export async function mergePullRequest(
       }
     }
 
-    notify(deps, {
+    await notify(deps, {
       logins: [pull.author.login],
       actor: actor.login,
       repo: key,
@@ -615,7 +623,7 @@ export async function mergePullRequest(
 
     // Every merge passes here — REST, GraphQL and the merge queue — so this is the one
     // place an audit record cannot be missed, and cannot be written twice.
-    recordAudit(deps.store, {
+    await recordAudit(deps.store, {
       at: now,
       actor: { sub: actor.sub, login: actor.login },
       action: "pull.merge",
@@ -650,7 +658,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const repo = deps.store.repo(loaded.key);
-    let items = repo.pulls.list();
+    let items = await repo.pulls.list();
     const state = c.req.query("state") ?? "open";
     if (state !== "all") {
       items = items.filter((pull) =>
@@ -680,7 +688,9 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     setLink(c, items.length, page);
     return sendJson(
       c,
-      paginate(items, page).map((pull) => pullJson(deps, loaded.key, pull, repo)),
+      await Promise.all(
+        paginate(items, page).map((pull) => pullJson(deps, loaded.key, pull, repo)),
+      ),
     );
   });
 
@@ -706,11 +716,17 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     // An unqualified head is a branch of this repository, so the write check needs no ref read
     // and a caller who cannot write here is refused before anything is looked up — the same
     // answer, in the same order, as when this route required write to load the repository.
-    if (!headRaw.includes(":") && !canWrite(accessOf(c), loaded.key)) {
+    if (!headRaw.includes(":") && !canWrite(await accessOf(c), loaded.key)) {
       return forbidden(c, "You do not have write access to this repository.", "push");
     }
 
-    const resolved = await resolvePullHead(deps, loaded.claims, accessOf(c), loaded.key, headRaw);
+    const resolved = await resolvePullHead(
+      deps,
+      loaded.claims,
+      await accessOf(c),
+      loaded.key,
+      headRaw,
+    );
     if (!resolved.ok) return apiError(c, resolved.status, resolved.message);
     const head = resolved.head;
     const crossRepository = head.repoKey !== loaded.key;
@@ -718,7 +734,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (head.ref === baseRef && !crossRepository) {
       return unprocessable(c, "A pull request needs two different branches.");
     }
-    if (!canWrite(accessOf(c), head.repoKey)) {
+    if (!canWrite(await accessOf(c), head.repoKey)) {
       return forbidden(
         c,
         crossRepository
@@ -748,7 +764,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
 
     const repo = deps.store.repo(loaded.key);
-    const number = repo.allocate("pull");
+    const number = await repo.allocate("pull");
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
     const now = deps.now();
     const pull: PullRecord = {
@@ -769,7 +785,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       createdAt: now,
       updatedAt: now,
     };
-    repo.pulls.put(pull, 0);
+    await repo.pulls.put(pull, 0);
     deps.webhooks?.emit({
       repo: loaded.key,
       event: "pull_request",
@@ -778,7 +794,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       data: { pull_request: pullPayload(pull) },
     });
 
-    notify(deps, {
+    await notify(deps, {
       logins: [loaded.meta.createdBy.login],
       actor: actor.login,
       repo: loaded.key,
@@ -821,7 +837,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       });
     }
 
-    return sendJson(c, pullJson(deps, loaded.key, pull, repo), 201);
+    return sendJson(c, await pullJson(deps, loaded.key, pull, repo), 201);
   });
 
   api.get("/repos/:owner/:repo/pulls/:number", async (c) => {
@@ -831,7 +847,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!number) return c.json({ message: "Not Found" }, 404);
 
     const repo = deps.store.repo(loaded.key);
-    const pull = findPull(repo, number);
+    const pull = await findPull(repo, number);
     if (!pull) return c.json({ message: "Not Found" }, 404);
 
     const format = pullSuffix(c);
@@ -863,7 +879,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       );
     }
 
-    const json = pullJson(deps, loaded.key, pull, repo);
+    const json = await pullJson(deps, loaded.key, pull, repo);
     const status = await mergeability(deps, loaded.key, repo, pull);
     json.mergeable = status.mergeable;
     json.mergeable_state = status.state;
@@ -879,7 +895,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!body) return unprocessable(c, "A JSON body is required.");
 
     const repo = deps.store.repo(loaded.key);
-    const current = findPull(repo, number);
+    const current = await findPull(repo, number);
     if (!current) return c.json({ message: "Not Found" }, 404);
     if (current.state === "merged" && body.state === "open") {
       return unprocessable(c, "A merged pull request cannot be reopened.");
@@ -894,11 +910,11 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     // does not exist yet, and a retry would then collide with the record it just created.
     const labels =
       body.labels !== undefined
-        ? normaliseLabels(deps, repo, loaded.key, stringList(body.labels))
+        ? await normaliseLabels(deps, repo, loaded.key, stringList(body.labels))
         : undefined;
     const assignees = body.assignees !== undefined ? stringList(body.assignees) : undefined;
 
-    const updated = mutatePull(repo, number, (pull) => {
+    const updated = await mutatePull(repo, number, (pull) => {
       const next = { ...pull };
       if (typeof body.title === "string") next.title = body.title;
       if (typeof body.body === "string") next.body = body.body;
@@ -932,7 +948,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       actor: actorFromClaims(loaded.claims, deps.publicUrl),
       data: { pull_request: pullPayload(updated) },
     });
-    return sendJson(c, pullJson(deps, loaded.key, updated, repo));
+    return sendJson(c, await pullJson(deps, loaded.key, updated, repo));
   });
 
   api.get("/repos/:owner/:repo/pulls/:number/files", async (c) => {
@@ -942,7 +958,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!number) return c.json({ message: "Not Found" }, 404);
 
     const repo = deps.store.repo(loaded.key);
-    const pull = findPull(repo, number);
+    const pull = await findPull(repo, number);
     if (!pull) return c.json({ message: "Not Found" }, 404);
 
     const refused = crossRepositoryRefusal(c, loaded.key, pull);
@@ -991,7 +1007,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!number) return c.json({ message: "Not Found" }, 404);
 
     const repo = deps.store.repo(loaded.key);
-    const pull = findPull(repo, number);
+    const pull = await findPull(repo, number);
     if (!pull) return c.json({ message: "Not Found" }, 404);
 
     const refused = crossRepositoryRefusal(c, loaded.key, pull);
@@ -1026,7 +1042,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!number) return c.json({ message: "Not Found" }, 404);
 
     const repo = deps.store.repo(loaded.key);
-    const pull = findPull(repo, number);
+    const pull = await findPull(repo, number);
     if (!pull) return c.json({ message: "Not Found" }, 404);
     const status = await mergeability(deps, loaded.key, repo, pull);
 
@@ -1047,7 +1063,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const body = (await readJson(c)) ?? {};
 
     const repo = deps.store.repo(loaded.key);
-    const pull = findPull(repo, number);
+    const pull = await findPull(repo, number);
     if (!pull) return c.json({ message: "Not Found" }, 404);
     if (pull.state !== "open") {
       return c.json({ message: "Pull request is not open" }, 405);
@@ -1080,7 +1096,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   });
 
   // ── reviews ─────────────────────────────────────────────────────────────
-  const reviewJson = (
+  const reviewJson = async (
     deps: ApiDeps,
     key: string,
     pullNumberValue: number,
@@ -1088,7 +1104,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   ) => ({
     id: numericId(review.id),
     node_id: nodeId("PullRequestReview", review.id),
-    user: userJson(deps, review.author.login),
+    user: await userJson(deps, review.author.login),
     body: review.body,
     state:
       review.state === "approved"
@@ -1109,11 +1125,15 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const number = pullNumber(c);
     if (!number) return c.json({ message: "Not Found" }, 404);
     const repo = deps.store.repo(loaded.key);
-    const items = repo.reviews
-      .list()
+    const items = (await repo.reviews.list())
       .filter((review) => review.pullNumber === number)
       .sort((left, right) => left.submittedAt - right.submittedAt);
-    return sendJson(c, items.map((review) => reviewJson(deps, loaded.key, number, review)));
+    return sendJson(
+      c,
+      await Promise.all(
+        items.map((review) => reviewJson(deps, loaded.key, number, review)),
+      ),
+    );
   });
 
   const requestedReviewers = (add: boolean) => async (c: ApiContext) => {
@@ -1122,7 +1142,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const number = pullNumber(c);
     if (!number) return c.json({ message: "Not Found" }, 404);
     const repo = deps.store.repo(loaded.key);
-    const pull = findPull(repo, number);
+    const pull = await findPull(repo, number);
     if (!pull) return c.json({ message: "Not Found" }, 404);
 
     const body = await readJson(c);
@@ -1133,7 +1153,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       ? body.team_reviewers.filter((id): id is string => typeof id === "string")
       : [];
     for (const team of teams) {
-      if (!deps.store.teams.has(team)) {
+      if (!(await deps.store.teams.has(team))) {
         return unprocessable(c, `No team ${team} exists in this installation.`);
       }
     }
@@ -1156,8 +1176,8 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: pull.version + 1,
       updatedAt: deps.now(),
     };
-    repo.pulls.put(updated, pull.version);
-    return sendJson(c, pullJson(deps, loaded.key, updated, repo));
+    await repo.pulls.put(updated, pull.version);
+    return sendJson(c, await pullJson(deps, loaded.key, updated, repo));
   };
 
   api.post("/repos/:owner/:repo/pulls/:number/requested_reviewers", requestedReviewers(true));
@@ -1174,7 +1194,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
 
     const repo = deps.store.repo(loaded.key);
-    const pull = findPull(repo, number);
+    const pull = await findPull(repo, number);
     if (!pull) return c.json({ message: "Not Found" }, 404);
 
     const state =
@@ -1195,19 +1215,21 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       commitId: pull.headSha,
       submittedAt: now,
     };
-    repo.reviews.put(review, 0);
+    await repo.reviews.put(review, 0);
 
     // A review answers the request: the reviewer leaves the waiting list, and so does a
     // team the reviewer belongs to.
     const waiting = (pull.requestedReviewers ?? []).filter((login) => login !== actor.login);
-    const waitingTeams = (pull.requestedTeams ?? []).filter(
-      (id) => !deps.store.teams.get(id)?.members.includes(actor.login),
-    );
+    const waitingTeams: string[] = [];
+    for (const id of pull.requestedTeams ?? []) {
+      const team = await deps.store.teams.get(id);
+      if (!team?.members.includes(actor.login)) waitingTeams.push(id);
+    }
     if (
       waiting.length !== (pull.requestedReviewers ?? []).length ||
       waitingTeams.length !== (pull.requestedTeams ?? []).length
     ) {
-      repo.pulls.put(
+      await repo.pulls.put(
         {
           ...pull,
           requestedReviewers: waiting,
@@ -1238,11 +1260,11 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
           body: record.body,
           createdAt: now,
         };
-        repo.reviewComments.put(reviewComment, 0);
+        await repo.reviewComments.put(reviewComment, 0);
       }
     }
 
-    notify(deps, {
+    await notify(deps, {
       logins: [pull.author.login],
       actor: actor.login,
       repo: loaded.key,
@@ -1270,10 +1292,10 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       target: `${loaded.key}#${number}`,
       detail: { review: state, commit_id: pull.headSha },
     });
-    return sendJson(c, reviewJson(deps, loaded.key, number, review), 201);
+    return sendJson(c, await reviewJson(deps, loaded.key, number, review), 201);
   });
 
-  const reviewCommentJson = (
+  const reviewCommentJson = async (
     deps: ApiDeps,
     key: string,
     comment: ReviewCommentRecord,
@@ -1283,7 +1305,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     url: apiUrl(deps, `/repos/${key}/pulls/comments/${numericId(comment.id)}`),
     html_url: htmlUrl(deps, `/${key}/pull/${comment.pullNumber}#discussion_r${numericId(comment.id)}`),
     pull_request_url: apiUrl(deps, `/repos/${key}/pulls/${comment.pullNumber}`),
-    user: userJson(deps, comment.author.login),
+    user: await userJson(deps, comment.author.login),
     body: comment.body,
     path: comment.path,
     ...(comment.line !== undefined ? { line: comment.line } : {}),
@@ -1298,14 +1320,14 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
     const number = pullNumber(c);
     if (!number) return c.json({ message: "Not Found" }, 404);
-    const items = deps.store
-      .repo(loaded.key)
-      .reviewComments.list()
+    const items = (await deps.store.repo(loaded.key).reviewComments.list())
       .filter((comment) => comment.pullNumber === number)
       .sort((left, right) => left.createdAt - right.createdAt);
     return sendJson(
       c,
-      items.map((comment) => reviewCommentJson(deps, loaded.key, comment)),
+      await Promise.all(
+        items.map((comment) => reviewCommentJson(deps, loaded.key, comment)),
+      ),
     );
   });
 
@@ -1320,7 +1342,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
 
     const repo = deps.store.repo(loaded.key);
-    const pull = findPull(repo, number);
+    const pull = await findPull(repo, number);
     if (!pull) return c.json({ message: "Not Found" }, 404);
 
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
@@ -1335,8 +1357,8 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       body: body.body,
       createdAt: deps.now(),
     };
-    repo.reviewComments.put(comment, 0);
-    return sendJson(c, reviewCommentJson(deps, loaded.key, comment), 201);
+    await repo.reviewComments.put(comment, 0);
+    return sendJson(c, await reviewCommentJson(deps, loaded.key, comment), 201);
   });
 
   api.delete("/repos/:owner/:repo/pulls/comments/:comment", async (c) => {
@@ -1344,11 +1366,11 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
     const id = Number(c.req.param("comment"));
     const repo = deps.store.repo(loaded.key);
-    const comment = repo.reviewComments
-      .list()
-      .find((candidate) => numericId(candidate.id) === id);
+    const comment = (await repo.reviewComments.list()).find(
+      (candidate) => numericId(candidate.id) === id,
+    );
     if (!comment) return c.json({ message: "Not Found" }, 404);
-    repo.reviewComments.delete(comment.id, comment.version);
+    await repo.reviewComments.delete(comment.id, comment.version);
     return c.body(null, 204);
   });
 }

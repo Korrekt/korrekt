@@ -34,12 +34,12 @@ interface Harness {
   store: ReturnType<typeof createJsonlStore>;
   calls: FetchFromRemoteInput[];
   setFetch: (fn: (input: FetchFromRemoteInput) => Promise<RefFetchOutcome[]>) => void;
-  mirror: () => MirrorRecord | undefined;
+  mirror: () => Promise<MirrorRecord | undefined>;
   /** The default branch Enroute itself holds, which is what a clone checks out. */
   enrouteDefaultBranch: () => string;
 }
 
-function harness(): Harness {
+async function harness(): Promise<Harness> {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-mirror-"));
   dirs.push(dir);
 
@@ -56,7 +56,7 @@ function harness(): Harness {
     createdBy: { sub: "user-1", login: "octocat" },
     version: 1,
   };
-  store.repositories.put(meta, 0);
+  await store.repositories.put(meta, 0);
 
   const calls: FetchFromRemoteInput[] = [];
   let fetchImpl: (input: FetchFromRemoteInput) => Promise<RefFetchOutcome[]> = async () => [
@@ -169,7 +169,7 @@ function harness(): Harness {
     setFetch: (fn) => {
       fetchImpl = fn;
     },
-    mirror: () => store.repositories.get("acme/widgets")?.mirror,
+    mirror: async () => (await store.repositories.get("acme/widgets"))?.mirror,
   };
 }
 
@@ -186,7 +186,7 @@ const CONFIGURE = {
 
 describe("pull mirroring (D44)", () => {
   test("setting a mirror records it, and the API never returns the credentials", async () => {
-    const { request, mirror } = harness();
+    const { request, mirror } = await harness();
 
     const response = await request("/api/v3/repos/acme/widgets/mirror", {
       method: "PUT",
@@ -205,7 +205,7 @@ describe("pull mirroring (D44)", () => {
     expect(JSON.stringify(body)).not.toContain(PASSWORD);
 
     // On the record, so the fetch can hand it to Enroute.
-    const record = mirror();
+    const record = await mirror();
     expect(record?.upstream).toBe(UPSTREAM);
     expect(record?.credentials).toEqual({
       kind: "basic",
@@ -235,7 +235,7 @@ describe("pull mirroring (D44)", () => {
   });
 
   test("a fetch records a rejected ref and still reports the refs that landed", async () => {
-    const { request, setFetch, calls, mirror } = harness();
+    const { request, setFetch, calls, mirror } = await harness();
 
     await request("/api/v3/repos/acme/widgets/mirror", {
       method: "PUT",
@@ -280,14 +280,14 @@ describe("pull mirroring (D44)", () => {
       username: "x-access-token",
       password: PASSWORD,
     });
-    expect(mirror()?.lastRun?.rejected).toHaveLength(1);
+    expect((await mirror())?.lastRun?.rejected).toHaveLength(1);
   });
 
   // An upstream that calls its default branch `master`, mirrored into a repository created
   // as `main`: without adopting it, HEAD points at a ref that does not exist and a clone
   // checks out nothing.
   test("a fetch adopts the upstream's default branch when this repository's is absent", async () => {
-    const { request, setFetch, store, enrouteDefaultBranch } = harness();
+    const { request, setFetch, store, enrouteDefaultBranch } = await harness();
 
     await request("/api/v3/repos/acme/widgets/mirror", {
       method: "PUT",
@@ -303,7 +303,7 @@ describe("pull mirroring (D44)", () => {
     });
     expect(response.status).toBe(200);
     expect((await json(response)).outcome.default_branch).toBe("master");
-    expect(store.repositories.get("acme/widgets")?.defaultBranch).toBe("master");
+    expect((await store.repositories.get("acme/widgets"))?.defaultBranch).toBe("master");
 
     // Adopting is not enough: Enroute's HEAD has to move too, and the only way is to create
     // the repository again with the branch the fetch brought. Without that, `git clone`
@@ -312,7 +312,7 @@ describe("pull mirroring (D44)", () => {
   });
 
   test("a fetch leaves the default branch alone when this repository's exists", async () => {
-    const { request, setFetch, store } = harness();
+    const { request, setFetch, store } = await harness();
 
     await request("/api/v3/repos/acme/widgets/mirror", {
       method: "PUT",
@@ -325,11 +325,11 @@ describe("pull mirroring (D44)", () => {
     ]);
 
     await request("/api/v3/repos/acme/widgets/mirror/fetch", { method: "POST" });
-    expect(store.repositories.get("acme/widgets")?.defaultBranch).toBe("main");
+    expect((await store.repositories.get("acme/widgets"))?.defaultBranch).toBe("main");
   });
 
   test("a second fetch for the same repository while one is in flight is refused, not queued", async () => {
-    const { request, setFetch } = harness();
+    const { request, setFetch } = await harness();
     await request("/api/v3/repos/acme/widgets/mirror", {
       method: "PUT",
       body: JSON.stringify(CONFIGURE),
@@ -363,7 +363,7 @@ describe("pull mirroring (D44)", () => {
   });
 
   test("an unreachable upstream is a recorded error, not a stale mirror that looks current", async () => {
-    const { request, setFetch, mirror } = harness();
+    const { request, setFetch, mirror } = await harness();
     await request("/api/v3/repos/acme/widgets/mirror", {
       method: "PUT",
       body: JSON.stringify(CONFIGURE),
@@ -379,13 +379,13 @@ describe("pull mirroring (D44)", () => {
     expect(response.status).toBe(502);
     expect((await json(response)).message).toContain("failed");
 
-    const record = mirror();
+    const record = await mirror();
     expect(record?.lastRun?.error).toContain("connection refused");
     expect(record?.consecutiveFailures).toBe(1);
   });
 
   test("the timer fetches only what is due, and a fetch leaves the project untouched", async () => {
-    const { request, store, calls } = harness();
+    const { request, store, calls } = await harness();
     await request("/api/v3/repos/acme/widgets/mirror", {
       method: "PUT",
       body: JSON.stringify({ ...CONFIGURE, interval_seconds: 3600 }),
@@ -404,11 +404,11 @@ describe("pull mirroring (D44)", () => {
     expect(calls).toHaveLength(1);
 
     // A fetch is not a person editing: `updatedAt` is still the project's own timestamp.
-    expect(store.repositories.get("acme/widgets")?.updatedAt).toBe(NOW);
+    expect((await store.repositories.get("acme/widgets"))?.updatedAt).toBe(NOW);
   });
 
   test("clearing a mirror stops the fetch and the record carries no upstream", async () => {
-    const { request, mirror } = harness();
+    const { request, mirror } = await harness();
     await request("/api/v3/repos/acme/widgets/mirror", {
       method: "PUT",
       body: JSON.stringify(CONFIGURE),
@@ -416,14 +416,14 @@ describe("pull mirroring (D44)", () => {
 
     const cleared = await request("/api/v3/repos/acme/widgets/mirror", { method: "DELETE" });
     expect(cleared.status).toBe(204);
-    expect(mirror()).toBeUndefined();
+    expect(await mirror()).toBeUndefined();
 
     const state = await request("/api/v3/repos/acme/widgets/mirror");
     expect(state.status).toBe(404);
   });
 
   test("a mirror that is not configured cannot be triggered", async () => {
-    const { request } = harness();
+    const { request } = await harness();
     const response = await request("/api/v3/repos/acme/widgets/mirror/fetch", {
       method: "POST",
     });
@@ -431,7 +431,7 @@ describe("pull mirroring (D44)", () => {
   });
 
   test("an invalid configuration is refused where it is typed", async () => {
-    const { request, mirror } = harness();
+    const { request, mirror } = await harness();
 
     const badUrl = await request("/api/v3/repos/acme/widgets/mirror", {
       method: "PUT",
@@ -451,7 +451,7 @@ describe("pull mirroring (D44)", () => {
     });
     expect(emptyPrefixes.status).toBe(422);
 
-    expect(mirror()).toBeUndefined();
+    expect(await mirror()).toBeUndefined();
   });
 
   test("the timer tick is a minute", () => {

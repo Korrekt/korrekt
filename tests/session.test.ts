@@ -88,7 +88,7 @@ describe("sliding session renewal", () => {
     expect(session.shouldRenew(claims, NOW + 4 * HOUR - 1)).toBe(false);
     const untouched = await web.request("/", { headers: { cookie: `korrekt_session=${token}` } });
     expect(untouched.headers.getSetCookie?.() ?? []).toHaveLength(0);
-    expect(store.revocations.list()).toHaveLength(0);
+    expect(await store.revocations.list()).toHaveLength(0);
 
     advance(1);
     const response = await web.request("/", { headers: { cookie: `korrekt_session=${token}` } });
@@ -113,14 +113,14 @@ describe("sliding session renewal", () => {
     expect(renewed.signedInAt).toBe(NOW);
 
     // The old copy is dead on the very next request, not when it would have expired.
-    expect(store.revocations.has(claims.jti)).toBe(true);
+    expect(await store.revocations.has(claims.jti)).toBe(true);
     expect(await session.verify(token, NOW + 4 * HOUR)).toBeUndefined();
     const stale = await web.request("/", { headers: { cookie: `korrekt_session=${token}` } });
     expect(await stale.text()).toContain("Sign in");
 
     // "Sign out everywhere" still finds this browser: the new jti is the live record, and
     // the old one is closed rather than left looking active.
-    const open = store.sessions.list().filter((record) => record.endedAt === undefined);
+    const open = (await store.sessions.list()).filter((record) => record.endedAt === undefined);
     expect(open.map((record) => record.id)).toEqual([renewed.jti]);
     expect(open[0]?.createdAt).toBe(NOW);
   });
@@ -135,8 +135,8 @@ describe("sliding session renewal", () => {
     const response = await web.request("/", { headers: { cookie: `korrekt_session=${token}` } });
     expect(response.status).toBe(200);
     expect(response.headers.getSetCookie?.() ?? []).toHaveLength(0);
-    expect(store.revocations.list()).toHaveLength(0);
-    expect(store.sessions.list()).toHaveLength(0);
+    expect(await store.revocations.list()).toHaveLength(0);
+    expect(await store.sessions.list()).toHaveLength(0);
     // The same cookie is still the one in use.
     expect(await session.verify(token, NOW + 4 * HOUR - 1)).toBeDefined();
   });
@@ -175,7 +175,7 @@ describe("sliding session renewal", () => {
   test("signing out revokes the jti the browser held", async () => {
     const { store, session, web, advance } = fixture();
     const { token, claims } = await issue(session);
-    store.sessions.put(
+    await store.sessions.put(
       { id: claims.jti, version: 1, login: claims.login, createdAt: NOW, lastSeenAt: NOW },
       0,
     );
@@ -195,8 +195,8 @@ describe("sliding session renewal", () => {
     expect(cookies).toHaveLength(1);
     expect(cookies[0]).toContain("Max-Age=0");
 
-    expect(store.revocations.has(claims.jti)).toBe(true);
+    expect(await store.revocations.has(claims.jti)).toBe(true);
     expect(await session.verify(token, NOW + 5 * HOUR)).toBeUndefined();
-    expect(store.sessions.get(claims.jti)?.endedAt).toBe(NOW + 5 * HOUR);
+    expect((await store.sessions.get(claims.jti))?.endedAt).toBe(NOW + 5 * HOUR);
   });
 });

@@ -39,7 +39,7 @@ export const MAX_ATTEMPTS = 3;
  */
 export const QUEUE_DEADLINE_SECONDS = 3600;
 
-export function createRun(
+export async function createRun(
   store: RepoStore,
   input: {
     repo: string;
@@ -50,17 +50,17 @@ export function createRun(
     createdBy: string;
     now: number;
   },
-): RunRecord {
+): Promise<RunRecord> {
   // Runs are the natural heartbeat of a repository, so this is where old artifacts go.
   // Best effort: a pruner must never fail the run it is doing housekeeping for, and the
   // scheduled pass in `runRetention` picks up whatever this one could not finish.
   try {
-    pruneArtifacts(store, input.now);
+    await pruneArtifacts(store, input.now);
   } catch (error) {
     log.warn("artifact retention failed", { repo: store.key, error });
   }
 
-  const number = store.allocate("run");
+  const number = await store.allocate("run");
   const run: RunRecord = {
     id: crypto.randomUUID(),
     version: 1,
@@ -74,10 +74,10 @@ export function createRun(
     createdBy: input.createdBy,
     jobCount: input.pipeline.jobs.length,
   };
-  store.runs.put(run, 0);
+  await store.runs.put(run, 0);
 
   for (const job of input.pipeline.jobs) {
-    store.jobs.put(
+    await store.jobs.put(
       {
         id: crypto.randomUUID(),
         version: 1,
@@ -111,9 +111,9 @@ function runnableSiblings(siblings: JobRecord[], job: JobRecord): boolean {
   );
 }
 
-function runnable(store: RepoStore, job: JobRecord): boolean {
+async function runnable(store: RepoStore, job: JobRecord): Promise<boolean> {
   return runnableSiblings(
-    store.jobs.list().filter((candidate) => candidate.runId === job.runId),
+    (await store.jobs.list()).filter((candidate) => candidate.runId === job.runId),
     job,
   );
 }
@@ -122,19 +122,20 @@ function runnable(store: RepoStore, job: JobRecord): boolean {
  * Claims one job for a worker. A lease is a *promise to report back*: the worker renews it
  * while it works, and the reaper reclaims it otherwise.
  */
-export function leaseJob(
+export async function leaseJob(
   store: RepoStore,
   input: { runner: string; leasedBy: string; now: number; onlyRunId?: string },
-): JobRecord | undefined {
-  const candidates = store.jobs
-    .list()
-    .filter(
-      (job) =>
-        job.status === "queued" &&
-        (!input.onlyRunId || job.runId === input.onlyRunId) &&
-        runnable(store, job),
-    )
-    .sort((left, right) => left.runNumber - right.runNumber || left.name.localeCompare(right.name));
+): Promise<JobRecord | undefined> {
+  const queued: JobRecord[] = [];
+  for (const job of await store.jobs.list()) {
+    if (job.status !== "queued") continue;
+    if (input.onlyRunId && job.runId !== input.onlyRunId) continue;
+    if (!(await runnable(store, job))) continue;
+    queued.push(job);
+  }
+  const candidates = queued.sort(
+    (left, right) => left.runNumber - right.runNumber || left.name.localeCompare(right.name),
+  );
 
   const job = candidates[0];
   if (!job) return undefined;
@@ -149,11 +150,11 @@ export function leaseJob(
     startedAt: job.startedAt ?? input.now,
     version: job.version + 1,
   };
-  store.jobs.put(leased, job.version);
+  await store.jobs.put(leased, job.version);
 
-  const run = store.runs.get(job.runId);
+  const run = await store.runs.get(job.runId);
   if (run && run.status === "queued") {
-    store.runs.put(
+    await store.runs.put(
       { ...run, status: "running", startedAt: input.now, version: run.version + 1 },
       run.version,
     );
@@ -162,10 +163,15 @@ export function leaseJob(
   return leased;
 }
 
-export function heartbeat(store: RepoStore, jobId: string, leasedBy: string, now: number): boolean {
-  const job = store.jobs.get(jobId);
+export async function heartbeat(
+  store: RepoStore,
+  jobId: string,
+  leasedBy: string,
+  now: number,
+): Promise<boolean> {
+  const job = await store.jobs.get(jobId);
   if (!job || job.status !== "running" || job.leasedBy !== leasedBy) return false;
-  store.jobs.put(
+  await store.jobs.put(
     { ...job, leaseExpiresAt: now + LEASE_SECONDS, version: job.version + 1 },
     job.version,
   );
@@ -180,7 +186,7 @@ export function heartbeat(store: RepoStore, jobId: string, leasedBy: string, now
  * container after being told the run was over, and honouring that report would rewrite a
  * decision with a result nobody asked for (see `cancelRun`).
  */
-export function completeJob(
+export async function completeJob(
   store: RepoStore,
   input: {
     jobId: string;
@@ -190,8 +196,8 @@ export function completeJob(
     error?: string;
     now: number;
   },
-): JobRecord | undefined {
-  const job = store.jobs.get(input.jobId);
+): Promise<JobRecord | undefined> {
+  const job = await store.jobs.get(input.jobId);
   if (!job) return undefined;
   if (job.status === "cancelled") return job;
   if (job.status !== "running" || job.leasedBy !== input.leasedBy) return undefined;
@@ -205,13 +211,13 @@ export function completeJob(
     ...(input.error ? { error: input.error.slice(0, 500) } : {}),
     version: job.version + 1,
   };
-  store.jobs.put(updated, job.version);
-  rollUp(store, job.runId, input.now);
+  await store.jobs.put(updated, job.version);
+  await rollUp(store, job.runId, input.now);
   return updated;
 }
 
-export function rollUp(store: RepoStore, runId: string, now: number): RunStatus {
-  const run = store.runs.get(runId);
+export async function rollUp(store: RepoStore, runId: string, now: number): Promise<RunStatus> {
+  const run = await store.runs.get(runId);
   if (!run) return "queued";
 
   // A cancelled run is final. Re-deriving its status from the jobs would let a worker's
@@ -219,7 +225,7 @@ export function rollUp(store: RepoStore, runId: string, now: number): RunStatus 
   // cancel was a decision; this is the record of it.
   if (run.status === "cancelled") return "cancelled";
 
-  const jobs = store.jobs.list().filter((job) => job.runId === runId);
+  const jobs = (await store.jobs.list()).filter((job) => job.runId === runId);
   const failed = jobs.some((job) => job.status === "failure");
   const cancelled = jobs.some((job) => job.status === "cancelled");
   const done = jobs.every(
@@ -237,7 +243,7 @@ export function rollUp(store: RepoStore, runId: string, now: number): RunStatus 
           : "queued";
 
   if (status !== run.status) {
-    store.runs.put(
+    await store.runs.put(
       {
         ...run,
         status,
@@ -257,19 +263,19 @@ export function rollUp(store: RepoStore, runId: string, now: number): RunStatus 
  * gate reads one name per job — a cancel that wrote a different shape would leave the
  * required check the run was gating on unanswered.
  */
-export function recordJobCheck(
+export async function recordJobCheck(
   store: RepoStore,
   job: JobRecord,
   input: { now: number; publicUrl?: string },
-): void {
-  const run = store.runs.get(job.runId);
+): Promise<void> {
+  const run = await store.runs.get(job.runId);
   if (!run) return;
 
-  const existing = store.checkRuns
-    .list()
-    .find((check) => check.headSha === run.sha && check.name === job.name);
+  const existing = (await store.checkRuns.list()).find(
+    (check) => check.headSha === run.sha && check.name === job.name,
+  );
   const conclusion = job.conclusion ?? job.status;
-  store.checkRuns.put(
+  await store.checkRuns.put(
     {
       id: existing?.id ?? crypto.randomUUID(),
       version: (existing?.version ?? 0) + 1,
@@ -306,17 +312,17 @@ export type CancelOutcome =
  * A finished run is refused rather than rewritten — history is not editable — and the
  * caller turns that into a 409.
  */
-export function cancelRun(
+export async function cancelRun(
   store: RepoStore,
   input: { runId: string; now: number; reason?: string; publicUrl?: string },
-): CancelOutcome {
-  const run = store.runs.get(input.runId);
+): Promise<CancelOutcome> {
+  const run = await store.runs.get(input.runId);
   if (!run) return { kind: "missing" };
   if (run.status !== "queued" && run.status !== "running") return { kind: "finished", run };
 
   const reason = input.reason ?? "The run was cancelled.";
   const settled: JobRecord[] = [];
-  for (const job of store.jobs.list()) {
+  for (const job of await store.jobs.list()) {
     if (job.runId !== run.id || (job.status !== "queued" && job.status !== "running")) continue;
 
     const cancelled: JobRecord = {
@@ -330,7 +336,7 @@ export function cancelRun(
       leaseExpiresAt: undefined,
       version: job.version + 1,
     };
-    store.jobs.put(cancelled, job.version);
+    await store.jobs.put(cancelled, job.version);
     settled.push(cancelled);
   }
 
@@ -340,12 +346,12 @@ export function cancelRun(
     completedAt: run.completedAt ?? input.now,
     version: run.version + 1,
   };
-  store.runs.put(cancelledRun, run.version);
+  await store.runs.put(cancelledRun, run.version);
 
   // Written here rather than by the route, so a cancel from a button, from `gh`, or from a
   // future scheduled path all answer the required check the same way.
   for (const job of settled) {
-    recordJobCheck(store, job, {
+    await recordJobCheck(store, job, {
       now: input.now,
       ...(input.publicUrl ? { publicUrl: input.publicUrl } : {}),
     });
@@ -370,18 +376,18 @@ export interface ReapOptions {
   publicUrl?: string;
 }
 
-export function reapExpired(
+export async function reapExpired(
   store: RepoStore,
   now: number,
   options: ReapOptions = {},
-): { requeued: number; failed: number } {
+): Promise<{ requeued: number; failed: number }> {
   const deadline = options.queueDeadlineSeconds ?? QUEUE_DEADLINE_SECONDS;
   let requeued = 0;
   let failed = 0;
 
   // Grouped once: a pass is O(jobs), not O(jobs²), and a reaper runs on a timer over every
   // repository rather than once per worker poll.
-  const jobs = store.jobs.list();
+  const jobs = await store.jobs.list();
   const byRun = new Map<string, JobRecord[]>();
   for (const job of jobs) {
     const bucket = byRun.get(job.runId);
@@ -389,8 +395,8 @@ export function reapExpired(
     else byRun.set(job.runId, [job]);
   }
 
-  const fail = (job: JobRecord, error: string) => {
-    const current = store.jobs.put(
+  const fail = async (job: JobRecord, error: string) => {
+    const current = await store.jobs.put(
       {
         ...job,
         status: "failure",
@@ -405,11 +411,11 @@ export function reapExpired(
       job.version,
     );
     failed++;
-    recordJobCheck(store, current, {
+    await recordJobCheck(store, current, {
       now,
       ...(options.publicUrl ? { publicUrl: options.publicUrl } : {}),
     });
-    rollUp(store, job.runId, now);
+    await rollUp(store, job.runId, now);
   };
 
   for (const job of jobs) {
@@ -419,10 +425,10 @@ export function reapExpired(
       // begun. Measuring from when it could first have been taken keeps a slow dependency
       // from reading as an absent one.
       if (!runnableSiblings(siblings, job)) continue;
-      const runCreatedAt = store.runs.get(job.runId)?.createdAt ?? 0;
+      const runCreatedAt = (await store.runs.get(job.runId))?.createdAt ?? 0;
       if (now - queueWaitStartedAt(siblings, job, runCreatedAt) <= deadline) continue;
 
-      fail(
+      await fail(
         job,
         job.attempts === 0
           ? `no worker leased this job within ${deadline} seconds`
@@ -434,7 +440,7 @@ export function reapExpired(
     if (job.status !== "running" || (job.leaseExpiresAt ?? 0) > now) continue;
 
     const giveUp = job.attempts >= MAX_ATTEMPTS;
-    const current = store.jobs.put(
+    const current = await store.jobs.put(
       {
         ...job,
         status: giveUp ? "failure" : "queued",
@@ -455,12 +461,12 @@ export function reapExpired(
 
     if (giveUp) {
       failed++;
-      recordJobCheck(store, current, {
+      await recordJobCheck(store, current, {
         now,
         ...(options.publicUrl ? { publicUrl: options.publicUrl } : {}),
       });
     } else requeued++;
-    rollUp(store, job.runId, now);
+    await rollUp(store, job.runId, now);
   }
 
   return { requeued, failed };
@@ -498,15 +504,15 @@ export interface ReapReport {
  * forever. The writer's timer calls this instead, because exactly one process may write
  * (D12) and housekeeping must not depend on a worker being alive.
  */
-export function reapAll(
+export async function reapAll(
   store: Store,
   input: { now: number; publicUrl?: string; queueDeadlineSeconds?: number },
-): ReapReport {
+): Promise<ReapReport> {
   const report: ReapReport = { repositories: 0, requeued: 0, failed: 0 };
 
-  for (const meta of store.repositories.list()) {
+  for (const meta of await store.repositories.list()) {
     try {
-      const counts = reapExpired(store.repo(meta.key), input.now, {
+      const counts = await reapExpired(store.repo(meta.key), input.now, {
         ...(input.queueDeadlineSeconds !== undefined
           ? { queueDeadlineSeconds: input.queueDeadlineSeconds }
           : {}),
@@ -535,18 +541,18 @@ export function reapAll(
  * Expires artifacts past the retention window: the bytes are removed and the record keeps
  * a date, so a download that 410s can say why instead of vanishing.
  */
-export function pruneArtifacts(store: RepoStore, now: number, days = 30): number {
+export async function pruneArtifacts(store: RepoStore, now: number, days = 30): Promise<number> {
   const cutoff = now - days * 24 * 3600;
   let pruned = 0;
 
-  for (const artifact of store.artifacts.list()) {
+  for (const artifact of await store.artifacts.list()) {
     if (artifact.expiredAt !== undefined || artifact.createdAt > cutoff) continue;
     try {
       rmSync(`${store.runDir(artifact.runId)}/artifacts/${artifact.file}`, { force: true });
     } catch {
       // A missing file is already the desired end state.
     }
-    store.artifacts.put(
+    await store.artifacts.put(
       { ...artifact, expiredAt: now, version: artifact.version + 1 },
       artifact.version,
     );
@@ -667,16 +673,16 @@ export interface RunPruneCounts {
  * pass finds it again and retries the cleanup. `bucket.delete` is the only mutation (D7),
  * so a pruned record leaves a log line rather than a rewritten one.
  */
-export function pruneRuns(
+export async function pruneRuns(
   scope: RepoStore,
   now: number,
   policy: RetentionPolicy,
-): RunPruneCounts {
+): Promise<RunPruneCounts> {
   const counts: RunPruneCounts = { runs: 0, jobs: 0, artifacts: 0 };
   if (policy.keepRuns <= 0 && policy.runDays <= 0) return counts;
 
   const cutoff = now - policy.runDays * 24 * 3600;
-  const runs = scope.runs.list();
+  const runs = await scope.runs.list();
   const kept = new Set(
     [...runs]
       .sort((left, right) => right.number - left.number)
@@ -687,13 +693,13 @@ export function pruneRuns(
   // Grouped once: a pass is O(records), not O(runs × records), because with a long
   // history the naive filter inside the loop is the expensive part of the pass.
   const jobsByRun = new Map<string, JobRecord[]>();
-  for (const job of scope.jobs.list()) {
+  for (const job of await scope.jobs.list()) {
     const bucket = jobsByRun.get(job.runId);
     if (bucket) bucket.push(job);
     else jobsByRun.set(job.runId, [job]);
   }
   const artifactsByRun = new Map<string, ArtifactRecord[]>();
-  for (const artifact of scope.artifacts.list()) {
+  for (const artifact of await scope.artifacts.list()) {
     const bucket = artifactsByRun.get(artifact.runId);
     if (bucket) bucket.push(artifact);
     else artifactsByRun.set(artifact.runId, [artifact]);
@@ -710,14 +716,14 @@ export function pruneRuns(
     if (jobs.some((job) => liveRun(job.status as RunStatus))) continue;
 
     for (const artifact of artifactsByRun.get(run.id) ?? []) {
-      if (!scope.artifacts.has(artifact.id)) continue;
-      scope.artifacts.delete(artifact.id, artifact.version);
+      if (!(await scope.artifacts.has(artifact.id))) continue;
+      await scope.artifacts.delete(artifact.id, artifact.version);
       counts.artifacts++;
     }
 
     for (const job of jobs) {
-      if (!scope.jobs.has(job.id)) continue;
-      scope.jobs.delete(job.id, job.version);
+      if (!(await scope.jobs.has(job.id))) continue;
+      await scope.jobs.delete(job.id, job.version);
       counts.jobs++;
     }
 
@@ -726,8 +732,8 @@ export function pruneRuns(
     // bytes all live under it.
     rmSync(scope.runDir(run.id), { recursive: true, force: true });
 
-    if (!scope.runs.has(run.id)) continue;
-    scope.runs.delete(run.id, run.version);
+    if (!(await scope.runs.has(run.id))) continue;
+    await scope.runs.delete(run.id, run.version);
     counts.runs++;
   }
 
@@ -750,11 +756,11 @@ export interface RetentionReport {
  * failure is logged and the pass moves on, and one line per pass carries the counts, so
  * "why did the data volume stop growing" has an answer in the container log.
  */
-export function runRetention(
+export async function runRetention(
   store: Store,
   now: number,
   policy: RetentionPolicy = retentionFromEnv(),
-): RetentionReport {
+): Promise<RetentionReport> {
   const report: RetentionReport = {
     repositories: 0,
     runs: 0,
@@ -764,10 +770,10 @@ export function runRetention(
   };
 
   try {
-    for (const meta of store.repositories.list()) {
+    for (const meta of await store.repositories.list()) {
       try {
         const scope = store.repo(meta.key);
-        const pruned = pruneRuns(scope, now, policy);
+        const pruned = await pruneRuns(scope, now, policy);
         report.repositories++;
         report.runs += pruned.runs;
         report.jobs += pruned.jobs;
@@ -775,7 +781,7 @@ export function runRetention(
         // Artifacts used to expire only when a run was created; the same window on the
         // same schedule keeps a quiet repository from holding its bytes forever.
         if (policy.artifactDays > 0) {
-          report.artifacts += pruneArtifacts(scope, now, policy.artifactDays);
+          report.artifacts += await pruneArtifacts(scope, now, policy.artifactDays);
         }
       } catch (error) {
         log.warn("retention failed for repository", { repo: meta.key, error });
@@ -783,7 +789,7 @@ export function runRetention(
     }
 
     try {
-      report.notifications = pruneReadNotifications(
+      report.notifications = await pruneReadNotifications(
         store.notifications,
         now,
         policy.notificationDays,

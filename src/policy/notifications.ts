@@ -10,7 +10,7 @@ import { queueNotificationEmail } from "../mail/notify";
  * written is logged; an email that cannot be queued is ignored. The issue comment the
  * person made is the thing that has to survive.
  */
-export function notify(
+export async function notify(
   deps: ApiDeps,
   input: {
     logins: Array<string | undefined>;
@@ -22,7 +22,7 @@ export function notify(
     title: string;
     url: string;
   },
-): void {
+): Promise<void> {
   const seen = new Set<string>();
 
   for (const login of input.logins) {
@@ -30,7 +30,7 @@ export function notify(
     seen.add(login);
 
     try {
-      deps.store.notifications.put(
+      await deps.store.notifications.put(
         {
           id: crypto.randomUUID(),
           login,
@@ -56,7 +56,7 @@ export function notify(
 
     if (deps.mailFrom) {
       try {
-        queueNotificationEmail(
+        await queueNotificationEmail(
           deps.store,
           {
             login,
@@ -89,19 +89,19 @@ export function notify(
  * 90 days by default), and `0` keeps everything. Deleting appends to the log like any
  * other mutation (D7) — a pruned thread is gone, never rewritten to look old.
  */
-export function pruneReadNotifications(
+export async function pruneReadNotifications(
   notifications: Collection<NotificationRecord>,
   now: number,
   days: number,
-): number {
+): Promise<number> {
   if (days <= 0) return 0;
   const cutoff = now - days * 24 * 3600;
   let pruned = 0;
 
-  for (const notification of notifications.list()) {
+  for (const notification of await notifications.list()) {
     if (notification.unread || notification.updatedAt >= cutoff) continue;
-    if (!notifications.has(notification.id)) continue;
-    notifications.delete(notification.id, notification.version);
+    if (!(await notifications.has(notification.id))) continue;
+    await notifications.delete(notification.id, notification.version);
     pruned++;
   }
 

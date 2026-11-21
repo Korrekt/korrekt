@@ -136,7 +136,7 @@ export function createApp(options: AppOptions): Hono {
       return c.text("repository registry unavailable\n", 500);
     }
 
-    const answer = dispatchHook(call, {
+    const answer = await dispatchHook(call, {
       authorize: options.authorize,
       now: now(),
       ...(options.policy ? { policy: options.policy } : {}),

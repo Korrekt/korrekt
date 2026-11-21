@@ -55,8 +55,8 @@ function preReceive(commands: Array<{
 }
 
 describe("pre_receive policy", () => {
-  test("a direct push to a protected branch is refused", () => {
-    const answer = preReceive([
+  test("a direct push to a protected branch is refused", async () => {
+    const answer = await preReceive([
       { refname: "refs/heads/main", oldObjectId: OLD, newObjectId: NEW, force: false },
     ]);
 
@@ -71,8 +71,8 @@ describe("pre_receive policy", () => {
     );
   });
 
-  test("a force-push is refused for its own reason", () => {
-    const answer = preReceive([
+  test("a force-push is refused for its own reason", async () => {
+    const answer = await preReceive([
       { refname: "refs/heads/main", oldObjectId: OLD, newObjectId: NEW, force: true },
     ]);
 
@@ -87,8 +87,8 @@ describe("pre_receive policy", () => {
     );
   });
 
-  test("a delete is refused before force is considered", () => {
-    const answer = preReceive([
+  test("a delete is refused before force is considered", async () => {
+    const answer = await preReceive([
       { refname: "refs/heads/main", oldObjectId: OLD, force: false },
     ]);
 
@@ -103,8 +103,8 @@ describe("pre_receive policy", () => {
     );
   });
 
-  test("the first create is allowed, and an unprotected branch is allowed", () => {
-    const answer = preReceive([
+  test("the first create is allowed, and an unprotected branch is allowed", async () => {
+    const answer = await preReceive([
       { refname: "refs/heads/main", newObjectId: NEW, force: false },
       { refname: "refs/heads/feature/x", oldObjectId: OLD, newObjectId: NEW, force: false },
     ]);
@@ -117,8 +117,8 @@ describe("pre_receive policy", () => {
     );
   });
 
-  test("every command gets a judgement, including one nobody matched", () => {
-    const answer = preReceive([
+  test("every command gets a judgement, including one nobody matched", async () => {
+    const answer = await preReceive([
       { refname: "refs/tags/v1", oldObjectId: OLD, newObjectId: NEW, force: false },
       { refname: "refs/heads/main", oldObjectId: OLD, newObjectId: NEW, force: false },
     ]);
@@ -137,8 +137,8 @@ describe("pre_receive policy", () => {
 });
 
 describe("visible_refs and post_receive", () => {
-  test("internal refs are hidden and everything else is kept", () => {
-    const answer = dispatchHook(
+  test("internal refs are hidden and everything else is kept", async () => {
+    const answer = await dispatchHook(
       {
         kind: "visible_refs",
         repoKey: "acme/widgets",
@@ -155,8 +155,8 @@ describe("visible_refs and post_receive", () => {
     );
   });
 
-  test("a pushed feature branch is invited to open a pull request", () => {
-    const answer = dispatchHook(
+  test("a pushed feature branch is invited to open a pull request", async () => {
+    const answer = await dispatchHook(
       {
         kind: "post_receive",
         repoKey: "acme/widgets",

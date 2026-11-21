@@ -94,7 +94,7 @@ export interface SqlRepoStore {
   runDir(runId: string): string;
   assetsDir(releaseId: string): string;
   /** No projection to flush. Kept so a caller written against Store compiles. */
-  flush(): void;
+  flush(): Promise<void>;
   /** Nothing can be corrupt that SQL accepted. Kept for the same reason. */
   corruption(): string | undefined;
 }
@@ -120,8 +120,8 @@ export interface SqlStore {
   readonly leases: LeaseTable;
   avatarDir(): string;
   repo(key: string): SqlRepoStore;
-  flush(): void;
-  close(): void;
+  flush(): Promise<void>;
+  close(): Promise<void>;
   corruption(): string | undefined;
 }
 
@@ -436,6 +436,9 @@ export class LeaseTable {
    * decides, so a lost race falls through to the next candidate instead of double-claiming.
    */
   async claim(options: ClaimOptions): Promise<LeaseRow | undefined> {
+    // An owner is what makes a lease exclusive. Without one the guard updates no row and
+    // the caller sees "nothing to do", which reads like an empty queue rather than a bug.
+    if (!options.owner) throw new Error("a lease claim needs an owner");
     const now = options.now ?? this.#now();
     const ttl = options.ttlSeconds ?? 60;
     const expiresAt = now + ttl;
@@ -640,7 +643,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
         return path;
       },
 
-      flush() {},
+      async flush() {},
 
       corruption() {
         return undefined;
@@ -676,9 +679,9 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
       return path;
     },
 
-    flush() {},
+    async flush() {},
 
-    close() {
+    async close() {
       driver.close();
     },
 

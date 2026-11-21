@@ -16,12 +16,12 @@ import type { Actor, MergeQueueRecord, PullRecord } from "../store/types";
 import { log } from "../lib/logger";
 
 export interface MergeQueueService {
-  enqueue(key: string, pull: PullRecord, actor: Actor): MergeQueueRecord;
-  remove(key: string, pullNumber: number): void;
-  list(key: string): MergeQueueRecord[];
+  enqueue(key: string, pull: PullRecord, actor: Actor): Promise<MergeQueueRecord>;
+  remove(key: string, pullNumber: number): Promise<void>;
+  list(key: string): Promise<MergeQueueRecord[]>;
   kick(key: string): void;
   /** Resume entries left queued by a previous process. */
-  start(): void;
+  start(): Promise<void>;
   stop(): void;
 }
 
@@ -44,24 +44,24 @@ export function createMergeQueue(input: {
   const running = new Set<string>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
 
-  function update(
+  async function update(
     key: string,
     number: number,
     change: (record: MergeQueueRecord) => MergeQueueRecord,
-  ): MergeQueueRecord | undefined {
+  ): Promise<MergeQueueRecord | undefined> {
     const scope = deps.store.repo(key);
-    const current = scope.mergeQueue.get(String(number));
+    const current = await scope.mergeQueue.get(String(number));
     if (!current) return undefined;
     const next = { ...change(current), version: current.version + 1, updatedAt: now() };
     try {
-      return scope.mergeQueue.put(next, current.version);
+      return await scope.mergeQueue.put(next, current.version);
     } catch {
-      return scope.mergeQueue.get(String(number));
+      return await scope.mergeQueue.get(String(number));
     }
   }
 
-  function fail(key: string, record: MergeQueueRecord, message: string): void {
-    update(key, record.pullNumber, (current) => ({
+  async function fail(key: string, record: MergeQueueRecord, message: string): Promise<void> {
+    await update(key, record.pullNumber, (current) => ({
       ...current,
       state: "failed",
       error: message,
@@ -74,26 +74,25 @@ export function createMergeQueue(input: {
     try {
       for (;;) {
         const scope = deps.store.repo(key);
-        const entry = scope.mergeQueue
-          .list()
+        const entry = (await scope.mergeQueue.list())
           .filter((candidate) => candidate.state === "queued")
           .sort((left, right) => left.enqueuedAt - right.enqueuedAt)[0];
         if (!entry) return;
 
-        const merging = update(key, entry.pullNumber, (current) => ({
+        const merging = await update(key, entry.pullNumber, (current) => ({
           ...current,
           state: "merging",
           error: undefined,
         }));
         if (!merging || merging.state !== "merging") continue;
 
-        const pull = scope.pulls.get(String(entry.pullNumber));
+        const pull = await scope.pulls.get(String(entry.pullNumber));
         if (!pull) {
-          fail(key, entry, "Pull request not found");
+          await fail(key, entry, "Pull request not found");
           continue;
         }
         if (pull.headSha !== entry.headSha) {
-          fail(key, entry, "The head branch changed while queued; enqueue it again");
+          await fail(key, entry, "The head branch changed while queued; enqueue it again");
           continue;
         }
 
@@ -103,18 +102,18 @@ export function createMergeQueue(input: {
             fromQueue: true,
           });
           if (outcome.ok) {
-            update(key, entry.pullNumber, (current) => ({
+            await update(key, entry.pullNumber, (current) => ({
               ...current,
               state: "merged",
               mergeCommit: outcome.commitId,
               error: undefined,
             }));
           } else {
-            fail(key, entry, outcome.message);
+            await fail(key, entry, outcome.message);
           }
         } catch (error) {
           log.error("merge queue entry failed", { repo: key, pull: entry.pullNumber, error });
-          fail(
+          await fail(
             key,
             entry,
             error instanceof Error ? error.message : "The merge failed",
@@ -138,15 +137,15 @@ export function createMergeQueue(input: {
   }
 
   return {
-    enqueue(key, pull, actor) {
+    async enqueue(key, pull, actor) {
       const scope = deps.store.repo(key);
-      const current = scope.pulls.get(String(pull.number));
+      const current = await scope.pulls.get(String(pull.number));
       if (!current) throw new MergeQueueError(404, "Not Found");
       if (current.state !== "open") {
         throw new MergeQueueError(405, "Only an open pull request can be queued");
       }
 
-      const existing = scope.mergeQueue.get(String(pull.number));
+      const existing = await scope.mergeQueue.get(String(pull.number));
       if (existing?.state === "merging") {
         throw new MergeQueueError(409, "That pull request is already being merged");
       }
@@ -163,45 +162,44 @@ export function createMergeQueue(input: {
         state: "queued",
         updatedAt: at,
       };
-      scope.mergeQueue.put(record, existing?.version ?? 0);
+      await scope.mergeQueue.put(record, existing?.version ?? 0);
       schedule(key);
       return record;
     },
 
-    remove(key, pullNumber) {
+    async remove(key, pullNumber) {
       const scope = deps.store.repo(key);
-      const existing = scope.mergeQueue.get(String(pullNumber));
+      const existing = await scope.mergeQueue.get(String(pullNumber));
       if (!existing) throw new MergeQueueError(404, "Not Found");
       if (existing.state === "merging") {
         throw new MergeQueueError(409, "That pull request is already being merged");
       }
-      scope.mergeQueue.delete(existing.id, existing.version);
+      await scope.mergeQueue.delete(existing.id, existing.version);
     },
 
-    list(key) {
-      return deps.store
-        .repo(key)
-        .mergeQueue.list()
-        .sort((left, right) => left.enqueuedAt - right.enqueuedAt);
+    async list(key) {
+      return (await deps.store.repo(key).mergeQueue.list()).sort(
+        (left, right) => left.enqueuedAt - right.enqueuedAt,
+      );
     },
 
     kick(key) {
       schedule(key);
     },
 
-    start() {
-      for (const meta of deps.store.repositories.list()) {
+    async start() {
+      for (const meta of await deps.store.repositories.list()) {
         const scope = deps.store.repo(meta.key);
-        for (const entry of scope.mergeQueue.list()) {
+        for (const entry of await scope.mergeQueue.list()) {
           if (entry.state === "merging") {
-            update(meta.key, entry.pullNumber, (current) => ({
+            await update(meta.key, entry.pullNumber, (current) => ({
               ...current,
               state: "queued",
               error: "Resumed after a restart",
             }));
           }
         }
-        if (scope.mergeQueue.list().some((entry) => entry.state === "queued")) {
+        if ((await scope.mergeQueue.list()).some((entry) => entry.state === "queued")) {
           schedule(meta.key);
         }
       }

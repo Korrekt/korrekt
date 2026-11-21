@@ -104,7 +104,7 @@ export function createSessionService(input: {
   secret: string | undefined;
   publicUrl: string;
   /** Revoked `jti`s, shared with access tokens (D24). */
-  isRevoked?: (jti: string) => boolean;
+  isRevoked?: (jti: string) => boolean | Promise<boolean>;
 }): SessionService {
   const enabled = typeof input.secret === "string" && input.secret !== "";
   const key = enabled
@@ -180,7 +180,7 @@ export function createSessionService(input: {
       }
 
       if (!isSession(parsed) || parsed.exp <= now) return undefined;
-      if (input.isRevoked?.(parsed.jti)) return undefined;
+      if (await input.isRevoked?.(parsed.jti)) return undefined;
       // A cookie issued before renewal existed has no first-sign-in stamp. Its `iat` is the
       // closest truthful value, and its ceiling starts from the same moment.
       return { ...parsed, signedInAt: parsed.signedInAt ?? parsed.iat };

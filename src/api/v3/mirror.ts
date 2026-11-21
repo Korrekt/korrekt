@@ -80,8 +80,11 @@ export function mirrorPushRefusal(upstream: string): string {
  */
 const inFlight = new Set<string>();
 
-export function mirrorOf(store: Store, key: string): MirrorRecord | undefined {
-  return store.repositories.get(key)?.mirror;
+export async function mirrorOf(
+  store: Store,
+  key: string,
+): Promise<MirrorRecord | undefined> {
+  return (await store.repositories.get(key))?.mirror;
 }
 
 /** The public shape of a mirror. Credentials are never part of it (D44). */
@@ -365,7 +368,7 @@ export async function fetchInto(
  * only write the same refs twice.
  */
 export async function runMirror(deps: MirrorDeps, key: string): Promise<MirrorOutcome> {
-  const meta = deps.store.repositories.get(key);
+  const meta = await deps.store.repositories.get(key);
   const mirror = meta?.mirror;
 
   if (!mirror) {
@@ -379,7 +382,7 @@ export async function runMirror(deps: MirrorDeps, key: string): Promise<MirrorOu
   if (!fetchFromRemote) {
     const startedAt = deps.now();
     const error = "this Enroute client cannot fetch from a remote";
-    recordRun(deps.store, key, mirror.upstream, {
+    await recordRun(deps.store, key, mirror.upstream, {
       startedAt,
       finishedAt: startedAt,
       changes: [],
@@ -412,7 +415,7 @@ export async function runMirror(deps: MirrorDeps, key: string): Promise<MirrorOu
 
     const finishedAt = deps.now();
     const oversized = changes.length > MAX_RECORDED_REFS || rejected.length > MAX_RECORDED_REFS;
-    recordRun(deps.store, key, mirror.upstream, {
+    await recordRun(deps.store, key, mirror.upstream, {
       startedAt,
       finishedAt,
       changes: changes.slice(0, MAX_RECORDED_REFS),
@@ -440,7 +443,7 @@ export async function runMirror(deps: MirrorDeps, key: string): Promise<MirrorOu
   } catch (error) {
     const finishedAt = deps.now();
     const message = error instanceof Error ? error.message : String(error);
-    recordRun(deps.store, key, mirror.upstream, {
+    await recordRun(deps.store, key, mirror.upstream, {
       startedAt,
       finishedAt,
       changes: [],
@@ -482,7 +485,7 @@ export async function runDueMirrors(deps: MirrorDeps): Promise<MirrorOutcome[]> 
   const now = deps.now();
   const outcomes: MirrorOutcome[] = [];
 
-  for (const meta of deps.store.repositories.list()) {
+  for (const meta of await deps.store.repositories.list()) {
     const mirror = meta.mirror;
     if (!mirror || !isDue(mirror, now)) continue;
     outcomes.push(await runMirror(deps, meta.key));
@@ -515,7 +518,7 @@ async function alignDefaultBranch(
   key: string,
 ): Promise<{ adopted?: string; recreate?: string }> {
   const store = deps.store;
-  let meta = store.repositories.get(key);
+  let meta = await store.repositories.get(key);
   if (!meta) return {};
 
   let heads: Set<string>;
@@ -538,7 +541,7 @@ async function alignDefaultBranch(
     if (candidate) {
       try {
         meta = { ...meta, defaultBranch: candidate, version: meta.version + 1 };
-        store.repositories.put(meta, meta.version - 1);
+        await store.repositories.put(meta, meta.version - 1);
         adopted = candidate;
         log.info("adopted the fetched default branch", { repo: key, branch: candidate });
       } catch (error) {
@@ -557,13 +560,13 @@ async function alignDefaultBranch(
   };
 }
 
-function recordRun(
+async function recordRun(
   store: Store,
   key: string,
   upstream: string,
   run: MirrorRunRecord,
-): void {
-  const current = store.repositories.get(key);
+): Promise<void> {
+  const current = await store.repositories.get(key);
   // The mirror is gone or now points somewhere else: a run that started under the old
   // configuration must not resurrect it or report results against the new upstream.
   if (!current?.mirror || current.mirror.upstream !== upstream) return;
@@ -581,7 +584,7 @@ function recordRun(
   };
 
   try {
-    store.repositories.put(next, current.version);
+    await store.repositories.put(next, current.version);
   } catch (error) {
     // The refs are already as the upstream has them; failing the caller over the run facts
     // would report the fetch as failed when it was not.

@@ -74,7 +74,7 @@ function fakeEnroute(): EnrouteClient {
   } as unknown as EnrouteClient;
 }
 
-function fixture() {
+async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-pull-labels-"));
   dirs.push(dir);
 
@@ -91,7 +91,7 @@ function fixture() {
     createdBy: { sub: "user-1", login: "octocat" },
     version: 1,
   };
-  store.repositories.put(meta, 0);
+  await store.repositories.put(meta, 0);
 
   // Seeded directly: the pull's own creation route would need a head branch in Enroute,
   // and this test is about what happens to a pull that already exists.
@@ -111,7 +111,7 @@ function fixture() {
     createdAt: NOW,
     updatedAt: NOW,
   };
-  store.repo("acme/widgets").pulls.put(pull, 0);
+  await store.repo("acme/widgets").pulls.put(pull, 0);
 
   const deps: ApiDeps = {
     enroute: fakeEnroute(),
@@ -187,7 +187,7 @@ function fixture() {
 
 describe("labels and assignees on a pull request", () => {
   test("adds, replaces and removes labels through the issue routes", async () => {
-    const { request, store, base } = fixture();
+    const { request, store, base } = await fixture();
 
     const added = await request(`${base}/issues/${PULL_NUMBER}/labels`, {
       method: "POST",
@@ -253,13 +253,13 @@ describe("labels and assignees on a pull request", () => {
     ]);
 
     // Every write went through the store's compare-and-set (D7).
-    const stored = store.repo("acme/widgets").pulls.get(String(PULL_NUMBER));
+    const stored = await store.repo("acme/widgets").pulls.get(String(PULL_NUMBER));
     expect(stored?.labels).toEqual(["enhancement"]);
     expect(stored?.version).toBeGreaterThan(1);
   });
 
   test("assigns and unassigns through the issue routes", async () => {
-    const { request, store, base } = fixture();
+    const { request, store, base } = await fixture();
 
     const assigned = await request(`${base}/issues/${PULL_NUMBER}/assignees`, {
       method: "POST",
@@ -291,12 +291,12 @@ describe("labels and assignees on a pull request", () => {
       (await json(unassigned)).assignees.map((user: { login: string }) => user.login),
     ).toEqual(["hubot"]);
 
-    const stored = store.repo("acme/widgets").pulls.get(String(PULL_NUMBER));
+    const stored = await store.repo("acme/widgets").pulls.get(String(PULL_NUMBER));
     expect(stored?.assignees).toEqual(["hubot"]);
   });
 
   test("accepts labels and assignees on the pull edit route", async () => {
-    const { request, base } = fixture();
+    const { request, base } = await fixture();
 
     const edited = await request(`${base}/pulls/${PULL_NUMBER}`, {
       method: "PATCH",
@@ -311,7 +311,7 @@ describe("labels and assignees on a pull request", () => {
   });
 
   test("answers 404 for a number that is neither an issue nor a pull", async () => {
-    const { request, base } = fixture();
+    const { request, base } = await fixture();
 
     const labels = await request(`${base}/issues/999/labels`, {
       method: "POST",

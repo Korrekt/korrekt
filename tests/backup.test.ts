@@ -27,11 +27,11 @@ async function run(args: string[], env: Record<string, string>) {
   return { stdout, stderr, exitCode };
 }
 
-function seed(): string {
+async function seed(): Promise<string> {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-backup-src-"));
   dirs.push(dir);
   const store = createJsonlStore({ dataDir: dir });
-  store.repositories.put(
+  await store.repositories.put(
     {
       id: "acme/widgets",
       key: "acme/widgets",
@@ -46,7 +46,7 @@ function seed(): string {
     },
     0,
   );
-  store.repo("acme/widgets").issues.put(
+  await store.repo("acme/widgets").issues.put(
     {
       id: "1",
       version: 1,
@@ -64,14 +64,14 @@ function seed(): string {
     },
     0,
   );
-  store.flush();
-  store.close();
+  await store.flush();
+  await store.close();
   return dir;
 }
 
 describe("backup and restore rehearsal", () => {
   test("round-trips the review state and checks the manifest", async () => {
-    const source = seed();
+    const source = await seed();
     const backup = mkdtempSync(join(tmpdir(), "korrekt-backup-out-"));
     dirs.push(backup);
     const restored = mkdtempSync(join(tmpdir(), "korrekt-backup-restored-"));
@@ -90,15 +90,15 @@ describe("backup and restore rehearsal", () => {
     expect(restoredRun.exitCode).toBe(0);
 
     const store = createJsonlStore({ dataDir: restored, lock: false });
-    expect(store.repositories.get("acme/widgets")?.description).toBe("Widgets");
-    expect(store.repo("acme/widgets").issues.get("1")?.title).toBe(
+    expect((await store.repositories.get("acme/widgets"))?.description).toBe("Widgets");
+    expect((await store.repo("acme/widgets").issues.get("1"))?.title).toBe(
       "Survives a restore",
     );
-    store.close();
+    await store.close();
   });
 
   test("refuses a changed file instead of restoring it", async () => {
-    const source = seed();
+    const source = await seed();
     const backup = mkdtempSync(join(tmpdir(), "korrekt-backup-tamper-"));
     dirs.push(backup);
     const restored = mkdtempSync(join(tmpdir(), "korrekt-backup-tamper-out-"));

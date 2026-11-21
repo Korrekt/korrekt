@@ -10,7 +10,7 @@ import {
 } from "graphql";
 
 import type { TokenClaims } from "../../enroute/hooks/token";
-import type { IssueRecord, LabelRecord, MilestoneRecord, PullRecord, ReleaseRecord, RepoStore, RepositoryMeta, ReviewRecord } from "../../store/types";
+import type { IssueRecord, LabelRecord, MilestoneRecord, PullRecord, ReleaseRecord, RepoStore, RepositoryMeta, ReviewRecord, TeamRecord } from "../../store/types";
 import { ConflictError } from "../../store/jsonl";
 import { createPullRequestTrigger } from "../../ci/trigger";
 import { notify } from "../../policy/notifications";
@@ -57,7 +57,7 @@ export interface GraphQLContext {
 }
 
 /** The resolver's view of access, resolved on demand when the caller did not supply it. */
-function contextAccess(ctx: GraphQLContext): Access {
+async function contextAccess(ctx: GraphQLContext): Promise<Access> {
   return ctx.access ?? accessFromClaims(ctx.deps.store, ctx.claims);
 }
 
@@ -1345,17 +1345,17 @@ function offsetOf(cursor: string | null | undefined): number {
   }
 }
 
-function repoObject(
+async function repoObject(
   ctx: GraphQLContext,
   meta: RepositoryMeta,
   repo: { lastPush?: number; defaultBranch: string },
-): RepoObject {
+): Promise<RepoObject> {
   const key = meta.key;
-  const write = canWrite(contextAccess(ctx), key);
+  const write = canWrite(await contextAccess(ctx), key);
   // Counts come from the projection, as in REST: one writer (D7), nothing to cache.
   const bucket = ctx.deps.store.repo(key);
-  const issues = bucket.issues.list();
-  const pulls = bucket.pulls.list();
+  const issues = await bucket.issues.list();
+  const pulls = await bucket.pulls.list();
 
   return {
     id: nodeId("Repository", key),
@@ -1385,7 +1385,7 @@ function repoObject(
     hasIssuesEnabled: true,
     hasWikiEnabled: false,
     hasProjectsEnabled: false,
-    stargazerCount: bucket.stars.list().length,
+    stargazerCount: (await bucket.stars.list()).length,
     forkCount: 0,
     issueCount: issues.length,
     openIssueCount: issues.filter((issue) => issue.state === "open").length,
@@ -1432,8 +1432,8 @@ async function repositoryObject(
     return undefined;
   }
 
-  const meta = metaFor(ctx.deps, key, repo, ctx.claims);
-  if (!canRead(contextAccess(ctx), key, meta)) return undefined;
+  const meta = await metaFor(ctx.deps, key, repo, ctx.claims);
+  if (!canRead(await contextAccess(ctx), key, meta)) return undefined;
   return repoObject(ctx, meta, repo);
 }
 
@@ -1462,12 +1462,12 @@ async function connection(
       continue;
     }
 
-    const meta = metaFor(ctx.deps, key, repo, ctx.claims);
-    if (!canRead(contextAccess(ctx), key, meta)) continue;
+    const meta = await metaFor(ctx.deps, key, repo, ctx.claims);
+    if (!canRead(await contextAccess(ctx), key, meta)) continue;
     if (args.privacy === "PUBLIC" && meta.private) continue;
     if (args.privacy === "PRIVATE" && !meta.private) continue;
 
-    const object = repoObject(ctx, meta, repo);
+    const object = await repoObject(ctx, meta, repo);
     const field = args.orderBy?.field ?? "PUSHED_AT";
     const sortKey =
       field === "NAME"
@@ -1638,16 +1638,18 @@ function commentConnection(
   };
 }
 
-function issueObject(
+async function issueObject(
   ctx: GraphQLContext,
   repo: RepoObject,
   issue: IssueRecord,
   storeRepo: RepoStore,
-): IssueObject {
-  const labels = issue.labels.map((name) => {
-    const stored = storeRepo.labels.get(name);
-    return stored ?? { id: name, name, color: "ededed", description: "", version: 1 };
-  });
+): Promise<IssueObject> {
+  const labels = await Promise.all(
+    issue.labels.map(async (name) => {
+      const stored = await storeRepo.labels.get(name);
+      return stored ?? { id: name, name, color: "ededed", description: "", version: 1 };
+    }),
+  );
 
   return {
     __typename: "Issue",
@@ -1673,7 +1675,7 @@ function issueObject(
   };
 }
 
-function issueConnection(
+async function issueConnection(
   ctx: GraphQLContext,
   repo: RepoObject,
   args: {
@@ -1690,11 +1692,11 @@ function issueConnection(
       states?: Array<"OPEN" | "CLOSED"> | null;
     } | null;
   },
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   const storeRepo = ctx.deps.store.repo(repo.key);
   const first = Math.min(100, Math.max(1, args.first ?? 30));
   const offset = offsetOf(args.after);
-  let items = storeRepo.issues.list();
+  let items = await storeRepo.issues.list();
 
   if (args.states && args.states.length > 0) {
     const states = new Set(args.states.map((state) => (state === "CLOSED" ? "closed" : "open")));
@@ -1749,11 +1751,13 @@ function issueConnection(
   const hasNextPage = offset + first < items.length;
 
   return {
-    nodes: page.map((issue) => issueObject(ctx, repo, issue, storeRepo)),
-    edges: page.map((issue, index) => ({
-      cursor: cursorOf(offset + index),
-      node: issueObject(ctx, repo, issue, storeRepo),
-    })),
+    nodes: await Promise.all(page.map((issue) => issueObject(ctx, repo, issue, storeRepo))),
+    edges: await Promise.all(
+      page.map(async (issue, index) => ({
+        cursor: cursorOf(offset + index),
+        node: await issueObject(ctx, repo, issue, storeRepo),
+      })),
+    ),
     totalCount: items.length,
     pageInfo: {
       hasNextPage,
@@ -1780,7 +1784,7 @@ async function findIssueAsync(
 
   const repo = await repositoryObject(ctx, owner, name);
   if (!repo) return undefined;
-  const issue = ctx.deps.store.repo(key).issues.get(String(number));
+  const issue = await ctx.deps.store.repo(key).issues.get(String(number));
   if (!issue) return undefined;
   return { key, repo, issue };
 }
@@ -1796,17 +1800,17 @@ async function repositoryFromNode(
   return repositoryObject(ctx, owner, name);
 }
 
-function mutateIssueRecord(
+async function mutateIssueRecord(
   repo: RepoStore,
   number: number,
-  change: (issue: IssueRecord) => IssueRecord,
-): IssueRecord | undefined {
+  change: (issue: IssueRecord) => IssueRecord | Promise<IssueRecord>,
+): Promise<IssueRecord | undefined> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const current = repo.issues.get(String(number));
+    const current = await repo.issues.get(String(number));
     if (!current) return undefined;
-    const next = { ...change(current), version: current.version + 1 };
+    const next = { ...(await change(current)), version: current.version + 1 };
     try {
-      return repo.issues.put(next, current.version);
+      return await repo.issues.put(next, current.version);
     } catch (error) {
       if (error instanceof ConflictError) continue;
       throw error;
@@ -1815,7 +1819,7 @@ function mutateIssueRecord(
   throw new ConflictError(`issue ${number} kept changing`);
 }
 
-function labelNamesFromIds(ctx: GraphQLContext, key: string, ids: string[]): string[] {
+async function labelNamesFromIds(ctx: GraphQLContext, key: string, ids: string[]): Promise<string[]> {
   const repo = ctx.deps.store.repo(key);
   const names: string[] = [];
   for (const id of ids) {
@@ -1823,11 +1827,11 @@ function labelNamesFromIds(ctx: GraphQLContext, key: string, ids: string[]): str
     if (decoded?.kind !== "Label") continue;
     const name = decoded.rest.split("#").slice(1).join("#");
     if (!name) continue;
-    const existing = repo.labels.list().find((label) => label.name === name);
+    const existing = (await repo.labels.list()).find((label) => label.name === name);
     if (existing) names.push(existing.name);
     else {
       const label: LabelRecord = { id: name, name, color: "ededed", description: "", version: 1 };
-      repo.labels.put(label, 0);
+      await repo.labels.put(label, 0);
       names.push(name);
     }
   }
@@ -1891,9 +1895,9 @@ interface PullObject {
   resourcePath: string;
 }
 
-function pullObject(ctx: GraphQLContext, repo: RepoObject, pull: PullRecord): PullObject {
+async function pullObject(ctx: GraphQLContext, repo: RepoObject, pull: PullRecord): Promise<PullObject> {
   const headKey = pull.headRepo ?? repo.key;
-  const headMeta = pull.headRepo ? ctx.deps.store.repositories.get(pull.headRepo) : undefined;
+  const headMeta = pull.headRepo ? await ctx.deps.store.repositories.get(pull.headRepo) : undefined;
 
   return {
     __typename: "PullRequest",
@@ -1920,7 +1924,7 @@ function pullObject(ctx: GraphQLContext, repo: RepoObject, pull: PullRecord): Pu
     // head repository is known to have been pushed.
     ...(headMeta
       ? {
-          headRepository: repoObject(ctx, headMeta, {
+          headRepository: await repoObject(ctx, headMeta, {
             defaultBranch: headMeta.defaultBranch,
             lastPush: Math.floor(pull.updatedAt),
           }),
@@ -1953,28 +1957,33 @@ async function branchShaFor(
   return refs.find((ref) => ref.name === `refs/heads/${branch}`)?.objectId;
 }
 
-function protectionRule(repo: RepoStore, refname: string) {
-  return repo.protections
-    .list()
-    .find((rule) =>
-      rule.pattern.endsWith("*")
-        ? refname.startsWith(rule.pattern.slice(0, -1))
-        : rule.pattern === refname,
-    );
+async function protectionRule(repo: RepoStore, refname: string) {
+  return (await repo.protections.list()).find((rule) =>
+    rule.pattern.endsWith("*")
+      ? refname.startsWith(rule.pattern.slice(0, -1))
+      : rule.pattern === refname,
+  );
 }
 
 /**
  * The one evaluation of review requirements (D33), shared with REST and the merge queue.
  * A flat count would miss team rules, and two implementations would drift.
  */
-function approvalsSatisfied(ctx: GraphQLContext, repo: RepoStore, pull: PullRecord): boolean {
-  const rule = protectionRule(repo, `refs/heads/${pull.baseRef}`);
-  return evaluateApprovals({
+async function approvalsSatisfied(
+  ctx: GraphQLContext,
+  repo: RepoStore,
+  pull: PullRecord,
+): Promise<boolean> {
+  const rule = await protectionRule(repo, `refs/heads/${pull.baseRef}`);
+  const reviews = await repo.reviews.list();
+  const evaluation = await evaluateApprovals({
     rule,
     pull,
-    reviews: repo.reviews.list(),
+    reviews,
+    // Fail closed on an unknown id: the evaluator blocks a rule it cannot resolve.
     team: (id: string) => ctx.deps.store.teams.get(id),
-  }).satisfied;
+  });
+  return evaluation.satisfied;
 }
 
 async function pullConnection(
@@ -1992,7 +2001,7 @@ async function pullConnection(
   const storeRepo = ctx.deps.store.repo(repo.key);
   const first = Math.min(100, Math.max(1, args.first ?? 30));
   const offset = offsetOf(args.after);
-  let items = storeRepo.pulls.list();
+  let items = await storeRepo.pulls.list();
 
   if (args.states && args.states.length > 0) {
     const states = new Set(args.states);
@@ -2023,11 +2032,13 @@ async function pullConnection(
 
   const page = items.slice(offset, offset + first);
   return {
-    nodes: page.map((pull) => pullObject(ctx, repo, pull)),
-    edges: page.map((pull, index) => ({
-      cursor: cursorOf(offset + index),
-      node: pullObject(ctx, repo, pull),
-    })),
+    nodes: await Promise.all(page.map((pull) => pullObject(ctx, repo, pull))),
+    edges: await Promise.all(
+      page.map(async (pull, index) => ({
+        cursor: cursorOf(offset + index),
+        node: await pullObject(ctx, repo, pull),
+      })),
+    ),
     totalCount: items.length,
     pageInfo: {
       hasNextPage: offset + first < items.length,
@@ -2053,22 +2064,22 @@ async function findPullAsync(
 
   const repo = await repositoryObject(ctx, owner, name);
   if (!repo) return undefined;
-  const pull = ctx.deps.store.repo(key).pulls.get(String(number));
+  const pull = await ctx.deps.store.repo(key).pulls.get(String(number));
   if (!pull) return undefined;
   return { key, repo, pull };
 }
 
-function mutatePullRecord(
+async function mutatePullRecord(
   repo: RepoStore,
   number: number,
-  change: (pull: PullRecord) => PullRecord,
-): PullRecord | undefined {
+  change: (pull: PullRecord) => PullRecord | Promise<PullRecord>,
+): Promise<PullRecord | undefined> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const current = repo.pulls.get(String(number));
+    const current = await repo.pulls.get(String(number));
     if (!current) return undefined;
-    const next = { ...change(current), version: current.version + 1 };
+    const next = { ...(await change(current)), version: current.version + 1 };
     try {
-      return repo.pulls.put(next, current.version);
+      return await repo.pulls.put(next, current.version);
     } catch (error) {
       if (error instanceof ConflictError) continue;
       throw error;
@@ -2093,19 +2104,19 @@ function field(
  * The rollup `gh pr checks` reads (D38). Both shapes appear as themselves, because the
  * union is what the CLI distinguishes and a fabricated single kind would hide a failure.
  */
-function rollupFor(
+async function rollupFor(
   ctx: GraphQLContext,
   key: string,
   sha: string,
-): { contexts: Record<string, unknown> } {
+): Promise<{ contexts: Record<string, unknown> }> {
   const repo = ctx.deps.store.repo(key);
-  const rule = repo.protections
-    .list()
-    .find((candidate) => candidate.pattern === `refs/heads/${defaultBranchOf(ctx, key)}`);
+  const defaultBranch = await defaultBranchOf(ctx, key);
+  const rule = (await repo.protections.list()).find(
+    (candidate) => candidate.pattern === `refs/heads/${defaultBranch}`,
+  );
   const required = new Set(rule?.requiredStatusChecks ?? []);
 
-  const nodes: Array<Record<string, unknown>> = repo.checkRuns
-    .list()
+  const nodes: Array<Record<string, unknown>> = (await repo.checkRuns.list())
     .filter((run) => run.headSha === sha)
     .map((run) => ({
       __typename: "CheckRun",
@@ -2125,7 +2136,7 @@ function rollupFor(
       required: required.has(run.name),
     }));
 
-  for (const status of repo.statuses.list().filter((entry) => entry.sha === sha)) {
+  for (const status of (await repo.statuses.list()).filter((entry) => entry.sha === sha)) {
     nodes.push({
       __typename: "StatusContext",
       context: status.context,
@@ -2146,8 +2157,8 @@ function rollupFor(
   };
 }
 
-function defaultBranchOf(ctx: GraphQLContext, key: string): string {
-  return ctx.deps.store.repositories.get(key)?.defaultBranch ?? "main";
+async function defaultBranchOf(ctx: GraphQLContext, key: string): Promise<string> {
+  return (await ctx.deps.store.repositories.get(key))?.defaultBranch ?? "main";
 }
 
 /** `@login` references in a body or comment, for `mentions:`. Mirrors `src/api/v3/search.ts`. */
@@ -2172,10 +2183,10 @@ function searchRepoAllowed(query: SearchQuery, key: string): boolean {
  * runs, kept in step deliberately: `mentions:@me` has to answer the same record in both
  * halves, and `gh status` reads this one while `gh search prs` reads the other.
  */
-function discussionOf(bucket: RepoStore, viewer: string) {
-  const comments = bucket.comments.list();
+async function discussionOf(bucket: RepoStore, viewer: string) {
+  const comments = await bucket.comments.list();
   const reviewComments = new Map<number, Array<{ body: string; login: string }>>();
-  for (const comment of bucket.reviewComments.list()) {
+  for (const comment of await bucket.reviewComments.list()) {
     const bodies = reviewComments.get(comment.pullNumber) ?? [];
     bodies.push({ body: comment.body, login: comment.author.login });
     reviewComments.set(comment.pullNumber, bodies);
@@ -2205,9 +2216,9 @@ function discussionOf(bucket: RepoStore, viewer: string) {
 }
 
 /** Who reviewed each pull, for `reviewed-by:`. */
-function reviewerLogins(bucket: RepoStore): Map<number, string[]> {
+async function reviewerLogins(bucket: RepoStore): Promise<Map<number, string[]>> {
   const reviewedBy = new Map<number, string[]>();
-  for (const review of bucket.reviews.list()) {
+  for (const review of await bucket.reviews.list()) {
     const logins = reviewedBy.get(review.pullNumber) ?? [];
     logins.push(review.author.login);
     reviewedBy.set(review.pullNumber, logins);
@@ -2226,8 +2237,8 @@ async function searchableRepository(
   } catch {
     return undefined;
   }
-  const meta = metaFor(ctx.deps, key, repo, ctx.claims);
-  if (!canRead(contextAccess(ctx), key, meta)) return undefined;
+  const meta = await metaFor(ctx.deps, key, repo, ctx.claims);
+  if (!canRead(await contextAccess(ctx), key, meta)) return undefined;
   return repoObject(ctx, meta, repo);
 }
 
@@ -2613,7 +2624,7 @@ export function createGraphQLSchema(): GraphQLSchema {
         if (!searchRepoAllowed(query, key)) continue;
         const repo = await searchableRepository(ctx, key);
         if (!repo) continue;
-        const meta = ctx.deps.store.repositories.get(key);
+        const meta = await ctx.deps.store.repositories.get(key);
         const subject: SearchSubject = {
           kind: "repository",
           repo: key,
@@ -2640,14 +2651,14 @@ export function createGraphQLSchema(): GraphQLSchema {
       if (!repoValue) continue;
 
       const bucket = ctx.deps.store.repo(key);
-      const threadOf = discussionOf(bucket, viewer);
-      const reviewedBy = reviewerLogins(bucket);
+      const threadOf = await discussionOf(bucket, viewer);
+      const reviewedBy = await reviewerLogins(bucket);
       const milestones = new Map(
-        bucket.milestones.list().map((item) => [item.number, item.title]),
+        (await bucket.milestones.list()).map((item) => [item.number, item.title]),
       );
 
       // An "issue" search returns both kinds unless `is:` narrows it, exactly as REST does.
-      for (const issue of bucket.issues.list()) {
+      for (const issue of await bucket.issues.list()) {
         const thread = threadOf("issue", issue.number);
         const bodyMentions =
           issue.author.login.toLowerCase() === viewer.toLowerCase()
@@ -2674,10 +2685,10 @@ export function createGraphQLSchema(): GraphQLSchema {
           commentCount: thread.texts.length,
         };
         if (!matchesSearchQuery(query, subject, { viewer })) continue;
-        matched.push({ node: issueObject(ctx, repoValue, issue, bucket) as never, subject });
+        matched.push({ node: (await issueObject(ctx, repoValue, issue, bucket)) as never, subject });
       }
 
-      for (const pull of bucket.pulls.list()) {
+      for (const pull of await bucket.pulls.list()) {
         const thread = threadOf("pull", pull.number);
         const bodyMentions =
           pull.author.login.toLowerCase() === viewer.toLowerCase()
@@ -2705,7 +2716,7 @@ export function createGraphQLSchema(): GraphQLSchema {
           commentCount: thread.texts.length,
         };
         if (!matchesSearchQuery(query, subject, { viewer })) continue;
-        matched.push({ node: pullObject(ctx, repoValue, pull) as never, subject });
+        matched.push({ node: (await pullObject(ctx, repoValue, pull)) as never, subject });
       }
     }
 
@@ -2744,9 +2755,10 @@ export function createGraphQLSchema(): GraphQLSchema {
     };
   };
 
-  field(schema, "Repository", "repositoryTopics").resolve = (source, _args, context) => {
+  field(schema, "Repository", "repositoryTopics").resolve = async (source, _args, context) => {
     const repo = source as RepoObject;
-    const topics = (context as GraphQLContext).deps.store.repositories.get(repo.key)?.topics ?? [];
+    const topics =
+      (await (context as GraphQLContext).deps.store.repositories.get(repo.key))?.topics ?? [];
     return {
       // `gh --json repositoryTopics` asks for `nodes { topic { name } }`, not a bare name.
       nodes: topics.map((name) => ({
@@ -2804,14 +2816,14 @@ export function createGraphQLSchema(): GraphQLSchema {
     return { __typename: "License", ...license };
   };
 
-  field(schema, "Repository", "releases").resolve = (
+  field(schema, "Repository", "releases").resolve = async (
     source,
     args: { first?: number | null; after?: string | null; orderBy?: { field: string; direction: string } | null },
     context,
   ) => {
     const repo = source as RepoObject;
     const ctx = context as GraphQLContext;
-    const releases = [...ctx.deps.store.repo(repo.key).releases.list()];
+    const releases = [...(await ctx.deps.store.repo(repo.key).releases.list())];
     const direction = args.orderBy?.direction === "ASC" ? 1 : -1;
     const field = args.orderBy?.field ?? "CREATED_AT";
     releases.sort((left, right) =>
@@ -2842,14 +2854,12 @@ export function createGraphQLSchema(): GraphQLSchema {
     };
   };
 
-  field(schema, "Repository", "latestRelease").resolve = (source, _args, context) => {
+  field(schema, "Repository", "latestRelease").resolve = async (source, _args, context) => {
     const repo = source as RepoObject;
     const ctx = context as GraphQLContext;
     // A draft is unpublished; answering with one would put a tag nobody can see at the top
     // of `gh repo view`. Newest first by creation, which is the order the release list uses.
-    const latest = ctx.deps.store
-      .repo(repo.key)
-      .releases.list()
+    const latest = (await ctx.deps.store.repo(repo.key).releases.list())
       .filter((release) => !release.draft)
       .sort((left, right) => right.createdAt - left.createdAt)[0];
     if (!latest) return null;
@@ -2894,7 +2904,7 @@ export function createGraphQLSchema(): GraphQLSchema {
   field(schema, "Repository", "issues").resolve = (source, args, context) =>
     issueConnection(context as GraphQLContext, source as RepoObject, args);
 
-  field(schema, "Repository", "issue").resolve = (
+  field(schema, "Repository", "issue").resolve = async (
     source,
     args: { number: number },
     context,
@@ -2902,11 +2912,11 @@ export function createGraphQLSchema(): GraphQLSchema {
     const ctx = context as GraphQLContext;
     const repo = source as RepoObject;
     const storeRepo = ctx.deps.store.repo(repo.key);
-    const issue = storeRepo.issues.get(String(args.number));
-    return issue ? issueObject(ctx, repo, issue, storeRepo) : null;
+    const issue = await storeRepo.issues.get(String(args.number));
+    return issue ? await issueObject(ctx, repo, issue, storeRepo) : null;
   };
 
-  field(schema, "Repository", "issueOrPullRequest").resolve = (
+  field(schema, "Repository", "issueOrPullRequest").resolve = async (
     source,
     args: { number: number },
     context,
@@ -2914,8 +2924,8 @@ export function createGraphQLSchema(): GraphQLSchema {
     const ctx = context as GraphQLContext;
     const repo = source as RepoObject;
     const storeRepo = ctx.deps.store.repo(repo.key);
-    const issue = storeRepo.issues.get(String(args.number));
-    return issue ? issueObject(ctx, repo, issue, storeRepo) : null;
+    const issue = await storeRepo.issues.get(String(args.number));
+    return issue ? await issueObject(ctx, repo, issue, storeRepo) : null;
   };
 
   field(schema, "Issue", "author").resolve = (source, _args, context) =>
@@ -2924,7 +2934,7 @@ export function createGraphQLSchema(): GraphQLSchema {
   field(schema, "Issue", "assignees").resolve = (source) =>
     userConnection((source as IssueObject).assignees);
 
-  field(schema, "Repository", "assignableUsers").resolve = (
+  field(schema, "Repository", "assignableUsers").resolve = async (
     source,
     args: { first?: number; query?: string | null },
     context,
@@ -2937,8 +2947,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     // guess that would let a typo through.
     const logins = wanted
       ? [wanted]
-      : ctx.deps.store.users
-          .list()
+      : (await ctx.deps.store.users.list())
           .map((user) => user.login)
           .filter((login) => login !== "");
     const nodes = logins.slice(0, args.first ?? 100).map((login) => ownerObject(ctx, login));
@@ -2949,14 +2958,14 @@ export function createGraphQLSchema(): GraphQLSchema {
     };
   };
 
-  field(schema, "Repository", "labels").resolve = (
+  field(schema, "Repository", "labels").resolve = async (
     source,
     args: { first?: number; query?: string | null },
     context,
   ) => {
     const repo = source as RepoObject;
     const ctx = context as GraphQLContext;
-    const all = ctx.deps.store.repo(repo.key).labels.list();
+    const all = await ctx.deps.store.repo(repo.key).labels.list();
     // gh label list always sends a query, often empty: an empty one means every label, and
     // anything else is a case-insensitive match on the name, which is what GitHub does.
     const wanted = args.query?.trim().toLowerCase() ?? "";
@@ -2975,7 +2984,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     return ownerObject(ctx, String(args.login ?? ""));
   };
 
-  field(schema, "User", "organizations").resolve = (
+  field(schema, "User", "organizations").resolve = async (
     source,
     args: { first?: number | null; after?: string | null },
     context,
@@ -2984,8 +2993,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     const login = (source as { login: string }).login;
     // The groups this person is recorded in, plus the namespaces their claims name — the
     // same two sources `gh org list`'s REST half reads, so the two agree (D25, D32).
-    const recorded = ctx.deps.store.groups
-      .list()
+    const recorded = (await ctx.deps.store.groups.list())
       .filter((group) => (group.members ?? []).includes(login))
       .map((group) => group.key);
     const claimed = ctx.claims.groups
@@ -3013,27 +3021,25 @@ export function createGraphQLSchema(): GraphQLSchema {
     return labelConnection(context as GraphQLContext, issue.key, issue.labels, args.first);
   };
 
-  field(schema, "Issue", "milestone").resolve = (source, _args, context) => {
+  field(schema, "Issue", "milestone").resolve = async (source, _args, context) => {
     const issue = source as IssueObject;
     const ctx = context as GraphQLContext;
     if (issue.milestoneNumber === undefined) return null;
-    const milestone = ctx.deps.store
+    const milestone = await ctx.deps.store
       .repo(issue.key)
       .milestones.get(String(issue.milestoneNumber));
     if (!milestone) return null;
     return milestoneObject(ctx, issue.key, milestone);
   };
 
-  field(schema, "Issue", "comments").resolve = (
+  field(schema, "Issue", "comments").resolve = async (
     source,
     args: { first?: number; last?: number },
     context,
   ) => {
     const issue = source as IssueObject;
     const ctx = context as GraphQLContext;
-    const comments = ctx.deps.store
-      .repo(issue.key)
-      .comments.list()
+    const comments = (await ctx.deps.store.repo(issue.key).comments.list())
       .filter(
         (comment) =>
           comment.subjectType === "issue" && comment.subjectNumber === issue.number,
@@ -3068,11 +3074,11 @@ export function createGraphQLSchema(): GraphQLSchema {
     const ctx = context as GraphQLContext;
     const input = args.input;
     const repo = await repositoryFromNode(ctx, String(input.repositoryId ?? ""));
-    if (!repo || !canWrite(contextAccess(ctx), repo.key)) throw new Error("Not Found");
+    if (!repo || !canWrite(await contextAccess(ctx), repo.key)) throw new Error("Not Found");
 
     const storeRepo = ctx.deps.store.repo(repo.key);
     const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
-    const number = storeRepo.allocate("issue");
+    const number = await storeRepo.allocate("issue");
     const now = ctx.deps.now();
     const issue: IssueRecord = {
       id: String(number),
@@ -3084,7 +3090,7 @@ export function createGraphQLSchema(): GraphQLSchema {
       locked: false,
       author: actor,
       assignees: loginsFromIds(Array.isArray(input.assigneeIds) ? input.assigneeIds : []),
-      labels: labelNamesFromIds(
+      labels: await labelNamesFromIds(
         ctx,
         repo.key,
         Array.isArray(input.labelIds) ? input.labelIds : [],
@@ -3096,7 +3102,7 @@ export function createGraphQLSchema(): GraphQLSchema {
       createdAt: now,
       updatedAt: now,
     };
-    storeRepo.issues.put(issue, 0);
+    await storeRepo.issues.put(issue, 0);
 
     notify(ctx.deps, {
       logins: issue.assignees,
@@ -3110,7 +3116,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     });
 
     return {
-      issue: issueObject(ctx, repo, issue, storeRepo),
+      issue: await issueObject(ctx, repo, issue, storeRepo),
       clientMutationId: input.clientMutationId ?? null,
     };
   };
@@ -3137,7 +3143,7 @@ export function createGraphQLSchema(): GraphQLSchema {
       createdAt: now,
       updatedAt: now,
     };
-    ctx.deps.store.repo(found.key).comments.put(comment, 0);
+    await ctx.deps.store.repo(found.key).comments.put(comment, 0);
 
     notify(ctx.deps, {
       logins: [found.issue.author.login, ...found.issue.assignees],
@@ -3167,7 +3173,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     if (!found) throw new Error("Not Found");
     const repo = ctx.deps.store.repo(found.key);
     const now = ctx.deps.now();
-    const updated = mutateIssueRecord(repo, found.issue.number, (issue) => ({
+    const updated = await mutateIssueRecord(repo, found.issue.number, (issue) => ({
       ...issue,
       state,
       ...(state === "closed" ? { closedAt: now } : { closedAt: undefined }),
@@ -3191,16 +3197,16 @@ export function createGraphQLSchema(): GraphQLSchema {
     const key = decoded.rest.slice(0, separator);
     const number = Number(decoded.rest.slice(separator + 1));
     if (!Number.isInteger(number)) throw new Error("Not Found");
-    if (!canWrite(contextAccess(ctx), key)) throw new Error("Not Found");
+    if (!canWrite(await contextAccess(ctx), key)) throw new Error("Not Found");
 
     const storeRepo = ctx.deps.store.repo(key);
     const now = ctx.deps.now();
-    const meta = ctx.deps.store.repositories.get(key);
+    const meta = await ctx.deps.store.repositories.get(key);
     if (!meta) throw new Error("Not Found");
-    const repo = repoObject(ctx, meta, { defaultBranch: meta.defaultBranch });
+    const repo = await repoObject(ctx, meta, { defaultBranch: meta.defaultBranch });
 
     if (decoded.kind === "Issue") {
-      const updated = mutateIssueRecord(storeRepo, number, (issue) => ({
+      const updated = await mutateIssueRecord(storeRepo, number, (issue) => ({
         ...issue,
         locked,
         updatedAt: now,
@@ -3209,13 +3215,13 @@ export function createGraphQLSchema(): GraphQLSchema {
       return issueObject(ctx, repo, updated, storeRepo);
     }
 
-    const pull = storeRepo.pulls.list().find((entry) => entry.number === number);
+    const pull = (await storeRepo.pulls.list()).find((entry) => entry.number === number);
     if (!pull) throw new Error("Not Found");
-    storeRepo.pulls.put(
+    await storeRepo.pulls.put(
       { ...pull, locked, version: pull.version + 1, updatedAt: now },
       pull.version,
     );
-    const stored = storeRepo.pulls.list().find((entry) => entry.number === number);
+    const stored = (await storeRepo.pulls.list()).find((entry) => entry.number === number);
     if (!stored) throw new Error("Not Found");
     return pullObject(ctx, repo, stored);
   };
@@ -3272,23 +3278,21 @@ export function createGraphQLSchema(): GraphQLSchema {
     const ctx = context as GraphQLContext;
     const found = await findIssueAsync(ctx, String(args.input.issueId ?? ""));
     if (!found) throw new Error("Not Found");
-    if (!canWrite(contextAccess(ctx), found.key)) throw new Error("Not Found");
+    if (!canWrite(await contextAccess(ctx), found.key)) throw new Error("Not Found");
 
     const storeRepo = ctx.deps.store.repo(found.key);
-    storeRepo.issues.delete(found.issue.id, found.issue.version);
-    for (const comment of storeRepo.comments
-      .list()
-      .filter(
-        (entry) =>
-          entry.subjectType === "issue" && entry.subjectNumber === found.issue.number,
-      )) {
-      storeRepo.comments.delete(comment.id, comment.version);
+    await storeRepo.issues.delete(found.issue.id, found.issue.version);
+    for (const comment of (await storeRepo.comments.list()).filter(
+      (entry) =>
+        entry.subjectType === "issue" && entry.subjectNumber === found.issue.number,
+    )) {
+      await storeRepo.comments.delete(comment.id, comment.version);
     }
 
-    const meta = ctx.deps.store.repositories.get(found.key);
+    const meta = await ctx.deps.store.repositories.get(found.key);
     return {
       repository: meta
-        ? repoObject(ctx, meta, { defaultBranch: meta.defaultBranch })
+        ? await repoObject(ctx, meta, { defaultBranch: meta.defaultBranch })
         : null,
       clientMutationId: args.input.clientMutationId ?? null,
     };
@@ -3306,7 +3310,7 @@ export function createGraphQLSchema(): GraphQLSchema {
 
     const repo = ctx.deps.store.repo(found.key);
     const now = ctx.deps.now();
-    const updated = mutateIssueRecord(repo, found.issue.number, (issue) => {
+    const updated = await mutateIssueRecord(repo, found.issue.number, async (issue) => {
       const next = { ...issue };
       if (typeof input.title === "string") next.title = input.title;
       if (typeof input.body === "string") next.body = input.body;
@@ -3316,7 +3320,7 @@ export function createGraphQLSchema(): GraphQLSchema {
         else delete next.closedAt;
       }
       if (Array.isArray(input.labelIds)) {
-        next.labels = labelNamesFromIds(ctx, found.key, input.labelIds);
+        next.labels = await labelNamesFromIds(ctx, found.key, input.labelIds);
       }
       if (Array.isArray(input.assigneeIds)) {
         next.assignees = loginsFromIds(input.assigneeIds);
@@ -3331,7 +3335,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     });
     if (!updated) throw new Error("Not Found");
     return {
-      issue: issueObject(ctx, found.repo, updated, repo),
+      issue: await issueObject(ctx, found.repo, updated, repo),
       clientMutationId: input.clientMutationId ?? null,
     };
   };
@@ -3345,8 +3349,8 @@ export function createGraphQLSchema(): GraphQLSchema {
     const found = await findIssueAsync(ctx, labelableId);
     if (found) {
       const repo = ctx.deps.store.repo(found.key);
-      const names = labelNamesFromIds(ctx, found.key, labelIds);
-      const updated = mutateIssueRecord(repo, found.issue.number, (issue) => ({
+      const names = await labelNamesFromIds(ctx, found.key, labelIds);
+      const updated = await mutateIssueRecord(repo, found.issue.number, (issue) => ({
         ...issue,
         labels:
           mode === "add"
@@ -3363,8 +3367,8 @@ export function createGraphQLSchema(): GraphQLSchema {
     const pull = await findPullAsync(ctx, labelableId);
     if (!pull) throw new Error("Not Found");
     const repo = ctx.deps.store.repo(pull.key);
-    const names = labelNamesFromIds(ctx, pull.key, labelIds);
-    const updated = mutatePullRecord(repo, pull.pull.number, (record) => ({
+    const names = await labelNamesFromIds(ctx, pull.key, labelIds);
+    const updated = await mutatePullRecord(repo, pull.pull.number, (record) => ({
       ...record,
       labels:
         mode === "add"
@@ -3416,7 +3420,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     if (found) {
       const repo = ctx.deps.store.repo(found.key);
       const logins = loginsFromIds(assigneeIds);
-      const updated = mutateIssueRecord(repo, found.issue.number, (issue) => ({
+      const updated = await mutateIssueRecord(repo, found.issue.number, (issue) => ({
         ...issue,
         assignees:
           mode === "add"
@@ -3432,7 +3436,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     if (!pull) throw new Error("Not Found");
     const repo = ctx.deps.store.repo(pull.key);
     const logins = loginsFromIds(assigneeIds);
-    const updated = mutatePullRecord(repo, pull.pull.number, (record) => ({
+    const updated = await mutatePullRecord(repo, pull.pull.number, (record) => ({
       ...record,
       assignees:
         mode === "add"
@@ -3486,9 +3490,9 @@ export function createGraphQLSchema(): GraphQLSchema {
     const ctx = context as GraphQLContext;
     const repo = source as RepoObject;
     const storeRepo = ctx.deps.store.repo(repo.key);
-    const pull = storeRepo.pulls.get(String(args.number));
+    const pull = await storeRepo.pulls.get(String(args.number));
     if (!pull) return null;
-    const object = pullObject(ctx, repo, pull);
+    const object = await pullObject(ctx, repo, pull);
     if (pull.state === "open") {
       const target = await branchShaFor(ctx, repo.key, pull.baseRef);
       if (target) {
@@ -3499,7 +3503,7 @@ export function createGraphQLSchema(): GraphQLSchema {
         );
         object.mergeable = upToDate ? "MERGEABLE" : "CONFLICTING";
         object.mergeStateStatus = upToDate ? "CLEAN" : "BEHIND";
-        if (!approvalsSatisfied(ctx, storeRepo, pull)) {
+        if (!(await approvalsSatisfied(ctx, storeRepo, pull))) {
           object.mergeable = "CONFLICTING";
           object.mergeStateStatus = "BLOCKED";
         }
@@ -3593,16 +3597,14 @@ export function createGraphQLSchema(): GraphQLSchema {
     };
   };
 
-  field(schema, "PullRequest", "reviews").resolve = (
+  field(schema, "PullRequest", "reviews").resolve = async (
     source,
     args: { first?: number; last?: number },
     context,
   ) => {
     const pull = source as PullObject;
     const ctx = context as GraphQLContext;
-    const reviews = ctx.deps.store
-      .repo(pull.key)
-      .reviews.list()
+    const reviews = (await ctx.deps.store.repo(pull.key).reviews.list())
       .filter((review) => review.pullNumber === pull.number)
       .sort((left, right) => left.submittedAt - right.submittedAt);
 
@@ -3688,18 +3690,16 @@ export function createGraphQLSchema(): GraphQLSchema {
   field(schema, "StatusContext", "isRequired").resolve = () => false;
   field(schema, "CheckRun", "isRequired").resolve = () => false;
 
-  field(schema, "Ref", "branchProtectionRule").resolve = (source, _args, context) => {
+  field(schema, "Ref", "branchProtectionRule").resolve = async (source, _args, context) => {
     const ref = source as { name: string; repository: RepoObject };
     const ctx = context as GraphQLContext;
     const refname = `refs/heads/${ref.name}`;
-    const rule = ctx.deps.store
-      .repo(ref.repository.key)
-      .protections.list()
-      .find((candidate) =>
+    const rule = (await ctx.deps.store.repo(ref.repository.key).protections.list()).find(
+      (candidate) =>
         candidate.pattern.endsWith("*")
           ? refname.startsWith(candidate.pattern.slice(0, -1))
           : candidate.pattern === refname,
-      );
+    );
     if (!rule) return null;
     return {
       requiresStrictStatusChecks: rule.requireUpToDate,
@@ -3713,25 +3713,28 @@ export function createGraphQLSchema(): GraphQLSchema {
    * bucket, exactly as an issue's are. The empty answer is then "nothing on the record",
    * not a constant that would keep saying so after the write path starts storing them.
    */
-  const pullLabels = (ctx: GraphQLContext, pull: PullObject) => {
+  const pullLabels = async (ctx: GraphQLContext, pull: PullObject) => {
     const storeRepo = ctx.deps.store.repo(pull.key);
-    const names = (storeRepo.pulls.get(String(pull.number)) as { labels?: string[] } | undefined)?.labels ?? [];
-    return names.map(
-      (name) =>
-        storeRepo.labels.get(name) ?? {
-          id: name,
-          name,
-          color: "ededed",
-          description: "",
-          version: 1,
-        },
+    const record = await storeRepo.pulls.get(String(pull.number));
+    const names = (record as { labels?: string[] } | undefined)?.labels ?? [];
+    return Promise.all(
+      names.map(
+        async (name) =>
+          (await storeRepo.labels.get(name)) ?? {
+            id: name,
+            name,
+            color: "ededed",
+            description: "",
+            version: 1,
+          },
+      ),
     );
   };
 
-  field(schema, "PullRequest", "reviewRequests").resolve = (source, _args, context) => {
+  field(schema, "PullRequest", "reviewRequests").resolve = async (source, _args, context) => {
     const pull = source as PullObject;
     const ctx = context as GraphQLContext;
-    const record = ctx.deps.store.repo(pull.key).pulls.get(String(pull.number));
+    const record = await ctx.deps.store.repo(pull.key).pulls.get(String(pull.number));
     const logins = record?.requestedReviewers ?? [];
     const teams = record?.requestedTeams ?? [];
     const nodes = [
@@ -3754,32 +3757,30 @@ export function createGraphQLSchema(): GraphQLSchema {
     return { nodes, totalCount: nodes.length };
   };
 
-  field(schema, "PullRequest", "assignees").resolve = (source, _args, context) => {
+  field(schema, "PullRequest", "assignees").resolve = async (source, _args, context) => {
     const pull = source as PullObject;
     const ctx = context as GraphQLContext;
-    const record = ctx.deps.store.repo(pull.key).pulls.get(String(pull.number));
+    const record = await ctx.deps.store.repo(pull.key).pulls.get(String(pull.number));
     // The REST pull JSON answers `[]` here too: a record that names assignees wins, and
     // otherwise the people the pull does name are the reviewers it is waiting on.
     const assignees = (record as { assignees?: string[] } | undefined)?.assignees;
     return userConnection(assignees ?? record?.requestedReviewers ?? []);
   };
 
-  field(schema, "PullRequest", "labels").resolve = (source, args: { first?: number }, context) => {
+  field(schema, "PullRequest", "labels").resolve = async (source, args: { first?: number }, context) => {
     const pull = source as PullObject;
     const ctx = context as GraphQLContext;
-    return labelConnection(ctx, pull.key, pullLabels(ctx, pull), args.first);
+    return labelConnection(ctx, pull.key, await pullLabels(ctx, pull), args.first);
   };
 
-  field(schema, "PullRequest", "comments").resolve = (
+  field(schema, "PullRequest", "comments").resolve = async (
     source,
     args: { first?: number; last?: number },
     context,
   ) => {
     const pull = source as PullObject;
     const ctx = context as GraphQLContext;
-    const comments = ctx.deps.store
-      .repo(pull.key)
-      .comments.list()
+    const comments = (await ctx.deps.store.repo(pull.key).comments.list())
       .filter((comment) => comment.subjectType === "pull" && comment.subjectNumber === pull.number)
       .sort((left, right) => left.createdAt - right.createdAt);
     return commentConnection(ctx, pull.key, comments, args);
@@ -3875,7 +3876,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     const resolved = await resolvePullHead(
       ctx.deps,
       ctx.claims,
-      contextAccess(ctx),
+      await contextAccess(ctx),
       repo.key,
       headInput,
     );
@@ -3886,7 +3887,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     if (head.ref === baseRef && !crossRepository) {
       throw new Error("baseRefName and headRefName must name two branches");
     }
-    if (!canWrite(contextAccess(ctx), head.repoKey)) {
+    if (!canWrite(await contextAccess(ctx), head.repoKey)) {
       throw new Error(`You do not have write access to ${head.repoKey}.`);
     }
 
@@ -3895,7 +3896,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     const headSha = head.sha;
 
     const repoStore = ctx.deps.store.repo(repo.key);
-    const number = repoStore.allocate("pull");
+    const number = await repoStore.allocate("pull");
     const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
     const now = ctx.deps.now();
     const pull: PullRecord = {
@@ -3916,7 +3917,7 @@ export function createGraphQLSchema(): GraphQLSchema {
       createdAt: now,
       updatedAt: now,
     };
-    repoStore.pulls.put(pull, 0);
+    await repoStore.pulls.put(pull, 0);
 
     // `gh pr create` comes through here, not through the REST route, so a `pull_request`
     // pipeline has to start from this path too or the command every reviewer uses would
@@ -3935,7 +3936,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     }
 
     return {
-      pullRequest: pullObject(ctx, repo, pull),
+      pullRequest: await pullObject(ctx, repo, pull),
       clientMutationId: input.clientMutationId ?? null,
     };
   };
@@ -3949,14 +3950,14 @@ export function createGraphQLSchema(): GraphQLSchema {
     const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
     const repo = ctx.deps.store.repo(found.key);
-    const updated = mutatePullRecord(repo, found.pull.number, (pull) => ({
+    const updated = await mutatePullRecord(repo, found.pull.number, (pull) => ({
       ...pull,
       state: "closed",
       closedAt: ctx.deps.now(),
       updatedAt: ctx.deps.now(),
     }));
     if (!updated) throw new Error("Not Found");
-    return { pullRequest: pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
+    return { pullRequest: await pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
   };
 
   field(schema, "Mutation", "reopenPullRequest").resolve = async (
@@ -3969,14 +3970,14 @@ export function createGraphQLSchema(): GraphQLSchema {
     if (!found) throw new Error("Not Found");
     if (found.pull.state === "merged") throw new Error("A merged pull request cannot be reopened");
     const repo = ctx.deps.store.repo(found.key);
-    const updated = mutatePullRecord(repo, found.pull.number, (pull) => ({
+    const updated = await mutatePullRecord(repo, found.pull.number, (pull) => ({
       ...pull,
       state: "open",
       closedAt: undefined,
       updatedAt: ctx.deps.now(),
     }));
     if (!updated) throw new Error("Not Found");
-    return { pullRequest: pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
+    return { pullRequest: await pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
   };
 
   field(schema, "Mutation", "markPullRequestReadyForReview").resolve = async (
@@ -3988,13 +3989,13 @@ export function createGraphQLSchema(): GraphQLSchema {
     const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
     const repo = ctx.deps.store.repo(found.key);
-    const updated = mutatePullRecord(repo, found.pull.number, (pull) => ({
+    const updated = await mutatePullRecord(repo, found.pull.number, (pull) => ({
       ...pull,
       draft: false,
       updatedAt: ctx.deps.now(),
     }));
     if (!updated) throw new Error("Not Found");
-    return { pullRequest: pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
+    return { pullRequest: await pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
   };
 
   field(schema, "Mutation", "convertPullRequestToDraft").resolve = async (
@@ -4006,13 +4007,13 @@ export function createGraphQLSchema(): GraphQLSchema {
     const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
     const repo = ctx.deps.store.repo(found.key);
-    const updated = mutatePullRecord(repo, found.pull.number, (pull) => ({
+    const updated = await mutatePullRecord(repo, found.pull.number, (pull) => ({
       ...pull,
       draft: true,
       updatedAt: ctx.deps.now(),
     }));
     if (!updated) throw new Error("Not Found");
-    return { pullRequest: pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
+    return { pullRequest: await pullObject(ctx, found.repo, updated), clientMutationId: args.input.clientMutationId ?? null };
   };
 
   /**
@@ -4048,7 +4049,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     if (!outcome.ok) throw new Error(outcome.message);
 
     return {
-      pullRequest: pullObject(ctx, found.repo, outcome.pull),
+      pullRequest: await pullObject(ctx, found.repo, outcome.pull),
       clientMutationId: input.clientMutationId ?? null,
     };
   };
@@ -4061,7 +4062,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     const ctx = context as GraphQLContext;
     const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
-    return { pullRequest: pullObject(ctx, found.repo, found.pull), clientMutationId: args.input.clientMutationId ?? null };
+    return { pullRequest: await pullObject(ctx, found.repo, found.pull), clientMutationId: args.input.clientMutationId ?? null };
   };
 
   field(schema, "Mutation", "updatePullRequest").resolve = async (
@@ -4080,7 +4081,7 @@ export function createGraphQLSchema(): GraphQLSchema {
         ? await branchShaFor(ctx, found.key, newBase)
         : found.pull.baseSha;
     if (!baseSha) throw new Error("The base branch does not exist");
-    const updated = mutatePullRecord(repo, found.pull.number, (pull) => ({
+    const updated = await mutatePullRecord(repo, found.pull.number, async (pull) => ({
       ...pull,
       title: typeof input.title === "string" ? input.title : pull.title,
       body: typeof input.body === "string" ? input.body : pull.body,
@@ -4090,12 +4091,12 @@ export function createGraphQLSchema(): GraphQLSchema {
         ? { assignees: loginsFromIds(input.assigneeIds.map(String)) }
         : {}),
       ...(Array.isArray(input.labelIds)
-        ? { labels: labelNamesFromIds(ctx, found.key, input.labelIds.map(String)) }
+        ? { labels: await labelNamesFromIds(ctx, found.key, input.labelIds.map(String)) }
         : {}),
       updatedAt: ctx.deps.now(),
     }));
     if (!updated) throw new Error("Not Found");
-    return { pullRequest: pullObject(ctx, found.repo, updated), clientMutationId: input.clientMutationId ?? null };
+    return { pullRequest: await pullObject(ctx, found.repo, updated), clientMutationId: input.clientMutationId ?? null };
   };
 
   field(schema, "Mutation", "addPullRequestReview").resolve = async (
@@ -4126,12 +4127,12 @@ export function createGraphQLSchema(): GraphQLSchema {
       commitId: found.pull.headSha,
       submittedAt: now,
     };
-    repo.reviews.put(review, 0);
+    await repo.reviews.put(review, 0);
 
     if (Array.isArray(input.comments)) {
       for (const comment of input.comments) {
         if (!comment || typeof comment.path !== "string" || typeof comment.body !== "string") continue;
-        repo.reviewComments.put(
+        await repo.reviewComments.put(
           {
             id: crypto.randomUUID(),
             version: 1,
@@ -4185,7 +4186,7 @@ export function createGraphQLSchema(): GraphQLSchema {
       body: String(input.body ?? ""),
       createdAt: ctx.deps.now(),
     };
-    ctx.deps.store.repo(found.key).reviewComments.put(comment, 0);
+    await ctx.deps.store.repo(found.key).reviewComments.put(comment, 0);
     return {
       comment: {
         id: nodeId("PullRequestReviewComment", comment.id),

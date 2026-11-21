@@ -24,14 +24,14 @@ import {
  * outlive its repository's deletion, and an unknown repository is not evidence of privacy —
  * claiming `private: true` is what makes clients hide a thread the caller already holds.
  */
-function repositoryPrivate(deps: ApiDeps, key: string): boolean {
-  return deps.store.repositories.get(key)?.private ?? false;
+async function repositoryPrivate(deps: ApiDeps, key: string): Promise<boolean> {
+  return (await deps.store.repositories.get(key))?.private ?? false;
 }
 
-function threadJson(
+async function threadJson(
   deps: ApiDeps,
   notification: NotificationRecord,
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   const [owner, name] = notification.repo.split("/");
   const subjectType =
     notification.subjectType === "pull"
@@ -56,8 +56,8 @@ function threadJson(
       node_id: nodeId("Repository", notification.repo),
       name: name ?? notification.repo,
       full_name: notification.repo,
-      owner: userJson(deps, owner ?? notification.repo),
-      private: repositoryPrivate(deps, notification.repo),
+      owner: await userJson(deps, owner ?? notification.repo),
+      private: await repositoryPrivate(deps, notification.repo),
       html_url: htmlUrl(deps, `/${notification.repo}`),
       url: apiUrl(deps, `/repos/${notification.repo}`),
     },
@@ -79,10 +79,10 @@ function threadJson(
   };
 }
 
-function markRead(
+async function markRead(
   deps: ApiDeps,
   notification: NotificationRecord,
-): NotificationRecord {
+): Promise<NotificationRecord> {
   if (!notification.unread) return notification;
   return deps.store.notifications.put(
     {
@@ -96,23 +96,26 @@ function markRead(
 }
 
 export function registerNotificationRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
-  api.get("/notifications", (c) => {
+  api.get("/notifications", async (c) => {
     const claims = c.get("claims");
-    const items = deps.store.notifications
-      .list()
+    const items = (await deps.store.notifications.list())
       .filter((notification) => notification.login === claims.login)
       .sort((left, right) => right.updatedAt - left.updatedAt);
     const page = pagination(c);
     setLink(c, items.length, page);
-    return sendJson(c, paginate(items, page).map((notification) => threadJson(deps, notification)));
+    return sendJson(
+      c,
+      await Promise.all(
+        paginate(items, page).map((notification) => threadJson(deps, notification)),
+      ),
+    );
   });
 
   api.get("/repos/:owner/:repo/notifications", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
     const claims = c.get("claims");
-    const items = deps.store.notifications
-      .list()
+    const items = (await deps.store.notifications.list())
       .filter(
         (notification) =>
           notification.login === claims.login && notification.repo === loaded.key,
@@ -120,58 +123,57 @@ export function registerNotificationRoutes(api: Hono<ApiEnv>, deps: ApiDeps): vo
       .sort((left, right) => right.updatedAt - left.updatedAt);
     const page = pagination(c);
     setLink(c, items.length, page);
-    return sendJson(c, paginate(items, page).map((notification) => threadJson(deps, notification)));
+    return sendJson(
+      c,
+      await Promise.all(
+        paginate(items, page).map((notification) => threadJson(deps, notification)),
+      ),
+    );
   });
 
-  api.get("/notifications/threads/:id", (c) => {
+  api.get("/notifications/threads/:id", async (c) => {
     const claims = c.get("claims");
     const id = Number(c.req.param("id"));
-    const notification = deps.store.notifications
-      .list()
-      .find(
-        (candidate) =>
-          numericId(candidate.id) === id && candidate.login === claims.login,
-      );
+    const notification = (await deps.store.notifications.list()).find(
+      (candidate) =>
+        numericId(candidate.id) === id && candidate.login === claims.login,
+    );
     if (!notification) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, threadJson(deps, notification));
+    return sendJson(c, await threadJson(deps, notification));
   });
 
-  const patchThread = (c: ApiContext) => {
+  const patchThread = async (c: ApiContext) => {
     const claims = c.get("claims");
     const id = Number(c.req.param("id"));
-    const notification = deps.store.notifications
-      .list()
-      .find(
-        (candidate) =>
-          numericId(candidate.id) === id && candidate.login === claims.login,
-      );
+    const notification = (await deps.store.notifications.list()).find(
+      (candidate) =>
+        numericId(candidate.id) === id && candidate.login === claims.login,
+    );
     if (!notification) return c.json({ message: "Not Found" }, 404);
-    const updated = markRead(deps, notification);
-    return sendJson(c, threadJson(deps, updated));
+    const updated = await markRead(deps, notification);
+    return sendJson(c, await threadJson(deps, updated));
   };
 
   api.patch("/notifications/threads/:id", patchThread);
   api.post("/notifications/threads/:id", patchThread);
 
-  api.delete("/notifications/threads/:id", (c) => {
+  api.delete("/notifications/threads/:id", async (c) => {
     const claims = c.get("claims");
     const id = Number(c.req.param("id"));
-    const notification = deps.store.notifications
-      .list()
-      .find(
-        (candidate) =>
-          numericId(candidate.id) === id && candidate.login === claims.login,
-      );
-    if (notification) markRead(deps, notification);
+    const notification = (await deps.store.notifications.list()).find(
+      (candidate) =>
+        numericId(candidate.id) === id && candidate.login === claims.login,
+    );
+    if (notification) await markRead(deps, notification);
     return c.body(null, 205);
   });
 
-  api.put("/notifications", (c) => {
+  api.put("/notifications", async (c) => {
     const claims = c.get("claims");
-    for (const notification of deps.store.notifications.list()) {
+    for (const notification of await deps.store.notifications.list()) {
       if (notification.login === claims.login && notification.unread) {
         try {
-          markRead(deps, notification);
+          await markRead(deps, notification);
         } catch (error) {
           log.warn("notification update failed", { error });
         }

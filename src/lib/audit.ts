@@ -62,7 +62,10 @@ function sanitiseDetail(
   return Object.keys(clean).length > 0 ? clean : undefined;
 }
 
-export function recordAudit(store: Store, input: AuditInput): AuditRecord | undefined {
+export async function recordAudit(
+  store: Store,
+  input: AuditInput,
+): Promise<AuditRecord | undefined> {
   const detail = sanitiseDetail(input.detail);
   const record: AuditRecord = {
     id: auditId(input.at),
@@ -78,9 +81,13 @@ export function recordAudit(store: Store, input: AuditInput): AuditRecord | unde
   };
 
   try {
-    store.audit.put(record, 0);
+    await store.audit.put(record, 0);
     return record;
   } catch (failure) {
+    // 0038 requires this to fail the mutation, in the same transaction as the write.
+    // That is only expressible once the store is SQL (one batch), so the swallow stays
+    // until then — flipping it now would fail a request whose mutation already landed,
+    // and a client retry would duplicate the mutation. Tracked as `audit-fail-closed`.
     metrics.increment("korrekt_audit_write_failures_total", { action: input.action });
     log.error("audit write failed", {
       action: input.action,

@@ -609,14 +609,22 @@ export interface CounterRecord extends Versioned {
   next: number;
 }
 
+/**
+ * A collection of versioned records.
+ *
+ * Asynchronous because the store is remote (0007): a replica holds no projection to read
+ * from, so every access is a query. The semantics are unchanged — compare-and-set on an
+ * expected version, strictly increasing versions, a duplicate insert is a conflict.
+ */
 export interface Collection<T extends Versioned> {
-  get(id: string): T | undefined;
-  list(): T[];
+  get(id: string): Promise<T | undefined>;
+  list(): Promise<T[]>;
   /** `expectedVersion` 0 means "must not exist"; undefined means "no check". */
-  put(record: T, expectedVersion?: number): T;
-  delete(id: string, expectedVersion?: number): void;
-  nextVersion(id: string): number;
-  has(id: string): boolean;
+  put(record: T, expectedVersion?: number): Promise<T>;
+  delete(id: string, expectedVersion?: number): Promise<void>;
+  nextVersion(id: string): Promise<number>;
+  has(id: string): Promise<boolean>;
+  size(): Promise<number>;
 }
 
 export interface RepoStore {
@@ -647,10 +655,10 @@ export interface RepoStore {
    * Allocate the next issue or pull number — one shared sequence, as GitHub's is. Safe with
    * one writer (D7).
    */
-  allocate(kind: "issue" | "pull" | "milestone" | "run"): number;
+  allocate(kind: "issue" | "pull" | "milestone" | "run"): Promise<number>;
   /** Directory for release assets, created on demand. */
   assetsDir(releaseId: string): string;
-  flush(): void;
+  flush(): Promise<void>;
   corruption(): string | undefined;
 }
 
@@ -757,8 +765,8 @@ export interface Store {
   avatarDir(): string;
   repo(key: string): RepoStore;
   /** Snapshot every bucket. Called on a threshold and on shutdown. */
-  flush(): void;
-  close(): void;
+  flush(): Promise<void>;
+  close(): Promise<void>;
   /** A corrupt tail on any log, if one was found. */
   corruption(): string | undefined;
 }

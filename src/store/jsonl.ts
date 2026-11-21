@@ -15,8 +15,16 @@ import { dirname, join } from "node:path";
 import type { Collection, Versioned } from "./types";
 
 /**
- * Append-only JSONL, with a snapshot as a fast-forward and an in-memory
- * projection in front of it (D7).
+ * Append-only JSONL with an in-memory projection — **a test double, not the store**.
+ *
+ * The application's store is SQL (0007), created in `src/index.ts` from `createSqlStore`.
+ * This implementation survives because route tests want a store that needs no container
+ * and no migrations, and rewriting them all at once would hide behaviour changes behind a
+ * mechanical edit. It implements the same async `Collection` contract, so a test proves
+ * the route's logic rather than the double's.
+ *
+ * It shares `ConflictError`/`NotFoundError` with the SQL collections on purpose: a route
+ * that handles a conflict does not care which store raised it.
  *
  * Every mutation is appended and fsynced before it is visible, so a process
  * that dies mid-request loses at most the request that was in flight. The
@@ -174,23 +182,23 @@ export class JsonlCollection<T extends Versioned> implements Collection<T> {
     this.#onWrite();
   }
 
-  get(id: string): T | undefined {
+  async get(id: string): Promise<T | undefined> {
     return this.#map.get(id);
   }
 
-  has(id: string): boolean {
+  async has(id: string): Promise<boolean> {
     return this.#map.has(id);
   }
 
-  list(): T[] {
+  async list(): Promise<T[]> {
     return [...this.#map.values()];
   }
 
-  nextVersion(id: string): number {
+  async nextVersion(id: string): Promise<number> {
     return (this.#map.get(id)?.version ?? 0) + 1;
   }
 
-  put(record: T, expectedVersion?: number): T {
+  async put(record: T, expectedVersion?: number): Promise<T> {
     this.#assertWritable();
 
     const current = this.#map.get(record.id);
@@ -216,7 +224,7 @@ export class JsonlCollection<T extends Versioned> implements Collection<T> {
     return record;
   }
 
-  delete(id: string, expectedVersion?: number): void {
+  async delete(id: string, expectedVersion?: number): Promise<void> {
     this.#assertWritable();
 
     const current = this.#map.get(id);
@@ -239,8 +247,12 @@ export class JsonlCollection<T extends Versioned> implements Collection<T> {
     this.#map.delete(id);
   }
 
-  snapshotState(): SnapshotSection<T> {
-    return { offset: this.#offset, records: this.list() };
+  async size(): Promise<number> {
+    return this.#map.size;
+  }
+
+  async snapshotState(): Promise<SnapshotSection<T>> {
+    return { offset: this.#offset, records: [...this.#map.values()] };
   }
 }
 
@@ -312,13 +324,13 @@ export class Bucket {
 
   #wrote(): void {
     this.#writes++;
-    if (this.#writes >= this.#threshold) this.flush();
+    if (this.#writes >= this.#threshold) void this.flush();
   }
 
-  flush(): void {
+  async flush(): Promise<void> {
     const collections: Record<string, SnapshotSection<Versioned>> = {};
     for (const [name, collection] of this.#collections) {
-      collections[name] = collection.snapshotState();
+      collections[name] = await collection.snapshotState();
     }
 
     const temp = `${this.#snapshotFile}.tmp`;

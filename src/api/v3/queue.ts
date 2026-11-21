@@ -35,11 +35,10 @@ export function registerMergeQueueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
     if (!deps.mergeQueue) return apiError(c, 500, "The merge queue is not configured");
+    const entries = await deps.mergeQueue.list(loaded.key);
     return sendJson(
       c,
-      deps.mergeQueue
-        .list(loaded.key)
-        .map((entry) => entryJson(deps, loaded.key, entry)),
+      entries.map((entry) => entryJson(deps, loaded.key, entry)),
     );
   });
 
@@ -50,7 +49,7 @@ export function registerMergeQueueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
 
     const number = Number(c.req.param("number"));
     if (!Number.isInteger(number) || number <= 0) return apiError(c, 404, "Not Found");
-    const pull = deps.store.repo(loaded.key).pulls.get(String(number));
+    const pull = await deps.store.repo(loaded.key).pulls.get(String(number));
     if (!pull) return apiError(c, 404, "Not Found");
 
     const body = (await c.req.json().catch(() => ({}))) as { sha?: unknown };
@@ -59,7 +58,7 @@ export function registerMergeQueueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     }
 
     try {
-      const entry = deps.mergeQueue.enqueue(
+      const entry = await deps.mergeQueue.enqueue(
         loaded.key,
         pull,
         actorFromClaims(loaded.claims, deps.publicUrl),
@@ -81,7 +80,7 @@ export function registerMergeQueueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     const number = Number(c.req.param("number"));
     if (!Number.isInteger(number) || number <= 0) return apiError(c, 404, "Not Found");
     try {
-      deps.mergeQueue.remove(loaded.key, number);
+      await deps.mergeQueue.remove(loaded.key, number);
       return c.body(null, 204);
     } catch (error) {
       if (error instanceof MergeQueueError) {

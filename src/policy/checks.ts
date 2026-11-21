@@ -26,11 +26,13 @@ export interface ContextResult {
 }
 
 /** The latest result per context, check runs first because they are the richer shape. */
-export function contextResults(repo: RepoStore, sha: string): Map<string, ContextResult> {
+export async function contextResults(
+  repo: RepoStore,
+  sha: string,
+): Promise<Map<string, ContextResult>> {
   const results = new Map<string, ContextResult>();
 
-  const statuses = repo.statuses
-    .list()
+  const statuses = (await repo.statuses.list())
     .filter((status) => status.sha === sha)
     .sort((left, right) => left.createdAt - right.createdAt);
   for (const status of statuses) {
@@ -46,8 +48,7 @@ export function contextResults(repo: RepoStore, sha: string): Map<string, Contex
     });
   }
 
-  const runs = repo.checkRuns
-    .list()
+  const runs = (await repo.checkRuns.list())
     .filter((run) => run.headSha === sha)
     .sort((left, right) => (left.startedAt ?? 0) - (right.startedAt ?? 0));
   for (const run of runs) {
@@ -78,24 +79,26 @@ export function runState(run: CheckRunRecord): ContextResult["state"] {
  * Which required checks are not satisfied. A required name with no result is a failure,
  * not a pass: silence is the failure mode a required check exists to prevent.
  */
-export function unsatisfiedChecks(
+export async function unsatisfiedChecks(
   repo: RepoStore,
   sha: string,
   required: string[] | undefined,
-): string[] {
+): Promise<string[]> {
   if (!required?.length) return [];
-  const results = contextResults(repo, sha);
+  const results = await contextResults(repo, sha);
   return required.filter((name) => results.get(name)?.state !== "success");
 }
 
 /** The combined status for a commit, in GitHub's shape. */
-export function combinedStatus(repo: RepoStore, sha: string): {
+export async function combinedStatus(
+  repo: RepoStore,
+  sha: string,
+): Promise<{
   state: "success" | "failure" | "pending";
   total_count: number;
   statuses: StatusRecord[];
-} {
-  const statuses = repo.statuses
-    .list()
+}> {
+  const statuses = (await repo.statuses.list())
     .filter((status) => status.sha === sha)
     .sort((left, right) => right.createdAt - left.createdAt);
 

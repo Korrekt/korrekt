@@ -44,8 +44,8 @@ export function isGroupMember(access: Access, group: string): boolean {
 }
 
 /** A group with no public repository is private, exactly like the repositories in it. */
-export function groupIsPublic(deps: ApiDeps, group: string): boolean {
-  for (const meta of deps.store.repositories.list()) {
+export async function groupIsPublic(deps: ApiDeps, group: string): Promise<boolean> {
+  for (const meta of await deps.store.repositories.list()) {
     if (meta.key.split("/")[0] === group && !meta.private) return true;
   }
   return false;
@@ -125,8 +125,12 @@ function text(value: unknown, max: number): string | undefined {
   return typeof value === "string" ? value.trim().slice(0, max) : undefined;
 }
 
-export function visibleGroup(deps: ApiDeps, access: Access, group: string) {
-  return isGroupMember(access, group) || groupIsPublic(deps, group);
+export async function visibleGroup(
+  deps: ApiDeps,
+  access: Access,
+  group: string,
+): Promise<boolean> {
+  return isGroupMember(access, group) || (await groupIsPublic(deps, group));
 }
 
 export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
@@ -134,16 +138,22 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/user/orgs", async (c) => {
     const claims = c.get("claims");
     const keys = new Set<string>();
-    for (const record of deps.store.groups.list()) keys.add(record.key);
-    for (const meta of deps.store.repositories.list()) keys.add(meta.key.split("/")[0] ?? "");
-    for (const team of deps.store.teams.list()) {
+    for (const record of await deps.store.groups.list()) keys.add(record.key);
+    for (const meta of await deps.store.repositories.list()) keys.add(meta.key.split("/")[0] ?? "");
+    for (const team of await deps.store.teams.list()) {
       if (team.members.includes(claims.login)) keys.add(team.group);
     }
 
-    const items = [...keys]
-      .filter((key) => key && visibleGroup(deps, accessOf(c), key))
-      .map((key) => groupJson(deps, key, deps.store.groups.get(key)))
-      .sort((left, right) => String(left.login).localeCompare(String(right.login)));
+    const visible: string[] = [];
+    for (const key of keys) {
+      if (key && (await visibleGroup(deps, await accessOf(c), key))) visible.push(key);
+    }
+
+    const items = (
+      await Promise.all(
+        visible.map(async (key) => groupJson(deps, key, await deps.store.groups.get(key))),
+      )
+    ).sort((left, right) => String(left.login).localeCompare(String(right.login)));
 
     return sendJson(c, items);
   });
@@ -153,12 +163,12 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.patch("/orgs/:org", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!isGroupAdmin(accessOf(c), group)) return apiError(c, 403, "Forbidden");
+    if (!isGroupAdmin(await accessOf(c), group)) return apiError(c, 403, "Forbidden");
 
     const body = readBody(await c.req.json().catch(() => undefined));
     if (!body) return apiError(c, 422, "A JSON body is required.");
 
-    const existing = deps.store.groups.get(group);
+    const existing = await deps.store.groups.get(group);
     const requestedSource =
       body.membership_source === "idp" || body.membership_source === "korrekt"
         ? body.membership_source
@@ -189,8 +199,8 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       createdAt: existing?.createdAt ?? deps.now(),
       createdBy: existing?.createdBy ?? actorFromClaims(claims, deps.publicUrl),
     };
-    deps.store.groups.put(record, existing?.version ?? 0);
-    auditRequest(c, deps, {
+    await deps.store.groups.put(record, existing?.version ?? 0);
+    await auditRequest(c, deps, {
       action: existing ? "group.update" : "group.create",
       claims,
       scope: group,
@@ -213,11 +223,11 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.delete("/orgs/:org", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!isGroupAdmin(accessOf(c), group)) return apiError(c, 403, "Forbidden");
+    if (!isGroupAdmin(await accessOf(c), group)) return apiError(c, 403, "Forbidden");
 
-    const owned = deps.store.repositories
-      .list()
-      .filter((meta) => meta.key.split("/")[0] === group);
+    const owned = (await deps.store.repositories.list()).filter(
+      (meta) => meta.key.split("/")[0] === group,
+    );
     if (owned.length > 0) {
       return apiError(
         c,
@@ -226,14 +236,14 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       );
     }
 
-    const record = deps.store.groups.get(group);
+    const record = await deps.store.groups.get(group);
     if (!record) return apiError(c, 404, "Not Found");
 
-    const teams = deps.store.teams.list().filter((team) => team.group === group);
-    for (const team of teams) deps.store.teams.delete(team.id, team.version);
-    deps.store.groups.delete(group, record.version);
+    const teams = (await deps.store.teams.list()).filter((team) => team.group === group);
+    for (const team of teams) await deps.store.teams.delete(team.id, team.version);
+    await deps.store.groups.delete(group, record.version);
 
-    auditRequest(c, deps, {
+    await auditRequest(c, deps, {
       action: "group.delete",
       claims,
       scope: group,
@@ -247,16 +257,14 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
    * The group's slice of the audit log (D36). Group-level actions carry the group key as
    * their scope, and repository actions carry `group/repo`, so one prefix covers both.
    */
-  api.get("/orgs/:org/audit-log", (c) => {
+  api.get("/orgs/:org/audit-log", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!isGroupAdmin(accessOf(c), group)) return apiError(c, 403, "Forbidden");
+    if (!isGroupAdmin(await accessOf(c), group)) return apiError(c, 403, "Forbidden");
 
-    const matching = deps.store.audit
-      .list()
-      .filter(
-        (record) => record.scope === group || record.scope.startsWith(`${group}/`),
-      );
+    const matching = (await deps.store.audit.list()).filter(
+      (record) => record.scope === group || record.scope.startsWith(`${group}/`),
+    );
     const result = selectAudit(matching, queryFrom(c.req.query()));
     if (c.req.query("format") === "csv") {
       return c.body(auditCsv(result.records), 200, {
@@ -280,11 +288,11 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   const refuseUnlessKorrekt = (record: GroupRecord | undefined) =>
     record !== undefined && membershipSource(record) === "idp";
 
-  api.get("/orgs/:org/members", (c) => {
-    const access = accessOf(c);
+  api.get("/orgs/:org/members", async (c) => {
+    const access = await accessOf(c);
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!visibleGroup(deps, access, group)) return c.json({ message: "Not Found" }, 404);
-    const record = deps.store.groups.get(group);
+    if (!(await visibleGroup(deps, access, group))) return c.json({ message: "Not Found" }, 404);
+    const record = await deps.store.groups.get(group);
     const logins = new Set<string>([
       ...(record?.members ?? []),
       ...(record?.admins ?? []),
@@ -297,32 +305,34 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         if (match?.[1] === group) logins.add(c.get("claims").login);
       }
     }
-    const items = [...logins]
-      .sort((left, right) => left.localeCompare(right))
-      .map((login) => userJson(deps, login, c.get("claims")));
+    const items = await Promise.all(
+      [...logins]
+        .sort((left, right) => left.localeCompare(right))
+        .map((login) => userJson(deps, login, c.get("claims"))),
+    );
     return sendJson(c, items);
   });
 
-  api.get("/orgs/:org/members/:login", (c) => {
-    const access = accessOf(c);
+  api.get("/orgs/:org/members/:login", async (c) => {
+    const access = await accessOf(c);
     const group = (c.req.param("org") ?? "").toLowerCase();
     const login = c.req.param("login") ?? "";
-    if (!visibleGroup(deps, access, group)) return c.json({ message: "Not Found" }, 404);
-    const record = deps.store.groups.get(group);
+    if (!(await visibleGroup(deps, access, group))) return c.json({ message: "Not Found" }, 404);
+    const record = await deps.store.groups.get(group);
     const known = (record?.members ?? []).includes(login) || (record?.admins ?? []).includes(login);
     if (!known) return c.json({ message: "Not Found" }, 404);
     return c.body(null, 204);
   });
 
   const membershipChange = (add: boolean) => async (c: ApiContext) => {
-    const access = accessOf(c);
+    const access = await accessOf(c);
     const group = (c.req.param("org") ?? "").toLowerCase();
     if (!isGroupAdmin(access, group)) return apiError(c, 403, "Forbidden");
 
     const login = c.req.param("login") ?? "";
     if (!LOGIN.test(login)) return apiError(c, 422, "That is not a user handle.");
 
-    const record = deps.store.groups.get(group);
+    const record = await deps.store.groups.get(group);
     if (!record) return apiError(c, 404, "Not Found");
     if (refuseUnlessKorrekt(record)) {
       return apiError(
@@ -362,8 +372,8 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       admins: [...admins].sort(),
       version: record.version + 1,
     };
-    deps.store.groups.put(updated, record.version);
-    auditRequest(c, deps, {
+    await deps.store.groups.put(updated, record.version);
+    await auditRequest(c, deps, {
       action: "group.membership",
       claims: c.get("claims"),
       scope: group,
@@ -377,11 +387,11 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.delete("/orgs/:org/memberships/:login", membershipChange(false));
 
   /** Where this group's membership comes from, and who is on the roster. */
-  api.get("/orgs/:org/membership-source", (c) => {
-    const access = accessOf(c);
+  api.get("/orgs/:org/membership-source", async (c) => {
+    const access = await accessOf(c);
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!visibleGroup(deps, access, group)) return c.json({ message: "Not Found" }, 404);
-    const record = deps.store.groups.get(group);
+    if (!(await visibleGroup(deps, access, group))) return c.json({ message: "Not Found" }, 404);
+    const record = await deps.store.groups.get(group);
     return sendJson(c, {
       membership_source: membershipSource(record),
       members: record?.members ?? [],
@@ -392,9 +402,8 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/orgs/:org/teams", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!visibleGroup(deps, accessOf(c), group)) return c.json({ message: "Not Found" }, 404);
-    const teams = deps.store.teams
-      .list()
+    if (!(await visibleGroup(deps, await accessOf(c), group))) return c.json({ message: "Not Found" }, 404);
+    const teams = (await deps.store.teams.list())
       .filter((team) => team.group === group)
       .sort((left, right) => left.name.localeCompare(right.name));
     return sendJson(c, teams.map((team) => teamJson(deps, team)));
@@ -403,7 +412,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.post("/orgs/:org/teams", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!isGroupAdmin(accessOf(c), group)) return apiError(c, 403, "Forbidden");
+    if (!isGroupAdmin(await accessOf(c), group)) return apiError(c, 403, "Forbidden");
 
     const body = readBody(await c.req.json().catch(() => undefined));
     if (!body) return apiError(c, 422, "A JSON body is required.");
@@ -417,7 +426,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
 
     const id = `${group}/${slug}`;
-    if (deps.store.teams.has(id)) {
+    if (await deps.store.teams.has(id)) {
       return apiError(c, 422, "That team already exists in this group.");
     }
 
@@ -434,8 +443,8 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       createdAt: now,
       updatedAt: now,
     };
-    deps.store.teams.put(team, 0);
-    auditRequest(c, deps, {
+    await deps.store.teams.put(team, 0);
+    await auditRequest(c, deps, {
       action: "team.create",
       claims,
       scope: group,
@@ -445,7 +454,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, teamJson(deps, team), 201);
   });
 
-  const findTeam = (c: ApiContext, group: string) => {
+  const findTeam = async (c: ApiContext, group: string) => {
     const slug = c.req.param("slug") ?? "";
     return deps.store.teams.get(`${group}/${slug}`);
   };
@@ -453,8 +462,8 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/orgs/:org/teams/:slug", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!visibleGroup(deps, accessOf(c), group)) return c.json({ message: "Not Found" }, 404);
-    const team = findTeam(c, group);
+    if (!(await visibleGroup(deps, await accessOf(c), group))) return c.json({ message: "Not Found" }, 404);
+    const team = await findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
     return sendJson(c, teamJson(deps, team));
   });
@@ -462,9 +471,9 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.patch("/orgs/:org/teams/:slug", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    const team = findTeam(c, group);
+    const team = await findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
-    if (!isGroupAdmin(accessOf(c), group) && !team.maintainers.includes(claims.login)) {
+    if (!isGroupAdmin(await accessOf(c), group) && !team.maintainers.includes(claims.login)) {
       return apiError(c, 403, "Forbidden");
     }
 
@@ -478,19 +487,19 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: team.version + 1,
       updatedAt: deps.now(),
     };
-    deps.store.teams.put(updated, team.version);
-    auditRequest(c, deps, { action: "team.update", claims, scope: group, target: team.id });
+    await deps.store.teams.put(updated, team.version);
+    await auditRequest(c, deps, { action: "team.update", claims, scope: group, target: team.id });
     return sendJson(c, teamJson(deps, updated));
   });
 
   api.delete("/orgs/:org/teams/:slug", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!isGroupAdmin(accessOf(c), group)) return apiError(c, 403, "Forbidden");
-    const team = findTeam(c, group);
+    if (!isGroupAdmin(await accessOf(c), group)) return apiError(c, 403, "Forbidden");
+    const team = await findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
-    deps.store.teams.delete(team.id, team.version);
-    auditRequest(c, deps, { action: "team.delete", claims, scope: group, target: team.id });
+    await deps.store.teams.delete(team.id, team.version);
+    await auditRequest(c, deps, { action: "team.delete", claims, scope: group, target: team.id });
     return c.body(null, 204);
   });
 
@@ -499,9 +508,9 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   const membership = (add: boolean) => async (c: ApiContext) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    const team = findTeam(c, group);
+    const team = await findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
-    if (!isGroupAdmin(accessOf(c), group) && !team.maintainers.includes(claims.login)) {
+    if (!isGroupAdmin(await accessOf(c), group) && !team.maintainers.includes(claims.login)) {
       return apiError(c, 403, "Forbidden");
     }
 
@@ -526,8 +535,8 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: team.version + 1,
       updatedAt: deps.now(),
     };
-    deps.store.teams.put(updated, team.version);
-    auditRequest(c, deps, {
+    await deps.store.teams.put(updated, team.version);
+    await auditRequest(c, deps, {
       action: "team.membership",
       claims,
       scope: group,
@@ -548,10 +557,13 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
    * access the group already gave them. That is deliberate — an access model whose rules
    * can both grant and revoke is one where a mistake locks people out of their own work.
    */
-  const manageable = (c: ApiContext, group: string): TeamRecord | Response => {
-    const team = findTeam(c, group);
+  const manageable = async (
+    c: ApiContext,
+    group: string,
+  ): Promise<TeamRecord | Response> => {
+    const team = await findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
-    if (!isGroupAdmin(accessOf(c), group) && !team.maintainers.includes(c.get("claims").login)) {
+    if (!isGroupAdmin(await accessOf(c), group) && !team.maintainers.includes(c.get("claims").login)) {
       return apiError(c, 403, "Forbidden");
     }
     return team;
@@ -559,43 +571,47 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
   api.get("/orgs/:org/teams/:slug/repos", async (c) => {
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!visibleGroup(deps, accessOf(c), group)) return c.json({ message: "Not Found" }, 404);
-    const team = findTeam(c, group);
+    if (!(await visibleGroup(deps, await accessOf(c), group))) return c.json({ message: "Not Found" }, 404);
+    const team = await findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
 
-    const grants = (team.repositories ?? []).filter((grant) =>
-      deps.store.repositories.get(grant.repo),
-    );
+    const granted: Array<{ repo: string; permission: TeamPermission }> = [];
+    for (const grant of team.repositories ?? []) {
+      if (await deps.store.repositories.get(grant.repo)) granted.push(grant);
+    }
+    const grants = granted;
     return sendJson(c, {
       total_count: grants.length,
-      repositories: grants.map((grant) => {
-        const meta = deps.store.repositories.get(grant.repo);
-        return {
-          id: 0,
-          node_id: grant.repo,
-          name: grant.repo.split("/")[1],
-          full_name: grant.repo,
-          owner: { login: group, type: "Organization" },
-          private: meta?.private ?? false,
-          html_url: `${deps.publicUrl}/${grant.repo}`,
-          default_branch: meta?.defaultBranch ?? "main",
-          // Korrekt extension: the permission this grant carries.
-          permission: grant.permission,
-          role_name: grant.permission === "read" ? "pull" : grant.permission,
-        };
-      }),
+      repositories: await Promise.all(
+        grants.map(async (grant) => {
+          const meta = await deps.store.repositories.get(grant.repo);
+          return {
+            id: 0,
+            node_id: grant.repo,
+            name: grant.repo.split("/")[1],
+            full_name: grant.repo,
+            owner: { login: group, type: "Organization" },
+            private: meta?.private ?? false,
+            html_url: `${deps.publicUrl}/${grant.repo}`,
+            default_branch: meta?.defaultBranch ?? "main",
+            // Korrekt extension: the permission this grant carries.
+            permission: grant.permission,
+            role_name: grant.permission === "read" ? "pull" : grant.permission,
+          };
+        }),
+      ),
     });
   });
 
   api.put("/orgs/:org/teams/:slug/repos/:owner/:repo", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    const team = manageable(c, group);
+    const team = await manageable(c, group);
     if (team instanceof Response) return team;
 
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`.toLowerCase();
-    if (!deps.store.repositories.get(key)) return apiError(c, 404, "Not Found");
-    if (!isGroupAdmin(accessOf(c), group) && team.group !== key.split("/")[0]) {
+    if (!(await deps.store.repositories.get(key))) return apiError(c, 404, "Not Found");
+    if (!isGroupAdmin(await accessOf(c), group) && team.group !== key.split("/")[0]) {
       // A team only manages what its own group owns; a grant across groups would be an
       // access path nobody administers.
       return apiError(c, 422, "A team can only be given repositories its group owns.");
@@ -614,8 +630,8 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: team.version + 1,
       updatedAt: deps.now(),
     };
-    deps.store.teams.put(updated, team.version);
-    auditRequest(c, deps, {
+    await deps.store.teams.put(updated, team.version);
+    await auditRequest(c, deps, {
       action: "team.repositories",
       claims,
       scope: group,
@@ -628,7 +644,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.delete("/orgs/:org/teams/:slug/repos/:owner/:repo", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    const team = manageable(c, group);
+    const team = await manageable(c, group);
     if (team instanceof Response) return team;
 
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`.toLowerCase();
@@ -638,8 +654,8 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: team.version + 1,
       updatedAt: deps.now(),
     };
-    deps.store.teams.put(updated, team.version);
-    auditRequest(c, deps, {
+    await deps.store.teams.put(updated, team.version);
+    await auditRequest(c, deps, {
       action: "team.repositories",
       claims,
       scope: group,

@@ -218,7 +218,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return c.json({ message: "The pipeline is not valid.", errors: found.errors }, 422);
     }
 
-    const run = createRun(repoStore(loaded.key), {
+    const run = await createRun(repoStore(loaded.key), {
       repo: loaded.key,
       sha,
       ref,
@@ -254,8 +254,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
 
-    const runs = repoStore(loaded.key)
-      .runs.list()
+    const runs = (await repoStore(loaded.key).runs.list())
       .sort((left, right) => right.number - left.number)
       .slice(0, 50);
     return sendJson(c, {
@@ -270,11 +269,10 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const number = Number(c.req.param("number"));
     const store = repoStore(loaded.key);
-    const run = store.runs.list().find((candidate) => candidate.number === number);
+    const run = (await store.runs.list()).find((candidate) => candidate.number === number);
     if (!run) return c.json({ message: "Not Found" }, 404);
 
-    const jobs = store.jobs
-      .list()
+    const jobs = (await store.jobs.list())
       .filter((job) => job.runId === run.id)
       .sort((left, right) => left.name.localeCompare(right.name));
 
@@ -291,9 +289,9 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const perPage = Math.min(Number(c.req.query("per_page") ?? "30") || 30, 100);
-    const runs = repoStore(loaded.key)
-      .runs.list()
-      .sort((left, right) => right.number - left.number);
+    const runs = (await repoStore(loaded.key).runs.list()).sort(
+      (left, right) => right.number - left.number,
+    );
     return sendJson(c, {
       total_count: runs.length,
       workflow_runs: runs.slice(0, perPage).map((run) => workflowRunJson(deps, run)),
@@ -351,9 +349,9 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const wanted = c.req.param("id") ?? "";
     const store = repoStore(loaded.key);
-    const run = store.runs
-      .list()
-      .find((candidate) => candidate.id === wanted || String(candidate.number) === wanted);
+    const run = (await store.runs.list()).find(
+      (candidate) => candidate.id === wanted || String(candidate.number) === wanted,
+    );
     if (!run) return c.json({ message: "Not Found" }, 404);
     return sendJson(c, workflowRunJson(deps, run));
   });
@@ -364,12 +362,12 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const wanted = c.req.param("id") ?? "";
     const store = repoStore(loaded.key);
-    const run = store.runs
-      .list()
-      .find((candidate) => candidate.id === wanted || String(candidate.number) === wanted);
+    const run = (await store.runs.list()).find(
+      (candidate) => candidate.id === wanted || String(candidate.number) === wanted,
+    );
     if (!run) return c.json({ message: "Not Found" }, 404);
 
-    const jobs = store.jobs.list().filter((job) => job.runId === run.id);
+    const jobs = (await store.jobs.list()).filter((job) => job.runId === run.id);
     return sendJson(c, {
       total_count: jobs.length,
       jobs: jobs.map((job, index) => workflowJobJson(deps, job, index)),
@@ -383,14 +381,14 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const wanted = Number(c.req.param("id"));
     const store = repoStore(loaded.key);
-    const run = store.runs
-      .list()
-      .find((candidate) => candidate.number === Math.floor(wanted / 100));
+    const run = (await store.runs.list()).find(
+      (candidate) => candidate.number === Math.floor(wanted / 100),
+    );
     if (!run) return c.json({ message: "Not Found" }, 404);
 
     // The id in the jobs list is the run number and the job's position in that run, so the
     // reverse lookup has to count the same way.
-    const jobs = store.jobs.list().filter((candidate) => candidate.runId === run.id);
+    const jobs = (await store.jobs.list()).filter((candidate) => candidate.runId === run.id);
     const index = wanted % 100;
     const job = jobs[index];
     if (!job) return c.json({ message: "Not Found" }, 404);
@@ -407,14 +405,16 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const wanted = c.req.param("id") ?? "";
     const store = repoStore(loaded.key);
-    const run = store.runs
-      .list()
-      .find((candidate) => candidate.id === wanted || String(candidate.number) === wanted);
+    const run = (await store.runs.list()).find(
+      (candidate) => candidate.id === wanted || String(candidate.number) === wanted,
+    );
     if (!run) return c.json({ message: "Not Found" }, 404);
 
     const entries: Array<{ name: string; data: Uint8Array }> = [];
     const encoder = new TextEncoder();
-    for (const job of store.jobs.list().filter((candidate) => candidate.runId === run.id)) {
+    for (const job of (await store.jobs.list()).filter(
+      (candidate) => candidate.runId === run.id,
+    )) {
       const file = Bun.file(`${store.runDir(run.id)}/${job.id}.log`);
       const body = (await file.exists()) ? await file.text() : "";
 
@@ -491,9 +491,9 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const wanted = c.req.param("id") ?? "";
     const store = repoStore(loaded.key);
-    const previous = store.runs
-      .list()
-      .find((candidate) => candidate.id === wanted || String(candidate.number) === wanted);
+    const previous = (await store.runs.list()).find(
+      (candidate) => candidate.id === wanted || String(candidate.number) === wanted,
+    );
     if (!previous) return c.json({ message: "Not Found" }, 404);
 
     const found = await loadPipelineAt(deps, loaded.key, previous.sha);
@@ -501,7 +501,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return unprocessable(c, "The pipeline at this commit can no longer be read.");
     }
 
-    const run = createRun(store, {
+    const run = await createRun(store, {
       repo: loaded.key,
       sha: previous.sha,
       ref: previous.ref,
@@ -544,10 +544,10 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       c.redirect(`${deps.publicUrl}/${loaded.key}/runs/${number}`, 303);
 
     const store = repoStore(loaded.key);
-    const run = runFromParam(store, c.req.param("id") ?? "");
+    const run = await runFromParam(store, c.req.param("id") ?? "");
     if (!run) return c.json({ message: "Not Found" }, 404);
 
-    const outcome = cancelRun(store, {
+    const outcome = await cancelRun(store, {
       runId: run.id,
       now: deps.now(),
       publicUrl: deps.publicUrl,
@@ -607,24 +607,29 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     };
   };
 
-  const findArtifact = (
+  const findArtifact = async (
     store: ReturnType<typeof repoStore>,
     wanted: string,
-  ): ArtifactRecord | undefined => {
+  ): Promise<ArtifactRecord | undefined> => {
     const id = Number(wanted);
-    return store.artifacts.list().find((candidate) => publicArtifactId(candidate) === id);
+    return (await store.artifacts.list()).find(
+      (candidate) => publicArtifactId(candidate) === id,
+    );
   };
 
-  const runFromParam = (store: ReturnType<typeof repoStore>, wanted: string): Run | undefined =>
-    store.runs
-      .list()
-      .find((candidate) => candidate.id === wanted || String(candidate.number) === wanted);
+  const runFromParam = async (
+    store: ReturnType<typeof repoStore>,
+    wanted: string,
+  ): Promise<Run | undefined> =>
+    (await store.runs.list()).find(
+      (candidate) => candidate.id === wanted || String(candidate.number) === wanted,
+    );
 
   /** The worker uploads one zip per declared artifact: raw bytes, name in the query. */
   api.post("/repos/:owner/:repo/runner/jobs/:id/artifacts", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
-    const found = running(c);
+    const found = await running(c);
     if (found instanceof Response) return found;
 
     const name = (c.req.query("name") ?? "").trim().slice(0, 100);
@@ -634,9 +639,9 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return unprocessable(c, `This job does not declare an artifact named ${name}.`);
     }
 
-    const already = found.store.artifacts
-      .list()
-      .filter((artifact) => artifact.jobId === found.job.id);
+    const already = (await found.store.artifacts.list()).filter(
+      (artifact) => artifact.jobId === found.job.id,
+    );
     if (already.length >= MAX_ARTIFACTS_PER_JOB) {
       return unprocessable(c, `A job may upload at most ${MAX_ARTIFACTS_PER_JOB} artifacts.`);
     }
@@ -654,7 +659,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const file = `${found.job.id}-${id}.zip`;
     await Bun.write(`${found.store.runDir(found.job.runId)}/artifacts/${file}`, body);
 
-    found.store.artifacts.put(
+    await found.store.artifacts.put(
       {
         id,
         version: 1,
@@ -678,11 +683,10 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const store = repoStore(loaded.key);
-    const run = runFromParam(store, c.req.param("id") ?? "");
+    const run = await runFromParam(store, c.req.param("id") ?? "");
     if (!run) return c.json({ message: "Not Found" }, 404);
 
-    const artifacts = store.artifacts
-      .list()
+    const artifacts = (await store.artifacts.list())
       .filter((artifact) => artifact.runId === run.id)
       .sort((left, right) => left.name.localeCompare(right.name));
     return sendJson(c, {
@@ -695,7 +699,10 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
 
-    const artifact = findArtifact(repoStore(loaded.key), c.req.param("artifact_id") ?? "");
+    const artifact = await findArtifact(
+      repoStore(loaded.key),
+      c.req.param("artifact_id") ?? "",
+    );
     if (!artifact) return c.json({ message: "Not Found" }, 404);
     return sendJson(c, artifactJson(deps, loaded.key, artifact));
   });
@@ -709,7 +716,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
 
     const store = repoStore(loaded.key);
-    const artifact = findArtifact(store, c.req.param("artifact_id") ?? "");
+    const artifact = await findArtifact(store, c.req.param("artifact_id") ?? "");
     if (!artifact) return c.json({ message: "Not Found" }, 404);
 
     const file = Bun.file(`${store.runDir(artifact.runId)}/artifacts/${artifact.file}`);
@@ -787,9 +794,9 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const store = repoStore(loaded.key);
 
     // Claim time is also the moment to hand back anything whose worker went quiet.
-    reapExpired(store, deps.now(), { publicUrl: deps.publicUrl });
+    await reapExpired(store, deps.now(), { publicUrl: deps.publicUrl });
 
-    const job = leaseJob(store, {
+    const job = await leaseJob(store, {
       runner,
       leasedBy: loaded.claims.login,
       now: deps.now(),
@@ -808,10 +815,12 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     });
   });
 
-  const running = (c: ApiContext): { store: ReturnType<typeof repoStore>; job: Job } | Response => {
+  const running = async (
+    c: ApiContext,
+  ): Promise<{ store: ReturnType<typeof repoStore>; job: Job } | Response> => {
     const jobId = c.req.param("id") ?? "";
     const store = repoStore(`${c.req.param("owner")}/${c.req.param("repo")}`);
-    const job = store.jobs.get(jobId);
+    const job = await store.jobs.get(jobId);
     if (!job) return c.json({ message: "Not Found" }, 404);
     if (job.status !== "running") return c.json({ message: "This job is not leased." }, 409);
     return { store, job };
@@ -820,17 +829,17 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.post("/repos/:owner/:repo/runner/jobs/:id/heartbeat", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
-    const found = running(c);
+    const found = await running(c);
     if (found instanceof Response) return found;
 
-    const ok = heartbeat(found.store, found.job.id, loaded.claims.login, deps.now());
+    const ok = await heartbeat(found.store, found.job.id, loaded.claims.login, deps.now());
     return ok ? sendJson(c, { lease_seconds: LEASE_SECONDS }) : c.json({ message: "Not Found" }, 404);
   });
 
   api.post("/repos/:owner/:repo/runner/jobs/:id/logs", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
-    const found = running(c);
+    const found = await running(c);
     if (found instanceof Response) return found;
 
     const chunk = await c.req.text();
@@ -843,7 +852,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     await Bun.write(`${dir}/${file}`, combined);
 
     if (found.job.logFile !== file) {
-      found.store.jobs.put(
+      await found.store.jobs.put(
         { ...found.job, logFile: file, version: found.job.version + 1 },
         found.job.version,
       );
@@ -855,7 +864,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;
 
-    const wanted = repoStore(loaded.key).jobs.get(c.req.param("id") ?? "");
+    const wanted = await repoStore(loaded.key).jobs.get(c.req.param("id") ?? "");
     if (!wanted) return c.json({ message: "Not Found" }, 404);
 
     // A cancelled job is already settled: the run was stopped while this worker was still
@@ -866,11 +875,14 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       if (wanted.leasedBy !== undefined && wanted.leasedBy !== loaded.claims.login) {
         return c.json({ message: "This job is not leased." }, 409);
       }
-      recordJobCheck(repoStore(loaded.key), wanted, { now: deps.now(), publicUrl: deps.publicUrl });
+      await recordJobCheck(repoStore(loaded.key), wanted, {
+        now: deps.now(),
+        publicUrl: deps.publicUrl,
+      });
       return sendJson(c, jobJson(deps, wanted, true));
     }
 
-    const found = running(c);
+    const found = await running(c);
     if (found instanceof Response) return found;
 
     const body = (await readJson(c)) ?? {};
@@ -879,7 +891,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         ? body.conclusion
         : "failure";
 
-    const updated = completeJob(found.store, {
+    const updated = await completeJob(found.store, {
       jobId: found.job.id,
       leasedBy: loaded.claims.login,
       conclusion,
@@ -892,7 +904,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     // The run's job is also a check on the commit, which is what blocks a merge (D38).
     // The record decides, not this request's body: a job a cancel already settled answers
     // "cancelled" even though the worker reported success.
-    recordJobCheck(found.store, updated, { now: deps.now(), publicUrl: deps.publicUrl });
+    await recordJobCheck(found.store, updated, { now: deps.now(), publicUrl: deps.publicUrl });
 
     return sendJson(c, jobJson(deps, updated, true));
   });
@@ -902,15 +914,15 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
     const store = repoStore(loaded.key);
-    const jobs = store.jobs.list();
+    const jobs = await store.jobs.list();
     return sendJson(c, {
       queued: jobs.filter((job) => job.status === "queued").length,
       running: jobs.filter((job) => job.status === "running").length,
-      oldest_queued_seconds: (() => {
+      oldest_queued_seconds: await (async () => {
         const oldest = jobs
           .filter((job) => job.status === "queued")
           .sort((left, right) => left.version - right.version)[0];
-        const run = oldest ? store.runs.get(oldest.runId) : undefined;
+        const run = oldest ? await store.runs.get(oldest.runId) : undefined;
         return run ? Math.max(0, deps.now() - run.createdAt) : 0;
       })(),
     });
