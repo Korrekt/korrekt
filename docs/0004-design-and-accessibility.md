@@ -42,14 +42,19 @@ boundaries that identify a control (1.4.11).
 
 | Pair | Ratio | Use |
 |---|---|---|
-| `--text` `#F5F5F5` on `--bg` `#000000` | 19.26:1 | Body copy |
-| `--text` `#F5F5F5` on `--surface` `#0A0A0A` | 18.16:1 | Copy inside cards |
-| `--muted` `#A3A3A3` on `--surface` `#0A0A0A` | 7.85:1 | Secondary copy |
-| `--accent` `#5EB1EF` on `#000000` | 9.01:1 | Links |
+| `--text` `#F5F5F5` on `--bg` `#0E1116` | 17.35:1 | Body copy |
+| `--text` `#F5F5F5` on `--surface` `#131820` | 16.33:1 | Copy inside cards |
+| `--text` `#F5F5F5` on `--surface-2` `#181E27` | 15.36:1 | Table heads, rails |
+| `--muted` `#A3A3A3` on `--surface` `#131820` | 7.06:1 | Secondary copy |
+| `--accent` `#5EB1EF` on `#0E1116` | 8.11:1 | Links |
 | white on `--success-solid` `#218358` | 4.72:1 | Badges stay on the darker green; the bright `#30A46C` is text-only |
-| `--danger` `#E5484D` on `#000000` | 5.37:1 | Destructive actions |
-| `--control` `#8F8F8F` on `#0A0A0A` | 6.12:1 | Control borders |
-| `--focus` `#FFE629` | 15.65:1 | Focus ring |
+| `--danger` `#FF6369` on `#0E1116` | 6.52:1 | Destructive actions |
+| `--control` `#8F8F8F` on `#131820` | 5.51:1 | Control borders |
+| `--focus` `#FFE629` | 14.08:1 | Focus ring |
+
+The dark ground is `#0E1116`, not `#000000`: a pure-black page leaves the black masthead
+with nothing to be darker than, so the header stops reading as a bar. Depth comes from the
+three surfaces (`#0E1116`, `#131820`, `#181E27`), not from shadows.
 
 Two consequences worth remembering:
 
@@ -126,6 +131,42 @@ The shell is GitHub's shape, with our own furniture:
 - Forms always render a visible `<label>`; placeholders are examples, never the label.
 - Status is never colour alone: the merge box, the review state and the issue state all
   carry words.
+
+
+## Console view
+
+The console is a *view*, not a page: the same route with `?view=console`, and the same
+content seen differently. Three panes on one screen — navigation rail, the records, the
+selected record — plus a 26px status line. It is inspired by an editor's discipline (fixed
+side columns, dense rows, each pane scrolls itself) without being an editor.
+
+- Selection is a query parameter, not client state: `?selected=42` renders the list and the
+  record together, so the view works without JavaScript, a link to a record is shareable,
+  and the list never disappears while you read.
+- Rows are 36px: state, number, title, labels, then author and age. A dozen fit on a laptop
+  without scrolling.
+- The status line reports state — what is selected, how many, which filter — and carries
+  keyboard hints. It never carries decoration.
+- Under 75rem the right pane drops, under 54rem the rail drops; the record is still readable
+  because it is a normal page at that point.
+- The view switch lives in the page bar, not in the masthead: it changes this page, not
+  where you are.
+
+## Command palette
+
+`Ctrl/⌘ K` or `/` opens one overlay from any page. It is server-rendered markup and the
+filtering is local, so it opens instantly and cannot fail on a slow API. Items link to
+places and actions; arrows move, Enter follows, Escape closes. The header carries a button
+for people who have not learned the shortcut.
+
+## Generated avatars
+
+The fallback face is a mirrored 7×7 field of full-cell blocks, not a spiral: distance from
+the centre decides how likely a block is empty, so the shape has a solid middle and a ragged
+edge. Two flat colours from twelve pairs, both drawn from the login's seed. Cells are large
+on purpose — the same face is drawn at 24px in a table and at 160px on a profile, and a
+field of small pixels turns to mush at the small end. The algorithm is duplicated in
+`src/web/avatar.ts` and the design framework's `avatar.js`; both must change together.
 
 ## Theme
 

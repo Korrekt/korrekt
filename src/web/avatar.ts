@@ -1,15 +1,14 @@
 /**
- * Generated avatars (D50).
+ * Generated avatars (D50, revised in D51).
  *
  * Every person gets a face without uploading one, and the same login always gives the
  * same face: the product never stores these, so two processes rendering the same login
  * must agree. Two flat colours, no gradient, no image, no network.
  *
- * The composition is a sunflower spiral — `i` steps of the golden angle — which is why
- * consecutive circles never line up and two logins that differ by one character do not
- * produce neighbours. Alternate circles are the *background* colour, so they carve into
- * the ones underneath instead of adding shapes; that is what survives being drawn at
- * 24px in a table.
+ * The shape is a mirrored 7×7 field of full-cell blocks — a pixel, not an illustration.
+ * Density falls off from the centre, so the face reads as one silhouette rather than as
+ * noise, and the cells are large enough to survive being drawn at 16px in a table. The
+ * two colours both come from the seed; nothing about the login reaches the markup.
  *
  * The same algorithm is in the design framework's `avatar.js`. Change one, change both.
  */
@@ -51,7 +50,10 @@ function stream(seed: number): () => number {
   };
 }
 
-const GOLDEN_ANGLE = 2.399963229728653;
+/** Cells per side. Odd, so there is a centre column to mirror about. */
+const GRID = 7;
+const CELL = 100 / GRID;
+const MID = (GRID - 1) / 2;
 
 /**
  * An SVG document for one login. Nothing from the login reaches the output except through
@@ -62,33 +64,22 @@ export function generatedAvatar(login: string): string {
   const [background, foreground] = PALETTES[Math.floor(random() * PALETTES.length)]!;
 
   let shapes = "";
-
-  // Half of them open with a disc running in from an edge: at 32px a shape that touches
-  // the border reads as a composition, where a floating blob reads as a smudge.
-  if (random() < 0.5) {
-    const side = Math.floor(random() * 4);
-    const along = 20 + random() * 60;
-    const x = side === 0 ? 0 : side === 1 ? 100 : along;
-    const y = side === 2 ? 0 : side === 3 ? 100 : along;
-    shapes += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(28 + random() * 14).toFixed(1)}" fill="${foreground}"/>`;
+  for (let y = 1; y < GRID - 1; y += 1) {
+    for (let x = 0; x <= Math.floor(MID); x += 1) {
+      // Distance from the middle decides how likely a block is empty: a solid centre and
+      // a ragged edge, which is what makes the shape look drawn rather than random.
+      const distance = Math.hypot(x - MID, y - MID) / (GRID * 0.5);
+      if (random() < distance * 0.7) continue;
+      const left = (x * CELL).toFixed(2);
+      const top = (y * CELL).toFixed(2);
+      const size = CELL.toFixed(2);
+      shapes += `<rect x="${left}" y="${top}" width="${size}" height="${size}" fill="${foreground}"/>`;
+      if (x !== GRID - 1 - x) {
+        const mirrored = ((GRID - 1 - x) * CELL).toFixed(2);
+        shapes += `<rect x="${mirrored}" y="${top}" width="${size}" height="${size}" fill="${foreground}"/>`;
+      }
+    }
   }
-
-  const count = 5 + Math.floor(random() * 4);
-  for (let i = 0; i < count; i += 1) {
-    const angle = i * GOLDEN_ANGLE + (random() - 0.5) * 0.7;
-    const distance = 5 + 26 * Math.sqrt(random());
-    const cx = 50 + Math.cos(angle) * distance;
-    const cy = 50 + Math.sin(angle) * distance;
-    // The carved circles are smaller than the drawn ones, so the foreground still leads
-    // and the background is what shows through.
-    const r = i % 2 === 0 ? 11 + random() * 15 : 8 + random() * 11;
-    shapes += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${i % 2 === 0 ? foreground : background}"/>`;
-  }
-
-  const ringAngle = random() * Math.PI * 2;
-  const ringX = 50 + Math.cos(ringAngle) * 8;
-  const ringY = 50 + Math.sin(ringAngle) * 8;
-  shapes += `<circle cx="${ringX.toFixed(1)}" cy="${ringY.toFixed(1)}" r="${(26 + random() * 12).toFixed(1)}" fill="none" stroke="${foreground}" stroke-width="4"/>`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" role="img" aria-hidden="true" focusable="false"><rect width="100" height="100" fill="${background}"/>${shapes}</svg>`;
 }

@@ -566,6 +566,67 @@ describe("repository routes", () => {
     expect(pulls).toContain('href="/acme/widgets/pull/1"');
   });
 
+  test("the console view keeps the list beside the record", async () => {
+    const { app } = fixture();
+
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        login: "octocat",
+        sub: "user-1",
+        groups: "korrekt:acme:write",
+      }).toString(),
+      redirect: "manual",
+    });
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+    await app.request("/acme/widgets/issues", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ title: "A bug", body: "It broke." }).toString(),
+    });
+
+    const page = await (
+      await app.request("/acme/widgets/issues?view=console", { headers: { cookie } })
+    ).text();
+
+    // Three panes and a status line, all on one screen.
+    expect(page).toContain('class="console"');
+    expect(page).toContain('class="console-rail"');
+    expect(page).toContain('class="console-side"');
+    expect(page).toContain('class="console-foot"');
+    // The list is still there while the record is open, and one row is the selection.
+    expect(page).toContain('class="crow"');
+    expect(page).toContain('aria-current="true"');
+    // The right pane is the record itself, not a preview of the list.
+    expect(page).toContain("It broke.");
+    // The page view offers the switch back.
+    const list = await (
+      await app.request("/acme/widgets/issues", { headers: { cookie } })
+    ).text();
+    expect(list).toContain("?view=console");
+  });
+
+  test("the pull request console renders without a selection", async () => {
+    const { app } = fixture();
+    const page = await app.request("/acme/widgets/pulls?view=console");
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('class="console"');
+    expect(html).toContain("No pull requests match this view.");
+  });
+
+  test("every page carries the command palette", async () => {
+    const { app } = fixture();
+    const home = await app.request("/");
+    const html = await home.text();
+    expect(html).toContain('id="command-palette"');
+    expect(html).toContain('class="palette-open"');
+    // The shortcut hint, so the affordance explains itself without a tooltip.
+    expect(html).toContain("Ctrl K");
+  });
+
   test("the pull request files page renders each patch", async () => {
     const { app, store } = fixture();
     const cookie = await signedIn(app);

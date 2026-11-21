@@ -1026,6 +1026,38 @@ The shapes are few and large on purpose, because the same face is drawn at 24px 
 and at 160px on a profile.
 
 
+### D51 — The console is a view, and every page can have it
+
+Issues and pull requests render two ways from one route: the page view and
+`?view=console`. The console is three panes — a navigation rail, the records, the selected
+record — over a 26px status line, with the page container dropping its max width and its
+padding so the panes reach the viewport. Selection is `?selected=<number>`: the list stays
+on screen, the right pane is the record, and the URL is the whole state.
+
+*Why:* the page view is good for reading one thing; it is poor for working through thirty.
+Jumping to a detail page to read a title, coming back, losing the scroll position — that is
+the cost the console removes. The earlier attempt at a "console" was a wide table and then a
+web IDE; both missed the point. What makes it a console is that the sidebars and the bottom
+bar stay put while the middle changes.
+
+*Consequences:* the view must work without JavaScript, so selection cannot be client state.
+Every list that grows a console needs a stable identifier in the URL and a cheap detail read;
+the route is allowed one extra API call for the selected record. The sidebar is navigation,
+not decoration, so it is the same rail component on every console page. Under 75rem the
+right pane drops and under 54rem the rail drops — the console becomes the page view rather
+than a squeezed imitation of itself. The masthead stays black in both themes and the current
+marker is an ink underline, because yellow on white is 1.26:1 and an indicator cannot be a
+lucky guess.
+
+The command palette is part of the same decision. `Ctrl/⌘ K` or `/` opens one overlay on
+every page; the markup is server-rendered and the filter is local, so it opens instantly and
+survives a slow API. It is navigation and actions, not search-as-you-type against the
+projection — the header search already owns that job.
+
+The same change revised D50's avatar: the spiral of circles became a mirrored 7×7 field of
+full-cell blocks, because the spiral read as a diagram at 160px and as a smudge at 24px.
+
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of

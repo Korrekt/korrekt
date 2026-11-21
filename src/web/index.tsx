@@ -93,10 +93,12 @@ import {
   SearchPage,
   TokensPage,
   TreePage,
+  type IssueSummary,
   type MirrorSummary,
   type WebhookDeliverySummary,
   type WebhookSummary,
 } from "./pages";
+import { IssueConsolePage, PullConsolePage, type PullRow } from "./console";
 
 interface MilestoneJson {
   number: number;
@@ -3202,6 +3204,32 @@ export function createWeb(deps: WebDeps): Hono {
         `/repos/${key}/milestones?state=all&per_page=100`,
       )) ?? [];
 
+    const canWrite = repo.permissions?.push === true;
+    if (c.req.query("view") === "console") {
+      // Selection is the query, not client state: the list stays on screen, the right pane
+      // is the record, and a link to it is shareable (D51).
+      const wanted = Number(c.req.query("selected"));
+      const number = Number.isFinite(wanted) && wanted > 0 ? wanted : issues[0]?.number;
+      const selected = number
+        ? (await apiJson<IssueSummary & { body: string }>(
+            c,
+            `/repos/${key}/issues/${number}`,
+          )) ?? issues.find((issue) => issue.number === number) ?? null
+        : null;
+      return c.render(
+        <IssueConsolePage
+          repo={repo}
+          issues={issues}
+          state={state}
+          label={filters.label}
+          assignee={filters.assignee}
+          selected={selected}
+          canWrite={canWrite}
+        />,
+        { title: "Issues", viewer: login ? { login } : null, console: true },
+      );
+    }
+
     return c.render(
       <IssueListPage
         repo={repo}
@@ -3210,7 +3238,7 @@ export function createWeb(deps: WebDeps): Hono {
         filters={filters}
         labels={labels}
         milestones={milestones}
-        canWrite={repo.permissions?.push === true}
+        canWrite={canWrite}
       />,
       { title: "Issues", viewer: login ? { login } : null },
     );
@@ -3571,6 +3599,34 @@ export function createWeb(deps: WebDeps): Hono {
           updated_at: string;
         }>
       >(c, `/repos/${key}/pulls?state=${state}&per_page=100`)) ?? [];
+
+    if (c.req.query("view") === "console") {
+      const wanted = Number(c.req.query("selected"));
+      const number = Number.isFinite(wanted) && wanted > 0 ? wanted : pulls[0]?.number;
+      let selected: PullRow | null =
+        pulls.find((pull) => pull.number === number) ?? null;
+      if (number) {
+        const detail = await apiJson<PullRow>(c, `/repos/${key}/pulls/${number}`);
+        if (detail) {
+          // The detail endpoint has no totals; the file list does, so sum it once.
+          const files =
+            (await apiJson<Array<{ additions: number; deletions: number }>>(
+              c,
+              `/repos/${key}/pulls/${number}/files`,
+            )) ?? [];
+          selected = {
+            ...detail,
+            additions: files.reduce((sum, file) => sum + file.additions, 0),
+            deletions: files.reduce((sum, file) => sum + file.deletions, 0),
+            changed_files: files.length,
+          };
+        }
+      }
+      return c.render(
+        <PullConsolePage repo={repo} pulls={pulls} state={state} selected={selected} />,
+        { title: "Pull requests", viewer: login ? { login } : null, console: true },
+      );
+    }
 
     return c.render(<PullListPage repo={repo} pulls={pulls} state={state} />, {
       title: "Pull requests",

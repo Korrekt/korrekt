@@ -2753,11 +2753,18 @@ export function IssueListPage(props: {
         title="Issues"
         description="Everything open in this repository, with who reported it and who owns it."
         actions={
-          props.canWrite ? (
-            <a class="button primary" href={`${base}/issues/new`}>
-              New issue
+          <>
+            {/* The console is a view of the same list, so the switch belongs here and not
+                in the masthead: it changes this page, not where you are. */}
+            <a class="button" href={`${base}/issues?view=console`}>
+              Console view
             </a>
-          ) : null
+            {props.canWrite ? (
+              <a class="button primary" href={`${base}/issues/new`}>
+                New issue
+              </a>
+            ) : null}
+          </>
         }
       />
 
@@ -3425,6 +3432,9 @@ export function PullListPage(props: {
         description="Proposals waiting on review, and the ones that already landed."
         actions={
           <>
+            <a class="button" href={`${base}/pulls?view=console`}>
+              Console view
+            </a>
             <a class="button" href={`${base}/merge-queue`}>
               Merge queue
             </a>

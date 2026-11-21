@@ -25,7 +25,11 @@ export type IconName =
   | "search"
   | "issue"
   | "pull"
-  | "group";
+  | "group"
+  | "check"
+  | "comment"
+  | "file"
+  | "folder";
 
 const PATHS: Record<IconName, Child> = {
   plus: <path d="M8 3.25v9.5M3.25 8h9.5" />,
@@ -98,6 +102,15 @@ const PATHS: Record<IconName, Child> = {
       <path d="M10.75 3.25a2.25 2.25 0 0 1 0 4.25M11.5 9.75a3.75 3.75 0 0 1 2.25 3.5" />
     </>
   ),
+  check: <path d="m3.25 8.5 3.25 3.25 6.25-7" />,
+  comment: <path d="M14 8.25A4.75 4.75 0 0 1 9.25 13H6.5L3.75 14.75V8.25A4.75 4.75 0 0 1 8.5 3.5h.75A4.75 4.75 0 0 1 14 8.25Z" />,
+  file: (
+    <>
+      <path d="M9.25 2.25H4.75a1 1 0 0 0-1 1v9.5a1 1 0 0 0 1 1h6.5a1 1 0 0 0 1-1V5Z" />
+      <path d="M9.25 2.25V5h2.75" />
+    </>
+  ),
+  folder: <path d="M2.25 4.75a1 1 0 0 1 1-1h2.5l1.25 1.5h5.75a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1H3.25a1 1 0 0 1-1-1Z" />,
 };
 
 export function Icon(props: { name: IconName; size?: number; class?: string }) {
