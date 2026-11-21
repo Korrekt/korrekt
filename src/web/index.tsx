@@ -359,6 +359,12 @@ export function createWeb(deps: WebDeps): Hono {
   const web = new Hono();
   const oidcState = createSealedStore(deps.sessionSecret);
   const secureCookies = deps.publicUrl.startsWith("https://");
+  /**
+   * The session is read once per request and remembered against the raw Request: the shell
+   * needs to know who you are before any route decides what to render, and the route then
+   * asks the same question. Keyed on the request, so nothing outlives it.
+   */
+  const claimsByRequest = new WeakMap<Request, SessionClaims | undefined>();
 
   function stateCookie(value: string, maxAge: number): string {
     return [
@@ -383,12 +389,19 @@ export function createWeb(deps: WebDeps): Hono {
         const avatar = props.viewer
           ? deps.deps.store?.avatars?.get(props.viewer.login.toLowerCase())
           : undefined;
+        // The renderer runs inside the route, so this is the answer the route already
+        // computed; without the cache it would be a second cryptographic verify per page.
+        const claims = claimsByRequest.get(c.req.raw);
         return (
           <Layout
             {...props}
             theme={theme === "light" || theme === "dark" ? theme : undefined}
             next={`${url.pathname}${url.search}`}
             viewerAvatar={avatar?.hash}
+            // Only an instance administrator is offered the section, so nobody is shown a
+            // door that opens onto a 403.
+            admin={isAdminAccess(accessFromClaims(deps.deps.store, claims))}
+            current={url.pathname}
             docsUrl={deps.docsUrl}
             contactUrl={deps.contactUrl}
           />
@@ -397,6 +410,13 @@ export function createWeb(deps: WebDeps): Hono {
       { docType: true },
     ),
   );
+
+  // Read the session before any route runs, so the shell can answer "who is this, and are
+  // they an administrator" without every route passing it down.
+  web.use("*", async (c, next) => {
+    await sessionClaims(c);
+    await next();
+  });
 
   // SameSite=Lax plus an Origin check: a cross-site form cannot change state.
   web.use("*", async (c, next) => {
@@ -735,8 +755,11 @@ export function createWeb(deps: WebDeps): Hono {
     );
   }
 
-  async function sessionClaims(c: WebContext) {
-    return deps.session.fromRequest(c.req.raw.headers, deps.now());
+  async function sessionClaims(c: WebContext): Promise<SessionClaims | undefined> {
+    if (claimsByRequest.has(c.req.raw)) return claimsByRequest.get(c.req.raw);
+    const claims = await deps.session.fromRequest(c.req.raw.headers, deps.now());
+    claimsByRequest.set(c.req.raw, claims);
+    return claims;
   }
 
   web.get("/", async (c) => {

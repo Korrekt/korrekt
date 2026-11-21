@@ -68,6 +68,9 @@
   --rail: 16rem;
   --rail-meta: 18rem;
   --control-h: 2.75rem;
+  /* The two-row header, measured once: 3px brand rule, 12px inset, a 44px identity row,
+     8px, a 44px section row, the 2px rule. Anything sticky under the header reads this. */
+  --header-h: 7.0625rem;
 
   /* Type. Seven steps; mono is a family, not a rank. */
   --fs-display: 2.5rem;
@@ -206,18 +209,48 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
   position: sticky;
   top: 0;
   z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
-  min-height: 4.25rem;
+  /* Two rows, each with one job: identity and search, then where you can go. One row put
+     the sections between a search field and an avatar, where they read as links. */
+  display: block;
   /* The chrome shares the content's ruler. `.page` centres an 80rem column behind a 1.5rem
      gutter; a flat 1.5rem here left the logo at x=24 while the title sat at x=104. */
-  padding: 0.5rem max(1.5rem, (100% - 80rem) / 2 + 1.5rem);
+  padding: 0.75rem max(1.5rem, (100% - 80rem) / 2 + 1.5rem) 0;
   background: #000000;
   border-top: 3px solid var(--brand);
   border-bottom: 2px solid #262626;
   color: #ffffff;
 }
+.header-row {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+/* Create, then theme, then the account on the far edge. Order, not markup, so the theme
+   is rendered for a visitor too and the account is where the eye expects it. */
+.header-nav .create-menu { order: 1; }
+.header-nav .theme-toggle { order: 2; }
+.header-nav .account-menu { order: 3; }
+/* The sections are a tree, not a strip of links: one 44px row, a 2px marker for where you
+   are, and the first item pulled back so its text starts on the logo's edge. */
+.header-sections {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0 -0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.header-sections a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  color: #a3a3a3;
+  border-bottom: 2px solid transparent;
+}
+.header-sections a:hover { color: #ffffff; background: #1a1a1a; text-decoration: none; }
+.header-sections a[aria-current="page"] { color: #ffffff; border-bottom-color: var(--brand); }
 .logo {
   display: flex;
   align-items: center;
@@ -271,10 +304,10 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
 .header-nav .link-button {
   display: inline-flex;
   align-items: center;
-  min-height: 2.25rem;
+  min-height: 2.75rem;
   padding: 0.25rem 0.5rem;
   color: #ffffff;
-  font: 600 0.9375rem/1.2 var(--font-sans);
+  font: 600 1rem/1.2 var(--font-sans);
 }
 .header-nav a:hover,
 .header-nav .link-button:hover {
@@ -295,7 +328,7 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  min-height: 2.25rem;
+  min-height: 2.75rem;
   padding: 0.25rem 0.5rem;
   color: #ffffff;
   cursor: pointer;
@@ -330,8 +363,8 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.25rem;
-  min-height: 2.25rem;
+  width: 2.75rem;
+  min-height: 2.75rem;
   padding: 0;
   border: 2px solid var(--chrome-control);
   background: transparent;
@@ -798,8 +831,9 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   white-space: nowrap;
 }
 
-/* The sticky header must never cover the element a skip link or an anchor jumps to. */
-:target { scroll-margin-top: 6rem; }
+/* The sticky header must never cover the element a skip link or an anchor jumps to.
+   The two-row header is 113px; one number lives in `--header-h` so this is not a guess. */
+:target { scroll-margin-top: calc(var(--header-h) + 1rem); }
 
 /* Page header */
 
@@ -1090,7 +1124,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .table-scroll > table { margin-bottom: 0; }
 /* The merge panel must not scroll away: with a long description the button was below the
    fold and the reader had to hunt for it. */
-.issue-sidebar { position: sticky; top: 5.5rem; align-self: start; }
+.issue-sidebar { position: sticky; top: calc(var(--header-h) + 1rem); align-self: start; }
 .issue-layout { align-items: start; }
 /* Prose gets a measure; boxes keep the full column. */
 .markdown-body > p,
@@ -1506,7 +1540,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 @media (max-width: 900px) {
   .issue-layout { grid-template-columns: minmax(0, 1fr); }
   .site-header .search { flex: 1 1 8rem; min-width: 0; }
-  .site-header { gap: 0.75rem; }
+  .header-row { gap: 0.75rem; }
 }
 
 @media (max-width: 861px) {
@@ -1520,9 +1554,11 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 @media (max-width: 760px) {
   /* On a phone the header wraps to three rows; sticky would keep a fifth of the screen
      permanently covered. */
-  .site-header { position: static; flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem 1rem; }
+  .site-header { position: static; padding: 0.75rem 1rem 0; }
+  .header-row { flex-wrap: wrap; gap: 0.75rem; }
   .site-header .search { order: 3; flex-basis: 100%; max-width: none; }
   .header-nav { gap: 0; flex-wrap: wrap; margin-left: 0; }
+  .header-sections { margin-top: 0.25rem; overflow-x: auto; flex-wrap: nowrap; }
   .logo-text { display: none; }
   .page { margin: 1.25rem auto 0; padding: 0 1rem 2rem; }
   .site-footer { margin: 0 auto 1rem; padding: 1rem 1rem 0; flex-wrap: wrap; }
@@ -1542,7 +1578,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   .account-login { display: none; }
   .header-nav a,
   .header-nav .link-button { padding: 0.25rem 0.5rem; }
-  .site-header { gap: 0.5rem; }
+  .header-row { gap: 0.5rem; }
 }
 
 @media (max-width: 520px) {

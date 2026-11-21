@@ -980,6 +980,29 @@ contrast pairs below WCAG in use. Phases that follow from it (rows over cards, t
 on the repository landing page, sub-tabs on a pull request) are layout work under this rule,
 not new decisions.
 
+### D49 — The header is two rows and its sections are a tree
+
+The masthead is two rows: identity and search, then the product's sections. A section is
+declared once, in one list, and marked current by the renderer from the request path, so no
+page decides where it is. The account, the create menu and the theme toggle stay on the first
+row; anything that belongs to a setting or to one repository is not a section.
+
+*Why:* one row put "Issues", "Pull requests" and "Groups" between a search field and an
+avatar, where they read as links competing for space rather than as places. "Access tokens"
+had reached the same row because a link added where it fits has no reason to be refused, and
+nothing in the markup could tell it apart from a product section. Two rows give the sections a
+44px target each and a 2px marker, and the marker is now the page's job to forget rather than
+the shell's to guess.
+
+*Consequences:* the header is 113px and that number is `--header-h`, the only place it is
+written; the sticky rail, the issue sidebar and `scroll-margin-top` all read it. The sections
+list is the product's whole top level: Issues, Pull requests, Repositories, Groups,
+Notifications, and Admin only for an instance administrator — a door that opens onto a 403 is
+not navigation. The shell needs to know who the viewer is before any route decides what to
+render, so the session is read once per request and cached against the `Request`; routes keep
+asking `sessionClaims` and get the same answer without a second cryptographic verify.
+
+
 ## Rejected alternatives
 
 **Next.js + Postgres + web UI first (the superseded plan).** The UI was the source of
