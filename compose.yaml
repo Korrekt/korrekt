@@ -72,6 +72,9 @@ services:
       KORREKT_OIDC_INTERNAL_URL: ${KORREKT_OIDC_INTERNAL_URL:-}
       # Development sign-in, off unless explicitly enabled (D22).
       KORREKT_DEV_LOGIN: ${KORREKT_DEV_LOGIN:-0}
+      # The development IdP is reachable as idp:3000, which the avatar guard refuses by
+      # default. Development only; a real provider publishes a public URL.
+      KORREKT_AVATAR_ALLOW_PRIVATE: ${KORREKT_AVATAR_ALLOW_PRIVATE:-1}
       # Notification email (D37). Empty means email is off and nothing is queued.
       KORREKT_SMTP_URL: ${KORREKT_SMTP_URL:-}
       KORREKT_MAIL_INTERVAL: ${KORREKT_MAIL_INTERVAL:-15}

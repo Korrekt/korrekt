@@ -35,6 +35,12 @@ export interface OidcIdentity {
    */
   emailVerified?: boolean;
   groups: string[];
+  /**
+   * The provider's picture for this person, if it sent one. Used only to seed an avatar
+   * that does not exist yet (0061); a picture is a claim like any other, so the bytes are
+   * fetched server-side under the same guard as webhooks and re-encoded.
+   */
+  picture?: string;
 }
 
 export interface OidcFlowInput {
@@ -283,6 +289,7 @@ export function createOidcService(options: OidcOptions): OidcService {
       const login = preferred ?? (email ? email.split("@")[0] : undefined) ?? name ?? sub;
 
       const emailVerified = claims.email_verified;
+      const picture = stringClaim(claims, "picture");
 
       return {
         sub,
@@ -291,6 +298,7 @@ export function createOidcService(options: OidcOptions): OidcService {
         email,
         ...(typeof emailVerified === "boolean" ? { emailVerified } : {}),
         groups: groupsClaim(claims, options.groupsClaim),
+        ...(picture ? { picture } : {}),
       };
     },
   };

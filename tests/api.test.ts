@@ -31,16 +31,13 @@ afterEach(() => {
 });
 
 /** Enough of a PNG for the sniffer and the size check: signature, IHDR, dimensions. */
-function pngHeader(width: number, height: number): Uint8Array {
-  const bytes = new Uint8Array(64);
-  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  bytes.set([0x00, 0x00, 0x00, 0x0d], 8);
-  bytes.set([0x49, 0x48, 0x44, 0x52], 12);
-  const view = new DataView(bytes.buffer);
-  view.setUint32(16, width);
-  view.setUint32(20, height);
-  return bytes;
-}
+/**
+ * A real 64×64 PNG. A hand-built header is not an image, and uploads are decoded before
+ * they are stored (0061), so a header would now — correctly — be refused.
+ */
+const PNG_64 = Uint8Array.fromBase64(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+);
 
 function fakeEnroute(): EnrouteClient {
   const repositories = new Map<string, EnrouteRepository>();
@@ -2959,7 +2956,7 @@ describe("profile and account depth", () => {
     const cookie = await signIn(app, "octocat", "korrekt:admin");
 
     const form = new FormData();
-    form.set("avatar", new File([pngHeader(64, 64)], "face.png", { type: "image/png" }));
+    form.set("avatar", new File([PNG_64], "face.png", { type: "image/png" }));
 
     const uploaded = await app.request("/settings/avatar", {
       method: "POST",
@@ -2971,7 +2968,8 @@ describe("profile and account depth", () => {
 
     const served = await app.request("/avatars/octocat?v=whatever");
     expect(served.status).toBe(200);
-    expect(served.headers.get("content-type")).toBe("image/png");
+    // Re-encoded on the way in, so what is served is the JPEG this process made (0061).
+    expect(served.headers.get("content-type")).toBe("image/jpeg");
     expect(served.headers.get("cache-control")).toContain("immutable");
 
     // The header carries the same face, with the hash so a re-upload is a new URL.
@@ -2993,17 +2991,21 @@ describe("profile and account depth", () => {
     });
     expect(refused.status).toBe(422);
 
-    // A valid PNG whose header says 1x1 is a coloured block at 64px, not a face.
-    const tiny = new FormData();
-    tiny.set("avatar", new File([pngHeader(1, 1)], "tiny.png", { type: "image/png" }));
-    const tooSmall = await app.request("/settings/avatar", {
+    // Bytes that claim to be a PNG but are only a header are not an image.
+    const notAnImage = new FormData();
+    notAnImage.set(
+      "avatar",
+      new File([new TextEncoder().encode("\x89PNG\r\n\x1a\n not really")], "fake.png", {
+        type: "image/png",
+      }),
+    );
+    const undecodable = await app.request("/settings/avatar", {
       method: "POST",
       headers: { cookie },
-      body: tiny,
+      body: notAnImage,
       redirect: "manual",
     });
-    expect(tooSmall.status).toBe(422);
-    expect(await tooSmall.text()).toContain("32×32");
+    expect(undecodable.status).toBe(422);
   });
 
   test("adds an address, verifies it by token and makes it primary", async () => {

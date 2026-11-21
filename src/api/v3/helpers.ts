@@ -30,6 +30,11 @@ export interface ApiDeps {
   /** Serialized merge queue. Absent in API-only tests. */
   mergeQueue?: MergeQueueService;
   /**
+   * Whether a provider picture may be fetched from a private address. Off by default:
+   * the URL comes from an identity claim, not from configuration (0061).
+   */
+  allowPrivateAvatars?: boolean;
+  /**
    * The store's own health, as its server reports it (rqlite's `/status`). Absent in
    * tests and on the JSONL double, which has no cluster to be unhealthy.
    */

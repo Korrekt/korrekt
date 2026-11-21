@@ -32,6 +32,7 @@ import { randomUrlSafe } from "../auth/oidc";
 import { createSealedStore } from "../auth/sealed";
 import { mintToken, verifyToken } from "../enroute/hooks/token";
 import { Layout } from "./layout";
+import { AvatarImageError, fetchProviderAvatar, normaliseAvatar } from "../lib/avatar-image";
 import { generatedAvatar } from "./avatar";
 import { log } from "../lib/logger";
 import {
@@ -91,6 +92,11 @@ import {
   PullFilesPage,
   RepoPage,
   RepoSettingsPage,
+  ApprovalRulesPage,
+  ProposalSettingsPage,
+  type ApprovalRuleDraftInput,
+  type ApprovalRuleRecord,
+  type RequirementRow,
   refPath,
   SecurityPage,
   SettingsProfilePage,
@@ -315,6 +321,51 @@ interface RefJson {
   commit: { sha: string };
   /** Only branches carry this: a protection rule covers the ref. */
   protected?: boolean;
+}
+
+/** `/repos/:key/approval-rules` — one rule set per repository (0033). */
+interface ApprovalRulesJson {
+  floor: number;
+  rules: ApprovalRuleRecord[];
+}
+
+/** `/repos/:key/proposals` — the owner and draft state are the fields `gh` cannot give. */
+interface ProposalsJson {
+  accept_outside_contributions: boolean;
+  quota: { limit: number; used: number; remaining: number };
+  proposals: Array<{
+    number: number;
+    owner: string;
+    branch: string;
+    draft: boolean;
+    state: string;
+  }>;
+}
+
+/** `/pulls/:number/requirements` — the evaluator's list, floor first (0034). */
+interface RequirementJson {
+  key: string;
+  kind: "floor" | "rule" | "count" | "team";
+  mode?: string;
+  label: string;
+  path?: string;
+  need: number;
+  have: number;
+  optional?: boolean;
+  blocking?: boolean;
+  satisfied: boolean;
+  approvers?: Array<{ kind: "user" | "team"; subject: string }>;
+  satisfiedBy?: string[];
+  viewerEligible?: boolean;
+  viewer_can_approve_as?: boolean;
+}
+
+interface RequirementsJson {
+  configured: boolean;
+  satisfied: boolean;
+  message: string;
+  floor: number;
+  requirements: RequirementJson[];
 }
 
 /**
@@ -981,6 +1032,7 @@ export function createWeb(deps: WebDeps): Hono {
     c.header("Set-Cookie", deps.session.cookie(token));
     c.header("Set-Cookie", stateCookie("", 0), { append: true });
     await notePerson(identity.login, identity.name, identity.email);
+    await refillAvatarFromProvider(identity.login, identity.picture);
     await auditWeb(c, deps, {
       action: "session.login",
       claims: { sub: identity.sub, login: identity.login },
@@ -1345,17 +1397,24 @@ export function createWeb(deps: WebDeps): Hono {
     if (!(upload instanceof File)) return { ok: false, message: "Choose an image to upload." };
     if (upload.size > 1024 * 1024) return { ok: false, message: "An avatar must be 1 MiB or smaller." };
 
-    const bytes = new Uint8Array(await upload.arrayBuffer());
-    const kind = sniffImage(bytes);
-    if (!kind) return { ok: false, message: "Avatars must be PNG, JPEG or WebP." };
+    const original = new Uint8Array(await upload.arrayBuffer());
 
-    const size = imageSize(bytes, kind.contentType);
-    if (size && (size.width < 32 || size.height < 32)) {
-      return { ok: false, message: "An avatar must be at least 32×32 pixels." };
+    // 0061: what is stored is an image this process produced — decoded, squared and
+    // re-encoded to an opaque JPEG. Storing the upload would store whatever the uploader
+    // chose (EXIF, animation, a polyglot that is also HTML) and serve it from our origin.
+    let bytes: Uint8Array;
+    try {
+      bytes = await normaliseAvatar(original);
+    } catch (error) {
+      return {
+        ok: false,
+        message: error instanceof AvatarImageError ? error.message : "That image could not be processed.",
+      };
     }
 
+    const contentType = "image/jpeg";
     const hash = new Bun.CryptoHasher("sha256").update(bytes).digest("hex").slice(0, 16);
-    const file = `${owner.replace(/[^a-z0-9._-]/gi, "_")}-${hash}.${kind.extension}`;
+    const file = `${owner.replace(/[^a-z0-9._-]/gi, "_")}-${hash}.jpg`;
     await Bun.write(join(deps.deps.store.avatarDir(), file), bytes);
 
     const existing = await deps.deps.store.avatars.get(owner);
@@ -1365,13 +1424,13 @@ export function createWeb(deps: WebDeps): Hono {
         version: (existing?.version ?? 0) + 1,
         login: owner,
         file,
-        contentType: kind.contentType,
+        contentType,
         hash,
         updatedAt: deps.now(),
       },
       existing?.version ?? 0,
     );
-    return { ok: true, contentType: kind.contentType, bytes: bytes.length };
+    return { ok: true, contentType, bytes: bytes.length };
   }
 
   web.post("/settings/avatar", async (c) => {
@@ -1390,6 +1449,65 @@ export function createWeb(deps: WebDeps): Hono {
     });
     return c.redirect("/settings/profile?status=saved", 303);
   });
+
+  /**
+   * Deleting an avatar is an ordinary preference, not a tombstone: the next SSO sign-in
+   * refills it from the provider (0061), which is why it is not labelled "remove
+   * permanently".
+   */
+  web.post("/settings/avatar/delete", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const existing = await deps.deps.store.avatars.get(login);
+    if (existing) {
+      await deps.deps.store.avatars.delete(login, existing.version);
+      await auditWeb(c, deps, {
+        action: "profile.delete",
+        claims: { sub: login, login },
+        target: login,
+        detail: { kind: "avatar" },
+      });
+    }
+    return c.redirect("/settings/profile?status=removed", 303);
+  });
+
+  /**
+   * "Only if none is set." A person who uploaded a picture or deleted one has made a
+   * decision; a provider that keeps sending its own must not undo it.
+   */
+  async function refillAvatarFromProvider(login: string, picture?: string): Promise<void> {
+    if (!login || !picture) return;
+    const store = deps.deps?.store;
+    if (!store) return;
+    try {
+      if (await store.avatars.has(login)) return;
+      const bytes = await fetchProviderAvatar(picture, {
+        allowPrivate: deps.deps.allowPrivateAvatars === true,
+      });
+      const hash = new Bun.CryptoHasher("sha256").update(bytes).digest("hex").slice(0, 16);
+      const file = `${login.replace(/[^a-z0-9._-]/gi, "_")}-${hash}.jpg`;
+      await Bun.write(join(store.avatarDir(), file), bytes);
+      await store.avatars.put(
+        {
+          id: login,
+          version: 1,
+          login,
+          file,
+          contentType: "image/jpeg",
+          hash,
+          updatedAt: deps.now(),
+        },
+        0,
+      );
+    } catch (error) {
+      // A provider picture is a convenience. A sign-in must not fail because it was
+      // unreachable, unreadable, or pointed somewhere the guard refuses.
+      log.warn("provider avatar skipped", {
+        login,
+        ...(error instanceof Error ? { error: error.message } : {}),
+      });
+    }
+  }
 
   /** A group's avatar is stored under the group key, which is what `/avatars/:key` reads. */
   web.post("/groups/:group/avatar", async (c) => {
@@ -3843,12 +3961,60 @@ export function createWeb(deps: WebDeps): Hono {
         mergeable: boolean;
         mergeable_state: string;
         message: string;
-        requirements?: Array<{ label: string; need: number; have: number; satisfied: boolean }>;
+        requirements?: RequirementJson[];
       }>(c, `/repos/${key}/pulls/${number}/merge`)) ?? {
         mergeable: false,
         mergeable_state: "unknown",
         message: "Unknown",
       };
+    // The evaluator's full answer: what the merge box lists, and which capacities this
+    // viewer may choose in the review form (0034). Legacy protection still answers in the
+    // same envelope, so one shape renders both.
+    const evaluated = await apiJson<RequirementsJson>(
+      c,
+      `/repos/${key}/pulls/${number}/requirements`,
+    );
+    const requirements: RequirementRow[] = (
+      evaluated?.requirements ??
+      status.requirements ??
+      []
+    ).map((requirement) => ({
+      key: String(requirement.key ?? requirement.label),
+      kind:
+        requirement.kind === "floor" || requirement.kind === "count" ? "floor" : "rule",
+      ...(requirement.mode ? { mode: requirement.mode } : {}),
+      label: requirement.label,
+      ...(requirement.path ? { path: requirement.path } : {}),
+      need: requirement.need,
+      have: requirement.have,
+      optional: requirement.optional === true,
+      ...(requirement.blocking !== undefined ? { blocking: requirement.blocking } : {}),
+      satisfied: requirement.satisfied,
+      approvers: requirement.approvers ?? [],
+      satisfiedBy: requirement.satisfiedBy ?? [],
+      viewerCanApproveAs:
+        requirement.viewer_can_approve_as === true ||
+        requirement.viewerEligible === true,
+    }));
+
+    // 0050: the owner is in the branch name; the API lifts it out so this page does not
+    // have to parse a ref, and the draft state it returns is the one the control changes.
+    const proposalBranches =
+      pull.head.ref.startsWith("pr/")
+        ? ((await apiJson<ProposalsJson>(c, `/repos/${key}/proposals`))?.proposals ?? [])
+        : [];
+    const proposalRecord = proposalBranches.find((candidate) => candidate.number === number);
+    const proposalOwner = proposalRecord?.owner ?? pull.head.ref.split("/")[1];
+    const proposal =
+      pull.head.ref.startsWith("pr/") && proposalOwner
+        ? {
+            owner: proposalOwner,
+            draft: proposalRecord?.draft ?? pull.draft,
+            canManage:
+              login !== null &&
+              (login === pull.user?.login || repo.permissions?.push === true),
+          }
+        : null;
     const checks =
       (await apiJson<{
         total_count: number;
@@ -3884,7 +4050,9 @@ export function createWeb(deps: WebDeps): Hono {
         teams={reviewTeams.map((team) => ({ id: `${owner}/${team.slug}`, name: team.name }))}
         mergeable={status.mergeable}
         mergeMessage={status.message}
-        requirements={status.requirements ?? []}
+        requirements={requirements}
+        requirementsConfigured={evaluated?.configured === true}
+        proposal={proposal}
         checks={checks}
         statuses={statuses}
         diff={diff}
@@ -4179,12 +4347,16 @@ export function createWeb(deps: WebDeps): Hono {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const number = c.req.param("number");
     const form = await c.req.parseBody();
+    const capacity = String(form.capacity ?? "").trim();
     await apiCall(c, `/repos/${key}/pulls/${number}/reviews`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         event: String(form.event ?? "COMMENT"),
         body: String(form.body ?? ""),
+        // 0030: the capacity the reviewer chose. Absent means "the API's default", which
+        // is the first unmet requirement they are eligible for.
+        ...(capacity ? { capacity } : {}),
       }),
     });
     return c.redirect(`/${key}/pull/${number}`, 303);
@@ -4263,7 +4435,13 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const section = c.req.param("section") ?? "general";
-    if (!["general", "branches", "webhooks", "danger"].includes(section)) return c.notFound();
+    if (
+      !["general", "branches", "approvals", "proposals", "webhooks", "danger"].includes(
+        section,
+      )
+    ) {
+      return c.notFound();
+    }
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) return c.notFound();
     // Settings is administration, so the tab is not offered to anyone else and the address
@@ -4274,6 +4452,56 @@ export function createWeb(deps: WebDeps): Hono {
         viewer: login ? { login } : null,
       });
     }
+
+    const owner = c.req.param("owner") ?? "";
+    const teams =
+      (await apiJson<Array<{ slug: string; name: string }>>(
+        c,
+        `/orgs/${owner}/teams`,
+      )) ?? [];
+    const teamOptions = teams.map((team) => ({
+      id: `${owner}/${team.slug}`,
+      name: team.name,
+    }));
+
+    if (section === "approvals") {
+      const rules = (await apiJson<ApprovalRulesJson>(
+        c,
+        `/repos/${key}/approval-rules`,
+      )) ?? { floor: 0, rules: [] };
+      return c.render(
+        <ApprovalRulesPage
+          repo={repo}
+          floor={rules.floor}
+          rules={rules.rules}
+          teams={teamOptions}
+          saved={c.req.query("status") === "saved"}
+        />,
+        { title: "Settings", viewer: login ? { login } : null },
+      );
+    }
+
+    if (section === "proposals") {
+      const settings = await apiJson<{ accept_outside_contributions: boolean }>(
+        c,
+        `/repos/${key}/proposals/settings`,
+      );
+      if (!settings) {
+        return fail(c, 500, "The proposal settings could not be read.", {
+          title: "Settings",
+          viewer: login ? { login } : null,
+        });
+      }
+      return c.render(
+        <ProposalSettingsPage
+          repo={repo}
+          acceptOutsideContributions={settings.accept_outside_contributions}
+          saved={c.req.query("status") === "saved"}
+        />,
+        { title: "Settings", viewer: login ? { login } : null },
+      );
+    }
+
     const protections =
       (await apiJson<Array<{
         pattern: string;
@@ -4288,13 +4516,6 @@ export function createWeb(deps: WebDeps): Hono {
     const webhooks =
       (await apiJson<WebhookSummary[]>(c, `/repos/${key}/hooks`)) ?? [];
 
-    const owner = c.req.param("owner") ?? "";
-    const teams =
-      (await apiJson<Array<{ slug: string; name: string }>>(
-        c,
-        `/orgs/${owner}/teams`,
-      )) ?? [];
-
     // A 404 is the API saying "not mirrored", which is a state and not a failure (D44).
     const mirror = await apiJson<MirrorSummary>(c, `/repos/${key}/mirror`);
 
@@ -4303,7 +4524,7 @@ export function createWeb(deps: WebDeps): Hono {
         repo={repo}
         protections={protections}
         webhooks={webhooks}
-        teams={teams.map((team) => ({ id: `${owner}/${team.slug}`, name: team.name }))}
+        teams={teamOptions}
         approvalRules={
           protections.find((rule) => rule.pattern === `refs/heads/${repo.default_branch}`)
             ?.approval_rules ?? []
@@ -4316,6 +4537,222 @@ export function createWeb(deps: WebDeps): Hono {
         viewer: login ? { login } : null,
       },
     );
+  });
+
+  /**
+   * The approval-rule form endpoints. The page lives under `/settings/approvals`, but the
+   * forms post to the API's own path (`/repos/…/approval-rules`) so the browser-facing
+   * name and the API name cannot drift: HTML has no PUT, so this route is the PUT.
+   */
+  function parseApproverText(value: string): Array<{ kind: "user" | "team"; subject: string }> {
+    return value
+      .split(",")
+      .map((token) => token.trim().replace(/^@/, ""))
+      .filter(Boolean)
+      .map((token) =>
+        token.includes("/")
+          ? { kind: "team" as const, subject: token }
+          : { kind: "user" as const, subject: token },
+      );
+  }
+
+  /** The other rules ride along as JSON; a hand-edited value is dropped, not trusted. */
+  function parseCarriedRules(
+    value: unknown,
+  ): Array<{
+    id?: string;
+    pattern: string;
+    mode: string;
+    count: number;
+    optional?: boolean;
+    label?: string;
+    approvers: Array<{ kind: "user" | "team"; subject: string }>;
+  }> {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(String(value ?? "[]"));
+    } catch {
+      return [];
+    }
+    if (!Array.isArray(parsed)) return [];
+    const rules = [];
+    for (const entry of parsed) {
+      if (typeof entry !== "object" || entry === null) continue;
+      const candidate = entry as Record<string, unknown>;
+      const mode = candidate.mode;
+      if (mode !== "path" && mode !== "fallback" && mode !== "exclusive") continue;
+      if (typeof candidate.pattern !== "string") continue;
+      const approvers: Array<{ kind: "user" | "team"; subject: string }> = Array.isArray(
+        candidate.approvers,
+      )
+        ? candidate.approvers.flatMap((approver) => {
+            if (typeof approver !== "object" || approver === null) return [];
+            const item = approver as { kind?: unknown; subject?: unknown };
+            if (item.kind !== "user" && item.kind !== "team") return [];
+            if (typeof item.subject !== "string") return [];
+            const kind: "user" | "team" = item.kind;
+            return [{ kind, subject: item.subject }];
+          })
+        : [];
+      rules.push({
+        ...(typeof candidate.id === "string" ? { id: candidate.id } : {}),
+        pattern: candidate.pattern,
+        mode,
+        count: Number(candidate.count),
+        ...(candidate.optional === true ? { optional: true } : {}),
+        ...(typeof candidate.label === "string" && candidate.label !== ""
+          ? { label: candidate.label }
+          : {}),
+        approvers,
+      });
+    }
+    return rules;
+  }
+
+  /**
+   * Re-render the rules editor with the API's refusal in the form that caused it. The
+   * status is 422 because the rule set was refused, and the typed values are kept.
+   */
+  async function showApprovalRules(
+    c: WebContext,
+    login: string,
+    key: string,
+    refused: {
+      error?: string;
+      errorTarget?: string;
+      draft?: ApprovalRuleDraftInput | null;
+    } = {},
+  ): Promise<Response> {
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+    const rules = (await apiJson<ApprovalRulesJson>(
+      c,
+      `/repos/${key}/approval-rules`,
+    )) ?? { floor: 0, rules: [] };
+    const owner = key.split("/")[0] ?? "";
+    const teams =
+      (await apiJson<Array<{ slug: string; name: string }>>(c, `/orgs/${owner}/teams`)) ?? [];
+    if (refused.error) c.status(422);
+    return c.render(
+      <ApprovalRulesPage
+        repo={repo}
+        floor={rules.floor}
+        rules={rules.rules}
+        teams={teams.map((team) => ({ id: `${owner}/${team.slug}`, name: team.name }))}
+        {...refused}
+      />,
+      { title: "Settings", viewer: { login } },
+    );
+  }
+
+  web.post("/repos/:owner/:repo/approval-rules", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const intent = String(form.intent ?? "add");
+    const floor = Number(form.floor ?? 0) || 0;
+    const carried = parseCarriedRules(form.carried);
+    const editedId = String(form.id ?? "");
+    const changed = {
+      pattern: String(form.pattern ?? "").trim(),
+      mode: String(form.mode ?? "path"),
+      count: Number(form.count ?? 0),
+      optional: form.optional === "1",
+      ...(String(form.label ?? "").trim() ? { label: String(form.label).trim() } : {}),
+      approvers: parseApproverText(String(form.approvers ?? "")),
+    };
+    const rules =
+      intent === "add"
+        ? [...carried, changed]
+        : intent === "save"
+          ? [...carried, { ...(editedId ? { id: editedId } : {}), ...changed }]
+          : carried;
+
+    const answer = await apiAnswer<ApprovalRulesJson>(c, `/repos/${key}/approval-rules`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ floor, rules }),
+    });
+    if (!answer.ok) {
+      // Only a refused rule set belongs in the form. A refusal of the caller, or a forge
+      // that could not answer, is not something the editor can fix by retyping.
+      if (answer.status >= 500 || answer.status === 401 || answer.status === 403) {
+        return fail(
+          c,
+          answer.status,
+          answer.message ?? "The approval rules could not be saved.",
+          { title: "Settings", viewer: { login } },
+        );
+      }
+      return showApprovalRules(c, login, key, {
+        error: answer.message ?? "The approval rules were refused.",
+        errorTarget: intent === "floor" ? "floor" : intent === "save" ? editedId : "add",
+        draft:
+          intent === "add" || intent === "save"
+            ? {
+                intent,
+                ...(intent === "save" ? { id: editedId } : {}),
+                pattern: String(form.pattern ?? ""),
+                mode: String(form.mode ?? "path"),
+                count: String(form.count ?? ""),
+                optional: form.optional === "1",
+                label: String(form.label ?? ""),
+                approvers: String(form.approvers ?? ""),
+              }
+            : null,
+      });
+    }
+    return c.redirect(`/${key}/settings/approvals?status=saved`, 303);
+  });
+
+  /** 0051: the outside-contributions switch, as a form over the same API endpoint. */
+  web.post("/repos/:owner/:repo/proposals/settings", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const answer = await apiAnswer(c, `/repos/${key}/proposals/settings`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        accept_outside_contributions: form.accept_outside_contributions === "1",
+      }),
+    });
+    if (!answer.ok) {
+      return fail(
+        c,
+        answer.status,
+        answer.message ?? "The proposal settings could not be saved.",
+        { title: "Settings", viewer: { login } },
+      );
+    }
+    return c.redirect(`/${key}/settings/proposals?status=saved`, 303);
+  });
+
+  /**
+   * 0054: the author or a maintainer moves a proposal between draft and ready. HTML forms
+   * cannot PATCH, so the browser posts here and this route issues the PATCH the API
+   * declares; the path stays the API's own.
+   */
+  web.post("/repos/:owner/:repo/proposals/:number", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    const answer = await apiAnswer(c, `/repos/${key}/proposals/${number}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ draft: form.draft === "1" }),
+    });
+    if (!answer.ok) {
+      return fail(c, answer.status, answer.message ?? "The draft state could not be changed.", {
+        title: "Proposal",
+        viewer: { login },
+      });
+    }
+    return c.redirect(`/${key}/pull/${number}`, 303);
   });
 
   web.post("/:owner/:repo/settings", async (c) => {
@@ -4873,6 +5310,10 @@ export function createWeb(deps: WebDeps): Hono {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     const branches = (await apiJson<RefJson[]>(c, `/repos/${key}/branches`)) ?? [];
+    // 0050: a proposal is an ordinary branch, so the list has to say which refs belong to
+    // a contributor's proposal rather than letting them read as team branches.
+    const proposals =
+      (await apiJson<ProposalsJson>(c, `/repos/${key}/proposals`))?.proposals ?? [];
 
     if (!repo) return c.notFound();
     return c.render(
@@ -4880,12 +5321,24 @@ export function createWeb(deps: WebDeps): Hono {
         repo={repo}
         kind="branch"
         canWrite={repo.permissions?.push === true}
-        refs={branches.map((branch) => ({
-          name: branch.name,
-          sha: branch.commit.sha,
-          isDefault: branch.name === repo.default_branch,
-          protected: branch.protected === true,
-        }))}
+        refs={branches.map((branch) => {
+          const proposal = proposals.find((candidate) => candidate.branch === branch.name);
+          return {
+            name: branch.name,
+            sha: branch.commit.sha,
+            isDefault: branch.name === repo.default_branch,
+            protected: branch.protected === true,
+            ...(branch.name.startsWith("pr/")
+              ? {
+                  proposal: {
+                    number: proposal?.number ?? 0,
+                    owner: proposal?.owner ?? branch.name.split("/")[1] ?? "unknown",
+                    draft: proposal?.draft ?? true,
+                  },
+                }
+              : {}),
+          };
+        })}
       />,
       { title: "Branches", viewer: login ? { login } : null },
     );

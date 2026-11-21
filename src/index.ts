@@ -138,6 +138,7 @@ const apiDeps: ApiDeps = {
   ...(smtp ? { mailFrom: smtp.from } : {}),
   tokenSecret: config.tokenSecret,
   now,
+  allowPrivateAvatars: config.avatarAllowPrivate,
   isRevoked,
   session,
   webhooks,

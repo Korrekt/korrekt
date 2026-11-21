@@ -85,6 +85,12 @@ export const config = {
     previousSigningKey: process.env.KORREKT_OIDC_SIGNING_KEY_PREVIOUS,
   },
 
+  /**
+   * Allow provider avatar URLs on private addresses. Development only: the compose IdP
+   * is reachable as `idp:3000`, which is exactly what the guard exists to refuse.
+   */
+  avatarAllowPrivate: process.env.KORREKT_AVATAR_ALLOW_PRIVATE === "1",
+
   /** Env-gated development sign-in. Never an implicit fallback (D22). */
   devLogin: process.env.KORREKT_DEV_LOGIN === "1",
 

@@ -1241,6 +1241,8 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 }
 .comment-form h2 { margin-top: 0; font-size: var(--fs-lead); }
 .comment-form textarea { min-height: 10rem; margin-bottom: 0.75rem; }
+/* The capacity choice is a field like any other: label above, control below. */
+.comment-form label { display: grid; gap: 0.25rem; margin-bottom: 0.75rem; font-weight: 700; }
 .comment-form .button { width: 100%; }
 .issue-sidebar .stack { margin-bottom: 0.5rem; }
 .review-state {
@@ -1712,8 +1714,14 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .requirement-list { display: grid; gap: 0.25rem; margin: 0 0 0.75rem; padding: 0; list-style: none; }
 .requirement { display: flex; align-items: flex-start; gap: 0.5rem; font-size: var(--fs-body); }
 .requirement.met { color: var(--success); }
+/* The badge sits after the requirement's name, not against it. */
+.requirement .pill { margin-left: 0.5rem; }
 .approval-row { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 0.75rem; align-items: end; }
 .approval-row label { display: grid; gap: 0.25rem; font-weight: 700; }
+
+/* A rule is edited in place, so the form owns its row: without this the fields shrink to
+   the widest label and the row reads as a caption beside a control. */
+.simple-list .rule-editor { flex: 1; min-width: 0; }
 
 /* Groups and teams */
 

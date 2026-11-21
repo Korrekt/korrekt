@@ -2239,6 +2239,8 @@ export interface RefRow {
   isDefault?: boolean;
   /** A protection rule covers this ref; the delete page says what that means for it. */
   protected?: boolean;
+  /** A `pr/<owner>/…` branch, with the pull request it belongs to (0050, 0054). */
+  proposal?: { number: number; owner: string; draft: boolean };
 }
 
 /**
@@ -2256,6 +2258,59 @@ export function RefsPage(props: {
   const area = props.kind === "branch" ? "branches" : "tags";
   const noun = props.kind === "branch" ? "branch" : "tag";
   const defaultBranch = props.repo.default_branch ?? "main";
+  // 0050: proposal branches are ordinary refs under `pr/<owner>/…`, so the list has to
+  // separate them or they read as branches the write team made.
+  const proposalRefs =
+    props.kind === "branch" ? props.refs.filter((ref) => ref.name.startsWith("pr/")) : [];
+  const otherRefs = props.refs.filter((ref) => !proposalRefs.includes(ref));
+
+  const row = (ref: RefRow) => (
+    <li>
+      <div>
+        <a href={`${base}/tree/${refPath(ref.name)}`}>{ref.name}</a>
+        {ref.isDefault ? <span class="pill ref-default">Default</span> : null}
+        {ref.protected ? <span class="pill ref-protected">Protected</span> : null}
+        {ref.proposal ? (
+          <>
+            {ref.proposal.number > 0 ? (
+              <span class="pill">{ref.proposal.draft ? "Draft" : "Ready"}</span>
+            ) : null}
+            <span class="muted">owned by @{ref.proposal.owner}</span>
+          </>
+        ) : null}
+        <div class="muted">
+          <code>{ref.sha.slice(0, 7)}</code>
+        </div>
+      </div>
+      <div class="ref-actions">
+        {ref.proposal ? (
+          ref.proposal.number > 0 ? (
+            <a class="button small" href={`${base}/pull/${ref.proposal.number}`}>
+              Pull request #{ref.proposal.number}
+            </a>
+          ) : (
+            <span class="muted">no open pull request</span>
+          )
+        ) : null}
+        {props.kind === "branch" && !ref.isDefault ? (
+          <a
+            class="button small"
+            href={`${base}/compare/${refPath(defaultBranch)}...${refPath(ref.name)}`}
+          >
+            Compare
+          </a>
+        ) : null}
+        {props.canWrite && !ref.isDefault ? (
+          <a
+            class="button small danger"
+            href={`${base}/${area}/${refPath(ref.name)}/delete`}
+          >
+            Delete
+          </a>
+        ) : null}
+      </div>
+    </li>
+  );
 
   return (
     <>
@@ -2275,41 +2330,26 @@ export function RefsPage(props: {
           : "A tag is a fixed name for a commit. Deleting one leaves the commit — and any " +
             "release pointing at it — untouched."}
       </p>
-      {props.refs.length === 0 ? (
-        <Empty>Nothing here yet.</Empty>
+      {proposalRefs.length > 0 ? (
+        <>
+          <h2>Proposal branches</h2>
+          <p class="muted">
+            Branches under <code>pr/</code> come from contributors outside the write team.
+            Each one belongs to one account and one pull request, and is an ordinary branch
+            otherwise: fetch and check it out like any other.
+          </p>
+          <ul class="simple-list">{proposalRefs.map(row)}</ul>
+        </>
+      ) : null}
+      {otherRefs.length === 0 ? (
+        proposalRefs.length > 0 ? null : <Empty>Nothing here yet.</Empty>
+      ) : proposalRefs.length > 0 ? (
+        <>
+          <h2>{props.kind === "branch" ? "Other branches" : "Tags"}</h2>
+          <ul class="simple-list">{otherRefs.map(row)}</ul>
+        </>
       ) : (
-        <ul class="simple-list">
-          {props.refs.map((ref) => (
-            <li>
-              <div>
-                <a href={`${base}/tree/${refPath(ref.name)}`}>{ref.name}</a>
-                {ref.isDefault ? <span class="pill ref-default">Default</span> : null}
-                {ref.protected ? <span class="pill ref-protected">Protected</span> : null}
-                <div class="muted">
-                  <code>{ref.sha.slice(0, 7)}</code>
-                </div>
-              </div>
-              <div class="ref-actions">
-                {props.kind === "branch" && !ref.isDefault ? (
-                  <a
-                    class="button small"
-                    href={`${base}/compare/${refPath(defaultBranch)}...${refPath(ref.name)}`}
-                  >
-                    Compare
-                  </a>
-                ) : null}
-                {props.canWrite && !ref.isDefault ? (
-                  <a
-                    class="button small danger"
-                    href={`${base}/${area}/${refPath(ref.name)}/delete`}
-                  >
-                    Delete
-                  </a>
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <ul class="simple-list">{otherRefs.map(row)}</ul>
       )}
     </>
   );
@@ -3580,6 +3620,102 @@ export function NewPullPage(props: {
   );
 }
 
+/**
+ * One requirement of a pull request, as `/pulls/:number/requirements` states it (0034).
+ *
+ * `viewerCanApproveAs` is the API's answer to "may this session choose this capacity":
+ * the merge box shows every requirement, but only an eligible one can be picked in the
+ * "Approving as" selector (0030).
+ */
+export interface RequirementRow {
+  /** `floor` or `rule:<id>`: the value a review carries as its capacity. */
+  key: string;
+  kind: "floor" | "rule";
+  mode?: string;
+  label: string;
+  path?: string;
+  need: number;
+  have: number;
+  optional: boolean;
+  blocking?: boolean;
+  satisfied: boolean;
+  approvers?: Array<{ kind: "user" | "team"; subject: string }>;
+  satisfiedBy?: string[];
+  viewerCanApproveAs?: boolean;
+}
+
+/** Who a requirement accepts an approval from, in words a reader can act on. */
+function requirementAudience(
+  requirement: RequirementRow,
+  teams?: Array<{ id: string; name: string }>,
+): string {
+  const approvers = requirement.approvers ?? [];
+  if (approvers.length === 0) return "any signed-in reviewer";
+  return approvers
+    .map((approver) => {
+      if (approver.kind !== "team") return `@${approver.subject}`;
+      // The rule stores a team id; the page has the roster's names from the same API.
+      const name = teams?.find((team) => team.id === approver.subject)?.name;
+      return `the ${name ?? approver.subject} team`;
+    })
+    .join(", ");
+}
+
+function RequirementList(props: {
+  requirements: RequirementRow[];
+  teams?: Array<{ id: string; name: string }>;
+}) {
+  if (props.requirements.length === 0) return null;
+  return (
+    <ul class="requirement-list">
+      {props.requirements.map((requirement) => (
+        <li class={requirement.satisfied ? "requirement met" : "requirement"}>
+          <span class="visually-hidden">
+            {requirement.satisfied
+              ? "met: "
+              : requirement.optional
+                ? "optional, not met: "
+                : "not met: "}
+          </span>
+          <span aria-hidden="true">{requirement.satisfied ? "✓" : "○"}</span>
+          <div>
+            <div>
+              {requirement.label}
+              {requirement.path ? (
+                <>
+                  {" "}
+                  <code>{requirement.path}</code>
+                </>
+              ) : null}
+              {requirement.optional ? <span class="pill">Optional</span> : null}
+              {!requirement.satisfied ? <span class="pill">Unmet</span> : null}
+            </div>
+            <div class="muted">
+              {requirement.satisfied
+                ? `${requirement.have} of ${requirement.need} approving ${
+                    requirement.need === 1 ? "review" : "reviews"
+                  }`
+                : `${requirement.have} of ${requirement.need} approving ${
+                    requirement.need === 1 ? "review" : "reviews"
+                  }${requirement.optional ? " — does not block" : ""}`}
+            </div>
+            <div class="muted">
+              {(requirement.approvers ?? []).length > 0 || requirement.kind === "floor"
+                ? `Can approve: ${requirementAudience(requirement, props.teams)}`
+                : null}
+            </div>
+            <div class="muted">
+              {(requirement.satisfiedBy ?? []).length > 0
+                ? `Counted: ${(requirement.satisfiedBy ?? []).map((login) => `@${login}`).join(", ")}`
+                : "Counted: nobody yet"}
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function PullPage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
   pull: PullSummary & { body: string; merged_by?: { login: string } | null; merge_commit_sha?: string | null };
@@ -3605,7 +3741,11 @@ export function PullPage(props: {
   teams?: Array<{ id: string; name: string }>;
   mergeable: boolean;
   mergeMessage: string;
-  requirements?: Array<{ label: string; need: number; have: number; satisfied: boolean }>;
+  requirements?: RequirementRow[];
+  /** Whether the per-path rule set answered, rather than legacy branch protection. */
+  requirementsConfigured?: boolean;
+  /** The proposal this pull request came from, when its head is `pr/<owner>/…` (0050). */
+  proposal?: { owner: string; draft: boolean; canManage: boolean } | null;
   checks?: Array<{
     name: string;
     status: string;
@@ -3646,6 +3786,30 @@ export function PullPage(props: {
     })),
   ];
   const merged = props.pull.state === "merged";
+  /**
+   * The capacities this viewer may choose between (0030). The floor is shown in the merge
+   * box but is not a choice: a review that satisfies a rule counts toward the floor as
+   * well (0036), so picking it changes nothing.
+   */
+  const capacities =
+    props.requirementsConfigured === true
+      ? (props.requirements ?? []).filter(
+          (requirement) =>
+            requirement.kind !== "floor" && requirement.viewerCanApproveAs === true,
+        )
+      : [];
+  /**
+   * A requirement's label is derived, and two rules for one approver on one path derive
+   * the same words (0031). The key is still distinct, so the choice works; the path is
+   * what makes the two options tell apart for the person choosing.
+   */
+  const capacityLabel = (capacity: RequirementRow): string => {
+    const repeated =
+      capacities.filter((other) => other.label === capacity.label).length > 1;
+    return repeated && capacity.path
+      ? `${capacity.label} (${capacity.path})`
+      : capacity.label;
+  };
 
   return (
     <>
@@ -3654,6 +3818,7 @@ export function PullPage(props: {
         <h1>
           {props.pull.title} <span class="muted">#{props.pull.number}</span>
         </h1>
+        {props.pull.draft ? <span class="pill">Draft</span> : null}
         <span class={merged ? "state-pill merged" : open ? "state-pill open" : "state-pill closed"}>
           {merged ? "Merged" : open ? "Open" : "Closed"}
         </span>
@@ -3747,35 +3912,85 @@ export function PullPage(props: {
                 placeholder="Explain your review"
                 aria-label="Review"
               />
+              {capacities.length > 0 ? (
+                <>
+                  {capacities.length > 1 ? (
+                    <label>
+                      Approving as
+                      <select name="capacity">
+                        {capacities.map((capacity) => (
+                          <option value={capacity.key}>{capacityLabel(capacity)}</option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <input type="hidden" name="capacity" value={capacities[0]?.key} />
+                  )}
+                  <p class="hint">
+                    One approval answers one requirement (0030). The approval still counts
+                    toward the floor.
+                  </p>
+                </>
+              ) : null}
               <div class="button-row">
                 <button class="button" name="event" value="COMMENT" type="submit">
                   Comment
                 </button>
-                {props.viewer !== props.pull.user?.login ? (
-                  <>
-                    <button class="button primary" name="event" value="APPROVE" type="submit">
-                      Approve
-                    </button>
-                    <button
-                      class="button danger"
-                      name="event"
-                      value="REQUEST_CHANGES"
-                      type="submit"
-                    >
-                      Request changes
-                    </button>
-                  </>
-                ) : (
-                  <p class="muted">
-                    You opened this pull request, so your approval would not count.
-                  </p>
-                )}
+                <button class="button primary" name="event" value="APPROVE" type="submit">
+                  Approve
+                </button>
+                <button
+                  class="button danger"
+                  name="event"
+                  value="REQUEST_CHANGES"
+                  type="submit"
+                >
+                  Request changes
+                </button>
               </div>
+              {/* 0035: authorship is not a review gate, so the author may approve too. */}
+              {props.viewer === props.pull.user?.login ? (
+                <p class="muted">Your own approval counts like anyone else's.</p>
+              ) : null}
             </form>
           ) : null}
         </div>
 
         <aside class="issue-sidebar">
+          {props.proposal ? (
+            <section>
+              <h2>Proposal</h2>
+              <ul class="plain reviewer-list">
+                <li>
+                  <Avatar login={props.proposal.owner} />
+                  <a href={`/users/${props.proposal.owner}`}>@{props.proposal.owner}</a>
+                  <span class="muted">owns {props.pull.head.ref}</span>
+                </li>
+              </ul>
+              <p class="muted">
+                A proposal is one branch and one pull request (0054).{" "}
+                {props.proposal.draft
+                  ? "A draft asks nobody for review until it is ready."
+                  : "Ready for review: the approvers of its requirements are asked to look."}
+              </p>
+              {props.proposal.canManage && open ? (
+                <form
+                  method="post"
+                  action={`/repos/${props.repo.full_name}/proposals/${props.pull.number}`}
+                >
+                  <input
+                    type="hidden"
+                    name="draft"
+                    value={props.proposal.draft ? "0" : "1"}
+                  />
+                  <button class="button" type="submit">
+                    {props.proposal.draft ? "Mark ready for review" : "Convert to draft"}
+                  </button>
+                </form>
+              ) : null}
+            </section>
+          ) : null}
+
           <h2>Reviewers</h2>
           {(props.reviewers ?? []).length === 0 && (props.reviewerTeams ?? []).length === 0 ? (
             <p class="muted">No reviews requested yet.</p>
@@ -3866,24 +4081,7 @@ export function PullPage(props: {
               <p class={props.mergeable ? "merge-ready" : "merge-blocked"}>
                 {props.mergeMessage}
               </p>
-              {props.requirements && props.requirements.length > 0 ? (
-                <ul class="requirement-list">
-                  {props.requirements.map((requirement) => (
-                    <li class={requirement.satisfied ? "requirement met" : "requirement"}>
-                      <span class="visually-hidden">
-                        {requirement.satisfied ? "met: " : "not met: "}
-                      </span>
-                      <span aria-hidden="true">{requirement.satisfied ? "✓" : "○"}</span>
-                      <span>
-                        {requirement.label}
-                        {requirement.satisfied
-                          ? " — met"
-                          : ` — ${requirement.have} of ${requirement.need}`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
+              <RequirementList requirements={props.requirements ?? []} teams={props.teams} />
               {props.queue ? (
                 <div class="merge-queue-state">
                   <p class="muted">
@@ -4241,12 +4439,7 @@ export function RepoSettingsPage(props: {
         title="Settings"
         description="How this repository behaves: what it says about itself, who may push, and what it tells other systems."
         active={props.section}
-        items={[
-          { key: "general", label: "General", href: `${base}/settings/general` },
-          { key: "branches", label: "Branches", href: `${base}/settings/branches` },
-          { key: "webhooks", label: "Webhooks", href: `${base}/settings/webhooks` },
-          { key: "danger", label: "Danger zone", href: `${base}/settings/danger` },
-        ]}
+        items={repoSettingsItems(base)}
       >
         {props.section === "general" ? (
 
@@ -6506,6 +6699,368 @@ export function DashboardPage(props: {
         </table>
         </div>
       )}
+    </>
+  );
+}
+
+/**
+ * The one settings rail, so a section added to one page is offered on every page. The
+ * order follows the question a person arrives with: what this repository is, who may
+ * write, what a merge needs, who may propose, what it tells other systems.
+ */
+export function repoSettingsItems(base: string): SettingsNavItem[] {
+  return [
+    { key: "general", label: "General", href: `${base}/settings/general` },
+    { key: "branches", label: "Branches", href: `${base}/settings/branches` },
+    { key: "approvals", label: "Approval rules", href: `${base}/settings/approvals` },
+    { key: "proposals", label: "Proposals", href: `${base}/settings/proposals` },
+    { key: "webhooks", label: "Webhooks", href: `${base}/settings/webhooks` },
+    { key: "danger", label: "Danger zone", href: `${base}/settings/danger` },
+  ];
+}
+
+export interface ApprovalRuleRecord {
+  id: string;
+  pattern: string;
+  mode: string;
+  count: number;
+  optional: boolean;
+  label?: string;
+  approvers: Array<{ kind: "user" | "team"; subject: string }>;
+}
+
+/** What a refused form comes back with, so the person does not retype the rule. */
+export interface ApprovalRuleDraftInput {
+  intent: "add" | "save";
+  id?: string;
+  pattern: string;
+  mode: string;
+  count: string;
+  optional: boolean;
+  label: string;
+  approvers: string;
+}
+
+function approverText(approvers: ApprovalRuleRecord["approvers"]): string {
+  return approvers
+    .map((approver) => (approver.kind === "team" ? approver.subject : `@${approver.subject}`))
+    .join(", ");
+}
+
+/**
+ * Every other rule travels with a form as values, because the API replaces the whole set
+ * in one write (0032): editing one rule means re-stating the rest, including the floor.
+ */
+function carriedRules(rules: ApprovalRuleRecord[], excludeId?: string): string {
+  return JSON.stringify(
+    rules
+      .filter((rule) => rule.id !== excludeId)
+      .map((rule) => ({
+        id: rule.id,
+        pattern: rule.pattern,
+        mode: rule.mode,
+        count: rule.count,
+        optional: rule.optional,
+        ...(rule.label ? { label: rule.label } : {}),
+        approvers: rule.approvers,
+      })),
+  );
+}
+
+const RULE_MODES: Array<{ value: string; label: string; hint: string }> = [
+  { value: "path", label: "Path", hint: "Applies to every changed file the pattern matches." },
+  {
+    value: "fallback",
+    label: "Fallback",
+    hint: "Applies only when no path rule matches the changed files.",
+  },
+  {
+    value: "exclusive",
+    label: "Exclusive",
+    hint: "Claims a directory: broader rules stop at it. End the pattern with /** or /.",
+  },
+];
+
+/**
+ * Approval rules as settings (0032, 0033).
+ *
+ * Each rule is a form of its own: the API validates the set on write and refuses with a
+ * sentence, so a save either replaces everything or changes nothing. A refusal is shown
+ * inside the form that caused it, in the API's words, with the typed values kept.
+ */
+export function ApprovalRulesPage(props: {
+  repo: RepoSummary & { full_name: string };
+  floor: number;
+  rules: ApprovalRuleRecord[];
+  teams?: Array<{ id: string; name: string }>;
+  saved?: boolean;
+  error?: string;
+  /** `add`, `floor`, or the id of the rule form that was refused. */
+  errorTarget?: string;
+  draft?: ApprovalRuleDraftInput | null;
+}) {
+  const base = `/${props.repo.full_name}`;
+  const action = `/repos/${props.repo.full_name}/approval-rules`;
+  const draft = props.draft ?? null;
+  const addDraft = draft?.intent === "add" ? draft : null;
+  const target = props.errorTarget ?? (props.error ? "add" : undefined);
+  const errorFor = (key: string) =>
+    props.error && target === key ? (
+      <p class="flash error" role="alert">
+        {props.error}
+      </p>
+    ) : null;
+
+  const fields = (value: {
+    pattern: string;
+    mode: string;
+    count: string;
+    optional: boolean;
+    label: string;
+    approvers: string;
+  }) => (
+    <>
+      <div class="field-row">
+        <label>
+          Path pattern
+          <input
+            name="pattern"
+            value={value.pattern}
+            required
+            autocomplete="off"
+            placeholder="src/**"
+          />
+        </label>
+        <label>
+          Applies to
+          <select name="mode">
+            {RULE_MODES.map((mode) => (
+              <option value={mode.value} selected={mode.value === value.mode}>
+                {mode.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div class="field-row">
+        <label>
+          Approvals needed
+          <input name="count" type="number" min="1" max="10" value={value.count} required />
+        </label>
+        <label>
+          Label
+          <input
+            name="label"
+            value={value.label}
+            autocomplete="off"
+            placeholder="Derived from the approvers when empty"
+          />
+        </label>
+      </div>
+      <label>
+        Approvers
+        <input
+          name="approvers"
+          value={value.approvers}
+          autocomplete="off"
+          list="approval-teams"
+          placeholder="@dana, acme/frontend"
+        />
+        <span class="hint">
+          Comma separated. A login with no slash is a person; <code>group/team</code> names
+          a team. Any user or team may approve, with or without write access (0029).
+        </span>
+      </label>
+      <label class="check">
+        <input type="checkbox" name="optional" value="1" checked={value.optional} />
+        Optional — the approvers are asked, but the rule never blocks a merge
+      </label>
+    </>
+  );
+
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="settings" />
+      <SettingsLayout
+        title="Settings"
+        description="How this repository behaves: what it says about itself, who may push, and what it tells other systems."
+        active="approvals"
+        items={repoSettingsItems(base)}
+      >
+        <section class="settings-section">
+          <h2>Approval rules</h2>
+          {props.teams && props.teams.length > 0 ? (
+            // One list for every approver field: a team id is `group/slug`, which nobody
+            // types correctly from memory.
+            <datalist id="approval-teams">
+              {props.teams.map((team) => (
+                <option value={team.id}>{team.name}</option>
+              ))}
+            </datalist>
+          ) : null}
+          {props.saved ? <StatusMessage>Approval rules saved.</StatusMessage> : null}
+          <p class="muted">
+            One rule set governs every protected branch (0033). Rules stack from broad to
+            specific, and a rule marked exclusive stops broader rules for the paths it
+            claims. Every write is validated and audited; a rule that could never be
+            satisfied cannot be saved.
+          </p>
+
+          <h3>Floor</h3>
+          <form method="post" action={action} class="stack compact rule-editor">
+            <input type="hidden" name="carried" value={carriedRules(props.rules)} />
+            {errorFor("floor")}
+            <label>
+              Approvals required on every pull request
+              <input name="floor" type="number" min="0" max="10" value={props.floor} />
+              <span class="hint">
+                Counts distinct people across the pull request. An approval that satisfies a
+                path rule counts here too, so the floor is not an extra pool (0036).
+              </span>
+            </label>
+            <div class="button-row">
+              <button class="button primary" type="submit" name="intent" value="floor">
+                Save floor
+              </button>
+            </div>
+          </form>
+
+          <h3>Rules</h3>
+          {props.rules.length === 0 ? (
+            <p class="muted">
+              No path rules yet. Every pull request is governed by the floor above.
+            </p>
+          ) : (
+            <ul class="simple-list">
+              {props.rules.map((rule) => {
+                const edit = draft?.intent === "save" && draft.id === rule.id ? draft : null;
+                const mode = RULE_MODES.find((candidate) => candidate.value === rule.mode);
+                return (
+                  <li>
+                    <form method="post" action={action} class="stack compact rule-editor">
+                      <input
+                        type="hidden"
+                        name="carried"
+                        value={carriedRules(props.rules, rule.id)}
+                      />
+                      <input type="hidden" name="floor" value={props.floor} />
+                      <input type="hidden" name="id" value={rule.id} />
+                      <div class="muted">
+                        <code>{rule.pattern}</code> · {mode?.label ?? rule.mode}
+                      </div>
+                      {errorFor(rule.id)}
+                      {fields(
+                        edit ?? {
+                          pattern: rule.pattern,
+                          mode: rule.mode,
+                          count: String(rule.count),
+                          optional: rule.optional,
+                          label: rule.label ?? "",
+                          approvers: approverText(rule.approvers),
+                        },
+                      )}
+                      <div class="button-row">
+                        <button class="button primary" type="submit" name="intent" value="save">
+                          Save rule
+                        </button>
+                        <button
+                          class="button danger"
+                          type="submit"
+                          name="intent"
+                          value="delete"
+                          formnovalidate
+                        >
+                          Delete rule
+                        </button>
+                      </div>
+                    </form>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <h3>Add a rule</h3>
+          <form method="post" action={action} class="stack compact rule-editor">
+            <input type="hidden" name="carried" value={carriedRules(props.rules)} />
+            <input type="hidden" name="floor" value={props.floor} />
+            {errorFor("add")}
+            {fields(
+              addDraft ?? {
+                pattern: "",
+                mode: "path",
+                count: "1",
+                optional: false,
+                label: "",
+                approvers: "",
+              },
+            )}
+            <div class="button-row">
+              <button class="button primary" type="submit" name="intent" value="add">
+                Add rule
+              </button>
+            </div>
+          </form>
+        </section>
+      </SettingsLayout>
+    </>
+  );
+}
+
+/**
+ * The outside-contributions switch (0051, 0052). Turning it off stops new proposal
+ * branches and leaves the existing ones alone, which is why the copy says so.
+ */
+export function ProposalSettingsPage(props: {
+  repo: RepoSummary & { full_name: string };
+  acceptOutsideContributions: boolean;
+  saved?: boolean;
+}) {
+  const base = `/${props.repo.full_name}`;
+  return (
+    <>
+      <RepoHeader repo={props.repo} active="settings" />
+      <SettingsLayout
+        title="Settings"
+        description="How this repository behaves: what it says about itself, who may push, and what it tells other systems."
+        active="proposals"
+        items={repoSettingsItems(base)}
+      >
+        <section class="settings-section">
+          <h2>Outside contributions</h2>
+          {props.saved ? <StatusMessage>Proposal settings saved.</StatusMessage> : null}
+          <p class="muted">
+            A proposal is a branch under <code>pr/&lt;account&gt;/…</code> belonging to one
+            pull request (0050). This switch decides whether people who can read this
+            repository but hold no write access may create one.
+          </p>
+          <form
+            method="post"
+            action={`/repos/${props.repo.full_name}/proposals/settings`}
+            class="stack"
+          >
+            <label class="check">
+              <input
+                type="checkbox"
+                name="accept_outside_contributions"
+                value="1"
+                checked={props.acceptOutsideContributions}
+              />
+              Accept proposals from readers without write access
+            </label>
+            <p class="hint">
+              On by default (0052). Turning it off does not delete existing proposal
+              branches; it stops new ones. A private repository's readers are the people it
+              was granted to, so "on" is not an invitation to strangers there.
+            </p>
+            <div class="button-row">
+              <button class="button primary" type="submit">
+                Save proposal settings
+              </button>
+            </div>
+          </form>
+        </section>
+      </SettingsLayout>
     </>
   );
 }
