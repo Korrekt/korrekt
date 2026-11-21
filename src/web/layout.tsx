@@ -184,6 +184,7 @@ export function Layout(props: {
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#000000" />
         <title>{title}</title>
+        <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
         <link rel="stylesheet" href="/assets/app.css?v=81" />
       </head>
       <body class={props.bare ? "auth-body" : undefined}>

@@ -628,6 +628,16 @@ describe("repository routes", () => {
     expect(html).toContain("README.md");
   });
 
+  test("the favicon is served and linked", async () => {
+    const { app } = fixture();
+    const icon = await app.request("/assets/favicon.svg");
+    expect(icon.status).toBe(200);
+    expect(icon.headers.get("content-type")).toBe("image/svg+xml");
+    expect(await icon.text()).toContain("#ffe629");
+    const home = await (await app.request("/")).text();
+    expect(home).toContain('rel="icon" href="/assets/favicon.svg"');
+  });
+
   test("every page carries the command palette", async () => {
     const { app } = fixture();
     const home = await app.request("/");

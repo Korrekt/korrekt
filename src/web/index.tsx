@@ -1852,6 +1852,18 @@ export function createWeb(deps: WebDeps): Hono {
     });
   });
 
+  // The mark from the sign-in, at 32px. One file, no icon font, no sprite.
+  web.get("/assets/favicon.svg", async () => {
+    const svg = await Bun.file(new URL("./public/favicon.svg", import.meta.url)).text();
+    return new Response(svg, {
+      headers: {
+        "content-type": "image/svg+xml",
+        // Bundled at build time, so the bytes behind the URL change only with a deploy.
+        "cache-control": "public, max-age=86400",
+      },
+    });
+  });
+
   web.get("/assets/app.css", async () => {
     const css = await Bun.file(new URL("./public/app.css", import.meta.url)).text();
     return new Response(css, {
