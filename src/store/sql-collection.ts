@@ -1,0 +1,449 @@
+/**
+ * Collections over the SQL store (0007).
+ *
+ * `Collection` in types.ts is synchronous because it fronts an in-memory projection.
+ * The SQL store has no projection — a replica holds no unique state — so every method
+ * here answers a promise. The *semantics* are the ones `JsonlCollection` enforced:
+ * compare-and-set on an expected version, a record's version must strictly increase,
+ * a duplicate insert is a conflict and a missing delete is not found.
+ *
+ * Atomicity comes from `SqlDriver.batch`, which rqlite runs as one transaction, so a
+ * record and its search row cannot disagree (0023).
+ */
+
+import { ConflictError, CorruptStoreError, NotFoundError } from "./jsonl";
+import type { SqlDriver, SqlStatement, SqlValue } from "./sql";
+import type { AuditAction, AuditRecord, Versioned } from "./types";
+
+/** The async counterpart of `Collection<T>` in types.ts. */
+export interface AsyncCollection<T extends Versioned> {
+  get(id: string): Promise<T | undefined>;
+  list(): Promise<T[]>;
+  /** `expectedVersion` 0 means "must not exist"; undefined means "no check". */
+  put(record: T, expectedVersion?: number): Promise<T>;
+  delete(id: string, expectedVersion?: number): Promise<void>;
+  nextVersion(id: string): Promise<number>;
+  has(id: string): Promise<boolean>;
+  size(): Promise<number>;
+}
+
+export interface SearchDocument {
+  title: string;
+  body: string;
+}
+
+export interface SqlCollectionOptions<T extends Versioned> {
+  driver: SqlDriver;
+  kind: string;
+  /** `''` for deployment-wide records, the repository key for RepoStore collections. */
+  scope: string;
+  now: () => number;
+  /**
+   * Set only for kinds FTS5 indexes (0023). Returning `undefined` removes a stale row,
+   * so a record that stops being searchable does not linger in the index.
+   */
+  search?: (record: T) => SearchDocument | undefined;
+}
+
+interface RecordRow {
+  id: string;
+  version: number;
+  doc: string;
+  created_at: number;
+  updated_at: number;
+}
+
+function time(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : undefined;
+}
+
+/**
+ * A record's own timestamps win; records that carry none (labels, notifications written
+ * by older code) fall back to the write time, so `list()` still has an order.
+ */
+function stamps(record: Versioned, now: number): { createdAt: number; updatedAt: number } {
+  const fields = record as Versioned & {
+    at?: number;
+    createdAt?: number;
+    updatedAt?: number;
+    enqueuedAt?: number;
+    submittedAt?: number;
+  };
+  const createdAt =
+    time(fields.createdAt) ??
+    time(fields.enqueuedAt) ??
+    time(fields.at) ??
+    time(fields.submittedAt) ??
+    now;
+  const updatedAt =
+    time(fields.updatedAt) ??
+    time(fields.at) ??
+    time(fields.submittedAt) ??
+    createdAt;
+  return { createdAt, updatedAt };
+}
+
+/** A UNIQUE failure means another writer inserted the row between our read and our write. */
+function conflict(error: unknown, id: string): Error {
+  if (error instanceof ConflictError) return error;
+  const message = error instanceof Error ? error.message : String(error);
+  if (/UNIQUE constraint failed/i.test(message)) {
+    return new ConflictError(`${id} already exists`);
+  }
+  return error instanceof Error ? error : new Error(message);
+}
+
+export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
+  readonly #driver: SqlDriver;
+  readonly #kind: string;
+  readonly #scope: string;
+  readonly #now: () => number;
+  readonly #search: ((record: T) => SearchDocument | undefined) | undefined;
+
+  constructor(options: SqlCollectionOptions<T>) {
+    this.#driver = options.driver;
+    this.#kind = options.kind;
+    this.#scope = options.scope;
+    this.#now = options.now;
+    this.#search = options.search;
+  }
+
+  async #row(id: string): Promise<RecordRow | undefined> {
+    const rows = await this.#driver.query<RecordRow>(
+      `SELECT id, version, doc, created_at, updated_at
+         FROM records
+        WHERE kind = ? AND scope = ? AND id = ?`,
+      [this.#kind, this.#scope, id],
+    );
+    return rows[0];
+  }
+
+  #decode(row: RecordRow, id: string): T {
+    try {
+      return JSON.parse(row.doc) as T;
+    } catch (failure) {
+      throw new CorruptStoreError(
+        `${this.#kind}/${this.#scope}/${id}: ${(failure as Error).message}`,
+      );
+    }
+  }
+
+  async get(id: string): Promise<T | undefined> {
+    const row = await this.#row(id);
+    return row ? this.#decode(row, id) : undefined;
+  }
+
+  async has(id: string): Promise<boolean> {
+    const rows = await this.#driver.query<{ one: number }>(
+      `SELECT 1 AS one FROM records
+        WHERE kind = ? AND scope = ? AND id = ? LIMIT 1`,
+      [this.#kind, this.#scope, id],
+    );
+    return rows.length > 0;
+  }
+
+  /** Oldest first, with the id as a stable tiebreak when two writes share a timestamp. */
+  async list(): Promise<T[]> {
+    const rows = await this.#driver.query<RecordRow>(
+      `SELECT id, version, doc, created_at, updated_at
+         FROM records
+        WHERE kind = ? AND scope = ?
+        ORDER BY updated_at ASC, id ASC`,
+      [this.#kind, this.#scope],
+      "weak",
+    );
+    return rows.map((row) => this.#decode(row, row.id));
+  }
+
+  async size(): Promise<number> {
+    const rows = await this.#driver.query<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM records WHERE kind = ? AND scope = ?",
+      [this.#kind, this.#scope],
+      "weak",
+    );
+    return Number(rows[0]?.count ?? 0);
+  }
+
+  async nextVersion(id: string): Promise<number> {
+    return ((await this.#row(id))?.version ?? 0) + 1;
+  }
+
+  /** Statements that keep `search` and `search_fts` in step with one record. */
+  #searchStatements(record: T): SqlStatement[] {
+    if (!this.#search) return [];
+
+    const key: SqlParams = [this.#kind, this.#scope, record.id];
+    const removeFts: SqlStatement = {
+      sql: `INSERT INTO search_fts (search_fts, rowid, title, body)
+            SELECT 'delete', rowid, title, body FROM search
+             WHERE kind = ? AND scope = ? AND id = ?`,
+      params: key,
+    };
+    const document = this.#search(record);
+    if (!document) {
+      return [
+        removeFts,
+        {
+          sql: "DELETE FROM search WHERE kind = ? AND scope = ? AND id = ?",
+          params: key,
+        },
+      ];
+    }
+    return [
+      removeFts,
+      {
+        sql: `INSERT INTO search (kind, scope, id, title, body)
+              VALUES (?, ?, ?, ?, ?)
+              ON CONFLICT(kind, scope, id)
+              DO UPDATE SET title = excluded.title, body = excluded.body`,
+        params: [...key, document.title, document.body],
+      },
+      {
+        sql: `INSERT INTO search_fts (rowid, title, body)
+              SELECT rowid, title, body FROM search
+               WHERE kind = ? AND scope = ? AND id = ?`,
+        params: key,
+      },
+    ];
+  }
+
+  async put(record: T, expectedVersion?: number): Promise<T> {
+    const current = await this.#row(record.id);
+
+    if (expectedVersion !== undefined) {
+      if (expectedVersion === 0) {
+        if (current) throw new ConflictError(`${record.id} already exists`);
+      } else if (!current || current.version !== expectedVersion) {
+        throw new ConflictError(
+          `${record.id} is at version ${current?.version ?? 0}, expected ${expectedVersion}`,
+        );
+      }
+    }
+
+    // The JSONL collection refused to go backwards and so does this one: an older
+    // record arriving late must not overwrite a newer one.
+    if (current && record.version <= current.version) {
+      throw new ConflictError(
+        `${record.id} version ${record.version} is not newer than ${current.version}`,
+      );
+    }
+
+    const { createdAt, updatedAt } = stamps(record, this.#now());
+    const statements: SqlStatement[] = current
+      ? [
+          {
+            sql: `UPDATE records SET version = ?, doc = ?, updated_at = ?
+                   WHERE kind = ? AND scope = ? AND id = ? AND version = ?`,
+            params: [
+              record.version,
+              JSON.stringify(record),
+              updatedAt,
+              this.#kind,
+              this.#scope,
+              record.id,
+              current.version,
+            ],
+          },
+        ]
+      : [
+          {
+            sql: `INSERT INTO records (kind, scope, id, version, doc, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            params: [
+              this.#kind,
+              this.#scope,
+              record.id,
+              record.version,
+              JSON.stringify(record),
+              createdAt,
+              updatedAt,
+            ],
+          },
+        ];
+    statements.push(...this.#searchStatements(record));
+
+    let results;
+    try {
+      results = await this.#driver.batch(statements);
+    } catch (failure) {
+      throw conflict(failure, record.id);
+    }
+
+    // A lost compare-and-set changes no row; treating that as success would hide a
+    // concurrent write, which is exactly what 0038 forbids.
+    if (results[0]?.changes !== 1) {
+      throw new ConflictError(`${record.id} was not written; a concurrent writer may have won`);
+    }
+    return record;
+  }
+
+  async delete(id: string, expectedVersion?: number): Promise<void> {
+    const current = await this.#row(id);
+    if (!current) throw new NotFoundError(`${id} does not exist`);
+
+    if (expectedVersion !== undefined && current.version !== expectedVersion) {
+      throw new ConflictError(
+        `${id} is at version ${current.version}, expected ${expectedVersion}`,
+      );
+    }
+
+    const statements: SqlStatement[] = [
+      {
+        sql: `DELETE FROM records
+               WHERE kind = ? AND scope = ? AND id = ? AND version = ?`,
+        params: [this.#kind, this.#scope, id, current.version],
+      },
+    ];
+    if (this.#search) {
+      const key: SqlParams = [this.#kind, this.#scope, id];
+      statements.push(
+        {
+          sql: `INSERT INTO search_fts (search_fts, rowid, title, body)
+                SELECT 'delete', rowid, title, body FROM search
+                 WHERE kind = ? AND scope = ? AND id = ?`,
+          params: key,
+        },
+        {
+          sql: "DELETE FROM search WHERE kind = ? AND scope = ? AND id = ?",
+          params: key,
+        },
+      );
+    }
+
+    const results = await this.#driver.batch(statements);
+    if (results[0]?.changes !== 1) {
+      throw new ConflictError(`${id} changed while it was being deleted`);
+    }
+  }
+}
+
+interface AuditRow {
+  id: string;
+  at: number;
+  actor: string | null;
+  action: string;
+  scope: string | null;
+  target: string | null;
+  ip: string | null;
+  user_agent: string | null;
+  detail: string;
+}
+
+function auditRecord(row: AuditRow): AuditRecord {
+  let actor: { sub: string; login: string } = { sub: "", login: "" };
+  try {
+    if (row.actor) actor = JSON.parse(row.actor) as { sub: string; login: string };
+  } catch {
+    // A record with a damaged actor is still evidence of the action; keep the rest.
+  }
+  let detail: AuditRecord["detail"];
+  try {
+    const parsed = JSON.parse(row.detail) as AuditRecord["detail"];
+    if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) detail = parsed;
+  } catch {
+    // Same reasoning: the row survives even if its detail does not parse.
+  }
+  return {
+    id: row.id,
+    version: 1,
+    at: row.at,
+    actor,
+    action: row.action as AuditAction,
+    scope: row.scope ?? "",
+    target: row.target ?? "",
+    ...(row.ip ? { ip: row.ip } : {}),
+    ...(row.user_agent ? { userAgent: row.user_agent } : {}),
+    ...(detail ? { detail } : {}),
+  };
+}
+
+/**
+ * The audit log is append-only (0038). `put` inserts and never updates, `delete` is
+ * refused, and `append` is the dedicated path a mutation uses so no caller can be
+ * tempted to rewrite evidence.
+ */
+export class SqlAuditCollection implements AsyncCollection<AuditRecord> {
+  readonly #driver: SqlDriver;
+
+  constructor(driver: SqlDriver) {
+    this.#driver = driver;
+  }
+
+  async #row(id: string): Promise<AuditRow | undefined> {
+    const rows = await this.#driver.query<AuditRow>(
+      `SELECT id, at, actor, action, scope, target, ip, user_agent, detail
+         FROM audit WHERE id = ?`,
+      [id],
+    );
+    return rows[0];
+  }
+
+  async get(id: string): Promise<AuditRecord | undefined> {
+    const row = await this.#row(id);
+    return row ? auditRecord(row) : undefined;
+  }
+
+  async has(id: string): Promise<boolean> {
+    return (await this.#row(id)) !== undefined;
+  }
+
+  async list(): Promise<AuditRecord[]> {
+    const rows = await this.#driver.query<AuditRow>(
+      `SELECT id, at, actor, action, scope, target, ip, user_agent, detail
+         FROM audit ORDER BY at ASC, id ASC`,
+      [],
+      "weak",
+    );
+    return rows.map(auditRecord);
+  }
+
+  async size(): Promise<number> {
+    const rows = await this.#driver.query<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM audit",
+      [],
+      "weak",
+    );
+    return Number(rows[0]?.count ?? 0);
+  }
+
+  async nextVersion(_id: string): Promise<number> {
+    return 1;
+  }
+
+  /** Writes one record. A duplicate id is a conflict, never an update. */
+  async append(record: AuditRecord): Promise<AuditRecord> {
+    try {
+      await this.#driver.execute(
+        `INSERT INTO audit (id, at, actor, action, scope, target, ip, user_agent, detail)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          record.id,
+          record.at,
+          JSON.stringify(record.actor),
+          record.action,
+          record.scope,
+          record.target,
+          record.ip ?? null,
+          record.userAgent ?? null,
+          JSON.stringify(record.detail ?? {}),
+        ],
+      );
+    } catch (failure) {
+      throw conflict(failure, record.id);
+    }
+    return record;
+  }
+
+  async put(record: AuditRecord, expectedVersion?: number): Promise<AuditRecord> {
+    if (expectedVersion !== undefined && expectedVersion !== 0) {
+      throw new ConflictError(`${record.id} exists and audit records are append-only`);
+    }
+    return this.append(record);
+  }
+
+  async delete(_id?: string, _expectedVersion?: number): Promise<void> {
+    throw new ConflictError("audit records are append-only");
+  }
+}
+
+type SqlParams = ReadonlyArray<SqlValue>;

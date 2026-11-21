@@ -32,6 +32,12 @@ export type ReadLevel = "strong" | "weak" | "none";
 export interface SqlDriver {
   query<T>(sql: string, params?: SqlParams, level?: ReadLevel): Promise<T[]>;
   execute(sql: string, params?: SqlParams): Promise<SqlResult>;
+  /**
+   * A write that returns rows, such as `INSERT ... RETURNING`. rqlite's `/db/query`
+   * endpoint refuses writes, so this must not be expressed through `query` even
+   * though the SQL looks like a SELECT at the end.
+   */
+  executeRows<T>(sql: string, params?: SqlParams): Promise<T[]>;
   /** Every statement in one request, therefore one transaction. */
   batch(statements: ReadonlyArray<SqlStatement>): Promise<SqlResult[]>;
   exec(sql: string): Promise<void>;
@@ -115,19 +121,22 @@ export function rqliteDriver(options: RqliteOptions): SqlDriver {
     return result;
   }
 
+  function rowsOf<T>(result: RqliteResult): T[] {
+    const columns = result.columns ?? [];
+    const values = result.values ?? [];
+    return values.map((row) => {
+      const record: Record<string, unknown> = {};
+      for (let index = 0; index < columns.length; index += 1) {
+        record[columns[index] ?? ""] = row[index];
+      }
+      return record as T;
+    });
+  }
+
   const driver: SqlDriver = {
     async query<T>(sql: string, params: SqlParams = [], level: ReadLevel = "strong"): Promise<T[]> {
       const answer = await post(`/db/query?level=${level}&pretty=false`, [[sql, ...params]]);
-      const result = firstResult(answer, sql);
-      const columns = result.columns ?? [];
-      const values = result.values ?? [];
-      return values.map((row) => {
-        const record: Record<string, unknown> = {};
-        for (let index = 0; index < columns.length; index += 1) {
-          record[columns[index] ?? ""] = row[index];
-        }
-        return record as T;
-      });
+      return rowsOf<T>(firstResult(answer, sql));
     },
 
     async execute(sql: string, params: SqlParams = []): Promise<SqlResult> {
@@ -137,6 +146,13 @@ export function rqliteDriver(options: RqliteOptions): SqlDriver {
         changes: result.rows_affected ?? 0,
         lastInsertRowid: result.last_insert_id ?? result.last_insert_rowid ?? 0,
       };
+    },
+
+    async executeRows<T>(sql: string, params: SqlParams = []): Promise<T[]> {
+      // The unified endpoint routes a statement by `sqlite3_stmt_readonly`, so a write
+      // with RETURNING reaches the leader and its rows come back in the same answer.
+      const answer = await post("/db/request?pretty=false", [[sql, ...params]]);
+      return rowsOf<T>(firstResult(answer, sql));
     },
 
     async batch(statements: ReadonlyArray<SqlStatement>): Promise<SqlResult[]> {
@@ -196,6 +212,14 @@ export function sqliteDriver(path = ":memory:"): SqlDriver {
           changes: Number(result.changes),
           lastInsertRowid: Number(result.lastInsertRowid),
         };
+      } catch (error) {
+        throw new SqlError(error instanceof Error ? error.message : String(error), sql);
+      }
+    },
+
+    async executeRows<T>(sql: string, params: SqlParams = []): Promise<T[]> {
+      try {
+        return db.prepare(sql).all(...bind(params)) as T[];
       } catch (error) {
         throw new SqlError(error instanceof Error ? error.message : String(error), sql);
       }

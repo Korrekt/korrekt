@@ -32,6 +32,24 @@ describe("the bun:sqlite driver", () => {
     db.close();
   });
 
+  test("a write can return rows through RETURNING", async () => {
+    const db = sqliteDriver();
+    await db.exec(
+      "CREATE TABLE counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL)",
+    );
+    const allocate = (name: string) =>
+      db.executeRows<{ value: number }>(
+        `INSERT INTO counters (name, value) VALUES (?, 1)
+         ON CONFLICT(name) DO UPDATE SET value = counters.value + 1
+         RETURNING value`,
+        [name],
+      );
+
+    expect(await allocate("issue")).toEqual([{ value: 1 }]);
+    expect(await allocate("issue")).toEqual([{ value: 2 }]);
+    db.close();
+  });
+
   test("a failing statement in a batch rolls the whole batch back", async () => {
     const db = sqliteDriver();
     await db.exec("CREATE TABLE t (id TEXT PRIMARY KEY)");
@@ -119,6 +137,33 @@ describe("the rqlite driver", () => {
       fetchImpl: respond({ results: [{ rows_affected: 1, last_insert_rowid: 7 }] }),
     });
     expect((await older.execute("INSERT INTO t (id) VALUES (?)", ["a"])).lastInsertRowid).toBe(7);
+  });
+
+  test("a write with RETURNING goes to the unified endpoint, not the read one", async () => {
+    let url = "";
+    let body = "";
+    const fetchImpl = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      url = String(input);
+      body = String(init?.body ?? "");
+      return new Response(
+        JSON.stringify({
+          results: [{ columns: ["value"], types: ["integer"], values: [[3]] }],
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    const db = rqliteDriver({ url: "http://rqlite:4001", fetchImpl });
+
+    const rows = await db.executeRows<{ value: number }>(
+      "INSERT INTO counters (name, value) VALUES (?, 1) RETURNING value",
+      ["issue"],
+    );
+    expect(rows).toEqual([{ value: 3 }]);
+    expect(url).toContain("/db/request");
+    expect(url).not.toContain("/db/query");
+    expect(JSON.parse(body)).toEqual([
+      ["INSERT INTO counters (name, value) VALUES (?, 1) RETURNING value", "issue"],
+    ]);
   });
 
   test("a per-statement error is raised, not returned", async () => {
