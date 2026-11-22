@@ -32,6 +32,7 @@ import {
 import { ConflictError } from "../../store/jsonl";
 import type {
   Actor,
+  AuditRecord,
   ProtectionRecord,
   PullRecord,
   RepoStore,
@@ -331,6 +332,47 @@ async function mutatePull(
     try {
       // Await inside the try: a conflict is a rejection, and the retry depends on it.
       return await repo.pulls.put(next, current.version);
+    } catch (error) {
+      if (error instanceof ConflictError) continue;
+      throw error;
+    }
+  }
+  throw new ConflictError(`pull ${number} kept changing`);
+}
+
+/**
+ * A compare-and-set change that also records itself, retried as one unit.
+ *
+ * The audit row is built from the record the write actually produced, so a retry cannot
+ * describe a version that lost the race (0038).
+ */
+async function mutatePullWithAudit(
+  deps: ApiDeps,
+  repo: RepoStore,
+  key: string,
+  number: number,
+  change: (pull: PullRecord) => PullRecord,
+  audit: (pull: PullRecord) => AuditRecord,
+): Promise<PullRecord | undefined> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await findPull(repo, number);
+    if (!current) return undefined;
+    const next = { ...change(current), version: current.version + 1 };
+    try {
+      const store = deps.store as {
+        putWithAudit?: (
+          collection: RepoStore["pulls"],
+          record: PullRecord,
+          expectedVersion: number | undefined,
+          entry: AuditRecord,
+        ) => Promise<PullRecord>;
+      };
+      if (store.putWithAudit) {
+        return await store.putWithAudit(repo.pulls, next, current.version, audit(next));
+      }
+      const written = await repo.pulls.put(next, current.version);
+      await recordAudit(deps.store, audit(next));
+      return written;
     } catch (error) {
       if (error instanceof ConflictError) continue;
       throw error;
@@ -707,15 +749,38 @@ export async function mergePullRequest(
     });
 
     const now = deps.now();
-    const updated = await mutatePull(repo, pull.number, (current) => ({
-      ...current,
-      state: "merged",
-      mergedBy: actor,
-      mergedAt: now,
-      mergeCommit: merged.commitId,
-      closedAt: now,
-      updatedAt: now,
-    }));
+    // Every merge passes here — REST, GraphQL and the merge queue — so this is the one
+    // place an audit record cannot be missed, cannot be written twice, and cannot land
+    // without the merge it describes (0038).
+    const updated = await mutatePullWithAudit(
+      deps,
+      repo,
+      key,
+      pull.number,
+      (current) => ({
+        ...current,
+        state: "merged",
+        mergedBy: actor,
+        mergedAt: now,
+        mergeCommit: merged.commitId,
+        closedAt: now,
+        updatedAt: now,
+      }),
+      (mergedPull) => ({
+        id: `pull-merge-${key}-${mergedPull.number}-${mergedPull.version}`,
+        version: 1,
+        at: now,
+        actor: { sub: actor.sub, login: actor.login },
+        action: "pull.merge",
+        scope: key,
+        target: `${key}#${mergedPull.number}`,
+        detail: {
+          sha: merged.commitId,
+          head_sha: pull.headSha,
+          merge_queue: options.fromQueue === true,
+        },
+      }),
+    );
     if (!updated) return { ok: false, status: 404, message: "Not Found" };
 
     deps.webhooks?.emit({
@@ -748,21 +813,6 @@ export async function mergePullRequest(
       reason: "merge",
       title: pull.title,
       url: htmlUrl(deps, `/${key}/pull/${pull.number}`),
-    });
-
-    // Every merge passes here — REST, GraphQL and the merge queue — so this is the one
-    // place an audit record cannot be missed, and cannot be written twice.
-    await recordAudit(deps.store, {
-      at: now,
-      actor: { sub: actor.sub, login: actor.login },
-      action: "pull.merge",
-      scope: key,
-      target: `${key}#${pull.number}`,
-      detail: {
-        sha: merged.commitId,
-        head_sha: pull.headSha,
-        merge_queue: options.fromQueue === true,
-      },
     });
 
     return { ok: true, commitId: merged.commitId, pull: updated };

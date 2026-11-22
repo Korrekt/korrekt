@@ -153,6 +153,17 @@ export interface SqlStore {
   readonly groupWebhookDeliveries: AsyncCollection<GroupWebhookDeliveryRecord>;
   /** Append-only; there is no update path and `delete` throws. */
   appendAudit(record: AuditRecord): Promise<AuditRecord>;
+  /**
+   * One write: the record and the audit row that explains it (0038). Used where the
+   * caller has no HTTP context — the merge path runs from REST, GraphQL and the queue —
+   * and where a compare-and-set loop must retry both halves together.
+   */
+  putWithAudit<T extends Versioned>(
+    collection: AsyncCollection<T>,
+    record: T,
+    expectedVersion: number | undefined,
+    audit: AuditRecord,
+  ): Promise<T>;
   /** Queue entries claimed under a lease (0026). */
   readonly leases: LeaseTable;
   /** The schema version the store holds, for the upgrade gate and diagnostics. */
@@ -755,6 +766,22 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
       return rows;
     },
     appendAudit: (record) => audit.append(record),
+    async putWithAudit(collection, record, expectedVersion, entry) {
+      const atomic = collection as unknown as {
+        putWith?: (
+          record: Versioned,
+          expectedVersion: number | undefined,
+          extra: SqlStatement[],
+        ) => Promise<Versioned>;
+      };
+      if (atomic.putWith) {
+        const written = await atomic.putWith(record, expectedVersion, [auditStatement(entry)]);
+        return written as typeof record;
+      }
+      const written = await collection.put(record, expectedVersion);
+      await audit.append(entry);
+      return written;
+    },
     repo,
 
     avatarDir() {
