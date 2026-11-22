@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Open / closed switch — Korrekt design framework</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* Documentation chrome only. Product pages never set layout outside the framework. */
+      .spec {
+        padding: var(--s5) var(--gutter) var(--s8);
+        max-width: 1360px;
+        margin: 0 auto;
+      }
+      .spec h1 {
+        font-size: 32px;
+        letter-spacing: -0.02em;
+        margin: 0 0 var(--s2);
+      }
+      .spec-lede {
+        color: var(--muted);
+        max-width: 76ch;
+        margin: 0 0 var(--s6);
+      }
+      .spec h2 {
+        font-size: 15px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: var(--s7) 0 var(--s3);
+        padding-bottom: var(--s2);
+        border-bottom: 1px solid var(--line);
+      }
+      .spec-grid {
+        display: grid;
+        gap: var(--s4);
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      }
+      .spec-option {
+        border: 1px solid var(--line);
+        background: var(--surface);
+        padding: var(--s4);
+        display: grid;
+        gap: var(--s3);
+        align-content: start;
+      }
+      .spec-option h3 {
+        font-size: 15px;
+        margin: 0;
+      }
+      .spec-option p {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--muted);
+        max-width: 62ch;
+      }
+      .spec-option--default {
+        border-top: 3px solid var(--open);
+      }
+      .spec-label {
+        font: 600 12.5px var(--mono);
+        color: var(--muted);
+      }
+      .spec-verdict {
+        font-size: 13.5px;
+        color: var(--ink-2);
+        border-left: 3px solid var(--line-strong);
+        padding-left: var(--s3);
+      }
+
+      /* The proposals below are drawn here and nowhere else until one is chosen. */
+      .proposal-bare .seg {
+        background: none;
+        padding: 0;
+        gap: 0;
+      }
+      .proposal-bare .seg a {
+        height: 40px;
+      }
+      .proposal-bare .seg a + a {
+        border-left: 1px solid var(--line);
+      }
+      .proposal-ink .seg {
+        background: var(--header-bg);
+      }
+      .proposal-ink .seg a {
+        color: var(--header-muted);
+      }
+      .proposal-ink .seg a:hover:not([aria-current="true"]) {
+        background: var(--header-hover);
+        color: var(--header-ink);
+      }
+      .proposal-frame .seg {
+        background: var(--surface);
+        border: 2px solid var(--ink);
+      }
+      .proposal-frame .seg a {
+        height: 34px;
+      }
+    </style>
+  </head>
+  <body data-ctx="repo" data-active="issues">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="spec">
+      <h1>The open / closed switch</h1>
+      <p class="spec-lede">
+        The current treatment was a 1px control border sitting directly on the
+        yellow fill, so the selected segment read as a yellow box with a
+        hairline drawn around it. Four treatments follow, at actual size. The
+        framework now uses <b>A</b>: a surface track with the segments inset, so
+        no border touches the yellow.
+      </p>
+
+      <div class="spec-grid">
+        <div class="spec-option spec-option--default">
+          <span class="spec-label">A · .seg (default)</span>
+          <h3>Track, inset fill</h3>
+          <div class="seg" role="group" aria-label="Filter by state">
+            <a href="#" aria-current="true">Open <span class="num">12</span></a>
+            <a href="#">Closed <span class="num">34</span></a>
+          </div>
+          <p>
+            A 2px surface track holds both segments. The current segment is the
+            strong yellow and touches only the track, never a border. The
+            control is 40px tall; the segments are 36px.
+          </p>
+          <p class="spec-verdict">
+            Recommended. The fill is the shape; the track gives the control an
+            edge without cutting the yellow.
+          </p>
+        </div>
+
+        <div class="spec-option proposal-bare">
+          <span class="spec-label">B · no track</span>
+          <h3>Bare fill</h3>
+          <div class="seg" role="group" aria-label="Filter by state">
+            <a href="#" aria-current="true">Open <span class="num">12</span></a>
+            <a href="#">Closed <span class="num">34</span></a>
+          </div>
+          <p>
+            No container, no padding: the current segment is a yellow block and
+            the other option is plain text with a hairline between them.
+          </p>
+          <p class="spec-verdict">
+            Clean, but it reads as a primary button followed by a link. The pair
+            no longer looks like one control.
+          </p>
+        </div>
+
+        <div class="spec-option proposal-ink">
+          <span class="spec-label">C · ink track</span>
+          <h3>Black track</h3>
+          <div class="seg" role="group" aria-label="Filter by state">
+            <a href="#" aria-current="true">Open <span class="num">12</span></a>
+            <a href="#">Closed <span class="num">34</span></a>
+          </div>
+          <p>
+            The masthead's black becomes the track; the yellow segment sits in
+            it and the other label is masthead-muted.
+          </p>
+          <p class="spec-verdict">
+            Bold and clearly one control, but a black bar in the middle of the
+            page competes with the masthead.
+          </p>
+        </div>
+
+        <div class="spec-option proposal-frame">
+          <span class="spec-label">D · 2px ink frame</span>
+          <h3>Intentional frame</h3>
+          <div class="seg" role="group" aria-label="Filter by state">
+            <a href="#" aria-current="true">Open <span class="num">12</span></a>
+            <a href="#">Closed <span class="num">34</span></a>
+          </div>
+          <p>
+            A 2px ink frame with the yellow inset by 2px. If a boundary is
+            required, make it deliberate rather than a hairline.
+          </p>
+          <p class="spec-verdict">
+            Heavier than the page needs, but it keeps a strong edge and never
+            puts a 1px line on the yellow.
+          </p>
+        </div>
+      </div>
+
+      <h2>The same track at the smaller size</h2>
+      <p class="spec-lede">
+        Page vs Console uses the same surface track at 32px. The current view is
+        still a strong yellow segment, not a pale wash.
+      </p>
+      <div class="spec-option" style="max-width: 18rem">
+        <span class="spec-label">.view-switch</span>
+        <div class="view-switch">
+          <a href="#">Page</a><a href="#" aria-current="page">Console</a>
+        </div>
+        <p>
+          32px high, 28px segments, 2px track. It changes how the page is drawn,
+          not which page you are on.
+        </p>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <div class="foot__inner">
+        <span>Korrekt design framework</span
+        ><a href="../index.html">All screens</a
+        ><a href="components.html">Components</a><a href="../README.md">Spec</a>
+      </div>
+    </footer>
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        window.korrekt.paintIcons(document);
+      });
+    </script>
+  </body>
+</html>
