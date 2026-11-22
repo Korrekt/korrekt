@@ -72,7 +72,7 @@ function fakeEnroute(
 
   const commit = {
     id: COMMIT,
-    parentIds: [],
+    parentIds: [] as string[],
     treeId: TREE,
     author: { name: "Octo Cat", email: "octocat@example.com", timestamp: NOW },
     committer: { name: "Octo Cat", email: "octocat@example.com", timestamp: NOW },
@@ -147,8 +147,19 @@ function fakeEnroute(
         truncated: options.truncatedTree === true,
       };
     },
-    async listCommits() {
+    async listCommits(_key, commitId) {
+      // A walk from the base itself is one commit. From a branch it is that branch's
+      // commits, head first, and then the base — the shape a count must stop at.
+      if (commitId === COMMIT) return { commits: [commit], nextPageToken: "" };
       const ahead = (options.headCommits ?? []).map((ahead) => ({ ...commit, ...ahead }));
+      if (ahead.length === 0) {
+        ahead.push({
+          ...commit,
+          id: commitId,
+          parentIds: [COMMIT],
+          summary: `commit ${commitId.slice(0, 7)}`,
+        });
+      }
       return { commits: [...ahead, commit], nextPageToken: "" };
     },
     async diffCommit() {
@@ -424,6 +435,9 @@ describe("REST tier 1", () => {
     expect(pull.additions).toBe(1);
     expect(pull.deletions).toBe(0);
     expect(pull.changed_files).toBe(1);
+    // Counted once, in the same measurement as the size: the head has one commit the base
+    // lacks. A zero here was what `gh pr view --json commits` printed for every pull.
+    expect(pull.commits).toBe(1);
     expect(calls.diffCommit).toBe(1);
 
     const stored = await store.repo("acme/widgets").pulls.get("1");
@@ -433,6 +447,7 @@ describe("REST tier 1", () => {
       additions: 1,
       deletions: 0,
       changedFiles: 1,
+      commits: 1,
     });
 
     // The list reads the stored fact: every row already has its size, and no row pays for
@@ -444,6 +459,7 @@ describe("REST tier 1", () => {
     expect(listed[0]?.additions).toBe(1);
     expect(listed[0]?.deletions).toBe(0);
     expect(listed[0]?.changed_files).toBe(1);
+    expect(listed[0]?.commits).toBe(1);
     expect(calls.diffCommit).toBe(1);
 
     const files = await json<Array<{ additions: number; deletions: number }>>(
@@ -507,6 +523,7 @@ describe("REST tier 1", () => {
     expect(listedBefore.every((item) => item.additions === null)).toBe(true);
     expect(listedBefore.every((item) => item.deletions === null)).toBe(true);
     expect(listedBefore.every((item) => item.changed_files === null)).toBe(true);
+    expect(listedBefore.every((item) => item.commits === null)).toBe(true);
     expect(calls.diffCommit).toBe(0);
 
     // The safety net: one single-pull read measures, answers and writes it down.
@@ -517,6 +534,9 @@ describe("REST tier 1", () => {
     expect(pull.additions).toBe(1);
     expect(pull.deletions).toBe(0);
     expect(pull.changed_files).toBe(1);
+    // The base itself is the merge base for this legacy record, so it has no commits of
+    // its own; a measured zero is a fact here, unlike the unmeasured null above.
+    expect(pull.commits).toBe(0);
 
     const stored = await store.repo("acme/widgets").pulls.get("1");
     expect(stored?.stats).toMatchObject({
@@ -525,6 +545,7 @@ describe("REST tier 1", () => {
       additions: 1,
       deletions: 0,
       changedFiles: 1,
+      commits: 0,
     });
     // A measurement is not an edit: the record must not move up the "updated" sort.
     expect(stored?.updatedAt).toBe(NOW);
@@ -600,10 +621,22 @@ describe("REST tier 1", () => {
       additions: 1,
       deletions: 0,
       changedFiles: 1,
+      commits: 1,
     };
 
     expect(statsDecision(record, "acme/widgets")).toBe("missing");
     expect(statsDecision({ ...record, stats: measured }, "acme/widgets")).toBe("current");
+    // Sizes written before commit counting existed are still a measurement of these tips;
+    // the count is what is missing, and the backfill fills it rather than leaving null.
+    expect(
+      statsDecision(
+        {
+          ...record,
+          stats: { additions: 1, deletions: 0, changedFiles: 1, headSha: COMMIT, baseSha: COMMIT },
+        },
+        "acme/widgets",
+      ),
+    ).toBe("uncounted");
     // The head moved after the measurement: the number describes a commit nobody sees.
     expect(statsDecision({ ...record, headSha: FEATURE, stats: measured }, "acme/widgets")).toBe(
       "stale",
@@ -621,10 +654,14 @@ describe("REST tier 1", () => {
     ).toBe("unmeasurable");
   });
 
-  test("serves a pull request's commits as commit objects", async () => {
+  test("serves a pull request's commits as commit objects, oldest first", async () => {
     const head = "d".repeat(40);
+    const earlier = "e".repeat(40);
     const { request, store } = await fixture({
-      headCommits: [{ id: head, summary: "feat: retry a failed hook once", body: "Because." }],
+      headCommits: [
+        { id: head, summary: "feat: retry a failed hook once", body: "Because." },
+        { id: earlier, summary: "feat: start the retry", body: "" },
+      ],
     });
 
     await store.repo("acme/widgets").pulls.put(
@@ -651,13 +688,12 @@ describe("REST tier 1", () => {
       Array<{ sha: string; commit: { message: string; author: { email: string } } }>
     >(await request("/api/v3/repos/acme/widgets/pulls/1/commits"));
 
-    // The walk stops at the merge base, so only the commit the base lacks is listed — and it
-    // is a commit: `commitJson` is async, and pushing the promise served a page of `[{}]`.
-    expect(commits).toHaveLength(1);
-    const [only] = commits;
-    expect(only?.sha).toBe(head);
-    expect(only?.commit.message).toBe("feat: retry a failed hook once\n\nBecause.");
-    expect(only?.commit.author.email).toBe("octocat@example.com");
+    // The walk stops at the merge base, so only the commits the base lacks are listed —
+    // oldest first, as GitHub orders `/pulls/:n/commits`. `commitJson` is async, and
+    // pushing the promise used to serve a page of `[{}]`.
+    expect(commits.map((commit) => commit.sha)).toEqual([earlier, head]);
+    expect(commits[1]?.commit.message).toBe("feat: retry a failed hook once\n\nBecause.");
+    expect(commits[1]?.commit.author.email).toBe("octocat@example.com");
   });
 
   test("the contents listing and the tree API name the same entries", async () => {
@@ -946,6 +982,19 @@ describe("GraphQL", () => {
 
     expect(response.status).toBe(200);
     expect(await json(response)).toEqual({ data: { viewer: { login: "octocat" } } });
+  });
+
+  test("names the scope a GraphQL query accepts, as the REST tier does", async () => {
+    const { request } = await fixture();
+    const response = await request("/graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query: "query UserCurrent{viewer{login}}" }),
+    });
+    expect(response.status).toBe(200);
+    // `gh` prints this header when it explains a refusal; a GraphQL query is a repository
+    // operation like any REST one, and the table that answers it is the same one.
+    expect(response.headers.get("x-accepted-oauth-scopes")).toBe("repo");
   });
 
   test("answers repository and repositoryOwner, which gh repo list/view use", async () => {

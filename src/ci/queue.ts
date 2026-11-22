@@ -11,6 +11,7 @@
 
 import type {
   ArtifactRecord,
+  CheckConclusion,
   JobRecord,
   RepoStore,
   RunRecord,
@@ -76,6 +77,12 @@ export async function createRun(
   };
   await store.runs.put(run, 0);
 
+  // A queued job is already a check that has not reported. GitHub's check suite exists
+  // from the moment the workflow is queued, and `gh pr checks` shows "pending" rather than
+  // "no checks reported" while it waits; without this record a queued run was invisible to
+  // every client until a worker finished, which is the state only a successful run left.
+  const checks = await store.checkRuns.list();
+
   for (const job of input.pipeline.jobs) {
     await store.jobs.put(
       {
@@ -97,6 +104,23 @@ export async function createRun(
         attempts: 0,
       },
       0,
+    );
+
+    // A re-run of the same job on the same commit takes the existing record back to
+    // queued: its old conclusion describes a run that has been superseded, and leaving it
+    // would let `gh pr checks` report a pass for work the new run has not done yet.
+    const existing = checks.find(
+      (check) => check.headSha === input.sha && check.name === job.id.slice(0, 100),
+    );
+    await store.checkRuns.put(
+      {
+        id: existing?.id ?? crypto.randomUUID(),
+        version: (existing?.version ?? 0) + 1,
+        name: job.id.slice(0, 100),
+        headSha: input.sha,
+        status: "queued",
+      },
+      existing?.version ?? 0,
     );
   }
 
@@ -254,6 +278,41 @@ export async function rollUp(store: RepoStore, runId: string, now: number): Prom
       run.version,
     );
   }
+
+  // A job whose prerequisite failed can never be leased. Left `queued`, its check reads
+  // `pending` forever, and `gh pr checks` reports work in flight for a run that is over.
+  // Settled as cancelled — never started, not failed — so the rollup says what happened.
+  if (status === "failure") {
+    const blocked = new Set(
+      jobs
+        .filter((job) => job.status === "failure" || job.status === "cancelled")
+        .map((job) => job.name),
+    );
+    const handled = new Set<string>();
+    let settled = true;
+    while (settled) {
+      settled = false;
+      for (const job of jobs) {
+        if (handled.has(job.id) || job.status !== "queued") continue;
+        if (!job.needs.some((need) => blocked.has(need))) continue;
+        handled.add(job.id);
+        const cancelled: JobRecord = {
+          ...job,
+          status: "cancelled",
+          conclusion: "cancelled",
+          completedAt: now,
+          error: "A job this one needs did not succeed.",
+          version: job.version + 1,
+        };
+        await store.jobs.put(cancelled, job.version);
+        blocked.add(cancelled.name);
+        settled = true;
+        // The record says cancelled (it was withdrawn, not attempted); the check says
+        // skipped, which is what `gh pr checks` knows how to show and count as not-run.
+        await recordJobCheck(store, cancelled, { now, conclusion: "skipped" });
+      }
+    }
+  }
   return status;
 }
 
@@ -266,7 +325,7 @@ export async function rollUp(store: RepoStore, runId: string, now: number): Prom
 export async function recordJobCheck(
   store: RepoStore,
   job: JobRecord,
-  input: { now: number; publicUrl?: string },
+  input: { now: number; publicUrl?: string; conclusion?: CheckConclusion },
 ): Promise<void> {
   const run = await store.runs.get(job.runId);
   if (!run) return;
@@ -274,7 +333,7 @@ export async function recordJobCheck(
   const existing = (await store.checkRuns.list()).find(
     (check) => check.headSha === run.sha && check.name === job.name,
   );
-  const conclusion = job.conclusion ?? job.status;
+  const conclusion = input.conclusion ?? job.conclusion ?? job.status;
   await store.checkRuns.put(
     {
       id: existing?.id ?? crypto.randomUUID(),
@@ -283,7 +342,13 @@ export async function recordJobCheck(
       headSha: run.sha,
       status: "completed",
       conclusion:
-        conclusion === "success" ? "success" : conclusion === "cancelled" ? "cancelled" : "failure",
+        conclusion === "success"
+          ? "success"
+          : conclusion === "cancelled"
+            ? "cancelled"
+            : conclusion === "skipped"
+              ? "skipped"
+              : "failure",
       startedAt: job.startedAt ?? input.now,
       completedAt: job.completedAt ?? input.now,
       ...(input.publicUrl

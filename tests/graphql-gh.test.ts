@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { graphql } from "graphql";
 
-import type { ApiDeps } from "../src/api/v3/helpers";
+import { nodeId, type ApiDeps } from "../src/api/v3/helpers";
 import type { EnrouteClient } from "../src/enroute/api/client";
 import { createApp } from "../src/app";
 import { createSessionService } from "../src/auth/session";
@@ -109,12 +109,21 @@ async function fixture(options: { ancestor?: boolean } = {}) {
 
   // Counted so a test can prove a list row never pays for a single pull's reads.
   const calls = { isAncestor: 0 };
+  const createdKeys: string[] = [];
   const enroute = {
     async getRepository(key: string) {
       return {
         key,
         defaultBranch: "refs/heads/main",
         lastPush: NOW,
+        objectFormat: "sha1" as const,
+      };
+    },
+    async createRepository(input: { key: string; defaultBranch?: string }) {
+      createdKeys.push(input.key);
+      return {
+        key: input.key,
+        defaultBranch: input.defaultBranch ?? "refs/heads/main",
         objectFormat: "sha1" as const,
       };
     },
@@ -216,7 +225,16 @@ async function fixture(options: { ancestor?: boolean } = {}) {
     return (await response.json()) as { total_count: number; items: Array<{ number: number }> };
   };
 
-  return { schema: createGraphQLSchema(), deps, claims, restSearch, calls, app, token };
+  return {
+    schema: createGraphQLSchema(),
+    deps,
+    claims,
+    restSearch,
+    calls,
+    createdKeys,
+    app,
+    token,
+  };
 }
 
 async function run(
@@ -418,6 +436,181 @@ describe("gh graphql coverage", () => {
     expect(
       data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.nodes,
     ).toEqual([]);
+  });
+
+  test("the status rollup finds the checks on the pull's head, not under a node id", async () => {
+    const context = await fixture();
+    const checkRuns = context.deps.store.repo("acme/widgets").checkRuns;
+    // A re-run of one check and a check that has never reported: the first is superseded
+    // by the second (a rollup answers the current result), the third is pending, not
+    // passed and not failed.
+    await checkRuns.put(
+      {
+        id: "run-1",
+        version: 1,
+        name: "build",
+        headSha: HEAD,
+        status: "completed",
+        conclusion: "failure",
+        startedAt: NOW - 100,
+        completedAt: NOW - 50,
+      },
+      0,
+    );
+    await checkRuns.put(
+      {
+        id: "run-2",
+        version: 1,
+        name: "build",
+        headSha: HEAD,
+        status: "completed",
+        conclusion: "success",
+        startedAt: NOW - 40,
+        completedAt: NOW - 10,
+      },
+      0,
+    );
+    await checkRuns.put(
+      { id: "run-3", version: 1, name: "lint", headSha: HEAD, status: "queued", startedAt: NOW },
+      0,
+    );
+
+    const data = await run(
+      `query {
+        repository(owner: "acme", name: "widgets") {
+          pullRequest(number: 7) {
+            commits(last: 1) {
+              nodes {
+                commit {
+                  statusCheckRollup {
+                    contexts(first: 10) {
+                      nodes {
+                        __typename
+                        ... on CheckRun { name status conclusion detailsUrl }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }`,
+      context,
+    );
+
+    // `gh pr checks` reads this path: `pullRequest.commits(last: 1)`. The commit's `id` is
+    // a GraphQL node id and not a sha, so resolving checks from it found none and the CLI
+    // printed "no checks reported" while real runs sat in the store.
+    const nodes =
+      data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.nodes;
+    expect(nodes).toEqual([
+      {
+        __typename: "CheckRun",
+        name: "build",
+        status: "COMPLETED",
+        conclusion: "SUCCESS",
+        detailsUrl: null,
+      },
+      {
+        __typename: "CheckRun",
+        name: "lint",
+        status: "QUEUED",
+        conclusion: null,
+        detailsUrl: null,
+      },
+    ]);
+  });
+
+  test("a number that names nothing is an error, and a pull number is a pull", async () => {
+    const context = await fixture();
+
+    // GitHub answers these with an error, not null; a null made gh print a zero-valued
+    // record — or "issue was not found but GraphQL reported no error" — and exit 0.
+    await expect(
+      run(
+        `{ repository(owner: "acme", name: "widgets") { pullRequest(number: 999) { number } } }`,
+        context,
+      ),
+    ).rejects.toThrow("Could not resolve to a PullRequest with the number of 999.");
+    await expect(
+      run(
+        `{ repository(owner: "acme", name: "widgets") { issue(number: 999) { number } } }`,
+        context,
+      ),
+    ).rejects.toThrow("Could not resolve to an Issue with the number of 999.");
+    await expect(
+      run(
+        `{ repository(owner: "acme", name: "widgets") { issueOrPullRequest(number: 999) { __typename } } }`,
+        context,
+      ),
+    ).rejects.toThrow("Could not resolve to an issue or pull request with the number of 999.");
+
+    // Issues and pulls share a number sequence; the union is how `gh issue view` asks,
+    // so a pull number has to resolve as a pull rather than as "not found".
+    const union = await run(
+      `{ repository(owner: "acme", name: "widgets") { issueOrPullRequest(number: 7) { __typename ... on PullRequest { number title } } } }`,
+      context,
+    );
+    expect(union.repository.issueOrPullRequest).toEqual({
+      __typename: "PullRequest",
+      number: 7,
+      title: "Change",
+    });
+  });
+
+  test("createRepository runs the REST create path, audit record included", async () => {
+    const context = await fixture();
+    const data = await run(
+      `mutation RepositoryCreate {
+        createRepository(input: {
+          name: "gadgets",
+          description: "Created over GraphQL",
+          visibility: PRIVATE,
+          ownerId: "${nodeId("Organization", "acme")}",
+          hasIssuesEnabled: true,
+          hasWikiEnabled: true
+        }) {
+          repository { id name owner { login } url isPrivate }
+        }
+      }`,
+      context,
+    );
+
+    expect(context.createdKeys).toEqual(["acme/gadgets"]);
+    expect(data.createRepository.repository).toMatchObject({
+      name: "gadgets",
+      owner: { login: "acme" },
+      url: "http://github.localhost/acme/gadgets",
+      isPrivate: true,
+    });
+
+    const meta = await context.deps.store.repositories.get("acme/gadgets");
+    expect(meta).toMatchObject({ private: true, description: "Created over GraphQL" });
+    // The trunk rule every REST-created repository gets; a second create path that forgot
+    // it would hand `gh repo create` an unprotected default branch.
+    expect(await context.deps.store.repo("acme/gadgets").protections.has("refs/heads/main")).toBe(
+      true,
+    );
+    const audit = await context.deps.store.audit.list();
+    expect(
+      audit.find((entry) => entry.action === "repo.create" && entry.scope === "acme/gadgets"),
+    ).toMatchObject({ actor: { login: "octocat" }, target: "acme/gadgets" });
+  });
+
+  test("createRepository refuses a name the REST route refuses", async () => {
+    const context = await fixture();
+    await expect(
+      run(
+        `mutation {
+          createRepository(input: { name: "bad name!", visibility: PRIVATE }) {
+            repository { name }
+          }
+        }`,
+        context,
+      ),
+    ).rejects.toThrow("Repository name is invalid.");
+    expect(context.createdKeys).toEqual([]);
   });
 
   test("search returns pull requests for gh pr status", async () => {
@@ -1067,6 +1260,28 @@ describe("gh graphql coverage", () => {
       { tagName: "v9.0.0", isLatest: false, isDraft: true },
       { tagName: "v1.1.0", isLatest: true, isDraft: false },
     ]);
+
+    // `gh release delete` asks for the release by tag and its database id, then issues the
+    // REST delete with that id. Without the field the command failed before deleting.
+    const byTag = await run(
+      `{ repository(owner: "acme", name: "widgets") {
+        release(tagName: "v1.1.0") { databaseId tagName isDraft }
+      } }`,
+      context,
+    );
+    expect(byTag.repository.release).toEqual({
+      databaseId: expect.any(Number),
+      tagName: "v1.1.0",
+      isDraft: false,
+    });
+    expect(
+      (
+        await run(
+          `{ repository(owner: "acme", name: "widgets") { release(tagName: "v0") { tagName } } }`,
+          context,
+        )
+      ).repository.release,
+    ).toBeNull();
   });
 
   // Three more shapes a live `gh` sweep sent, each of which failed the whole command before
@@ -1569,8 +1784,10 @@ describe("git objects and permissions", () => {
     );
     const connection = data.repository.pullRequest.commits;
     expect(connection.totalCount).toBe(2);
-    expect(connection.nodes.map((node: any) => node.commit.oid)).toEqual([HEAD, MID]);
-    expect(connection.nodes[0].commit).toEqual({
+    // Chronological, as GitHub orders `PullRequest.commits`: `gh` asks for `last: 1` to
+    // mean the head, and a head-first list made that query answer the oldest commit.
+    expect(connection.nodes.map((node: any) => node.commit.oid)).toEqual([MID, HEAD]);
+    expect(connection.nodes[1].commit).toEqual({
       oid: HEAD,
       abbreviatedOid: HEAD.slice(0, 7),
       commitUrl: `http://github.localhost/acme/widgets/commit/${HEAD}`,
@@ -1596,16 +1813,62 @@ describe("git objects and permissions", () => {
       context,
     );
     expect(first.repository.pullRequest.commits.totalCount).toBe(2);
-    expect(first.repository.pullRequest.commits.nodes.map((n: any) => n.commit.oid)).toEqual([
-      HEAD,
-    ]);
+    expect(first.repository.pullRequest.commits.nodes.map((n: any) => n.commit.oid)).toEqual([MID]);
 
     const last = await run(
       `{ ${REPO} { pullRequest(number: 7) { commits(last: 1) { totalCount nodes { commit { oid } } } } } }`,
       context,
     );
     expect(last.repository.pullRequest.commits.totalCount).toBe(2);
-    expect(last.repository.pullRequest.commits.nodes.map((n: any) => n.commit.oid)).toEqual([MID]);
+    expect(last.repository.pullRequest.commits.nodes.map((n: any) => n.commit.oid)).toEqual([HEAD]);
+  });
+
+  test("a measured count answers totalCount, and the nodes walk only as far as asked", async () => {
+    const context = await fixture();
+    const pulls = context.deps.store.repo("acme/widgets").pulls;
+    const stored = await pulls.get("7");
+    if (!stored) throw new Error("fixture pull missing");
+    await pulls.put(
+      {
+        ...stored,
+        version: stored.version + 1,
+        stats: {
+          headSha: HEAD,
+          baseSha: BASE,
+          additions: 0,
+          deletions: 0,
+          changedFiles: 0,
+          commits: 2,
+        },
+      },
+      stored.version,
+    );
+
+    let pages = 0;
+    (context.deps.enroute as unknown as { listCommits: unknown }).listCommits = async () => {
+      pages++;
+      return { commits: [commitOf(HEAD, "head"), commitOf(MID, "mid")], nextPageToken: "" };
+    };
+
+    // Asked for nothing but the count, the resolver reads no commit: the record has it.
+    const counted = await run(
+      `{ ${REPO} { pullRequest(number: 7) { commits { totalCount } } } }`,
+      context,
+    );
+    expect(counted.repository.pullRequest.commits.totalCount).toBe(2);
+    expect(pages).toBe(0);
+
+    // `last: 1` is the newest commit, and the walk stops after it rather than reading the
+    // whole history: the count is already known.
+    const last = await run(
+      `{ ${REPO} { pullRequest(number: 7) { commits(last: 1) { totalCount nodes { commit { oid } } } } } }`,
+      context,
+    );
+    expect(last.repository.pullRequest.commits).toEqual({
+      totalCount: 2,
+      nodes: [{ commit: { oid: HEAD } }],
+    });
+    expect(pages).toBe(1);
   });
 
   test("a head in another repository answers no commits and no files, not a fake one", async () => {

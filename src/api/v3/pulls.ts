@@ -55,6 +55,7 @@ import {
   canWrite,
   computePullStats,
   forbidden,
+  hasCurrentCommitCount,
   hasCurrentStats,
   htmlUrl,
   iso,
@@ -121,6 +122,9 @@ function branchNameOf(ref: string): string {
  * base it describes; a push or a retarget makes it stale, and the single-pull read is the
  * one place that pays to measure it again. A list never does: it answers the stored fact
  * or null, because zero would claim the pull has no changes when nobody has looked.
+ *
+ * `commits` is measured by the same write and answered the same way: the count of commits
+ * the base lacks, or `null` when it has not been counted for these tips.
  */
 async function pullJson(
   deps: ApiDeps,
@@ -262,7 +266,9 @@ async function pullJson(
     comments: 0,
     review_comments: 0,
     maintainer_can_modify: false,
-    commits: 0,
+    // Stored with the size at head-move time; `null`, never `0`, when nobody has counted
+    // these tips. A zero here was indistinguishable from a pull with no commits of its own.
+    commits: stats?.commits ?? null,
     // `null` is the honest answer for a pull whose head/base pair has not been measured —
     // a cross-repository head can never be measured here. Zero would claim "no changes",
     // which is exactly the lie this endpoint used to print for every unopened pull.
@@ -279,11 +285,13 @@ async function pullStatsFor(
   pull: PullRecord,
   fill: boolean,
 ): Promise<PullStats | undefined> {
-  if (hasCurrentStats(pull)) return pull.stats;
+  // A record measured before counts existed has real sizes and no count. A list keeps
+  // answering those sizes; only the single-pull read pays to fill the missing count.
+  if (hasCurrentCommitCount(pull)) return pull.stats;
   // The safety net for records written before sizes were stored at head-move time (and
   // for a head moved by a path that is not ours to change): one diff, on the single-pull
   // read only. A list never fills, so it answers with the stored fact or null.
-  if (!fill) return undefined;
+  if (!fill) return hasCurrentStats(pull) ? pull.stats : undefined;
   const computed = await computePullStats(deps.enroute, key, pull);
   if (!computed) return undefined;
   try {
@@ -1345,7 +1353,9 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       if (!token) break;
     }
 
-    return sendJson(c, commits);
+    // Oldest first, as GitHub lists them: the walk is head-first for its stop condition,
+    // and `gh` and editors print this array in order.
+    return sendJson(c, commits.reverse());
   });
 
   api.get("/repos/:owner/:repo/pulls/:number/merge", async (c) => {

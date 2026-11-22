@@ -5,7 +5,7 @@ _can I use it today?_
 
 ## Status
 
-Implemented and tested (658 tests, 6 opt-in integration skips, `bun check` clean), on
+Implemented and tested (761 tests, 6 opt-in integration skips, `bun check` clean), on
 the rqlite store required by [0007](./decisions/0007-persistence-rqlite.md). The
 application boots against a real cluster, applies migrations 1–5, and serves the
 documentation below. `docker compose up -d` is the development environment, and a
@@ -81,12 +81,24 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   substrate, and pretending otherwise would lose review fidelity. The repository
   settings say so: `allow_squash_merge` is the one merge flag that is true, and the
   merge-commit message fields describe a method no route offers.
-- **Pull sizes are measured, or null.** `additions`, `deletions` and `changed_files`
-  are written when a pull's head moves, so a list answers them from the record. A pull
-  whose head lives in another repository — or one written before that behaviour — has
-  nothing to report and answers `null`, not `0`: a client cannot tell "no changes" from
-  "not computed". `bun scripts/backfill-pull-stats.ts` fills old records after an
-  upgrade.
+- **Pull sizes and commit counts are measured, or null.** `additions`, `deletions`,
+  `changed_files` and `commits` are written together when a pull's head moves, so a list
+  answers them from the record. A pull whose head lives in another repository — or one
+  written before that behaviour — has nothing to report and answers `null`, not `0`: a
+  client cannot tell "no changes" from "not computed".
+  `bun scripts/backfill-pull-stats.ts` fills old records after an upgrade.
+- **Commit counts are bounded at 300 commits.** Counting and listing a pull's own commits
+  reads three pages of a hundred from the head, stopping at the merge base; that is the
+  same bound `GET /pulls/:n/commits` has always had. A longer pull answers `null` for
+  `commits` over REST (and the backfill leaves it unmeasured) rather than reporting the
+  cap as a total; over GraphQL its `commits.totalCount` is what was walked, because that
+  field cannot answer `null`.
+- **Checks are Korrekt runs, not GitHub Actions workflows.** A check run's
+  `checkSuite.workflowRun` is `null`, so `gh` prints an empty workflow name: there is no
+  workflow, and naming one would describe a thing that never ran. A job that is queued is
+  a `QUEUED` check from the moment the run is created, and a job whose prerequisite did not
+  succeed is settled as `SKIPPED` rather than left pending under a run that is already
+  failed.
 - **No custom roles.** Clients project fixed roles; a custom role would have to be
   rounded down, and rounding has a wrong direction.
 - **Four visibility levels.** `organisation` is reported as `private` over the API

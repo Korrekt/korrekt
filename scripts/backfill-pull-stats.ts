@@ -26,7 +26,7 @@ import { createSqlStore } from "../src/store/sql-store";
 import type { PullRecord } from "../src/store/types";
 
 /** What one pull request needs from the backfill. */
-export type StatsDecision = "current" | "missing" | "stale" | "unmeasurable";
+export type StatsDecision = "current" | "missing" | "stale" | "uncounted" | "unmeasurable";
 
 /**
  * The decision for one pull request, exported because it is the whole of the script's
@@ -34,11 +34,15 @@ export type StatsDecision = "current" | "missing" | "stale" | "unmeasurable";
  *
  * `unmeasurable` is not an error: a head in another repository has no diff this
  * repository can read, and no number should be invented for it.
+ *
+ * `uncounted` covers the record written before commit counts existed: its sizes describe
+ * these tips, but `commits` is absent. It is measured again rather than left at null.
  */
 export function statsDecision(pull: PullRecord, repoKey: string): StatsDecision {
   if (pull.headRepo !== undefined && pull.headRepo !== repoKey) return "unmeasurable";
   if (pull.stats === undefined) return "missing";
   if (pull.stats.headSha !== pull.headSha || pull.stats.baseSha !== pull.baseSha) return "stale";
+  if (pull.stats.commits === undefined) return "uncounted";
   return "current";
 }
 
@@ -47,12 +51,21 @@ interface Tally {
   measured: number;
   unchanged: number;
   stale: number;
+  uncounted: number;
   unmeasurable: number;
   failed: number;
 }
 
 function emptyTally(): Tally {
-  return { pulls: 0, measured: 0, unchanged: 0, stale: 0, unmeasurable: 0, failed: 0 };
+  return {
+    pulls: 0,
+    measured: 0,
+    unchanged: 0,
+    stale: 0,
+    uncounted: 0,
+    unmeasurable: 0,
+    failed: 0,
+  };
 }
 
 function summarise(repoKey: string, tally: Tally, dryRun: boolean): string {
@@ -60,7 +73,7 @@ function summarise(repoKey: string, tally: Tally, dryRun: boolean): string {
   return (
     `${repoKey}: ${tally.pulls} pull${tally.pulls === 1 ? "" : "s"}, ` +
     `${verb} ${tally.measured}, ` +
-    `${tally.unchanged} unchanged, ${tally.stale} stale, ` +
+    `${tally.unchanged} unchanged, ${tally.stale} stale, ${tally.uncounted} uncounted, ` +
     `${tally.unmeasurable} unmeasurable, ${tally.failed} failed`
   );
 }
@@ -94,6 +107,7 @@ async function main(): Promise<void> {
             continue;
           }
           if (decision === "stale") tally.stale++;
+          if (decision === "uncounted") tally.uncounted++;
 
           const stats = await computePullStats(enroute, meta.key, pull);
           if (!stats) {

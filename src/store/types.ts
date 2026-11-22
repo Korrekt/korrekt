@@ -178,6 +178,15 @@ export interface PullStats {
   additions: number;
   deletions: number;
   changedFiles: number;
+  /**
+   * Commits the base lacks, counted during the same walk that measured the diff.
+   *
+   * Absent when the walk never reached the merge base inside the page bound: a pull with
+   * more commits than were read has no honest total here, and `null` in JSON says "not
+   * measured" where a capped number would claim to be the whole history. The walk is
+   * capped for the same reason `/pulls/:n/commits` is.
+   */
+  commits?: number;
 }
 
 export interface PullRecord extends Versioned {

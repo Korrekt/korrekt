@@ -37,6 +37,19 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+/** One commit in the shape `ListCommits` decodes to; only its id is ever asserted. */
+function commitAt(id: string) {
+  return {
+    id,
+    parentIds: [],
+    treeId: "4".repeat(40),
+    author: { name: "Octocat", email: "octocat@example.com", timestamp: NOW },
+    committer: { name: "Octocat", email: "octocat@example.com", timestamp: NOW },
+    summary: `commit ${id.slice(0, 7)}`,
+    body: "",
+  };
+}
+
 function token(): string {
   return mintToken(
     {
@@ -110,6 +123,13 @@ async function fixture(ci: string = CI) {
     },
     async diffCommit() {
       return { changes: [], truncated: false };
+    },
+    // One commit on the branch and then the base: the same walk a count and the
+    // `commits` connection read. Without it the fake would answer no history at all, and
+    // a rollup reached through `pullRequest.commits` would have nowhere to look.
+    async listCommits(_key: string, commitId: string) {
+      if (commitId === BASE) return { commits: [commitAt(BASE)], nextPageToken: "" };
+      return { commits: [commitAt(commitId), commitAt(BASE)], nextPageToken: "" };
     },
   } as unknown as EnrouteClient;
 
@@ -330,6 +350,81 @@ describe("pull request runs", () => {
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ event: "pull_request", sha: HEAD, status: "queued" });
     expect((await repo.jobs.list()).map((job) => job.sha)).toEqual([HEAD]);
+  });
+
+  /**
+   * The rollup `gh pr checks` reads, through the path it reads it: the pull's last commit,
+   * then that commit's contexts. Asserting the store would not catch a resolver looking a
+   * check up under the wrong identifier.
+   */
+  async function rollupChecks(deps: ApiDeps) {
+    const result = await graphql({
+      schema: createGraphQLSchema(),
+      source: `{ repository(owner: "acme", name: "widgets") { pullRequest(number: 1) {
+        commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 10) {
+          nodes { __typename ... on CheckRun { name status conclusion } }
+        } } } } }
+      } } }`,
+      contextValue: {
+        deps,
+        claims: {
+          sub: "user-1",
+          login: "octocat",
+          groups: ["korrekt:acme:write"],
+          exp: NOW + 1000,
+          iat: NOW,
+        },
+      },
+    });
+    if (result.errors?.length) throw new Error(result.errors.map((e) => e.message).join("; "));
+    return (result.data as any).repository.pullRequest.commits.nodes[0].commit.statusCheckRollup
+      .contexts.nodes;
+  }
+
+  test("a job nobody has run yet is a pending check, not an absent one", async () => {
+    const { request, deps } = await fixture();
+    expect((await openPull(request)).status).toBe(201);
+
+    // The run is queued and no worker has reported. `gh pr checks` must say pending; an
+    // empty rollup said "no checks reported", which hid a required check that was waiting.
+    expect(await rollupChecks(deps)).toEqual([
+      { __typename: "CheckRun", name: "build", status: "QUEUED", conclusion: null },
+    ]);
+  });
+
+  test("a failed job is a failed check with its real conclusion", async () => {
+    const { request, repo, deps } = await fixture();
+    expect((await openPull(request)).status).toBe(201);
+    await runJob(request, repo(), "failure");
+
+    expect(await rollupChecks(deps)).toEqual([
+      { __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "FAILURE" },
+    ]);
+  });
+
+  test("a job whose prerequisite failed is cancelled, not left pending forever", async () => {
+    // Two jobs where the second can only start if the first succeeds. When the first
+    // fails the second is never leased; a queued check for it would say "pending" for a
+    // run that is already over.
+    const ci = [
+      "on: [pull_request]",
+      "jobs:",
+      "  build:",
+      "    steps:",
+      "      - run: bun test",
+      "  after:",
+      "    needs: [build]",
+      "    steps:",
+      "      - run: echo never reached",
+    ].join("\n");
+    const { request, repo, deps } = await fixture(ci);
+    expect((await openPull(request)).status).toBe(201);
+    await runJob(request, repo(), "failure");
+
+    expect(await rollupChecks(deps)).toEqual([
+      { __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "FAILURE" },
+      { __typename: "CheckRun", name: "after", status: "COMPLETED", conclusion: "SKIPPED" },
+    ]);
   });
 
   test("a push to the head supersedes the run rather than duplicating it", async () => {

@@ -7,6 +7,7 @@ import {
   type GraphQLObjectType,
   type GraphQLSchema,
   type GraphQLUnionType,
+  type GraphQLResolveInfo,
 } from "graphql";
 
 import type { TokenClaims } from "../../enroute/hooks/token";
@@ -31,6 +32,7 @@ import {
   resolvePullHead,
   type MergeabilityStatus,
 } from "../v3/pulls";
+import { createRepositoryRecord } from "../v3/repos";
 import { deleteProposalBranch, isProposalRef, proposalRef } from "../../policy/proposals";
 import { listTreeBlobs } from "../../enroute/git/tree";
 import {
@@ -250,6 +252,7 @@ const SDL = /* GraphQL */ `
     licenseInfo: License
     latestRelease: Release
     # gh release list reads this connection, newest first by default.
+    release(tagName: String!): Release
     releases(first: Int, after: String, orderBy: ReleaseOrder): ReleaseConnection!
     parent: Repository
     mergeCommitAllowed: Boolean!
@@ -341,6 +344,8 @@ const SDL = /* GraphQL */ `
     createdAt: DateTime!
     publishedAt: DateTime
     url: URI!
+    # gh release delete resolves a tag to this id before it issues the REST delete.
+    databaseId: Int
   }
 
   # An issue and a pull request are both labelable and assignable, and GitHub declares these
@@ -1117,6 +1122,22 @@ const SDL = /* GraphQL */ `
     pageInfo: PageInfo!
   }
 
+  input CreateRepositoryInput {
+    name: String!
+    description: String
+    homepageUrl: URI
+    visibility: RepositoryVisibility!
+    ownerId: ID
+    hasIssuesEnabled: Boolean
+    hasWikiEnabled: Boolean
+    clientMutationId: String
+  }
+
+  type CreateRepositoryPayload {
+    repository: Repository
+    clientMutationId: String
+  }
+
   input CreateIssueInput {
     repositoryId: ID!
     title: String!
@@ -1258,6 +1279,7 @@ const SDL = /* GraphQL */ `
   }
 
   type Mutation {
+    createRepository(input: CreateRepositoryInput!): CreateRepositoryPayload
     createPullRequest(input: CreatePullRequestInput!): CreatePullRequestPayload
     closePullRequest(input: ClosePullRequestInput!): ClosePullRequestPayload
     reopenPullRequest(input: ReopenPullRequestInput!): ReopenPullRequestPayload
@@ -1392,6 +1414,7 @@ function releaseObject(
   return {
     __typename: "Release",
     id: nodeId("Release", `${repo.key}:${release.tagName}`),
+    databaseId: numericId(`release:${repo.key}:${release.tagName}`),
     tagName: release.tagName,
     name: release.name || null,
     description: release.body || null,
@@ -1472,6 +1495,20 @@ async function repoObject(
     deleteBranchOnMerge: false,
     __typename: "Repository",
   };
+}
+
+/** The login behind a `User`/`Organization` node id, or `undefined` when it is neither. */
+function loginFromOwnerId(id: unknown): string | undefined {
+  if (typeof id !== "string" || id === "") return undefined;
+  try {
+    const text = new TextDecoder().decode(Uint8Array.fromBase64(id));
+    for (const kind of ["User", "Organization"]) {
+      if (text.startsWith(kind) && text.length > kind.length) return text.slice(kind.length);
+    }
+  } catch {
+    // Not the encoding this forge issues; the caller's own login is the right fallback.
+  }
+  return undefined;
 }
 
 function ownerObject(ctx: GraphQLContext, login: string): OwnerObject {
@@ -1985,6 +2022,8 @@ interface PullObject {
   additions: number;
   deletions: number;
   changedFiles: number;
+  /** Commits the base lacks, when the head-move measured it; absent means "not counted". */
+  commitCount?: number;
   mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
   mergeStateStatus: string;
   reviewDecision: string | null;
@@ -2050,6 +2089,7 @@ async function pullObject(
     additions: stats?.additions ?? 0,
     deletions: stats?.deletions ?? 0,
     changedFiles: stats?.changedFiles ?? 0,
+    ...(stats?.commits !== undefined ? { commitCount: stats.commits } : {}),
     // Per-row defaults only. `mergeable` needs the substrate, and `mergeStateStatus` needs the
     // gate, so a list row answers the one thing the record knows: a draft is a draft. The
     // single-pull resolver (`mergeState`) replaces both with the real answer.
@@ -2354,6 +2394,64 @@ async function readCommitObject(
   }
 }
 
+/** How far a pull's commit walk reads: the same three pages of a hundred as REST. */
+const PULL_COMMIT_PAGE = 100;
+const PULL_COMMIT_PAGES = 3;
+
+/**
+ * Whether the connection's selection actually asks for rows.
+ *
+ * `gh` asks for `commits { totalCount }` in some queries and `commits(first: 1) { nodes }`
+ * in others. When the record already carries the count, the first kind must not pay for a
+ * walk; this is what tells the resolver which kind it is answering.
+ */
+function connectionWantsNodes(info: GraphQLResolveInfo | undefined): boolean {
+  if (!info) return true;
+  return info.fieldNodes.some((node) =>
+    (node.selectionSet?.selections ?? []).some(
+      (selection) =>
+        selection.kind === "Field" &&
+        (selection.name.value === "nodes" || selection.name.value === "edges"),
+    ),
+  );
+}
+
+/**
+ * The commits a pull's head has that its base lacks, head first.
+ *
+ * `stopAfter` bounds what is read, never the total: when the record already knows the
+ * count the walk may end at the newest page the caller asked for. Without a stored count
+ * the caller must let it reach the base, because then the walk *is* the count.
+ */
+async function walkPullCommits(
+  ctx: GraphQLContext,
+  pull: PullObject,
+  stopAfter?: number,
+): Promise<EnrouteCommit[]> {
+  const bases = await ctx.deps.enroute.findMergeBases(
+    pull.repository.key,
+    pull.headSha,
+    pull.baseSha,
+  );
+  const base = bases.baseCommitIds[0] ?? pull.baseSha;
+  const walked: EnrouteCommit[] = [];
+  let token = "";
+  for (let page = 0; page < PULL_COMMIT_PAGES; page++) {
+    const result = await ctx.deps.enroute.listCommits(pull.repository.key, pull.headSha, {
+      limit: PULL_COMMIT_PAGE,
+      pageToken: token,
+    });
+    for (const commit of result.commits) {
+      if (commit.id === base) return walked;
+      walked.push(commit);
+      if (stopAfter !== undefined && walked.length >= stopAfter) return walked;
+    }
+    token = result.nextPageToken;
+    if (!token) return walked;
+  }
+  return walked;
+}
+
 function treeObject(repo: RepoObject, treeId: string, commitOid: string): TreeObject {
   return {
     __typename: "Tree",
@@ -2435,23 +2533,34 @@ async function rollupFor(
   );
   const required = new Set(rule?.requiredStatusChecks ?? []);
 
-  const nodes: Array<Record<string, unknown>> = (await repo.checkRuns.list())
-    .filter((run) => run.headSha === sha)
-    .map((run) => ({
-      __typename: "CheckRun",
-      name: run.name,
-      status:
-        run.status === "completed"
-          ? "COMPLETED"
-          : run.status === "in_progress"
-            ? "IN_PROGRESS"
-            : "QUEUED",
-      conclusion: run.conclusion ? run.conclusion.toUpperCase() : null,
-      startedAt: run.startedAt ? iso(run.startedAt) : null,
-      completedAt: run.completedAt ? iso(run.completedAt) : null,
-      detailsUrl: run.detailsUrl ?? null,
-      required: required.has(run.name),
-    }));
+  // One context per check name, the latest run of it: a re-run writes a second record for
+  // the same name, and the rollup's job is the current result of that check. Listing both
+  // printed the same check twice and made the summary depend on the order records arrived.
+  const runs = (await repo.checkRuns.list()).filter((run) => run.headSha === sha);
+  const latest = new Map<string, (typeof runs)[number]>();
+  for (const run of runs) {
+    const seen = latest.get(run.name);
+    if (!seen || (run.startedAt ?? 0) >= (seen.startedAt ?? 0)) latest.set(run.name, run);
+  }
+
+  const nodes: Array<Record<string, unknown>> = [...latest.values()].map((run) => ({
+    __typename: "CheckRun",
+    name: run.name,
+    status:
+      run.status === "completed"
+        ? "COMPLETED"
+        : run.status === "in_progress"
+          ? "IN_PROGRESS"
+          : "QUEUED",
+    conclusion: run.conclusion ? run.conclusion.toUpperCase() : null,
+    startedAt: run.startedAt ? iso(run.startedAt) : null,
+    completedAt: run.completedAt ? iso(run.completedAt) : null,
+    detailsUrl: run.detailsUrl ?? null,
+    // A suite exists for these runs (its id is derived from the commit), but it is not a
+    // GitHub Actions workflow run, and naming one would be a workflow that never ran.
+    checkSuite: { __typename: "CheckSuite", workflowRun: null },
+    required: required.has(run.name),
+  }));
 
   for (const status of (await repo.statuses.list()).filter((entry) => entry.sha === sha)) {
     nodes.push({
@@ -3226,6 +3335,22 @@ export function createGraphQLSchema(): GraphQLSchema {
     return { __typename: "License", ...license };
   };
 
+  field(schema, "Repository", "release").resolve = async (
+    source,
+    args: { tagName: string },
+    context,
+  ) => {
+    const repo = source as RepoObject;
+    const ctx = context as GraphQLContext;
+    const releases = await ctx.deps.store.repo(repo.key).releases.list();
+    const release = releases.find((candidate) => candidate.tagName === args.tagName);
+    if (!release) return null;
+    const latestTag = releases
+      .filter((candidate) => !candidate.draft)
+      .sort((left, right) => right.createdAt - left.createdAt)[0]?.tagName;
+    return releaseObject(ctx, repo, release, release.tagName === latestTag);
+  };
+
   field(schema, "Repository", "releases").resolve = async (
     source,
     args: {
@@ -3333,7 +3458,10 @@ export function createGraphQLSchema(): GraphQLSchema {
     const repo = source as RepoObject;
     const storeRepo = ctx.deps.store.repo(repo.key);
     const issue = await storeRepo.issues.get(String(args.number));
-    return issue ? await issueObject(ctx, repo, issue, storeRepo) : null;
+    // GitHub answers an error, not null, for a number that is not an issue. `gh` prints
+    // the error; a null made it print an empty record and exit 0.
+    if (!issue) throw new Error(`Could not resolve to an Issue with the number of ${args.number}.`);
+    return await issueObject(ctx, repo, issue, storeRepo);
   };
 
   field(schema, "Repository", "issueOrPullRequest").resolve = async (
@@ -3345,7 +3473,17 @@ export function createGraphQLSchema(): GraphQLSchema {
     const repo = source as RepoObject;
     const storeRepo = ctx.deps.store.repo(repo.key);
     const issue = await storeRepo.issues.get(String(args.number));
-    return issue ? await issueObject(ctx, repo, issue, storeRepo) : null;
+    if (issue) return await issueObject(ctx, repo, issue, storeRepo);
+    // Pull requests share the number sequence and this union is what `gh issue view`
+    // asks, so a pull number must resolve as a pull rather than as "not found".
+    const pull = await storeRepo.pulls.get(String(args.number));
+    if (pull) {
+      const object = await pullObject(ctx, repo, pull);
+      return { ...object, ...(await mergeState(ctx, repo, pull)) };
+    }
+    throw new Error(
+      `Could not resolve to an issue or pull request with the number of ${args.number}.`,
+    );
   };
 
   field(schema, "Issue", "author").resolve = (source, _args, context) =>
@@ -3484,6 +3622,45 @@ export function createGraphQLSchema(): GraphQLSchema {
   field(schema, "IssueComment", "isMinimized").resolve = () => false;
   field(schema, "IssueComment", "minimizedReason").resolve = () => null;
   field(schema, "IssueComment", "reactionGroups").resolve = () => [];
+
+  /**
+   * `gh repo create` (captured 2.45.0): one mutation, an owner node id and a visibility.
+   *
+   * The rule set lives in `createRepositoryRecord`, the same function `POST /user/repos`
+   * calls: a second implementation here would be a second place for the audit record,
+   * the bootstrapped protection rule and the registry note to fall out of step.
+   */
+  field(schema, "Mutation", "createRepository").resolve = async (
+    _source,
+    args: { input: Record<string, any> },
+    context,
+  ) => {
+    const ctx = context as GraphQLContext;
+    const input = args.input;
+    // `ownerId` is the node id `gh` read from the owner lookup; an absent one means the
+    // caller's own account, which is what `POST /user/repos` implies the same way.
+    const owner = loginFromOwnerId(input.ownerId) ?? ctx.claims.login;
+    const outcome = await createRepositoryRecord(ctx.deps, {
+      owner,
+      body: {
+        name: input.name,
+        description: typeof input.description === "string" ? input.description : "",
+        // INTERNAL has no separate level on this substrate (the documented divergence):
+        // it is a private repository, not a public one wearing a fourth word.
+        private: input.visibility !== "PUBLIC",
+      },
+      claims: ctx.claims,
+      access: await contextAccess(ctx),
+      // A GraphQL request has headers, but this resolver is handed none: absent beats a
+      // guessed address in an audit record.
+      audit: {},
+    });
+    if (!outcome.ok) throw new Error(outcome.message);
+    return {
+      repository: await repoObject(ctx, outcome.meta, outcome.repo),
+      clientMutationId: input.clientMutationId ?? null,
+    };
+  };
 
   field(schema, "Mutation", "createIssue").resolve = async (
     _source,
@@ -3902,7 +4079,10 @@ export function createGraphQLSchema(): GraphQLSchema {
     const repo = source as RepoObject;
     const storeRepo = ctx.deps.store.repo(repo.key);
     const pull = await storeRepo.pulls.get(String(args.number));
-    if (!pull) return null;
+    // GitHub answers an error for a missing pull; a null made `gh pr view` print a
+    // zero-valued record and exit 0, which reads as success.
+    if (!pull)
+      throw new Error(`Could not resolve to a PullRequest with the number of ${args.number}.`);
     const object = await pullObject(ctx, repo, pull);
     return { ...object, ...(await mergeState(ctx, repo, pull)) };
   };
@@ -3916,9 +4096,11 @@ export function createGraphQLSchema(): GraphQLSchema {
       repository?: { key?: string; nameWithOwner?: string };
     };
     // `gh pr checks` reaches the commit through `pullRequest.commits`, whose node carries
-    // `oid` and a `repository` object rather than `id` and `key`.
+    // `oid` and a `repository` object rather than `id` and `key`. `id` is a node id, not a
+    // commit id, so preferring it looked for checks under an opaque string and answered an
+    // empty rollup for every pull — the failure `gh pr checks` printed as "no checks".
     const key = commit.key ?? commit.repository?.key ?? commit.repository?.nameWithOwner ?? "";
-    const sha = commit.id ?? commit.oid ?? commit.sha ?? "";
+    const sha = commit.oid ?? commit.sha ?? commit.id ?? "";
     if (!key || !sha) {
       return {
         contexts: {
@@ -3979,6 +4161,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     source,
     args: { first?: number | null; last?: number | null },
     context,
+    info,
   ) => {
     const pull = source as PullObject;
     const ctx = context as GraphQLContext;
@@ -3988,38 +4171,33 @@ export function createGraphQLSchema(): GraphQLSchema {
     // connection with a true `totalCount` of 0 beats a fabricated single node.
     if (pull.isCrossRepository) return empty;
 
-    // The same walk as `GET /pulls/:n/commits`: three pages of a hundred from the head,
-    // stopping at the merge base, which is the cap that route has always had. A pull with
-    // a longer history reports the first 300, and `totalCount` counts what was walked.
-    const MAX_PAGES = 3;
-    const PAGE = 100;
-    try {
-      const bases = await ctx.deps.enroute.findMergeBases(
-        pull.repository.key,
-        pull.headSha,
-        pull.baseSha,
-      );
-      const base = bases.baseCommitIds[0] ?? pull.baseSha;
-      const walked: EnrouteCommit[] = [];
-      let token = "";
-      for (let page = 0; page < MAX_PAGES; page++) {
-        const result = await ctx.deps.enroute.listCommits(pull.repository.key, pull.headSha, {
-          limit: PAGE,
-          pageToken: token,
-        });
-        for (const commit of result.commits) {
-          if (commit.id === base) break;
-          walked.push(commit);
-        }
-        if (result.commits.some((commit) => commit.id === base)) break;
-        token = result.nextPageToken;
-        if (!token) break;
-      }
+    // The record's own count, measured when the head moved, is the `totalCount`: the walk
+    // below is then only needed to produce `nodes`. Asked for nothing but the count, this
+    // resolver reads no commit at all.
+    const measured = pull.commitCount;
+    const wantsNodes = connectionWantsNodes(info);
+    if (!wantsNodes && measured !== undefined) {
+      return { nodes: [], totalCount: measured };
+    }
 
-      const totalCount = walked.length;
-      let page = walked;
-      if (args.last != null) page = walked.slice(Math.max(0, totalCount - args.last));
-      else if (args.first != null) page = walked.slice(0, args.first);
+    // Nodes are chronological, as GitHub's are: `commits(last: 1)` is the head, which is
+    // the query `gh pr checks` sends. With a stored count, `last: n` can stop after n
+    // commits from the head; `first: n` is the oldest n and needs the walk to the base.
+    const stopAfter =
+      measured !== undefined && args.last != null && wantsNodes
+        ? Math.min(measured, args.last)
+        : undefined;
+
+    try {
+      const walked = await walkPullCommits(ctx, pull, stopAfter);
+      const chronological = [...walked].reverse();
+      const totalCount = measured ?? walked.length;
+      let page = chronological;
+      // `last` is taken from what was read, not from the total: with a stored count the
+      // walk may have stopped after exactly the newest n commits.
+      if (args.last != null)
+        page = chronological.slice(Math.max(0, chronological.length - args.last));
+      else if (args.first != null) page = chronological.slice(0, args.first);
 
       return {
         nodes: page.map((commit) => ({

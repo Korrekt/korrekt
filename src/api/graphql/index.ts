@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { authenticate } from "../../auth/authenticate";
 import { accessFromClaims } from "../../policy/access";
 import { apiError, runnerRefusal, unauthorized, type ApiDeps, type ApiEnv } from "../v3/helpers";
+import { acceptedScopes } from "../v3/scopes";
 import { createGraphQLSchema, executeGraphQL } from "./schema";
 import { log } from "../../lib/logger";
 
@@ -42,6 +43,9 @@ export function createGraphQLRouter(deps: ApiDeps): Hono<ApiEnv> {
     await next();
     c.header("X-GitHub-Api-Version", "2022-11-28");
     c.header("X-OAuth-Scopes", "repo, read:org, read:user, user:email");
+    // `gh` reads this to explain a refusal, and a GraphQL query is a repository operation
+    // like any REST one: the same table answers both, so the two hosts cannot drift.
+    c.header("X-Accepted-OAuth-Scopes", acceptedScopes(c.req.method, c.req.path));
     c.header("X-GitHub-Request-Id", crypto.randomUUID());
   });
 
