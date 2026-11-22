@@ -305,24 +305,30 @@ export function SettingsLayout(props: {
 }) {
   return (
     <>
-      <PageHeader title={props.title} description={props.description} />
-      <div class="desk desk--two">
-        <nav aria-label="Settings">
-          <ul>
+      <div class="desk desk--filters">
+        <aside class="rail">
+          <div class="rail__group">
+            <h2 class="rail__title">{props.title}</h2>
             {props.items.map((item) => (
-              <li>
-                <a
-                  class="rail__item"
-                  href={item.href}
-                  aria-current={item.key === props.active ? "page" : undefined}
-                >
-                  {item.label}
-                </a>
-              </li>
+              <a
+                class="rail__item"
+                href={item.href}
+                aria-current={item.key === props.active ? "page" : undefined}
+              >
+                {item.label}
+              </a>
             ))}
-          </ul>
-        </nav>
-        <div class="settings-body">{props.children}</div>
+          </div>
+        </aside>
+        <div class="desk__main">
+          <div class="page__head page__head--rule">
+            <div>
+              <h1 class="crumbs">{props.title}</h1>
+              {props.description ? <p class="lede row-gap">{props.description}</p> : null}
+            </div>
+          </div>
+          <div class="settings-body">{props.children}</div>
+        </div>
       </div>
     </>
   );
@@ -377,7 +383,7 @@ export function ProfilePage(props: {
             description={`@${props.user.login}${props.user.pronouns ? ` · ${props.user.pronouns}` : ""}`}
             actions={
               isSelf ? (
-                <a class="button" href="/settings/profile">
+                <a class="btn" href="/settings/profile">
                   Edit profile
                 </a>
               ) : props.viewer ? (
@@ -387,7 +393,7 @@ export function ProfilePage(props: {
                     name="action"
                     value={props.following ? "unfollow" : "follow"}
                   />
-                  <button class="button" type="submit">
+                  <button class="btn" type="submit">
                     {props.following ? "Unfollow" : "Follow"}
                   </button>
                 </form>
@@ -495,8 +501,8 @@ export function SettingsProfilePage(props: {
               New avatar
               <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" required />
             </label>
-            <div class="button-row">
-              <button class="button primary" type="submit">
+            <div class="cluster">
+              <button class="btn btn--primary" type="submit">
                 Upload avatar
               </button>
             </div>
@@ -507,7 +513,7 @@ export function SettingsProfilePage(props: {
           </form>
           {props.avatar ? (
             <form method="post" action="/settings/avatar/delete">
-              <button class="button" type="submit">
+              <button class="btn" type="submit">
                 Remove avatar
               </button>
             </form>
@@ -545,7 +551,7 @@ export function SettingsProfilePage(props: {
               maxlength={200}
             />
           </label>
-          <button class="button primary" type="submit">
+          <button class="btn btn--primary" type="submit">
             Save profile
           </button>
         </form>
@@ -597,7 +603,7 @@ export function AppearancePage(props: {
           {option("light", "Light", "White field, black chrome.")}
           {option("dusk", "Dusk", "The dark field, with the same black chrome.")}
         </fieldset>
-        <button class="button primary" type="submit">
+        <button class="btn btn--primary" type="submit">
           Save appearance
         </button>
       </form>
@@ -687,7 +693,7 @@ export function NewGroupPage(props: { canCreate: boolean; login: string | null }
             Description
             <input name="description" placeholder="What this group works on" />
           </label>
-          <button class="button primary" type="submit">
+          <button class="btn btn--primary" type="submit">
             Create group
           </button>
         </form>
@@ -729,7 +735,7 @@ export function GroupsPage(props: { groups: GroupSummary[]; canCreate: boolean }
         description="A group owns repositories and teams. There are no sub-groups: one level, always."
         actions={
           props.canCreate ? (
-            <a class="button primary" href="/groups/new">
+            <a class="btn btn--primary" href="/groups/new">
               New group
             </a>
           ) : null
@@ -779,22 +785,22 @@ export function GroupPage(props: {
         actions={
           props.canAdmin ? (
             <>
-              <a class="button" href={`${base}/issues`}>
+              <a class="btn" href={`${base}/issues`}>
                 Issues
               </a>
-              <a class="button" href={`${base}/teams`}>
+              <a class="btn" href={`${base}/teams`}>
                 Teams
               </a>
-              <a class="button" href={`${base}/settings`}>
+              <a class="btn" href={`${base}/settings`}>
                 Group settings
               </a>
             </>
           ) : (
             <>
-              <a class="button" href={`${base}/issues`}>
+              <a class="btn" href={`${base}/issues`}>
                 Issues
               </a>
-              <a class="button" href={`${base}/teams`}>
+              <a class="btn" href={`${base}/teams`}>
                 Teams
               </a>
             </>
@@ -889,14 +895,14 @@ export function GroupTeamsPage(props: {
         title={`${props.group.name || props.group.login} · Teams`}
         description="A team is a named set of people used to route and gate reviews."
         actions={
-          <a class="button" href={base}>
+          <a class="btn" href={base}>
             Back to group
           </a>
         }
       />
       {props.canAdmin ? (
         <details class="panel">
-          <summary class="button">New team</summary>
+          <summary class="btn">New team</summary>
           <form method="post" action={`${base}/teams`} class="stack">
             <label>
               Name
@@ -910,7 +916,7 @@ export function GroupTeamsPage(props: {
               Description
               <input name="description" placeholder="Who this team is" />
             </label>
-            <button class="button primary" type="submit">
+            <button class="btn btn--primary" type="submit">
               Create team
             </button>
           </form>
@@ -958,7 +964,7 @@ export function TeamPage(props: {
         title={props.team.name}
         description={`@${props.group.login}/${props.team.slug}${props.team.description ? ` · ${props.team.description}` : ""}`}
         actions={
-          <a class="button" href={`/groups/${props.group.login}/teams`}>
+          <a class="btn" href={`/groups/${props.group.login}/teams`}>
             Back to teams
           </a>
         }
@@ -980,7 +986,7 @@ export function TeamPage(props: {
                 <form method="post" action={`${base}/members`}>
                   <input type="hidden" name="login" value={login} />
                   <input type="hidden" name="action" value="remove" />
-                  <button class="button danger small" type="submit">
+                  <button class="btn btn--sm btn--danger" type="submit">
                     Remove
                   </button>
                 </form>
@@ -1010,7 +1016,7 @@ export function TeamPage(props: {
                 <form method="post" action={`${base}/repositories`}>
                   <input type="hidden" name="repo" value={grant.repo} />
                   <input type="hidden" name="action" value="remove" />
-                  <button class="button danger small" type="submit">
+                  <button class="btn btn--sm btn--danger" type="submit">
                     Remove
                   </button>
                 </form>
@@ -1040,7 +1046,7 @@ export function TeamPage(props: {
                 <option value="admin">admin</option>
               </select>
               <input type="hidden" name="action" value="add" />
-              <button class="button primary" type="submit">
+              <button class="btn btn--primary" type="submit">
                 Grant access
               </button>
             </form>
@@ -1056,7 +1062,7 @@ export function TeamPage(props: {
               <input type="checkbox" name="maintainer" value="1" /> Can manage this team
             </label>
             <input type="hidden" name="action" value="add" />
-            <button class="button primary" type="submit">
+            <button class="btn btn--primary" type="submit">
               Add member
             </button>
           </form>
@@ -1071,7 +1077,7 @@ export function TeamPage(props: {
               Description
               <input name="description" value={props.team.description} />
             </label>
-            <button class="button" type="submit">
+            <button class="btn" type="submit">
               Save team
             </button>
           </form>
@@ -1145,7 +1151,7 @@ export function GroupSettingsPage(props: {
           <input name="description" value={props.group.description} disabled={!props.canAdmin} />
         </label>
         {props.canAdmin ? (
-          <button class="button primary" type="submit">
+          <button class="btn btn--primary" type="submit">
             Save group
           </button>
         ) : (
@@ -1161,7 +1167,7 @@ export function GroupSettingsPage(props: {
             <form method="post" action={`/groups/${props.group.login}/avatar`} class="inline-form" encType="multipart/form-data">
               <label class="visually-hidden" for="group-avatar">Avatar image</label>
               <input id="group-avatar" type="file" name="avatar" accept="image/png,image/jpeg,image/webp" required />
-              <button class="button" type="submit">
+              <button class="btn" type="submit">
                 Upload
               </button>
             </form>
@@ -1215,7 +1221,7 @@ export function GroupSettingsPage(props: {
             </label>
           </fieldset>
           {props.canAdmin ? (
-            <button class="button primary" type="submit">
+            <button class="btn btn--primary" type="submit">
               Save membership source
             </button>
           ) : null}
@@ -1244,7 +1250,7 @@ export function GroupSettingsPage(props: {
                       >
                         <input type="hidden" name="login" value={login} />
                         <input type="hidden" name="action" value="remove" />
-                        <button class="button" type="submit">
+                        <button class="btn" type="submit">
                           Remove
                         </button>
                       </form>
@@ -1272,7 +1278,7 @@ export function GroupSettingsPage(props: {
                 </label>
                 <div class="board-filter-actions">
                   <input type="hidden" name="action" value="add" />
-                  <button class="button primary" type="submit">
+                  <button class="btn btn--primary" type="submit">
                     Add
                   </button>
                 </div>
@@ -1314,12 +1320,12 @@ export function GroupSettingsPage(props: {
                   </div>
                   <div class="hook-actions">
                     <form method="post" action={`/groups/${props.group.login}/settings/hooks/${hook.id}/ping`}>
-                      <button class="button" type="submit">
+                      <button class="btn" type="submit">
                         Send a ping
                       </button>
                     </form>
                     <form method="post" action={`/groups/${props.group.login}/settings/hooks/${hook.id}/delete`}>
-                      <button class="button danger small" type="submit">
+                      <button class="btn btn--sm btn--danger" type="submit">
                         Delete
                       </button>
                     </form>
@@ -1391,7 +1397,7 @@ export function GroupSettingsPage(props: {
                 <input type="checkbox" name="events" value="*" /> everything
               </label>
             </fieldset>
-            <button class="button primary" type="submit">
+            <button class="btn btn--primary" type="submit">
               Add webhook
             </button>
           </form>
@@ -1411,7 +1417,7 @@ export function GroupSettingsPage(props: {
               <input type="checkbox" name="confirm" value="1" required />
               I understand this cannot be undone
             </label>
-            <button class="button danger" type="submit">
+            <button class="btn btn--danger" type="submit">
               Delete {props.group.name || props.group.login}
             </button>
           </form>
@@ -1471,11 +1477,11 @@ export function DevicePage(props: {
                 {props.error}
               </p>
             ) : null}
-            <div class="button-row">
-              <button class="button primary" type="submit">
+            <div class="cluster">
+              <button class="btn btn--primary" type="submit">
                 Approve this device
               </button>
-              <a class="button" href="/">
+              <a class="btn" href="/">
                 Cancel
               </a>
             </div>
@@ -1700,7 +1706,7 @@ export function LoginPage(props: {
           <input name="groups" placeholder="korrekt:acme:write, korrekt:acme:read" />
         </label>
       </div>
-      <button class="button primary" type="submit">
+      <button class="btn btn--primary" type="submit">
         Sign in
       </button>
     </form>
@@ -1778,7 +1784,7 @@ export function LoginPage(props: {
                     placeholder="XXXX-XXXX"
                   />
                 </label>
-                <button class="button primary" type="submit">
+                <button class="btn btn--primary" type="submit">
                   Sign in
                 </button>
               </form>
@@ -1791,11 +1797,11 @@ export function LoginPage(props: {
                   Email or login
                   <input name="login" required autocomplete="username" placeholder="octocat" />
                 </label>
-                <div class="button-row">
-                  <button class="button" type="submit" name="purpose" value="sign-in">
+                <div class="cluster">
+                  <button class="btn" type="submit" name="purpose" value="sign-in">
                     Email me a code
                   </button>
-                  <button class="button" type="submit" name="purpose" value="recovery">
+                  <button class="btn" type="submit" name="purpose" value="recovery">
                     Recover my account
                   </button>
                 </div>
@@ -1804,7 +1810,7 @@ export function LoginPage(props: {
 
             {props.passkey ? (
               <div class="stack">
-                <button class="button" type="button" id="passkey-signin">
+                <button class="btn" type="button" id="passkey-signin">
                   Sign in with a passkey
                 </button>
                 <p class="muted" id="passkey-signin-status" role="status"></p>
@@ -1932,7 +1938,7 @@ export function TokensPage(props: {
           Days
           <input name="days" type="number" min="1" max="365" value="30" />
         </label>
-        <button class="button primary" type="submit">
+        <button class="btn btn--primary" type="submit">
           Create token
         </button>
       </form>
@@ -1943,7 +1949,7 @@ export function TokensPage(props: {
           Token
           <input name="token" placeholder="k1.…" required />
         </label>
-        <button class="button" type="submit">
+        <button class="btn" type="submit">
           Revoke
         </button>
       </form>
@@ -2475,7 +2481,7 @@ export function RefsPage(props: {
       <div class="ref-actions">
         {ref.proposal ? (
           ref.proposal.number > 0 ? (
-            <a class="button small" href={`${base}/pull/${ref.proposal.number}`}>
+            <a class="btn btn--sm" href={`${base}/pull/${ref.proposal.number}`}>
               Pull request #{ref.proposal.number}
             </a>
           ) : (
@@ -2484,7 +2490,7 @@ export function RefsPage(props: {
         ) : null}
         {props.kind === "branch" && !ref.isDefault ? (
           <a
-            class="button small"
+            class="btn btn--sm"
             href={`${base}/compare/${refPath(defaultBranch)}...${refPath(ref.name)}`}
           >
             Compare
@@ -2492,7 +2498,7 @@ export function RefsPage(props: {
         ) : null}
         {props.canWrite && !ref.isDefault ? (
           <a
-            class="button small danger"
+            class="btn btn--sm btn--danger"
             href={`${base}/${area}/${refPath(ref.name)}/delete`}
           >
             Delete
@@ -2508,7 +2514,7 @@ export function RefsPage(props: {
       <div class="list-heading">
         <h1>{props.kind === "branch" ? "Branches" : "Tags"}</h1>
         {props.canWrite ? (
-          <a class="button primary" href={`${base}/${area}/new`}>
+          <a class="btn btn--primary" href={`${base}/${area}/new`}>
             New {noun}
           </a>
         ) : null}
@@ -2604,7 +2610,7 @@ export function NewRefPage(props: {
               ))}
             </select>
           </label>
-          <button class="button primary" type="submit">
+          <button class="btn btn--primary" type="submit">
             Create {noun}
           </button>
         </form>
@@ -2659,11 +2665,11 @@ export function DeleteRefPage(props: {
             <input type="checkbox" name="confirm" value="1" required />I understand this
             deletes the {noun}
           </label>
-          <div class="button-row">
-            <button class="button danger" type="submit">
+          <div class="cluster">
+            <button class="btn btn--danger" type="submit">
               Delete {noun}
             </button>
-            <a class="button" href={`${base}/${area}`}>
+            <a class="btn" href={`${base}/${area}`}>
               Cancel
             </a>
           </div>
@@ -2704,7 +2710,7 @@ export function ComparePage(props: {
         <RepoHeader repo={props.repo} active="code" />
         <div class="list-heading">
           <h1>Comparing changes</h1>
-          <a class="button" href={`${base}/branches`}>
+          <a class="btn" href={`${base}/branches`}>
             All branches
           </a>
         </div>
@@ -2734,7 +2740,7 @@ export function ComparePage(props: {
             </select>
           </label>
           <div class="board-filter-actions">
-            <button class="button primary" type="submit">
+            <button class="btn btn--primary" type="submit">
               Compare
             </button>
           </div>
@@ -2748,7 +2754,7 @@ export function ComparePage(props: {
       <RepoHeader repo={props.repo} active="code" />
       <div class="list-heading">
         <h1>Comparing changes</h1>
-        <a class="button" href={`${base}/branches`}>
+        <a class="btn" href={`${base}/branches`}>
           All branches
         </a>
       </div>
@@ -2782,7 +2788,7 @@ export function ComparePage(props: {
               Description
               <textarea name="body" rows={5} placeholder="Why does it change?" />
             </label>
-            <button class="button primary" type="submit">
+            <button class="btn btn--primary" type="submit">
               Compare &amp; pull request
             </button>
           </form>
@@ -2851,7 +2857,7 @@ export function NewRepoPage(props: { viewer: string }) {
         <label class="check">
           <input type="checkbox" name="auto_init" value="1" checked /> Add a README
         </label>
-        <button class="button primary" type="submit">
+        <button class="btn btn--primary" type="submit">
           Create repository
         </button>
       </form>
@@ -2864,7 +2870,7 @@ export function ErrorPage(props: { status: number; message: string }) {
     <div class="error-page">
       <h1>{props.status}</h1>
       <p>{props.message}</p>
-      <a class="button" href="/">
+      <a class="btn" href="/">
         Back to repositories
       </a>
     </div>
@@ -3411,11 +3417,11 @@ export function IssueEditPage(props: {
               </option>
             </select>
           </label>
-          <div class="button-row">
-            <button class="button primary" type="submit">
+          <div class="cluster">
+            <button class="btn btn--primary" type="submit">
               Save changes
             </button>
-            <a class="button" href={`${base}/issues/${props.issue.number}`}>
+            <a class="btn" href={`${base}/issues/${props.issue.number}`}>
               Cancel
             </a>
           </div>
@@ -3442,7 +3448,7 @@ export function LabelsPage(props: {
       />
       {props.canWrite ? (
         <details class="panel">
-          <summary class="button">New label</summary>
+          <summary class="btn">New label</summary>
           <form method="post" action={`${base}/labels`} class="stack">
             <label>
               Name
@@ -3456,7 +3462,7 @@ export function LabelsPage(props: {
               Description
               <input name="description" placeholder="What this label means" />
             </label>
-            <button class="button primary" type="submit">
+            <button class="btn btn--primary" type="submit">
               Create label
             </button>
           </form>
@@ -3469,7 +3475,7 @@ export function LabelsPage(props: {
           {props.labels.map((label) => (
             <li>
               <div class="label-heading">
-                <span class="label-chip" style={`--label:#${label.color}`}>
+                <span class="lbl" style={`--label:#${label.color}`}>
                   {label.name}
                 </span>
                 {label.description ? (
@@ -3479,7 +3485,7 @@ export function LabelsPage(props: {
               {props.canWrite ? (
                 <div class="label-actions">
                   <details class="inline-panel">
-                    <summary class="button">Edit</summary>
+                    <summary class="btn">Edit</summary>
                     <form method="post" action={`${base}/labels/update`} class="stack">
                       <input type="hidden" name="original" value={label.name} />
                       <label>
@@ -3494,14 +3500,14 @@ export function LabelsPage(props: {
                         Description
                         <input name="description" value={label.description ?? ""} />
                       </label>
-                      <button class="button primary" type="submit">
+                      <button class="btn btn--primary" type="submit">
                         Save label
                       </button>
                     </form>
                   </details>
                   <form method="post" action={`${base}/labels/delete`}>
                     <input type="hidden" name="name" value={label.name} />
-                    <button class="button danger small" type="submit">
+                    <button class="btn btn--sm btn--danger" type="submit">
                       Delete
                     </button>
                   </form>
@@ -3557,7 +3563,7 @@ export function MilestonesPage(props: {
       </div>
       {props.canWrite ? (
         <details class="panel">
-          <summary class="button">New milestone</summary>
+          <summary class="btn">New milestone</summary>
           <form method="post" action={`${base}/milestones`} class="stack">
             <label>
               Title
@@ -3571,7 +3577,7 @@ export function MilestonesPage(props: {
               Due date
               <input name="due_on" type="date" />
             </label>
-            <button class="button primary" type="submit">
+            <button class="btn btn--primary" type="submit">
               Create milestone
             </button>
           </form>
@@ -3616,7 +3622,7 @@ export function MilestonesPage(props: {
                     method="post"
                     action={`${base}/milestones/${milestone.number}/${milestone.state === "open" ? "close" : "reopen"}`}
                   >
-                    <button class="button" type="submit">
+                    <button class="btn" type="submit">
                       {milestone.state === "open" ? "Close milestone" : "Reopen milestone"}
                     </button>
                   </form>
@@ -3667,7 +3673,7 @@ export function NewIssuePage(props: {
               </select>
             </label>
           ) : null}
-          <button class="button primary" type="submit">
+          <button class="btn btn--primary" type="submit">
             Create issue
           </button>
         </form>
@@ -3839,7 +3845,7 @@ export function NewPullPage(props: {
             Description
             <textarea name="body" rows={8} placeholder="What does this change?" />
           </label>
-          <button class="button primary" type="submit">
+          <button class="btn btn--primary" type="submit">
             Create pull request
           </button>
         </form>
@@ -4285,7 +4291,7 @@ export function PullPage(props: {
                     name="draft"
                     value={props.proposal.draft ? "0" : "1"}
                   />
-                  <button class="button" type="submit">
+                  <button class="btn" type="submit">
                     {props.proposal.draft ? "Mark ready for review" : "Convert to draft"}
                   </button>
                 </form>
@@ -4334,7 +4340,7 @@ export function PullPage(props: {
                   </select>
                 </label>
               ) : null}
-              <button class="button" type="submit">
+              <button class="btn" type="submit">
                 Request review
               </button>
             </form>
@@ -4392,27 +4398,27 @@ export function PullPage(props: {
                   </p>
                   {props.queue.state === "queued" || props.queue.state === "failed" ? (
                     <form method="post" action={`${base}/pull/${props.pull.number}/dequeue`}>
-                      <button class="button" type="submit">Remove from queue</button>
+                      <button class="btn" type="submit">Remove from queue</button>
                     </form>
                   ) : null}
                 </div>
               ) : (
                 <form method="post" action={`${base}/pull/${props.pull.number}/enqueue`}>
                   <input type="hidden" name="sha" value={props.pull.head.sha} />
-                  <button class="button" type="submit" disabled={!props.mergeable}>
+                  <button class="btn" type="submit" disabled={!props.mergeable}>
                     Add to merge queue
                   </button>
                 </form>
               )}
               <form method="post" action={`${base}/pull/${props.pull.number}/merge`}>
                 <input type="hidden" name="merge_method" value="squash" />
-                <button class="button primary" type="submit" disabled={!props.mergeable}>
+                <button class="btn btn--primary" type="submit" disabled={!props.mergeable}>
                   Squash and merge
                 </button>
               </form>
               <form method="post" action={`${base}/pull/${props.pull.number}/state`}>
                 <input type="hidden" name="state" value="closed" />
-                <button class="button" type="submit">Close pull request</button>
+                <button class="btn" type="submit">Close pull request</button>
               </form>
             </>
           ) : (
@@ -4451,7 +4457,7 @@ export function PullFilesPage(props: {
         <h1>
           Changed files <span class="muted">#{props.pull.number}</span>
         </h1>
-        <a class="button" href={`${base}/pull/${props.pull.number}`}>
+        <a class="btn" href={`${base}/pull/${props.pull.number}`}>
           Back to pull request
         </a>
       </div>
@@ -4510,7 +4516,7 @@ export function MergeQueuePage(props: {
       <RepoHeader repo={props.repo} active="pulls" />
       <div class="list-heading">
         <h1>Merge queue</h1>
-        <a class="button" href={`${base}/pulls`}>Pull requests</a>
+        <a class="btn" href={`${base}/pulls`}>Pull requests</a>
       </div>
       {props.entries.length === 0 ? (
         <Empty>Nothing is queued.</Empty>
@@ -4657,10 +4663,10 @@ export function MirrorCard(props: { repository: string; mirror?: MirrorSummary |
 
           <div class="row-actions">
             <form method="post" action={`${base}/settings/mirror/fetch`}>
-              <button class="button primary" type="submit">Fetch now</button>
+              <button class="btn btn--primary" type="submit">Fetch now</button>
             </form>
             <form method="post" action={`${base}/settings/mirror/delete`}>
-              <button class="button danger" type="submit">Stop mirroring</button>
+              <button class="btn btn--danger" type="submit">Stop mirroring</button>
             </form>
           </div>
         </>
@@ -4706,7 +4712,7 @@ export function MirrorCard(props: { repository: string; mirror?: MirrorSummary |
             : "Optional: a public upstream needs none."}{" "}
           Stored on the data volume and never returned by the API.
         </span>
-        <button class="button primary" type="submit">
+        <button class="btn btn--primary" type="submit">
           {mirror ? "Save mirror" : "Start mirroring"}
         </button>
       </form>
@@ -4775,7 +4781,7 @@ export function RepoSettingsPage(props: {
             <input type="checkbox" name="archived" value="1" checked={props.repo.archived} />
             Archived — read-only, and the reason is shown on every page
           </label>
-          <button class="button primary" type="submit">Save</button>
+          <button class="btn btn--primary" type="submit">Save</button>
         </form>
 
         <dl class="fact-list">
@@ -4834,7 +4840,7 @@ export function RepoSettingsPage(props: {
                 </div>
                 <form method="post" action={`/${props.repo.full_name}/settings/protection/delete`}>
                   <input type="hidden" name="pattern" value={rule.pattern} />
-                  <button class="button" type="submit">Remove</button>
+                  <button class="btn" type="submit">Remove</button>
                 </form>
               </li>
             ))}
@@ -4906,7 +4912,7 @@ export function RepoSettingsPage(props: {
               </p>
             ) : null}
           </fieldset>
-          <button class="button primary" type="submit">Save protection</button>
+          <button class="btn btn--primary" type="submit">Save protection</button>
         </form>
       </section>
 
@@ -4930,14 +4936,14 @@ export function RepoSettingsPage(props: {
                   </div>
                 </div>
                 <div class="row-actions">
-                  <a class="button" href={`/${props.repo.full_name}/settings/hooks/${hook.id}`}>
+                  <a class="btn" href={`/${props.repo.full_name}/settings/hooks/${hook.id}`}>
                     Deliveries
                   </a>
                   <form method="post" action={`/${props.repo.full_name}/settings/hooks/${hook.id}/ping`}>
-                    <button class="button" type="submit">Ping</button>
+                    <button class="btn" type="submit">Ping</button>
                   </form>
                   <form method="post" action={`/${props.repo.full_name}/settings/hooks/${hook.id}/delete`}>
-                    <button class="button" type="submit">Delete</button>
+                    <button class="btn" type="submit">Delete</button>
                   </form>
                 </div>
               </li>
@@ -4961,7 +4967,7 @@ export function RepoSettingsPage(props: {
           <label class="check">
             <input type="checkbox" name="active" value="1" checked /> Active
           </label>
-          <button class="button primary" type="submit">Add webhook</button>
+          <button class="btn btn--primary" type="submit">Add webhook</button>
         </form>
         <p class="muted">
           Deliveries are signed with <code>X-Hub-Signature-256</code> when a secret is set.
@@ -4982,7 +4988,7 @@ export function RepoSettingsPage(props: {
                 </span>
                 <input name="confirm" required autocomplete="off" />
               </label>
-              <button class="button danger" type="submit">
+              <button class="btn btn--danger" type="submit">
                 Delete this repository
               </button>
             </form>
@@ -5033,7 +5039,7 @@ export function HookDeliveriesPage(props: {
                 method="post"
                 action={`/${props.repo.full_name}/settings/hooks/${props.hook.id}/deliveries/${delivery.guid}/redeliver`}
               >
-                <button class="button" type="submit">Redeliver</button>
+                <button class="btn" type="submit">Redeliver</button>
               </form>
             </li>
           ))}
@@ -5060,7 +5066,7 @@ export function NotificationsPage(props: { threads: NotificationThread[] }) {
         description="Assignments, reviews, mentions and merges that involve you."
         actions={
           <form method="post" action="/notifications/read-all">
-            <button class="button" type="submit">Mark all as read</button>
+            <button class="btn" type="submit">Mark all as read</button>
           </form>
         }
       />
@@ -5245,7 +5251,7 @@ export function ReleasesPage(props: {
         title="Releases"
         description="Tagged versions with notes and binary assets."
         actions={
-          <a class="button primary" href={`/${props.repo.full_name}/releases/new`}>
+          <a class="btn btn--primary" href={`/${props.repo.full_name}/releases/new`}>
             New release
           </a>
         }
@@ -5312,7 +5318,7 @@ export function NewReleasePage(props: {
           <label class="check">
             <input type="checkbox" name="prerelease" value="1" /> Pre-release
           </label>
-          <button class="button primary" type="submit">Create release</button>
+          <button class="btn btn--primary" type="submit">Create release</button>
         </form>
       </div>
     </>
@@ -5561,11 +5567,11 @@ export function AdminPage(props: {
         title="Admin"
         description="What this installation is doing, how much disk it is using, and who can reach it."
         actions={
-          <div class="button-row">
-            <a class="button" href="/admin/identity">
+          <div class="cluster">
+            <a class="btn" href="/admin/identity">
               Identity
             </a>
-            <a class="button" href="/admin/audit">
+            <a class="btn" href="/admin/audit">
               Audit log
             </a>
           </div>
@@ -5647,7 +5653,7 @@ export function AdminPage(props: {
         ) : null}
 
         <form method="post" action="/admin/maintenance" class="inline-form">
-          <button class="button" type="submit">
+          <button class="btn" type="submit">
             Run maintenance now
           </button>
           <span class="muted">
@@ -6012,7 +6018,7 @@ export function AdminPage(props: {
                 </div>
                 <form method="post" action="/admin/revocations/delete">
                   <input type="hidden" name="jti" value={revocation.jti} />
-                  <button class="button" type="submit">Un-revoke</button>
+                  <button class="btn" type="submit">Un-revoke</button>
                 </form>
               </li>
             ))}
@@ -6033,7 +6039,7 @@ export function AdminPage(props: {
             Reason
             <input name="reason" placeholder="incident" />
           </label>
-          <button class="button primary" type="submit">Revoke</button>
+          <button class="btn btn--primary" type="submit">Revoke</button>
         </form>
       </section>
     </div>
@@ -6095,7 +6101,7 @@ export function AuditLogPage(props: {
         title={props.title}
         description={props.description}
         actions={
-          <a class="button" href={`${props.actionPath}?${exportQuery.toString()}`} download>
+          <a class="btn" href={`${props.actionPath}?${exportQuery.toString()}`} download>
             Export CSV
           </a>
         }
@@ -6127,8 +6133,8 @@ export function AuditLogPage(props: {
           <input name="until" type="date" value={props.filters.until ?? ""} />
         </label>
         <div class="board-filter-actions">
-          <button class="button primary" type="submit">Filter</button>
-          <a class="button" href={props.actionPath}>Clear</a>
+          <button class="btn btn--primary" type="submit">Filter</button>
+          <a class="btn" href={props.actionPath}>Clear</a>
         </div>
       </form>
 
@@ -6200,7 +6206,7 @@ export function AuditLogPage(props: {
       {lastPage > 1 ? (
         <nav class="pagination" aria-label="Audit log pages">
           {props.page > 1 ? (
-            <a class="button" href={pageHref(props.page - 1)} rel="prev">
+            <a class="btn" href={pageHref(props.page - 1)} rel="prev">
               Newer
             </a>
           ) : null}
@@ -6208,7 +6214,7 @@ export function AuditLogPage(props: {
             Page {props.page} of {lastPage}
           </span>
           {props.page < lastPage ? (
-            <a class="button" href={pageHref(props.page + 1)} rel="next">
+            <a class="btn" href={pageHref(props.page + 1)} rel="next">
               Older
             </a>
           ) : null}
@@ -6281,7 +6287,7 @@ export function NotificationSettingsPage(props: {
                 </label>
               ))}
             </fieldset>
-            <button class="button primary" type="submit">
+            <button class="btn btn--primary" type="submit">
               Save notification settings
             </button>
           </form>
@@ -6346,7 +6352,7 @@ export function GroupIssuesPage(props: {
         title={`${props.group.name || props.group.login} issues`}
         description={`Everything ${props.state === "open" ? "open" : props.state} across ${props.repos.length} ${props.repos.length === 1 ? "repository" : "repositories"}.`}
         actions={
-          <a class="button" href={base}>
+          <a class="btn" href={base}>
             Group overview
           </a>
         }
@@ -6374,10 +6380,10 @@ export function GroupIssuesPage(props: {
           <input name="label" value={props.filters.label ?? ""} placeholder="any label" />
         </label>
         <div class="board-filter-actions">
-          <button class="button" type="submit">
+          <button class="btn" type="submit">
             Apply
           </button>
-          <a class="button" href={`${base}/issues`}>
+          <a class="btn" href={`${base}/issues`}>
             Clear
           </a>
         </div>
@@ -6443,7 +6449,7 @@ export function GroupIssuesPage(props: {
                     <span class="issue-number muted">#{issue.number}</span>
                     <div class="issue-labels">
                       {issue.labels.map((label) => (
-                        <span class="label-chip" style={`--label:#${label.color}`}>
+                        <span class="lbl" style={`--label:#${label.color}`}>
                           {label.name}
                         </span>
                       ))}
@@ -6507,7 +6513,7 @@ export function EmailSettingsPage(props: {
                   {!entry.primary && entry.verified ? (
                     <form method="post" action="/settings/emails/primary">
                       <input type="hidden" name="email" value={entry.email} />
-                      <button class="button" type="submit">
+                      <button class="btn" type="submit">
                         Make primary
                       </button>
                     </form>
@@ -6515,7 +6521,7 @@ export function EmailSettingsPage(props: {
                   {!entry.primary ? (
                     <form method="post" action="/settings/emails/delete">
                       <input type="hidden" name="email" value={entry.email} />
-                      <button class="button" type="submit">
+                      <button class="btn" type="submit">
                         Remove
                       </button>
                     </form>
@@ -6532,7 +6538,7 @@ export function EmailSettingsPage(props: {
             <input name="email" type="email" required placeholder="you@example.com" />
           </label>
           <div class="board-filter-actions">
-            <button class="button primary" type="submit">
+            <button class="btn btn--primary" type="submit">
               Add
             </button>
           </div>
@@ -6623,7 +6629,7 @@ export function SessionsPage(props: {
         )}
 
         <form method="post" action="/settings/sessions/revoke">
-          <button class="button" type="submit">
+          <button class="btn" type="submit">
             Sign out everywhere
           </button>
         </form>
@@ -6680,7 +6686,7 @@ export function RunsPage(props: {
         actions={
           props.canWrite ? (
             <form method="post" action={`${base}/runs`}>
-              <button class="button primary" type="submit">
+              <button class="btn btn--primary" type="submit">
                 Run pipeline
               </button>
             </form>
@@ -6777,12 +6783,12 @@ export function RunPage(props: {
                 method="post"
                 action={`/api/v3/repos/${props.repo.full_name}/actions/runs/${props.run.number}/cancel`}
               >
-                <button class="button danger" type="submit">
+                <button class="btn btn--danger" type="submit">
                   Cancel run
                 </button>
               </form>
             ) : null}
-            <a class="button" href={`${base}/runs`}>
+            <a class="btn" href={`${base}/runs`}>
               All runs
             </a>
           </>
@@ -6843,12 +6849,12 @@ export function RunPage(props: {
                 </div>
               </div>
               {artifact.expired ? null : props.viewer ? (
-                <a class="button" href={artifact.href}>
+                <a class="btn" href={artifact.href}>
                   Download
                 </a>
               ) : (
                 // Artifact downloads need a credential, as they do on GitHub.
-                <a class="button" href="/login">
+                <a class="btn" href="/login">
                   Sign in to download
                 </a>
               )}
@@ -6989,7 +6995,7 @@ export function DashboardPage(props: {
                     <span class="issue-number muted">#{item.number}</span>
                     <div class="issue-labels">
                       {item.labels.map((label) => (
-                        <span class="label-chip" style={`--label:#${label.color}`}>
+                        <span class="lbl" style={`--label:#${label.color}`}>
                           {label.name}
                         </span>
                       ))}
@@ -7225,8 +7231,8 @@ export function ApprovalRulesPage(props: {
                 path rule counts here too, so the floor is not an extra pool (0036).
               </span>
             </label>
-            <div class="button-row">
-              <button class="button primary" type="submit" name="intent" value="floor">
+            <div class="cluster">
+              <button class="btn btn--primary" type="submit" name="intent" value="floor">
                 Save floor
               </button>
             </div>
@@ -7266,12 +7272,12 @@ export function ApprovalRulesPage(props: {
                           approvers: approverText(rule.approvers),
                         },
                       )}
-                      <div class="button-row">
-                        <button class="button primary" type="submit" name="intent" value="save">
+                      <div class="cluster">
+                        <button class="btn btn--primary" type="submit" name="intent" value="save">
                           Save rule
                         </button>
                         <button
-                          class="button danger"
+                          class="btn btn--danger"
                           type="submit"
                           name="intent"
                           value="delete"
@@ -7302,8 +7308,8 @@ export function ApprovalRulesPage(props: {
                 approvers: "",
               },
             )}
-            <div class="button-row">
-              <button class="button primary" type="submit" name="intent" value="add">
+            <div class="cluster">
+              <button class="btn btn--primary" type="submit" name="intent" value="add">
                 Add rule
               </button>
             </div>
@@ -7360,8 +7366,8 @@ export function ProposalSettingsPage(props: {
               branches; it stops new ones. A private repository's readers are the people it
               was granted to, so "on" is not an invitation to strangers there.
             </p>
-            <div class="button-row">
-              <button class="button primary" type="submit">
+            <div class="cluster">
+              <button class="btn btn--primary" type="submit">
                 Save proposal settings
               </button>
             </div>

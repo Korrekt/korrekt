@@ -7,9 +7,8 @@
    draws the same colour, type and spacing as one that has. */
 
 :root {
-  /* Colour: the mark is yellow and it is the only yellow; action is the brand blue. */
-  --brand: var(--mark);
-  --brand-hover: var(--mark);
+  /* Colour. `--brand` is NOT redefined here: it is the framework's blue, and the one
+     yellow is `--mark`. Shadowing it with the mark turned every primary button yellow. */
   --on-brand: var(--mark-ink);
   --text: var(--ink-2);
   --bg: var(--paper);
@@ -1487,7 +1486,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .section-heading { margin: 2rem 0 0.75rem; }
 .profile-main > .section-heading:first-child { margin-top: 0; }
 
-.profile-settings { display: grid; grid-template-columns: minmax(0, 1fr) 18rem; gap: 2rem; align-items: start; }
+.profile-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-items: start; }
 .profile-preview h2 { margin-top: 0; }
 .profile-card {
   display: grid;
@@ -2252,4 +2251,92 @@ main.page--console {
 }
 .palette-dialog:not([open]) {
   display: none;
+}
+
+/* ---------- adapters for markup the framework already has a shape for ---------- */
+/* These map the product's older class names onto the framework's components, so a page
+   that has not been rewritten still draws the same box, label rhythm and button as one
+   that has. They are not a second design: every value comes from a framework token. */
+
+.settings-section {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: var(--s4);
+  display: grid;
+  gap: var(--s3);
+}
+.settings-section + .settings-section {
+  margin-top: var(--s5);
+}
+.settings-section > h2 {
+  font-size: 16px;
+  font-weight: 680;
+  padding-bottom: var(--s2);
+  border-bottom: 1px solid var(--line);
+}
+
+/* A label above its control, at the framework's label weight. */
+form label {
+  display: grid;
+  gap: var(--s2);
+  font-size: 15px;
+  font-weight: 650;
+}
+form label .hint,
+form label .muted {
+  font-weight: 400;
+}
+
+.simple-list {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.simple-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 44px;
+  padding: var(--s2) var(--s4);
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+.simple-list li:last-child {
+  border-bottom: 0;
+}
+.simple-list li:hover {
+  background: var(--surface-2);
+}
+
+.pill.public {
+  background: var(--open-wash);
+  border-color: transparent;
+  color: var(--open);
+}
+.pill.private {
+  background: var(--draft-wash);
+  border-color: transparent;
+  color: var(--draft);
+}
+
+.diff-add {
+  color: var(--open);
+}
+.diff-del {
+  color: var(--fail);
+}
+
+/* Settings bodies are one column of cards. The preview sits above the fields it previews
+   rather than beside them: a second column inside the content column left the rail wide
+   and the form 320px. */
+.profile-settings {
+  display: grid;
+  gap: var(--s5);
+}
+.profile-preview {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  padding: var(--s4);
+  display: grid;
+  gap: var(--s2);
 }
