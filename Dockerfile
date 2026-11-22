@@ -13,12 +13,6 @@ COPY scripts ./scripts
 COPY dev ./dev
 COPY tests ./tests
 
-# A fingerprint of the code in this image, recorded where the app can read it and show it.
-# "Is this page stale?" is not a question anyone should answer by guessing: the value is
-# printed on every page, so comparing it with `bun run build` output in the checkout says
-# exactly whether the browser, the container or the reader is the one behind.
-RUN find src docs -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12 > build.txt
-
 ENV NODE_ENV=production
 EXPOSE 3000
 

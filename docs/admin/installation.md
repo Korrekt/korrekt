@@ -3,6 +3,15 @@
 Korrekt runs as a container next to Enroute, a proxy, and optionally an identity
 provider, a mail sink and runners. Nothing runs on the host.
 
+> **This page describes the shape a deployment will take, not one that ships
+> yet.** The `compose.yaml` in the repository is the **development** stack: one
+> rqlite node, plain HTTP on `github.localhost`, a development IdP and a mail
+> sink. It comes up with one command — `docker compose up -d` — and the app runs
+> the checkout rather than an image. Production packaging (TLS, three store
+> nodes, an object store, no development services) is not defined yet, and the
+> steps below are the intent to build against. See
+> [Developing Korrekt](../contributor/development.md) for the stack that exists.
+
 ## Requirements
 
 - Docker or Podman with Compose v2
@@ -29,13 +38,15 @@ Git server that will answer anyone.
 
 1. Copy `.env.example` to `.env` and fill it in. The variables are described in
    [Configuration](./configuration.md).
-2. Start the store first, then Enroute, then the app:
+2. Bring the stack up. In the development stack this is one command:
 
    ```sh
-   docker compose up -d rqlite
-   docker compose up -d enroute
-   docker compose up -d app proxy
+   docker compose up -d
    ```
+
+   A deployment with a separate store would start rqlite first, then Enroute,
+   then the app and the proxy, so that a boot that cannot reach the store fails
+   visibly instead of retrying in a loop.
 
 3. Confirm the app is up: `curl -fsS https://HOST/api/v3/meta` should answer with
    the advertised enterprise version.
@@ -49,7 +60,9 @@ Git server that will answer anyone.
 
 `github.localhost` is the only host `gh` will talk to over plain HTTP, which is why
 the development stack uses it. Resolve it to `127.0.0.1` and use
-`http://github.localhost` for `gh` and Git.
+`http://github.localhost` for `gh` and Git. [Developing
+Korrekt](../contributor/development.md) covers that stack, including how to tell
+whether the page you are looking at is the code you just wrote.
 
 ## Upgrades
 

@@ -56,11 +56,27 @@ Each of these has a silent failure mode. They are not stylistic.
 and is committed.
 
 ```sh
+docker compose up -d  # the whole development stack, and the only command for it
 bun install
 bun test              # must pass before every commit
 bun check             # must be clean before every commit (`tsc --noEmit`, built in)
-bun run dev           # app outside compose
 ```
+
+`docker compose up -d` brings up every service — Enroute, rqlite, the app, Caddy,
+the runner, the development IdP and the mail sink — and the app container runs
+**this checkout**: `src`, `docs` and `scripts` are mounted and it runs under
+`bun --watch`, so a saved file is live on `http://github.localhost` in about a
+second. Never add a second compose file or a profile flag to get that behaviour;
+one command is the contract. `--build` is for dependency changes only.
+
+This file describes the development stack. Production packaging is a separate,
+later concern and must not be invented piecemeal.
+
+`curl -s http://github.localhost/healthz` reports the fingerprint of the running
+code (`build`), and every page carries the same value in
+`<meta name="korrekt-build">`. Compare it with
+`find src docs -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12`
+before concluding that a change did not take effect.
 
 Dependencies are deliberately minimal — Hono and `graphql` are the runtime
 dependencies. Before adding one, check whether Bun already ships the API:

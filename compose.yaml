@@ -42,6 +42,12 @@ services:
     depends_on:
       - enroute
       - rqlite
+    # This stack is the development environment, so the container runs the checkout
+    # instead of a copy baked into an image: an edit is live in about a second, and there
+    # is no second command to remember and no window in which `github.localhost` serves
+    # yesterday's code. `--build` is only needed when a dependency changes, because the
+    # image still carries `node_modules` and the Bun runtime.
+    command: ["bun", "--watch", "src/index.ts"]
     environment:
       PORT: "3000"
       # The store (0007). Writes go to the leader; security-relevant reads ask for
@@ -87,6 +93,11 @@ services:
       - enroute-data:/keys:ro
       # The only state Korrekt owns. One writer, one volume (D7).
       - korrekt-data:/data
+      # The source, mounted rather than copied. Read-only: the process writes state to
+      # /data and nowhere else, and a mount that could be written would invite it.
+      - ./src:/app/src:ro
+      - ./docs:/app/docs:ro
+      - ./scripts:/app/scripts:ro
 
   # The only public entry point. Two hostnames must reach two services, so a
   # proxy is required even in development.
@@ -132,6 +143,10 @@ services:
       KORREKT_RUNNER_NAME: docker-runner
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      # The runner is code too: a change to how a job is executed must be the change that
+      # runs the next job, not the one after a rebuild. No `--watch` here — restarting the
+      # worker mid-lease would leave a job claimed and unowned.
+      - ./src:/app/src:ro
     depends_on:
       - app
       - enroute
@@ -151,6 +166,8 @@ services:
       IDP_CLIENT_ID: korrekt
       # Reachable through the published port; loopback inside a container is not.
       IDP_BIND: 0.0.0.0
+    volumes:
+      - ./dev:/app/dev:ro
     networks:
       default:
         # So the app can resolve the same issuer the browser uses. `host-gateway` would
@@ -174,6 +191,7 @@ services:
       MAIL_SINK_BIND: 0.0.0.0
     volumes:
       - korrekt-mail:/mail
+      - ./scripts:/app/scripts:ro
     ports:
       - "127.0.0.1:8025:8025"
 

@@ -171,36 +171,37 @@ const pushTrigger = createPushTrigger(apiDeps);
 apiDeps.mergeQueue = mergeQueue;
 
 /**
- * What to print as this process's build.
+ * What to print as this process's build: a fingerprint of the code it is running.
  *
- * The image records a fingerprint of `src` and `docs` when it is built, so the number on
- * the page is the code in the container rather than the code in someone's terminal. A
- * development run has no such file, so the same fingerprint is computed from the tree:
- * identical code produces an identical number either way, which is the only way the
- * comparison is worth making.
+ * Computed from the files themselves rather than baked in at build time, because the two
+ * ways this app runs disagree about where the code lives — an image carries a copy, a
+ * development stack mounts the checkout — and a stamp taken from the image would then
+ * describe a tree that is no longer the one being served. Hashing what is on disk is the
+ * same value in both cases, and it is the value that answers "is this page stale?".
  */
 async function buildStamp(): Promise<string> {
-  try {
-    const stamped = (await Bun.file(new URL("../build.txt", import.meta.url)).text()).trim();
-    if (stamped) return stamped;
-  } catch {
-    // Not a built image: fall through to the tree.
-  }
-
-  const hasher = new Bun.CryptoHasher("sha256");
   const files: string[] = [];
   for (const pattern of ["src/**/*", "docs/**/*"]) {
     for await (const path of new Bun.Glob(pattern).scan({ cwd: process.cwd() })) {
       files.push(path);
     }
   }
-  // Sorted, because a directory listing is not ordered and the point is that the same
-  // code gives the same number.
+
+  // The same construction as this shell one-liner, byte for byte, so the two numbers can
+  // be compared instead of merely believed:
+  //
+  //     find src docs -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum
+  //
+  // Sorted, because a directory listing is not ordered and the point is that one tree
+  // gives one number.
+  const lines: string[] = [];
   for (const path of files.sort()) {
-    hasher.update(path);
-    hasher.update(await Bun.file(path).arrayBuffer());
+    const digest = new Bun.CryptoHasher("sha256")
+      .update(await Bun.file(path).arrayBuffer())
+      .digest("hex");
+    lines.push(`${digest}  ${path}\n`);
   }
-  return hasher.digest("hex").slice(0, 12);
+  return new Bun.CryptoHasher("sha256").update(lines.join("")).digest("hex").slice(0, 12);
 }
 
 const build = await buildStamp();

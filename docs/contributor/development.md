@@ -1,5 +1,40 @@
 # Developing Korrekt
 
+## Running it
+
+```sh
+docker compose up -d
+```
+
+That is the whole command. It brings up the full development stack — Enroute,
+rqlite, the app, Caddy, the runner, the development IdP and the mail sink — and
+`http://github.localhost` is the app.
+
+The container runs **this checkout**, not a copy baked into an image: `src`,
+`docs` and `scripts` are mounted read-only and the app runs under
+`bun --watch`, so saving a file restarts it and the page is current in about a
+second. There is nothing else to run, and no window in which the browser shows
+older code than the working tree.
+
+`docker compose up -d --build` is only needed when a dependency changes, because
+the image still provides the Bun runtime and `node_modules`.
+
+Every service publishes on loopback only: the proxy on port 80, the mail sink’s
+viewer on 8025, the IdP on 8899. Enroute publishes nothing at all (D2), and its
+`8080` and `50051` stay inside the compose network.
+
+To check what is actually live, compare two numbers:
+
+```sh
+curl -s http://github.localhost/healthz          # {"build":"…"}
+find src docs -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12
+```
+
+The same value means the page in front of you is the code in front of you. A
+page whose `<meta name="korrekt-build">` differs from `/healthz` is a page the
+browser is holding; a `/healthz` that differs from the shell means the container
+started before the edit.
+
 ## Toolchain
 
 Bun only. No npm, pnpm, yarn or Node.
@@ -9,7 +44,7 @@ bun install
 bun test          # must pass before every commit
 bun check         # tsc --noEmit plus checks; must be clean
 bun fmt
-bun run dev       # the app outside compose
+bun run dev       # the app alone, without the containers around it
 ```
 
 `bun.lock` is the single lockfile and is committed. Dependencies are deliberately
