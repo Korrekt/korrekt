@@ -170,7 +170,43 @@ const mergeQueue = createMergeQueue({ deps: apiDeps });
 const pushTrigger = createPushTrigger(apiDeps);
 apiDeps.mergeQueue = mergeQueue;
 
+/**
+ * What to print as this process's build.
+ *
+ * The image records a fingerprint of `src` and `docs` when it is built, so the number on
+ * the page is the code in the container rather than the code in someone's terminal. A
+ * development run has no such file, so the same fingerprint is computed from the tree:
+ * identical code produces an identical number either way, which is the only way the
+ * comparison is worth making.
+ */
+async function buildStamp(): Promise<string> {
+  try {
+    const stamped = (await Bun.file(new URL("../build.txt", import.meta.url)).text()).trim();
+    if (stamped) return stamped;
+  } catch {
+    // Not a built image: fall through to the tree.
+  }
+
+  const hasher = new Bun.CryptoHasher("sha256");
+  const files: string[] = [];
+  for (const pattern of ["src/**/*", "docs/**/*"]) {
+    for await (const path of new Bun.Glob(pattern).scan({ cwd: process.cwd() })) {
+      files.push(path);
+    }
+  }
+  // Sorted, because a directory listing is not ordered and the point is that the same
+  // code gives the same number.
+  for (const path of files.sort()) {
+    hasher.update(path);
+    hasher.update(await Bun.file(path).arrayBuffer());
+  }
+  return hasher.digest("hex").slice(0, 12);
+}
+
+const build = await buildStamp();
+
 export const app = createApp({
+  build,
   hooksUrl: config.hooksUrl,
   getHookPublicKey: createPublicKeyLoader(config.hookPublicKeyPath),
   now,

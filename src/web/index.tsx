@@ -148,6 +148,8 @@ export interface WebDeps {
   /** Footer destinations an operator may override; the defaults are the product's own. */
   docsUrl?: string;
   contactUrl?: string;
+  /** The code this process was started from; printed on every page. */
+  build?: string;
   /**
    * Email codes are the one sign-in method that needs infrastructure beyond the app: a
    * mailbox. The form is offered only when the deployment has one, because a page that
@@ -494,6 +496,7 @@ export function createWeb(deps: WebDeps): Hono {
             admin={isAdminAccess(accessByRequest.get(c.req.raw) ?? NO_ACCESS)}
             current={url.pathname}
             cssVersion={cssVersion}
+            build={deps.build}
             docsUrl={deps.docsUrl}
             contactUrl={deps.contactUrl}
           />

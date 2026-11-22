@@ -164,6 +164,8 @@ export function Layout(props: {
   console?: boolean;
   /** Content hash of app.css, passed by the renderer. */
   cssVersion?: string;
+  /** The code the server was started from, so a stale page can be told from a stale build. */
+  build?: string;
   /** `undefined` means "follow the operating system". */
   theme?: "light" | "dark";
   /** Where the header toggle sends you back to. */
@@ -192,6 +194,9 @@ export function Layout(props: {
         {/* The version is the file's hash, not a number someone has to remember to bump:
             a stale stylesheet was served for exactly as long as the number was stale. */}
         <link rel="stylesheet" href={`/assets/app.css?v=${props.cssVersion ?? "0"}`} />
+        {/* Printed, not shown: a reader who thinks a page is old can compare this with the
+            server's `/healthz` and see which of the two is behind. */}
+        {props.build ? <meta name="korrekt-build" content={props.build} /> : null}
       </head>
       <body class={props.bare ? "auth-body" : undefined}>
         {props.bare ? (
