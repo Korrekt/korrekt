@@ -88,6 +88,7 @@ import {
   NewRepoPage,
   ComparePage,
   ConfirmPage,
+  FormPage,
   DeleteRefPage,
   RefsPage,
   NotificationsPage,
@@ -6428,6 +6429,7 @@ export function createWeb(deps: WebDeps): Hono {
           href={selfUrl(c)}
           treeFailure={treeFailure}
           partialTree={partialTree}
+          canWrite={repo.permissions?.push === true}
         />,
         {
           title: `${repo.full_name}${path ? `/${path}` : ""}`,
@@ -6480,14 +6482,17 @@ export function createWeb(deps: WebDeps): Hono {
    * never by a Git push, so the policy a push would meet is applied here and in the API
    * before `CreateCommit`: write access, and no direct push on a protected branch.
    */
-  const editTarget = (c: WebContext) => {
+  /** The path a file action names, after `/edit|new|delete|upload/<ref>`. */
+  const fileActionTarget = (c: WebContext, action: string) => {
     const ref = c.req.param("ref") ?? "main";
-    const marker = `/edit/${ref}`;
+    const marker = `/${action}/${ref}`;
     const index = c.req.path.indexOf(marker);
     const path =
       index === -1
         ? ""
-        : decodeURIComponent(c.req.path.slice(index + marker.length).replace(/^\/+/, ""));
+        : decodeURIComponent(
+            c.req.path.slice(index + marker.length).replace(/^\/+/, ""),
+          );
     return { ref, path };
   };
 
@@ -6501,11 +6506,14 @@ export function createWeb(deps: WebDeps): Hono {
     );
   };
 
-  const editPage = async (c: WebContext) => {
+  const treeHref = (key: string, ref: string, dir: string) =>
+    `/${key}/tree/${refPath(ref)}${dir ? `/${pathHref(dir)}` : ""}`;
+
+  const showEditor = async (c: WebContext, mode: "edit" | "new") => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-    const { ref, path } = editTarget(c);
+    const { ref, path } = fileActionTarget(c, mode);
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) return c.notFound();
     if (repo.permissions?.push !== true) {
@@ -6520,69 +6528,146 @@ export function createWeb(deps: WebDeps): Hono {
     const rule = await editRefusal(c, key, ref);
     const propose = rule ? !rule.allowDirectPush : false;
 
-    const contents = await apiJson<{
-      type: string;
-      content: string;
-      path: string;
-      sha: string;
-    }>(c, `/repos/${key}/contents/${path}?ref=${encodeURIComponent(ref)}`);
-    if (!contents || contents.type !== "file") {
-      return fail(c, 404, "That file is not there.", { title: "Not found", viewer: { login } });
+    let text = "";
+    let sha = "";
+    let target = path;
+    if (mode === "edit") {
+      const contents = await apiJson<{
+        type: string;
+        content: string;
+        path: string;
+        sha: string;
+      }>(c, `/repos/${key}/contents/${path}?ref=${encodeURIComponent(ref)}`);
+      if (!contents || contents.type !== "file") {
+        return fail(c, 404, "That file is not there.", {
+          title: "Not found",
+          viewer: { login },
+        });
+      }
+
+      const bytes = Uint8Array.fromBase64(contents.content);
+      // The editor posts text, and the server commits exactly what it receives. A binary
+      // file decoded as text and saved would replace its bytes with U+FFFD, so it is
+      // refused before the form is drawn instead of after the damage.
+      if (bytes.length > 1024 * 1024) {
+        return fail(
+          c,
+          413,
+          "This file is too large to edit in the browser (limit 1 MiB).",
+          {
+            title: "Too large",
+            viewer: { login },
+          },
+        );
+      }
+      let decoded: string;
+      try {
+        decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      } catch {
+        return fail(
+          c,
+          422,
+          "This file is not text, so it cannot be edited as one.",
+          {
+            title: "Not editable",
+            viewer: { login },
+          },
+        );
+      }
+      if (decoded.includes("\u0000")) {
+        return fail(
+          c,
+          422,
+          "This file is binary, so it cannot be edited as text.",
+          {
+            title: "Not editable",
+            viewer: { login },
+          },
+        );
+      }
+      text = decoded;
+      sha = contents.sha;
+      target = contents.path;
     }
 
-    const bytes = Uint8Array.fromBase64(contents.content);
-    // The editor posts text, and the server commits exactly what it receives. A binary
-    // file decoded as text and saved would replace its bytes with U+FFFD, so it is refused
-    // before the form is drawn instead of after the damage.
-    if (bytes.length > 1024 * 1024) {
-      return fail(c, 413, "This file is too large to edit in the browser (limit 1 MiB).", {
-        title: "Too large",
-        viewer: { login },
-      });
-    }
-    let text: string;
-    try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch {
-      return fail(c, 422, "This file is not text, so it cannot be edited as one.", {
-        title: "Not editable",
-        viewer: { login },
-      });
-    }
-    if (text.includes("\u0000")) {
-      return fail(c, 422, "This file is binary, so it cannot be edited as text.", {
-        title: "Not editable",
-        viewer: { login },
-      });
-    }
     const { levels, treeFailure, partialTree } = await readTreeLevels(
       c,
       key,
       ref,
-      contents.path,
+      target,
     );
     return c.render(
       <EditFileConsolePage
         repo={repo}
         ref={ref}
-        path={contents.path}
+        path={target}
         text={text}
-        sha={contents.sha}
+        sha={sha}
         levels={levels}
         href={selfUrl(c)}
         treeFailure={treeFailure}
         partialTree={partialTree}
         propose={propose}
+        newFile={mode === "new"}
       />,
-      { title: `Editing ${contents.path}`, viewer: { login }, console: true },
+      {
+        title: mode === "new" ? "New file" : `Editing ${target}`,
+        viewer: { login },
+        console: true,
+      },
     );
   };
 
-  const editSubmit = async (c: WebContext) => {
+  const renderEditorError = async (
+    c: WebContext,
+    input: {
+      repo: RepoJson;
+      ref: string;
+      key: string;
+      path: string;
+      text: string;
+      sha: string;
+      propose: boolean;
+      newFile: boolean;
+      error: string;
+      status: number;
+    },
+  ) => {
+    const { levels, treeFailure, partialTree } = await readTreeLevels(
+      c,
+      input.key,
+      input.ref,
+      input.path,
+    );
+    c.status(input.status === 409 ? 409 : 422);
+    return c.render(
+      <EditFileConsolePage
+        repo={input.repo}
+        ref={input.ref}
+        path={input.path}
+        text={input.text}
+        sha={input.sha}
+        levels={levels}
+        href={selfUrl(c)}
+        treeFailure={treeFailure}
+        partialTree={partialTree}
+        propose={input.propose}
+        newFile={input.newFile}
+        error={input.error}
+      />,
+      {
+        title: input.newFile ? "New file" : `Editing ${input.path}`,
+        viewer: null,
+        console: true,
+      },
+    );
+  };
+
+  const saveEditor = async (c: WebContext, mode: "edit" | "new") => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-    const { ref, path } = editTarget(c);
+    const { ref, path: original } = fileActionTarget(c, mode);
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) return c.notFound();
 
@@ -6590,11 +6675,46 @@ export function createWeb(deps: WebDeps): Hono {
     const message = String(form.message ?? "").trim();
     const content = String(form.content ?? "");
     const sha = String(form.sha ?? "");
+    // The name is editable: changing it on an existing file is a rename, and on a new file
+    // it is the only place the name exists.
+    const path =
+      String(form.path ?? "").trim() || (mode === "edit" ? original : "");
     const encoded = new TextEncoder().encode(content).toBase64();
+    const rename = mode === "edit" && path !== original;
 
     const rule = await editRefusal(c, key, ref);
     const propose =
-      String(form.mode ?? "") === "propose" || (rule ? !rule.allowDirectPush : false);
+      String(form.mode ?? "") === "propose" ||
+      (rule ? !rule.allowDirectPush : false);
+
+    if (!path) {
+      return renderEditorError(c, {
+        repo,
+        ref,
+        key,
+        path: original,
+        text: content,
+        sha,
+        propose,
+        newFile: mode === "new",
+        error: "A file name is required.",
+        status: 422,
+      });
+    }
+    if (!message) {
+      return renderEditorError(c, {
+        repo,
+        ref,
+        key,
+        path,
+        text: content,
+        sha,
+        propose,
+        newFile: mode === "new",
+        error: "A commit message is required.",
+        status: 422,
+      });
+    }
 
     // A proposal is a real branch: created at the tip the editor read, written to, then
     // offered as a pull request against the branch that refused the direct commit.
@@ -6608,7 +6728,11 @@ export function createWeb(deps: WebDeps): Hono {
       if (!tip) {
         refused = `The tip of ${ref} could not be read.`;
       } else {
-        const branches = (await apiJson<RefJson[]>(c, `/repos/${key}/branches?per_page=100`)) ?? [];
+        const branches =
+          (await apiJson<RefJson[]>(
+            c,
+            `/repos/${key}/branches?per_page=100`,
+          )) ?? [];
         const taken = new Set(branches.map((entry) => entry.name));
         let name = "";
         for (let attempt = 1; attempt <= 50 && name === ""; attempt += 1) {
@@ -6619,20 +6743,35 @@ export function createWeb(deps: WebDeps): Hono {
         const created = await apiAnswer<unknown>(c, `/repos/${key}/git/refs`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ ref: `refs/heads/${name}`, sha: tip.commit.sha }),
+          body: JSON.stringify({
+            ref: `refs/heads/${name}`,
+            sha: tip.commit.sha,
+          }),
         });
         if (created.ok) branch = name;
-        else refused = created.message ?? "The new branch could not be created.";
+        else
+          refused = created.message ?? "The new branch could not be created.";
       }
     }
 
     const answer = refused
       ? { ok: false as const, status: 422, message: refused }
-      : await apiAnswer<unknown>(c, `/repos/${key}/contents/${path}`, {
-          method: "PUT",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ message, content: encoded, sha, branch }),
-        });
+      : await apiAnswer<unknown>(
+          c,
+          `/repos/${key}/contents/${pathHref(path)}`,
+          {
+            method: "PUT",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              message,
+              content: encoded,
+              // A file that does not exist yet has no blob to name.
+              sha: mode === "new" ? "" : sha,
+              branch,
+              ...(rename ? { previous_path: original } : {}),
+            }),
+          },
+        );
     if (answer.ok) {
       return c.redirect(
         propose
@@ -6642,32 +6781,261 @@ export function createWeb(deps: WebDeps): Hono {
       );
     }
 
-    // Nothing is lost: the textarea carries the submitted text and the API's sentence
-    // explains exactly which rule refused it.
-    const { levels, treeFailure, partialTree } = await readTreeLevels(c, key, ref, path);
-    c.status(answer.status === 409 ? 409 : 422);
+    // Nothing is lost: the form carries the submitted text and the API's sentence explains
+    // exactly which rule refused it.
+    return renderEditorError(c, {
+      repo,
+      ref,
+      key,
+      path,
+      text: content,
+      sha,
+      propose,
+      newFile: mode === "new",
+      error: answer.message ?? "The commit was refused.",
+      status: answer.status,
+    });
+  };
+
+  web.get("/:owner/:repo/edit/:ref", (c) => showEditor(c, "edit"));
+  web.get("/:owner/:repo/edit/:ref/*", (c) => showEditor(c, "edit"));
+  web.post("/:owner/:repo/edit/:ref", (c) => saveEditor(c, "edit"));
+  web.post("/:owner/:repo/edit/:ref/*", (c) => saveEditor(c, "edit"));
+  web.get("/:owner/:repo/new/:ref", (c) => showEditor(c, "new"));
+  web.get("/:owner/:repo/new/:ref/*", (c) => showEditor(c, "new"));
+  web.post("/:owner/:repo/new/:ref", (c) => saveEditor(c, "new"));
+  web.post("/:owner/:repo/new/:ref/*", (c) => saveEditor(c, "new"));
+
+  /** Deleting a file: one commit, one confirmation, never a silent row action. */
+  const showDeleteFile = async (c: WebContext) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const { ref, path } = fileActionTarget(c, "delete");
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+    if (repo.permissions?.push !== true) {
+      return fail(c, 403, "You do not have write access to this repository.", {
+        title: "Forbidden",
+        viewer: { login },
+      });
+    }
+    const rule = await editRefusal(c, key, ref);
+    if (rule && !rule.allowDirectPush) {
+      return fail(
+        c,
+        409,
+        `${ref} is protected: deleting on it directly is not allowed. Open a pull request instead.`,
+        { title: "Protected branch", viewer: { login } },
+      );
+    }
+    const contents = await apiJson<{ type: string; path: string; sha: string }>(
+      c,
+      `/repos/${key}/contents/${path}?ref=${encodeURIComponent(ref)}`,
+    );
+    if (!contents || contents.type !== "file") {
+      return fail(c, 404, "That file is not there.", {
+        title: "Not found",
+        viewer: { login },
+      });
+    }
+
+    const blob = `/${key}/blob/${refPath(ref)}/${pathHref(path)}`;
     return c.render(
-      <EditFileConsolePage
-        repo={repo}
-        ref={ref}
-        path={path}
-        text={content}
-        sha={sha}
-        levels={levels}
-        href={selfUrl(c)}
-        treeFailure={treeFailure}
-        partialTree={partialTree}
-        propose={propose}
-        error={answer.message ?? "The commit was refused."}
+      <ConfirmPage
+        title={`Delete ${path}`}
+        description={`This removes the file from ${ref} in one commit.`}
+        consequence={
+          <>
+            <code>{path}</code> is removed from {ref}. Anyone using this branch
+            loses the file at its tip.
+          </>
+        }
+        stays={
+          <p>
+            Every earlier commit still holds the file; nothing is rewritten.
+          </p>
+        }
+        action={`/${key}/delete/${refPath(ref)}/${pathHref(path)}`}
+        submit="Delete file"
+        cancelHref={blob}
+        cancelLabel="Keep the file"
+        fields={[
+          ["confirm", "1"],
+          ["sha", contents.sha],
+          ["message", `Delete ${path}`],
+        ]}
+        note={`${contents.sha.slice(0, 7)} on ${ref}`}
       />,
-      { title: `Editing ${path}`, viewer: { login }, console: true },
+      { title: `Delete ${path}`, viewer: { login } },
     );
   };
 
-  web.get("/:owner/:repo/edit/:ref", editPage);
-  web.get("/:owner/:repo/edit/:ref/*", editPage);
-  web.post("/:owner/:repo/edit/:ref", editSubmit);
-  web.post("/:owner/:repo/edit/:ref/*", editSubmit);
+  const deleteFile = async (c: WebContext) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const { ref, path } = fileActionTarget(c, "delete");
+    const form = await c.req.parseBody();
+    if (String(form.confirm ?? "") !== "1") {
+      return fail(c, 422, "Confirm the deletion first. Nothing was deleted.", {
+        title: "Delete file",
+        viewer: { login },
+      });
+    }
+
+    const answer = await apiAnswer<unknown>(
+      c,
+      `/repos/${key}/contents/${pathHref(path)}`,
+      {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          message: String(form.message ?? `Delete ${path}`),
+          sha: String(form.sha ?? ""),
+          branch: ref,
+        }),
+      },
+    );
+    if (!answer.ok) {
+      return fail(
+        c,
+        answer.status,
+        answer.message ?? "The file could not be deleted.",
+        {
+          title: "Delete file",
+          viewer: { login },
+        },
+      );
+    }
+    const parent = path.split("/").slice(0, -1).join("/");
+    return c.redirect(treeHref(key, ref, parent), 303);
+  };
+
+  web.get("/:owner/:repo/delete/:ref/*", showDeleteFile);
+  web.post("/:owner/:repo/delete/:ref/*", deleteFile);
+
+  /** Uploading files: one form, one commit, all files in it. */
+  const showUpload = async (
+    c: WebContext,
+    input: { error?: string; status?: number } = {},
+  ) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const { ref, path: dir } = fileActionTarget(c, "upload");
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+    if (repo.permissions?.push !== true) {
+      return fail(c, 403, "You do not have write access to this repository.", {
+        title: "Forbidden",
+        viewer: { login },
+      });
+    }
+    if (input.error) c.status((input.status ?? 422) as never);
+    return c.render(
+      <FormPage
+        title="Upload files"
+        description={`They are committed to ${ref} in one commit.`}
+        actions={
+          <a class="btn" href={treeHref(key, ref, dir)}>
+            Cancel
+          </a>
+        }
+      >
+        {input.error ? (
+          <p class="notice notice--fail" role="alert">
+            {input.error}
+          </p>
+        ) : null}
+        <form
+          method="post"
+          action={selfUrl(c)}
+          enctype="multipart/form-data"
+          class="form"
+        >
+          <label class="field">
+            <span class="field__label">Files</span>
+            <input class="input" type="file" name="files" multiple required />
+            <span class="field__hint">
+              One commit for the whole selection, up to 32 MiB. A file with an
+              existing name is replaced.
+            </span>
+          </label>
+          <label class="field">
+            <span class="field__label">Commit message</span>
+            <input
+              class="input"
+              name="message"
+              value={`Add files to ${dir || "the repository"}`}
+              required
+            />
+          </label>
+          <div class="form__actions">
+            <button class="btn btn--primary" type="submit">
+              Commit files
+            </button>
+          </div>
+        </form>
+      </FormPage>,
+      { title: "Upload files", viewer: { login } },
+    );
+  };
+
+  const uploadFiles = async (c: WebContext) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const { ref, path: dir } = fileActionTarget(c, "upload");
+
+    const form = await c.req.parseBody({ all: true });
+    const raw = form.files;
+    const chosen = (
+      Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]
+    ).filter((value): value is File => value instanceof File && value.size > 0);
+    const message = String(form.message ?? "").trim();
+    if (chosen.length === 0) {
+      return showUpload(c, { error: "Choose at least one file." });
+    }
+    if (!message) {
+      return showUpload(c, { error: "A commit message is required." });
+    }
+
+    let total = 0;
+    const files: Array<{ path: string; content: string }> = [];
+    for (const file of chosen) {
+      total += file.size;
+      if (total > 32 * 1024 * 1024) {
+        return showUpload(c, {
+          error: "The selection is larger than the 32 MiB commit limit.",
+          status: 413,
+        });
+      }
+      const name = file.name.split("/").pop() ?? file.name;
+      files.push({
+        path: dir ? `${dir}/${name}` : name,
+        content: new Uint8Array(await file.arrayBuffer()).toBase64(),
+      });
+    }
+
+    const answer = await apiAnswer<unknown>(c, `/repos/${key}/contents`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message, branch: ref, files }),
+    });
+    if (answer.ok) {
+      return c.redirect(treeHref(key, ref, dir), 303);
+    }
+    return showUpload(c, {
+      error: answer.message ?? "The commit was refused.",
+      status: answer.status,
+    });
+  };
+
+  web.get("/:owner/:repo/upload/:ref", (c) => showUpload(c));
+  web.get("/:owner/:repo/upload/:ref/*", (c) => showUpload(c));
+  web.post("/:owner/:repo/upload/:ref", uploadFiles);
+  web.post("/:owner/:repo/upload/:ref/*", uploadFiles);
 
   web.get("/:owner/:repo/blame/:ref/*", async (c) => {
     const login = await viewer(c);

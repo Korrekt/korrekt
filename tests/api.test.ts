@@ -340,6 +340,145 @@ describe("REST tier 1", () => {
     expect((await json(response)).message).toContain("protected");
   });
 
+  test("renames a file in one commit, and refuses a rename of something gone", async () => {
+    const { request } = await fixture();
+
+    const renamed = await request(
+      "/api/v3/repos/acme/widgets/contents/NOTES.md",
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          message: "docs: rename the readme",
+          content: Uint8Array.from(
+            new TextEncoder().encode("# widgets\n"),
+          ).toBase64(),
+          sha: README,
+          previous_path: "README.md",
+        }),
+      },
+    );
+    expect(renamed.status).toBe(200);
+    const answer = await json(renamed);
+    expect(answer.content.path).toBe("NOTES.md");
+    expect(answer.commit.message).toBe("docs: rename the readme");
+
+    // The blob named belongs to a path that is no longer there, which is a conflict and
+    // not a silent creation.
+    const gone = await request("/api/v3/repos/acme/widgets/contents/NOTES.md", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        message: "docs: rename",
+        content: Uint8Array.from(new TextEncoder().encode("x\n")).toBase64(),
+        sha: README,
+        previous_path: "MISSING.md",
+      }),
+    });
+    expect(gone.status).toBe(409);
+
+    const directory = await request(
+      "/api/v3/repos/acme/widgets/contents/NOTES.md",
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          message: "docs: rename",
+          content: Uint8Array.from(new TextEncoder().encode("x\n")).toBase64(),
+          previous_path: "src",
+        }),
+      },
+    );
+    expect(directory.status).toBe(422);
+    expect((await json(directory)).message).toContain("directory");
+  });
+
+  test("deletes a file as one commit, but only with the blob that was read", async () => {
+    const { request } = await fixture();
+
+    const noSha = await request(
+      "/api/v3/repos/acme/widgets/contents/README.md",
+      {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: "docs: drop the readme" }),
+      },
+    );
+    expect(noSha.status).toBe(422);
+
+    const stale = await request(
+      "/api/v3/repos/acme/widgets/contents/README.md",
+      {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          message: "docs: drop the readme",
+          sha: "f".repeat(40),
+        }),
+      },
+    );
+    expect(stale.status).toBe(409);
+
+    const deleted = await request(
+      "/api/v3/repos/acme/widgets/contents/README.md",
+      {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: "docs: drop the readme", sha: README }),
+      },
+    );
+    expect(deleted.status).toBe(200);
+    const answer = await json(deleted);
+    expect(answer.content).toBeNull();
+    expect(answer.commit.message).toBe("docs: drop the readme");
+  });
+
+  test("commits an upload as one commit, and rejects a doubled path", async () => {
+    const { request } = await fixture();
+    const file = (path: string) => ({
+      path,
+      content: Uint8Array.from(
+        new TextEncoder().encode(`${path}\n`),
+      ).toBase64(),
+    });
+
+    const uploaded = await request("/api/v3/repos/acme/widgets/contents", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        message: "feat: add diagrams",
+        files: [file("docs/a.png"), file("docs/b.png")],
+      }),
+    });
+    expect(uploaded.status).toBe(201);
+    const answer = await json(uploaded);
+    expect(answer.files).toEqual([
+      { path: "docs/a.png" },
+      { path: "docs/b.png" },
+    ]);
+    expect(answer.commit.message).toBe("feat: add diagrams");
+
+    const doubled = await request("/api/v3/repos/acme/widgets/contents", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        message: "feat: add",
+        files: [file("a.png"), file("a.png")],
+      }),
+    });
+    expect(doubled.status).toBe(422);
+    expect((await json(doubled)).message).toContain(
+      "Two files are named a.png",
+    );
+
+    const empty = await request("/api/v3/repos/acme/widgets/contents", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "feat: add", files: [] }),
+    });
+    expect(empty.status).toBe(422);
+  });
+
   test("serves branches, refs, trees, commits and compare", async () => {
     const { request } = await fixture();
 
@@ -921,6 +1060,148 @@ describe("repository routes", () => {
     expect(branches.map((branch: { name: string }) => branch.name)).toContain(
       "edit/octocat-1",
     );
+  });
+
+  test("the editor creates a new file at a path it is given", async () => {
+    const { app } = await fixture();
+    const cookie = await signedIn(app);
+
+    const page = await app.request("/acme/widgets/new/main/docs/notes.md", {
+      headers: { cookie },
+    });
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain("New file");
+    expect(html).toContain('value="docs/notes.md"');
+    expect(html).toContain("Commit new file");
+
+    const created = await app.request("/acme/widgets/new/main/docs/notes.md", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        message: "docs: add notes",
+        content: "notes\n",
+        path: "docs/notes.md",
+      }).toString(),
+      redirect: "manual",
+    });
+    expect(created.status).toBe(303);
+    expect(created.headers.get("location")).toBe(
+      "/acme/widgets/blob/main/docs/notes.md",
+    );
+
+    const nameless = await app.request("/acme/widgets/new/main", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        message: "docs: add",
+        content: "x\n",
+        path: "",
+      }).toString(),
+    });
+    expect(nameless.status).toBe(422);
+    expect(await nameless.text()).toContain("A file name is required.");
+  });
+
+  test("changing the file name in the editor renames the file", async () => {
+    const { app } = await fixture();
+    const cookie = await signedIn(app);
+
+    const renamed = await app.request("/acme/widgets/edit/main/README.md", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        message: "docs: rename",
+        content: "# widgets\n",
+        sha: README,
+        path: "NOTES.md",
+      }).toString(),
+      redirect: "manual",
+    });
+    expect(renamed.status).toBe(303);
+    expect(renamed.headers.get("location")).toBe(
+      "/acme/widgets/blob/main/NOTES.md",
+    );
+  });
+
+  test("deleting a file asks first, then commits the removal", async () => {
+    const { app } = await fixture();
+    const cookie = await signedIn(app);
+
+    const page = await app.request("/acme/widgets/delete/main/README.md", {
+      headers: { cookie },
+    });
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain("Delete README.md");
+    expect(html).toContain('name="sha" value="' + README + '"');
+    expect(html).toContain("Keep the file");
+
+    const unconfirmed = await app.request(
+      "/acme/widgets/delete/main/README.md",
+      {
+        method: "POST",
+        headers: {
+          cookie,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          message: "docs: drop",
+          sha: README,
+        }).toString(),
+      },
+    );
+    expect(unconfirmed.status).toBe(422);
+
+    const deleted = await app.request("/acme/widgets/delete/main/README.md", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        confirm: "1",
+        message: "docs: drop",
+        sha: README,
+      }).toString(),
+      redirect: "manual",
+    });
+    expect(deleted.status).toBe(303);
+    expect(deleted.headers.get("location")).toBe("/acme/widgets/tree/main");
+  });
+
+  test("the uploader commits every chosen file in one commit", async () => {
+    const { app } = await fixture();
+    const cookie = await signedIn(app);
+
+    const page = await app.request("/acme/widgets/upload/main/docs", {
+      headers: { cookie },
+    });
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('enctype="multipart/form-data"');
+    expect(html).toContain('name="files"');
+    expect(html).toContain("/acme/widgets/upload/main/docs");
+
+    const body = new FormData();
+    body.set("message", "feat: add diagrams");
+    body.set("files", new File(["one"], "a.png"));
+    body.set("files", new File(["two"], "b.png"));
+    const uploaded = await app.request("/acme/widgets/upload/main/docs", {
+      method: "POST",
+      headers: { cookie },
+      body,
+      redirect: "manual",
+    });
+    expect(uploaded.status).toBe(303);
+    expect(uploaded.headers.get("location")).toBe(
+      "/acme/widgets/tree/main/docs",
+    );
+
+    const none = await app.request("/acme/widgets/upload/main/docs", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ message: "feat: add" }).toString(),
+    });
+    expect(none.status).toBe(422);
+    expect(await none.text()).toContain("Choose at least one file.");
   });
 
   test("blame stays in the console instead of becoming a page", async () => {

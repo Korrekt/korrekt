@@ -960,13 +960,22 @@ export function BlobConsolePage(props: {
               Raw
             </a>
             {props.canWrite ? (
-              <a
-                class="btn btn--sm btn--primary"
-                href={`${base}/edit/${props.ref}/${pathHref(props.path)}`}
-              >
-                <Icon name="pencil" size={14} />
-                Edit
-              </a>
+              <>
+                <a
+                  class="btn btn--sm btn--quiet"
+                  href={`${base}/delete/${props.ref}/${pathHref(props.path)}`}
+                >
+                  <Icon name="trash" size={15} />
+                  Delete
+                </a>
+                <a
+                  class="btn btn--sm btn--primary"
+                  href={`${base}/edit/${props.ref}/${pathHref(props.path)}`}
+                >
+                  <Icon name="pencil" size={14} />
+                  Edit
+                </a>
+              </>
             ) : null}
           </div>
         </>
@@ -1095,6 +1104,8 @@ export function DirectoryConsolePage(props: {
   treeFailure?: PaneFailure;
   /** A directory between the root and this one could not be read. */
   partialTree?: string;
+  /** Write access: the bar offers New file and Upload only when a commit can land. */
+  canWrite?: boolean;
 }) {
   const base = `/${props.repo.full_name}`;
   const dirs = props.entries.filter((entry) => entry.type === "dir").length;
@@ -1129,6 +1140,24 @@ export function DirectoryConsolePage(props: {
               <Icon name="history" size={15} />
               History
             </a>
+            {props.canWrite ? (
+              <>
+                <a
+                  class="btn btn--sm"
+                  href={`${base}/upload/${props.ref}${props.path ? `/${pathHref(props.path)}` : ""}`}
+                >
+                  <Icon name="upload" size={15} />
+                  Upload
+                </a>
+                <a
+                  class="btn btn--sm btn--primary"
+                  href={`${base}/new/${props.ref}${props.path ? `/${pathHref(props.path)}` : ""}`}
+                >
+                  <Icon name="plus" size={15} />
+                  New file
+                </a>
+              </>
+            ) : null}
           </div>
         </>
       }
@@ -1730,12 +1759,22 @@ export function EditFileConsolePage(props: {
    * pull request. The form says so before the button does anything.
    */
   propose?: boolean;
+  /** A file that does not exist yet: the name is free, and there is nothing to delete. */
+  newFile?: boolean;
   href: string;
   treeFailure?: PaneFailure;
   partialTree?: string;
 }) {
   const base = `/${props.repo.full_name}`;
   const blob = `${base}/blob/${props.ref}/${pathHref(props.path)}`;
+  // Cancelling a file that does not exist yet has nothing to go back to but its directory.
+  const cancelHref = props.newFile
+    ? `${base}/tree/${props.ref}${
+        props.path.includes("/")
+          ? `/${pathHref(props.path.replace(/\/[^/]*$/, ""))}`
+          : ""
+      }`
+    : blob;
   const lines = props.text.split("\n").length;
 
   return (
@@ -1757,11 +1796,11 @@ export function EditFileConsolePage(props: {
       bar={
         <>
           <h1 class="mono" style="font-size: 14.5px; font-weight: 600">
-            Editing {props.path}
+            {props.newFile ? "New file" : `Editing ${props.path}`}
           </h1>
           <span class="muted">on {props.ref}</span>
           <div class="cluster">
-            <a class="btn btn--sm" href={blob}>
+            <a class="btn btn--sm" href={cancelHref}>
               Cancel
             </a>
           </div>
@@ -1782,6 +1821,16 @@ export function EditFileConsolePage(props: {
               </a>
             </p>
           ) : null}
+          <label class="field editor__path">
+            <span class="field__label">File name</span>
+            <input
+              class="input mono"
+              name="path"
+              value={props.path}
+              required
+              placeholder="path/to/file.ext"
+            />
+          </label>
           <textarea
             class="editor__text"
             name="content"
@@ -1797,13 +1846,17 @@ export function EditFileConsolePage(props: {
               <input
                 class="input"
                 name="message"
-                value={`Update ${props.path}`}
+                value={`${props.newFile ? "Add" : "Update"} ${props.path || "file"}`}
                 maxlength={200}
                 required
               />
             </label>
             <button class="btn btn--primary" type="submit">
-              {props.propose ? "Propose changes" : "Commit changes"}
+              {props.propose
+                ? "Propose changes"
+                : props.newFile
+                  ? "Commit new file"
+                  : "Commit changes"}
             </button>
           </div>
         </form>
@@ -1838,12 +1891,26 @@ export function EditFileConsolePage(props: {
             <h2 class="con__sect-head">Actions</h2>
             <div class="con__sect-body">
               <div class="cluster">
-                <a class="btn btn--sm" href={blob}>
+                <a class="btn btn--sm" href={cancelHref}>
                   Cancel
                 </a>
-                <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${pathHref(props.path)}`}>
-                  Raw
-                </a>
+                {props.newFile ? null : (
+                  <>
+                    <a
+                      class="btn btn--sm"
+                      href={`${base}/raw/${props.ref}/${pathHref(props.path)}`}
+                    >
+                      Raw
+                    </a>
+                    <a
+                      class="btn btn--sm btn--quiet"
+                      href={`${base}/delete/${props.ref}/${pathHref(props.path)}`}
+                    >
+                      <Icon name="trash" size={15} />
+                      Delete file
+                    </a>
+                  </>
+                )}
               </div>
             </div>
           </section>
