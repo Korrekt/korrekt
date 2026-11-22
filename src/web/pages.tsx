@@ -185,18 +185,51 @@ export function Avatar(props: { login: string; size?: number; version?: string }
 
 /**
  * A label's colour, as the two properties `.lbl` reads. A repository picks its own hue, so
- * it cannot be one of the framework's five presets — and the tint and the ink have to be
- * derived from it rather than used raw: `#ffd166` as text on white is unreadable, and a
- * colour that reads on paper does not read in dusk. Mixing against the theme's own ink and
- * surface makes both safe in either theme, with no second palette in the product.
+ * it cannot be one of the framework's five presets: the chip is filled with that hue, and
+ * the ink is whichever of black and white reads on it. Choosing the ink here rather than
+ * in CSS is the point — contrast is a property of the hue, and the same fill has to work in
+ * both themes, so the answer cannot be `var(--ink)` and cannot be a tint washed over the
+ * surface. A pale hue gets black, a deep one gets white, and the label stays a label.
  */
 export function labelStyle(color?: string): string | undefined {
   if (!color) return undefined;
   const hex = color.startsWith("#") ? color : `#${color}`;
-  return [
-    `--lbl-color: color-mix(in oklab, ${hex} 72%, var(--ink))`,
-    `--lbl-wash: color-mix(in oklab, ${hex} 16%, var(--surface))`,
-  ].join("; ");
+  const rgb = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  if (rgb.length !== 3 || rgb.some(Number.isNaN)) return undefined;
+
+  // WCAG relative luminance, then the better of the two inks by contrast ratio. A
+  // threshold on luminance alone gets mid tones wrong — `#b26bff` is light enough for
+  // black and too dark for white — so the ratio decides.
+  const channel = (value: number) =>
+    value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  const luminance = (values: number[]) =>
+    0.2126 * channel(values[0]! / 255) +
+    0.7152 * channel(values[1]! / 255) +
+    0.0722 * channel(values[2]! / 255);
+  const contrast = (fill: number[], ink: number[]) => {
+    const a = luminance(fill);
+    const b = luminance(ink);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  };
+  const mix = (values: number[], towards: number, amount: number) =>
+    values.map((value) => Math.round(value + (towards - value) * amount));
+
+  const BLACK = [11, 15, 20];
+  const WHITE = [255, 255, 255];
+  const onBlack = contrast(rgb, BLACK);
+  const onWhite = contrast(rgb, WHITE);
+  const ink = onBlack >= onWhite ? BLACK : WHITE;
+
+  // GitHub's mid red — `d73a4a` — reaches only 4.2:1 with either ink. A label has to stay
+  // its own colour, so the fill moves towards the ink it already chose just far enough to
+  // clear 4.5:1: the hue survives, the word is readable.
+  let fill = rgb;
+  for (let step = 0; step < 20 && contrast(fill, ink) < 4.5; step += 1) {
+    fill = mix(fill, ink[0] === 255 ? 0 : 255, 0.04);
+  }
+  const toHex = (values: number[]) =>
+    `#${values.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+  return [`--lbl-solid: ${toHex(fill)}`, `--lbl-ink: ${toHex(ink)}`].join("; ");
 }
 
 /**

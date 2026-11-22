@@ -30,6 +30,8 @@ typography beyond what `components.html` shows — that last one lives in the pr
 9. Destructive actions: a quiet, named row action and a solid red confirmation. Red never
    fills a row.
 10. State colours are saturated: strong green, red, purple and orange, never a grey tint.
+    A label follows the same rule: a solid chip of the repository's own hue, with the ink
+    that clears 4.5:1 on it, not a wash of that hue over the surface.
 
 ## Product implementation
 

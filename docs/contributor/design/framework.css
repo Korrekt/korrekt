@@ -34,6 +34,8 @@
   /* the rule that marks the current row/segment: ink, so it clears 3:1 in both themes */
   --select-rule: var(--ink);
 
+  /* The ink that reads on a saturated state colour: light fills are deep, so white. */
+  --state-ink: #ffffff;
   --open: #067a3a;
   --open-wash: #d8f8e4;
   --shut: #7c3aed;
@@ -112,6 +114,8 @@
   --mark-ink: #141000;
   --select-rule: var(--ink);
 
+  /* Dusk's state colours are the bright ones, so the ink on them is near-black. */
+  --state-ink: #0b0f14;
   --open: #00e676;
   --open-wash: #062b16;
   --shut: #b26bff;
@@ -1468,35 +1472,38 @@ svg {
   padding: 0 var(--s2);
   border-radius: 999px;
   font: 600 13.5px/1 var(--font);
-  /* A repository's label carries its own colour from the API, so it cannot be one of the
-     five presets: the product sets these two properties from the label's colour. The wash
-     has to stay a tint and the ink has to clear 4.5:1 — deriving both is the product's job,
-     because only it knows the hue. Without them a label is a plain grey one. */
-  background: var(--lbl-wash, var(--surface-2));
-  color: var(--lbl-color, var(--ink-2));
   font-weight: 650;
+  /* A label is a chip of its own colour, not a tint of it: a 16% wash over the surface is
+     a word on a grey field, which is the muted reading this framework refuses (see the
+     state colours). The product knows the hue from the API and sets both properties —
+     the fill, and the ink that clears 4.5:1 on that fill — because a repository picks the
+     hue and the framework cannot know it. Without them a label is a plain grey one. */
+  background: var(--lbl-solid, var(--surface-2));
+  color: var(--lbl-ink, var(--ink-2));
 }
 /* The presets come after `.lbl` and set `background`/`color` outright, so a preset always
-   wins over a `--lbl-wash`/`--lbl-color` pair, even one set inline. */
+   wins over a `--lbl-solid`/`--lbl-ink` pair, even one set inline. `--state-ink` is the
+   ink that reads on a saturated state colour in this theme: white on the light theme's
+   deep greens and reds, near-black on dusk's bright ones. */
 .lbl--bug {
-  background: var(--fail-wash);
-  color: var(--fail);
+  background: var(--fail);
+  color: var(--state-ink);
 }
 .lbl--feature {
-  background: var(--merged-wash);
-  color: var(--merged);
+  background: var(--merged);
+  color: var(--state-ink);
 }
 .lbl--docs {
-  background: var(--info-wash);
-  color: var(--info);
+  background: var(--info);
+  color: var(--state-ink);
 }
 .lbl--good {
-  background: var(--open-wash);
-  color: var(--open);
+  background: var(--open);
+  color: var(--state-ink);
 }
 .lbl--design {
-  background: var(--warn-wash);
-  color: var(--warn);
+  background: var(--warn);
+  color: var(--state-ink);
 }
 
 .checks {

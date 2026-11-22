@@ -183,18 +183,6 @@ export function IssueConsolePage(props: {
       rail={
         <>
           <div class="rail-section">
-            <p class="rail-title">Repository</p>
-            <a class="rail-link" href={base} aria-current="page">
-              <Icon name="repo" size={15} />
-              {props.repo.name}
-            </a>
-            <a class="rail-link" href={`${base}/pulls`}>
-              <Icon name="pull" size={15} />
-              Pull requests
-            </a>
-          </div>
-
-          <div class="rail-section">
             <p class="rail-title">State</p>
             <a
               class="rail-link"
@@ -526,17 +514,6 @@ export function PullConsolePage(props: {
       rail={
         <>
           <div class="rail-section">
-            <p class="rail-title">Repository</p>
-            <a class="rail-link" href={base}>
-              <Icon name="repo" size={15} />
-              {props.repo.name}
-            </a>
-            <a class="rail-link" href={`${base}/issues`}>
-              <Icon name="issue" size={15} />
-              Issues
-            </a>
-          </div>
-          <div class="rail-section">
             <p class="rail-title">State</p>
             <a
               class="rail-link"
@@ -803,27 +780,6 @@ function entryHref(base: string, ref: string, entry: TreeEntry): string {
   return `${base}/${entry.type === "dir" ? "tree" : "blob"}/${ref}/${pathHref(entry.path)}`;
 }
 
-/** What every console view of a repository says before it says anything else. */
-function RepositoryRail(props: { repo: RepoSummary; base: string }) {
-  return (
-    <div class="rail-section">
-      <p class="rail-title">Repository</p>
-      <a class="rail-link" href={props.base}>
-        <Icon name="repo" size={15} />
-        {props.repo.name}
-      </a>
-      <a class="rail-link" href={`${props.base}/issues`}>
-        <Icon name="issue" size={15} />
-        Issues
-      </a>
-      <a class="rail-link" href={`${props.base}/pulls`}>
-        <Icon name="pull" size={15} />
-        Pull requests
-      </a>
-    </div>
-  );
-}
-
 /**
  * The ref's tree, expanded along the path the reader is looking at: each level lists its
  * siblings, and only the directory that contains the next path segment is descended into.
@@ -940,7 +896,6 @@ export function BlobConsolePage(props: {
     <ConsoleShell
       rail={
         <>
-          <RepositoryRail repo={props.repo} base={base} />
           <TreeRail
             base={base}
             ref={props.ref}
@@ -1124,7 +1079,6 @@ export function DirectoryConsolePage(props: {
     <ConsoleShell
       rail={
         <>
-          <RepositoryRail repo={props.repo} base={base} />
           <TreeRail
             base={base}
             ref={props.ref}
@@ -1308,7 +1262,6 @@ export function BlameConsolePage(props: {
     <ConsoleShell
       rail={
         <>
-          <RepositoryRail repo={props.repo} base={base} />
           <TreeRail
             base={base}
             ref={props.ref}
@@ -1504,7 +1457,6 @@ export function CommitsConsolePage(props: {
     <ConsoleShell
       rail={
         <>
-          <RepositoryRail repo={props.repo} base={base} />
           <RefRail base={base} ref={props.ref} active />
         </>
       }
@@ -1623,7 +1575,6 @@ export function CommitConsolePage(props: {
       wide
       rail={
         <>
-          <RepositoryRail repo={props.repo} base={base} />
           <div class="rail-section">
             <p class="rail-title">
               Files changed
@@ -1778,7 +1729,6 @@ export function EditFileConsolePage(props: {
     <ConsoleShell
       rail={
         <>
-          <RepositoryRail repo={props.repo} base={base} />
           <TreeRail
             base={base}
             ref={props.ref}

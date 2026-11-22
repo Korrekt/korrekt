@@ -54,3 +54,6 @@ does not turn back into a separate page view.
 - Pagination is a link, not a client-side illusion: the address names the rows shown.
 - The design reference has only console mocks for issues, pulls, files, history, commits, editing and uploading.
 - A directory listing uses the console's own dense row (`.crow--file`): glyph, name, kind.
+- The rail narrows the list and never repeats the context. The repository and the
+  section tabs are the masthead's, so the rail holds the state, the labels, the reporter,
+  the tree or the ref — a second "Repository" group was two links to the page you were on.
