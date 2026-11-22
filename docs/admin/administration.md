@@ -21,6 +21,21 @@ when it was last used. The passkey policy — verification required or preferred
 whether synced passkeys are accepted, which authenticator types are allowed — is
 an instance setting.
 
+## Identity providers
+
+Providers are added and removed under **Admin → Identity**: name, issuer, client
+id and secret, which claim carries groups, whether unmapped groups are kept or
+dropped, and whether a first sign-in may create an account. Register
+`/auth/oidc/<provider-id>/callback` as the redirect URI with the provider.
+
+Removing a provider stops offering it. It does not unlink the accounts it
+created: those keep working through an emailed code or a passkey, which is why a
+provider can be replaced without a migration.
+
+That page is also where a recovery code is minted for someone who has lost both
+their authenticator and their mailbox. It is shown once and stored only as a
+hash, so read it out before leaving the page.
+
 ## Organisations and teams
 
 Organisations and teams are records in the store. Membership is edited here or
