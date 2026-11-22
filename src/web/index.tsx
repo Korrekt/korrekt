@@ -6148,10 +6148,14 @@ export function createWeb(deps: WebDeps): Hono {
     // The landing page is the repository: refs, the head commit, the tree, then the README.
     // Reading the root listing first means the README is one request instead of three
     // guesses, and the tree comes free with it.
-    const [branches, tags, listing] = await Promise.all([
+    const [branches, tags, listing, contributors] = await Promise.all([
       apiJson<Array<{ name: string }>>(c, `/repos/${key}/branches`),
       apiJson<Array<{ name: string }>>(c, `/repos/${key}/tags`),
       apiJson<Array<{ name: string; path: string; type: string }>>(c, `/repos/${key}/contents`),
+      apiJson<Array<{ login: string; contributions: number }>>(
+        c,
+        `/repos/${key}/contributors?per_page=100`,
+      ),
     ]);
 
     const ref = repo.default_branch ?? "main";
@@ -6199,6 +6203,7 @@ export function createWeb(deps: WebDeps): Hono {
         entries={entries}
         head={head}
         latestRelease={latestRelease}
+        contributors={contributors ?? []}
         readmeName={readmeEntry?.name ?? null}
       />,
       {

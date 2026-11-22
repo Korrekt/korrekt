@@ -2581,6 +2581,7 @@ export function RepoPage(props: {
   entries?: Array<{ name: string; path: string; type: string }>;
   head?: { sha: string; commit: { message: string; author: { name: string; date: string } } } | null;
   latestRelease?: { name: string | null; tag_name: string; published_at: string | null } | null;
+  contributors?: Array<{ login: string; contributions: number }>;
 }) {
   const base = `/${props.repo.full_name}`;
   const ref = props.repo.default_branch ?? "main";
@@ -2589,11 +2590,7 @@ export function RepoPage(props: {
   const head = props.head ?? null;
   const owner = props.repo.full_name.split("/")[0] ?? props.repo.name;
   const topics = props.repo.topics ?? [];
-  const hasFacts =
-    Boolean(props.repo.description) ||
-    Boolean(props.repo.homepage) ||
-    topics.length > 0 ||
-    Boolean(props.latestRelease);
+  const contributors = props.contributors ?? [];
 
   return (
     <>
@@ -2613,31 +2610,44 @@ export function RepoPage(props: {
           </div>
         </div>
 
-        {typeof props.repo.viewer_starred === "boolean" ? (
-          <div class="cluster">
-            <form method="post" action={`${base}/${props.repo.viewer_watching ? "unwatch" : "watch"}`}>
-              <button
-                class="btn btn--count"
-                type="submit"
-                aria-pressed={props.repo.viewer_watching}
-              >
-                <Icon name={props.repo.viewer_watching ? "eye-solid" : "eye"} size={16} />
-                {props.repo.viewer_watching ? "Watching" : "Watch"}
-              </button>
-            </form>
-            <form method="post" action={`${base}/${props.repo.viewer_starred ? "unstar" : "star"}`}>
-              <button
-                class="btn btn--count"
-                type="submit"
-                aria-pressed={props.repo.viewer_starred}
-              >
-                <Icon name={props.repo.viewer_starred ? "star-solid" : "star"} size={16} />
-                {props.repo.viewer_starred ? "Starred" : "Star"}
-                <span class="pill pill--plain">{props.repo.stargazers_count ?? 0}</span>
-              </button>
-            </form>
-          </div>
-        ) : null}
+        <div class="cluster">
+          {typeof props.repo.viewer_starred === "boolean" ? (
+            <>
+              <form method="post" action={`${base}/${props.repo.viewer_watching ? "unwatch" : "watch"}`}>
+                <button
+                  class="btn btn--count"
+                  type="submit"
+                  aria-pressed={props.repo.viewer_watching}
+                >
+                  <Icon name={props.repo.viewer_watching ? "eye-solid" : "eye"} size={16} />
+                  {props.repo.viewer_watching ? "Watching" : "Watch"}
+                </button>
+              </form>
+              <form method="post" action={`${base}/${props.repo.viewer_starred ? "unstar" : "star"}`}>
+                <button
+                  class="btn btn--count"
+                  type="submit"
+                  aria-pressed={props.repo.viewer_starred}
+                >
+                  <Icon name={props.repo.viewer_starred ? "star-solid" : "star"} size={16} />
+                  {props.repo.viewer_starred ? "Starred" : "Star"}
+                  <span class="pill pill--plain">{props.repo.stargazers_count ?? 0}</span>
+                </button>
+              </form>
+            </>
+          ) : null}
+          {props.repo.clone_url ? (
+            <details class="clone-menu">
+              <summary class="btn">
+                <Icon name="code" size={16} />
+                Clone
+              </summary>
+              <div class="clone-panel">
+                <code class="clone-url">git clone {props.repo.clone_url}</code>
+              </div>
+            </details>
+          ) : null}
+        </div>
       </div>
 
       {props.repo.description ? <p class="lede row-gap">{props.repo.description}</p> : null}
@@ -2668,17 +2678,9 @@ export function RepoPage(props: {
             <b class="num">{tags.length}</b> {tags.length === 1 ? "tag" : "tags"}
           </a>
         ) : null}
-        {props.repo.clone_url ? (
-          <details class="btn btn--count clone-menu">
-            <summary>Clone</summary>
-            <div class="clone-panel">
-              <code class="clone-url">git clone {props.repo.clone_url}</code>
-            </div>
-          </details>
-        ) : null}
       </div>
 
-      <div class={hasFacts ? "desk desk--two" : "stack"}>
+      <div class="desk desk--two row-gap-lg">
         <div class="desk__main">
           <section class="card">
             {head ? (
@@ -2760,47 +2762,58 @@ export function RepoPage(props: {
           ) : null}
         </div>
 
-        {hasFacts ? (
-          <aside class="desk__facts facts">
-            {props.repo.description || topics.length > 0 || props.repo.homepage ? (
-              <div class="facts__block">
-                <h2 class="facts__title">About</h2>
-                {props.repo.description ? <p class="small">{props.repo.description}</p> : null}
-                {topics.length > 0 ? (
-                  <div class="cluster row-gap">
-                    {topics.map((topic) => (
-                      <a class="tag" href={`/search?q=${encodeURIComponent(`topic:${topic}`)}`}>
-                        {topic}
-                      </a>
-                    ))}
-                  </div>
-                ) : null}
-                {props.repo.homepage ? (
-                  <div class="cluster row-gap">
-                    <a class="facts__link" href={props.repo.homepage} rel="nofollow noopener">
-                      {props.repo.homepage}
-                    </a>
-                  </div>
-                ) : null}
+        <aside class="desk__facts facts">
+          <div class="facts__block">
+            <h2 class="facts__title">About</h2>
+            <p class={props.repo.description ? "small" : "small muted"}>
+              {props.repo.description || "No description yet."}
+            </p>
+            {topics.length > 0 ? (
+              <div class="cluster row-gap">
+                {topics.map((topic) => (
+                  <a class="tag" href={`/search?q=${encodeURIComponent(`topic:${topic}`)}`}>
+                    {topic}
+                  </a>
+                ))}
               </div>
             ) : null}
+            {props.repo.homepage ? (
+              <div class="cluster row-gap">
+                <a class="facts__link" href={props.repo.homepage} rel="nofollow noopener">
+                  {props.repo.homepage}
+                </a>
+              </div>
+            ) : null}
+          </div>
 
-            {props.latestRelease ? (
-              <div class="facts__block">
-                <h2 class="facts__title">Releases</h2>
-                <p class="small">
-                  <b>{props.latestRelease.name || props.latestRelease.tag_name}</b>{" "}
-                  <span class="pill pill--open">Latest</span>
+          {props.latestRelease ? (
+            <div class="facts__block">
+              <h2 class="facts__title">Releases</h2>
+              <p class="small">
+                <b>{props.latestRelease.name || props.latestRelease.tag_name}</b>{" "}
+                <span class="pill pill--open">Latest</span>
+              </p>
+              {props.latestRelease.published_at ? (
+                <p class="small muted">
+                  <RelativeTime value={props.latestRelease.published_at} />
                 </p>
-                {props.latestRelease.published_at ? (
-                  <p class="small muted">
-                    <RelativeTime value={props.latestRelease.published_at} />
-                  </p>
-                ) : null}
+              ) : null}
+            </div>
+          ) : null}
+
+          {contributors.length > 0 ? (
+            <div class="facts__block">
+              <h2 class="facts__title">
+                Contributors <span class="pill">{contributors.length}</span>
+              </h2>
+              <div class="stack-avatars">
+                {contributors.slice(0, 8).map((person) => (
+                  <Avatar login={person.login} size={28} />
+                ))}
               </div>
-            ) : null}
-          </aside>
-        ) : null}
+            </div>
+          ) : null}
+        </aside>
       </div>
 
       <script

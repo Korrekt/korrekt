@@ -466,6 +466,18 @@ describe("repository routes", () => {
     expect(page).toContain("<h2>widgets</h2>");
   });
 
+  test("the repository keeps its facts column and puts clone beside star", async () => {
+    const { app } = await fixture();
+    const cookie = await signedIn(app);
+
+    const page = await (await app.request("/acme/widgets", { headers: { cookie } })).text();
+    expect(page).toContain('class="desk desk--two row-gap-lg"');
+    expect(page).toContain('class="desk__facts facts"');
+    expect(page).toContain('class="clone-menu"');
+    expect(page).toContain('<summary class="btn">');
+    expect(page).toContain("Clone");
+  });
+
   test("`/actions` answers exactly as `/runs` does", async () => {
     const { app, store } = await fixture();
     const cookie = await signedIn(app);

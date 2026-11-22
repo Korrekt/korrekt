@@ -306,6 +306,8 @@ svg {
 .search__icon {
   position: absolute;
   left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
   color: var(--header-muted);
   pointer-events: none;
 }
@@ -332,6 +334,8 @@ svg {
 .search kbd {
   position: absolute;
   right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
   font: 600 12px/1 var(--mono);
   color: var(--header-soft);
   border: 1px solid #333b45;
