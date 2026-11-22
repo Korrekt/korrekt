@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>src/enroute/hooks/verify.ts · blame · console view — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="repo" data-active="code">
+    <div id="site-header"></div>
+
+    <div class="console">
+      <aside class="console-rail">
+        <div class="rail-section">
+          <p class="rail-title">
+            Branch
+            <span class="cluster"
+              ><span
+                class="mono"
+                style="
+                  font-size: 11.5px;
+                  text-transform: none;
+                  letter-spacing: 0;
+                "
+                >main</span
+              ></span
+            >
+          </p>
+          <p class="rail-link" style="color: var(--muted); font-size: 13px">
+            a41f0c9 · 2 hours ago
+          </p>
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">Tree</p>
+          <a class="rail-link" href="#"
+            ><span data-icon="folder" data-icon-size="15"></span>.github</a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="folder" data-icon-size="15"></span>proto</a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="folder" data-icon-size="15"></span>src</a
+          >
+          <a class="rail-link" href="#">&nbsp;&nbsp;enroute</a>
+          <a class="rail-link" href="#">&nbsp;&nbsp;&nbsp;&nbsp;hooks</a>
+          <a class="rail-link" href="#" aria-current="page"
+            >&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;verify.ts</a
+          >
+          <a class="rail-link" href="#"
+            >&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;reasons.ts</a
+          >
+          <a class="rail-link" href="#">&nbsp;&nbsp;&nbsp;&nbsp;api</a>
+          <a class="rail-link" href="#">&nbsp;&nbsp;&nbsp;&nbsp;grpc</a>
+          <a class="rail-link" href="#">&nbsp;&nbsp;store</a>
+          <a class="rail-link" href="#"
+            ><span data-icon="folder" data-icon-size="15"></span>tests</a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="file" data-icon-size="15"></span>compose.yaml</a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="file" data-icon-size="15"></span>README.md</a
+          >
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">Branches <span class="n">4</span></p>
+          <a class="rail-link" href="#"
+            ><span data-icon="branch" data-icon-size="15"></span>main</a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="branch" data-icon-size="15"></span>hook-warn</a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="branch" data-icon-size="15"></span>next</a
+          >
+        </div>
+      </aside>
+
+      <section class="console-main">
+        <div class="console-bar">
+          <h1 class="mono" style="font-size: 14.5px; font-weight: 600">
+            src/enroute/hooks/verify.ts
+          </h1>
+          <span class="muted">on main</span>
+          <div class="cluster">
+            <button class="btn btn--sm">Raw</button>
+            <button class="btn btn--sm">History</button>
+            <button class="btn btn--sm btn--primary">Edit</button>
+          </div>
+        </div>
+
+        <div class="console-tabs">
+          <a class="console-tab" href="#"
+            ><span data-icon="file" data-icon-size="14"></span>Code</a
+          >
+          <a class="console-tab" href="#" aria-current="page"
+            ><span data-icon="history" data-icon-size="14"></span>Blame</a
+          >
+          <a class="console-tab" href="#"
+            ><span data-icon="clock" data-icon-size="14"></span>History</a
+          >
+          <a class="console-tab" href="#" style="margin-left: auto"
+            ><span data-icon="search" data-icon-size="14"></span>Find in file</a
+          >
+        </div>
+
+        <div class="console-list code code--blame">
+          <div class="code__line">
+            <span class="blame__who">c0ffee1 anner</span>
+            <span>11</span>
+            <code>export function verify(input: HookInput): Refusal | null {</code>
+          </div>
+          <div class="code__line">
+            <span class="blame__who"></span>
+            <span>12</span>
+            <code>  if (!isExactCovered(input.covered)) return "covered-components";</code>
+          </div>
+          <div class="code__line">
+            <span class="blame__who"></span>
+            <span>13</span>
+            <code>  log.warn("hook refused", { reason: "covered-components" });</code>
+          </div>
+          <div class="code__line">
+            <span class="blame__who"></span>
+            <span>14</span>
+            <code>  if (input.alg !== ALGORITHM) return "algorithm";</code>
+          </div>
+          <div class="code__line">
+            <span class="blame__who"></span>
+            <span>15</span>
+            <code>  if (Math.abs(input.created - now()) &gt; SKEW_MS) {</code>
+          </div>
+          <div class="code__line">
+            <span class="blame__who"></span>
+            <span>16</span>
+            <code>    log.warn("hook refused", { reason: "skew" });</code>
+          </div>
+          <div class="code__line">
+            <span class="blame__who"></span>
+            <span>17</span>
+            <code>    return "skew";</code>
+          </div>
+          <div class="code__line">
+            <span class="blame__who"></span>
+            <span>18</span>
+            <code>  }</code>
+          </div>
+          <div class="code__line">
+            <span class="blame__who">9ab3f20 bjorn</span>
+            <span>19</span>
+            <code>  return checkSignature(input) ? null : "signature";</code>
+          </div>
+          <div class="code__line">
+            <span class="blame__who"></span>
+            <span>20</span>
+            <code>}</code>
+          </div>
+        </div>
+      </section>
+
+      <aside class="console-side">
+        <div class="con__sect">
+          <div class="con__sect-head">
+            Blame
+            <div class="cluster">
+              <span class="pill pill--plain">11–18</span>
+            </div>
+          </div>
+          <div class="con__sect-body" style="gap: var(--s2)">
+            <div class="cluster" style="align-items: flex-start">
+              <span class="avatar avatar--sm" data-user="anner"></span>
+              <p class="small" style="margin: 0">
+                <b>anner</b> <span class="muted">20 hours ago · c0ffee1</span
+                ><br />
+                <span class="muted">use a closed reason union</span>
+              </p>
+            </div>
+            <div class="cluster" style="align-items: flex-start">
+              <span class="avatar avatar--sm" data-user="bjorn"></span>
+              <p class="small" style="margin: 0">
+                <b>bjorn</b> <span class="muted">4 days ago · 9ab3f20</span
+                ><br />
+                <span class="muted">log the refusal, keep the bytes out</span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="con__sect">
+          <div class="con__sect-head">
+            Touching this file
+            <div class="cluster"><span class="pill pill--plain">3</span></div>
+          </div>
+          <div class="console-list" style="max-height: 190px">
+            <a class="rail-link" href="#"
+              ><span class="sha" style="font-size: 11px">c0ffee1</span>closed
+              reason union<span class="n">20h</span></a
+            >
+            <a class="rail-link" href="#"
+              ><span class="sha" style="font-size: 11px">9ab3f20</span>log the
+              refusal<span class="n">4d</span></a
+            >
+            <a class="rail-link" href="#"
+              ><span class="sha" style="font-size: 11px">a41f0c9</span>verify
+              against the vector<span class="n">1w</span></a
+            >
+          </div>
+        </div>
+
+        <div class="con__sect">
+          <div class="con__sect-head">
+            Related
+            <div class="cluster"><span class="pill pill--plain">2</span></div>
+          </div>
+          <div class="con__sect-body" style="gap: var(--s2)">
+            <p class="small" style="margin: 0">
+              <span
+                data-icon="issue"
+                data-icon-size="14"
+                style="vertical-align: -2px"
+              ></span>
+              <a href="console-issues.html">#41</a>
+              <span class="muted">covered-component list</span>
+            </p>
+            <p class="small" style="margin: 0">
+              <span
+                data-icon="pull"
+                data-icon-size="14"
+                style="vertical-align: -2px"
+              ></span>
+              <a href="console-pull.html">#42</a>
+              <span class="muted">warn on refusal</span>
+            </p>
+          </div>
+        </div>
+
+        <div class="con__sect">
+          <div class="con__sect-head">File</div>
+          <div class="con__sect-body" style="gap: var(--s2)">
+            <p class="small" style="margin: 0">
+              <span class="muted">Lines</span> <b>20</b> ·
+              <span class="muted">Size</span> <b>712 B</b>
+            </p>
+            <p class="small" style="margin: 0">
+              <span class="muted">Last change</span> <b>20 hours ago</b>
+            </p>
+            <button class="btn btn--sm btn--block btn--quiet">Copy path</button>
+          </div>
+        </div>
+      </aside>
+
+      <footer class="console-foot">
+        <span><b>verify.ts</b> · blame</span>
+        <span class="sep">|</span>
+        <span>20 lines · main</span>
+        <span class="sep">|</span>
+        <span>UTF-8 · LF · TypeScript</span>
+        <div class="cluster">
+          <span>b blame</span><span>y history</span><span>/ find</span>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
