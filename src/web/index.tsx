@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { Hono, type Context } from "hono";
@@ -469,12 +469,33 @@ export function createWeb(deps: WebDeps): Hono {
     ].join("; ");
   }
 
-  // The stylesheet URL changes whenever the bytes do. Bumping a hand-written number is a
-  // rule someone forgets exactly once, and then every page looks wrong for a day.
-  const cssVersion = new Bun.CryptoHasher("sha256")
-    .update(readFileSync(new URL("./public/app.css", import.meta.url)))
-    .digest("hex")
-    .slice(0, 10);
+  // The stylesheet URL has to change whenever the bytes do, and it has to be decided per
+  // request: a version computed once at boot keeps the same URL while the file underneath
+  // changes, and the browser believes the `immutable` header it was given. That is how a
+  // page ends up rendering with yesterday's rules and no way to tell.
+  const cssFile = new URL("./public/app.css", import.meta.url);
+  const frameworkFile = new URL("../../docs/contributor/design/framework.css", import.meta.url);
+
+  /** `mtime:size` of the file, hashed: cheap, and it moves on every edit. */
+  function assetVersion(file: URL): string | undefined {
+    try {
+      const stat = statSync(file);
+      return new Bun.CryptoHasher("sha256")
+        .update(`${stat.mtimeMs}:${stat.size}`)
+        .digest("hex")
+        .slice(0, 10);
+    } catch {
+      return undefined;
+    }
+  }
+
+  function readAsset(file: URL): string | undefined {
+    try {
+      return readFileSync(file, "utf8");
+    } catch {
+      return undefined;
+    }
+  }
 
   web.use(
     "*",
@@ -488,14 +509,15 @@ export function createWeb(deps: WebDeps): Hono {
         return (
           <Layout
             {...props}
-            theme={theme === "light" || theme === "dark" ? theme : undefined}
+            theme={theme === "light" || theme === "dusk" ? theme : undefined}
             next={`${url.pathname}${url.search}`}
             viewerAvatar={viewerAvatar}
             // Only an instance administrator is offered the section, so nobody is shown a
             // door that opens onto a 403.
             admin={isAdminAccess(accessByRequest.get(c.req.raw) ?? NO_ACCESS)}
             current={url.pathname}
-            cssVersion={cssVersion}
+            cssVersion={assetVersion(cssFile)}
+            frameworkVersion={assetVersion(frameworkFile)}
             build={deps.build}
             docsUrl={deps.docsUrl}
             contactUrl={deps.contactUrl}
@@ -1743,7 +1765,13 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const stored = cookieValue(c.req.header("cookie"), THEME_COOKIE);
-    const theme = stored === "light" || stored === "dark" ? stored : "system";
+    // "dark" was the old name for the same theme; a stored preference must keep working.
+    const theme =
+      stored === "light" || stored === "dusk" || stored === "dark"
+        ? stored === "dark"
+          ? "dusk"
+          : stored
+        : "system";
     return c.render(
       <AppearancePage theme={theme} saved={c.req.query("status") === "saved"} />,
       { title: "Appearance", viewer: { login } },
@@ -1754,7 +1782,12 @@ export function createWeb(deps: WebDeps): Hono {
     if (!(await viewer(c))) return c.redirect("/login", 303);
     const form = await c.req.parseBody();
     const requested = String(form.theme ?? "");
-    const value = requested === "light" || requested === "dark" ? requested : "";
+    const value =
+      requested === "light" || requested === "dusk" || requested === "dark"
+        ? requested === "dark"
+          ? "dusk"
+          : requested
+        : "";
     // "system" clears the cookie so the media query takes over again.
     c.header(
       "set-cookie",
@@ -1770,7 +1803,12 @@ export function createWeb(deps: WebDeps): Hono {
   web.post("/settings/theme", async (c) => {
     const form = await c.req.parseBody();
     const requested = String(form.theme ?? "");
-    const value = requested === "light" || requested === "dark" ? requested : "";
+    const value =
+      requested === "light" || requested === "dusk" || requested === "dark"
+        ? requested === "dark"
+          ? "dusk"
+          : requested
+        : "";
     c.header(
       "set-cookie",
       `${THEME_COOKIE}=${value}; Path=/; SameSite=Lax; Max-Age=${value ? 31_536_000 : 0}`,
@@ -2312,15 +2350,28 @@ export function createWeb(deps: WebDeps): Hono {
     });
   });
 
-  web.get("/assets/app.css", async () => {
-    const css = await Bun.file(new URL("./public/app.css", import.meta.url)).text();
+  web.get("/assets/framework.css", async () => {
+    const css = readAsset(frameworkFile);
+    if (!css) return new Response("/* the design framework is missing */", { status: 404 });
     return new Response(css, {
       headers: {
         "content-type": "text/css; charset=utf-8",
-        // The query is the content hash, so this URL can be cached hard; the ETag is here
-        // for the pathological case of a request without one.
         "cache-control": "public, max-age=31536000, immutable",
-        etag: `"${cssVersion}"`,
+        etag: `"${assetVersion(frameworkFile)}"`,
+      },
+    });
+  });
+
+  web.get("/assets/app.css", async () => {
+    const css = readAsset(cssFile);
+    if (!css) return new Response("/* the stylesheet is missing */", { status: 404 });
+    return new Response(css, {
+      headers: {
+        "content-type": "text/css; charset=utf-8",
+        // The query carries the file's version, so this URL can be cached hard; the ETag
+        // is here for the pathological case of a request without one.
+        "cache-control": "public, max-age=31536000, immutable",
+        etag: `"${assetVersion(cssFile)}"`,
       },
     });
   });
@@ -5349,6 +5400,14 @@ export function createWeb(deps: WebDeps): Hono {
         Array<{ sha: string; commit: { message: string; author: { name: string; date: string } } }>
       >(c, `/repos/${key}/commits?sha=${encodeURIComponent(ref)}&per_page=1`))?.[0] ?? null;
 
+    // The facts rail carries the latest release when there is one; a repository without
+    // releases simply has no block, rather than a block that says "none".
+    const latestRelease =
+      (await apiJson<Array<{ name: string | null; tag_name: string; published_at: string | null }>>(
+        c,
+        `/repos/${key}/releases?per_page=1`,
+      ))?.[0] ?? null;
+
     return c.render(
       <RepoPage
         repo={repo}
@@ -5357,6 +5416,7 @@ export function createWeb(deps: WebDeps): Hono {
         tags={tags ?? []}
         entries={entries}
         head={head}
+        latestRelease={latestRelease}
         readmeName={readmeEntry?.name ?? null}
       />,
       {

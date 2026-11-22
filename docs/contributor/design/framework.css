@@ -560,7 +560,10 @@ svg {
   font-size: 16px;
   font-weight: 680;
 }
-.card__head .cluster {
+/* Only the trailing cluster is pushed to the far edge. `margin-left: auto` on every one
+   split the free space between them, which put a card's author in the middle of a wide
+   row — the mock only hid it because its cards were narrow. */
+.card__head .cluster + .cluster {
   margin-left: auto;
 }
 .card__body {

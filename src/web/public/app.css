@@ -1,209 +1,82 @@
-:root {
-  color-scheme: light;
+/* The product's stylesheet.
+   ---------------------------------------------------------------------------------------
+   The design framework (0065) owns the tokens, the shell, the page scaffolding and the
+   components. This file carries what the product adds — Markdown prose, code and diff
+   panes, the console, the palette dialog — and maps the names the older, not-yet-ported
+   rules still use onto the framework's tokens, so a page that has not been converted
+   draws the same colour, type and spacing as one that has. */
 
-  /* Colour. An ink token must clear 4.5:1 on --bg, --surface and --surface-2 in both
-     schemes; a fill token ships with its own foreground and is never reused as ink. */
-  --brand: #ffe629;
-  --brand-hover: #ffdc00;
-  --brand-glow: rgba(255, 197, 61, 0.18);
-  --brand-glow-weak: rgba(255, 197, 61, 0.1);
-  --brand-deep: #e5c400;
-  --on-brand: #0a0a0a;
-  --ink: #0a0a0a;
-  --text: #171717;
-  --muted: #525252;
-  --faint: #6b6b6b;
-  --bg: #ffffff;
-  --surface: #ffffff;
-  --surface-2: #f5f5f5;
-  --border: #d4d4d4;
-  --border-strong: #a3a3a3;
-  /* Control boundaries need 3:1 against their surroundings (WCAG 1.4.11); the decorative
-     borders above do not have to. */
-  --control: #767676;
-  --focus: #0a0a0a;
-  --accent: #0b5cad;
-  --accent-soft: #e6f4fe;
-  --success: #218358;
-  --success-solid: #218358;
-  --success-soft: #e6f6eb;
-  --danger: #ce2c31;
-  --danger-soft: #feebec;
-  --purple: #8e4ec6;
-  --warning: #ab6400;
-  /* A fill that carries white text must not lighten in dark, or the diff tags fall to
-     2.33:1. These three are scheme independent on purpose. */
-  --info-fill: #0b5cad;
+:root {
+  /* Colour: the mark is yellow and it is the only yellow; action is the brand blue. */
+  --brand: var(--mark);
+  --brand-hover: var(--mark);
+  --on-brand: var(--mark-ink);
+  --text: var(--ink-2);
+  --bg: var(--paper);
+  --border: var(--line);
+  --border-strong: var(--line-strong);
+  --control: var(--line-strong);
+  --focus: var(--brand);
+  --accent: var(--brand-ink);
+  --accent-soft: var(--brand-wash);
+  --success: var(--open);
+  --success-solid: var(--open);
+  --success-soft: var(--open-wash);
+  --danger: var(--fail);
+  --danger-soft: var(--fail-wash);
+  --purple: var(--shut);
+  --warning: var(--warn);
+  --info-fill: var(--info);
   --danger-fill: #a40e26;
   --on-fill: #ffffff;
-  /* The masthead is dark in both schemes, so it needs its own scale rather than borrowed
-     light tokens on a black ground. */
-  --chrome-bg: #000000;
-  --chrome-text: #ffffff;
-  --chrome-border: #262626;
-  --chrome-surface: #141414;
-  --chrome-hover: #1a1a1a;
-  --chrome-control: #6f6f6f;
-  --chrome-faint: #a3a3a3;
 
-  /* Space, 4px base. Anything that separates two things is one of these; a measurement
-     that is not on the scale is an offset, not a gap. */
-  --space-0-5: 0.125rem;
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.25rem;
-  --space-6: 1.5rem;
-  --space-7: 2rem;
-  --space-8: 3rem;
-  --space-9: 4rem;
-  --gutter: var(--space-6);
-  --inset-card: var(--space-4);
-  --gap-section: var(--space-6);
-  --page-top: var(--space-7);
-  --page-bottom: var(--space-8);
-  /* Two rail widths and one control height, so switching tabs never moves the content
-     edge and a button in a field row never misses it by 4px. */
-  --rail: 16rem;
-  --rail-meta: 18rem;
-  --control-h: 2.75rem;
-  /* The two-row header, measured once: 3px brand rule, 12px inset, a 44px identity row,
-     8px, a 44px section row, the 2px rule. Anything sticky under the header reads this. */
-  --header-h: 7.0625rem;
+  /* Space: the framework's scale, under the names the older rules use. */
+  --space-0-5: 2px;
+  --space-1: var(--s1);
+  --space-2: var(--s2);
+  --space-3: var(--s3);
+  --space-4: var(--s4);
+  --space-5: var(--s5);
+  --space-6: var(--s6);
+  --space-7: var(--s7);
+  --space-8: var(--s8);
+  --space-9: 96px;
+  --gutter: var(--s5);
+  --inset-card: var(--s4);
+  --gap-section: var(--s6);
+  --page-top: var(--s5);
+  --page-bottom: var(--s8);
+  --rail: 248px;
+  --rail-meta: 300px;
+  --control-h: var(--control);
 
-  /* Type. Seven steps; mono is a family, not a rank. */
-  --fs-display: 2.5rem;
-  --fs-h1: 1.75rem;
-  --fs-h2: 1.375rem;
-  --fs-h3: 1.0625rem;
-  --fs-body: 0.9375rem;
-  --fs-small: 0.8125rem;
-  --fs-micro: 0.75rem;
-  --fs-lead: 1.125rem;
-  --fs-stat: 1.5rem;
-  --fs-prose: 1rem;
-
-  --font-sans: "Noto Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "Noto Sans Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  /* Type: one scale, shared with the framework. */
+  --fs-display: 34px;
+  --fs-h1: 26px;
+  --fs-h2: 22px;
+  --fs-h3: 19px;
+  --fs-body: 16px;
+  --fs-small: 14px;
+  --fs-micro: 12.5px;
+  --fs-lead: 17px;
+  --fs-stat: 26px;
+  --fs-prose: 16px;
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --ink: #fafafa;
-    --text: #f5f5f5;
-    --muted: #a3a3a3;
-    --faint: #9a9a9a;
-    /* Not #000: a page with depth, so the black masthead stays a bar and not the screen. */
-    --bg: #0e1116;
-    --surface: #131820;
-    --surface-2: #181e27;
-    --border: #252c36;
-    --border-strong: #333b47;
-    --control: #8f8f8f;
-    /* Focus is selection, and selection is brand, so this is the one other yellow. */
-    --focus: #ffe629;
-    --accent: #5eb1ef;
-    --accent-soft: #102a43;
-    --success: #30a46c;
-    --success-solid: #218358;
-    --success-soft: #122b17;
-    --danger: #ff6369;
-    --danger-soft: #2c1119;
-    --purple: #d2a8ff;
-    /* Was #ffe629, which made one yellow brand, focus and warning at once. */
-    --warning: #ffb224;
-  }
-}
-/* Mirrors the media query above; keep the two blocks in sync. */
-:root[data-theme="dark"] {
-    color-scheme: dark;
-    --ink: #fafafa;
-    --text: #f5f5f5;
-    --muted: #a3a3a3;
-    --faint: #9a9a9a;
-    /* Not #000: a page with depth, so the black masthead stays a bar and not the screen. */
-    --bg: #0e1116;
-    --surface: #131820;
-    --surface-2: #181e27;
-    --border: #252c36;
-    --border-strong: #333b47;
-    --control: #8f8f8f;
-    /* Focus is selection, and selection is brand, so this is the one other yellow. */
-    --focus: #ffe629;
-    --accent: #5eb1ef;
-    --accent-soft: #102a43;
-    --success: #30a46c;
-    --success-solid: #218358;
-    --success-soft: #122b17;
-    --danger: #ff6369;
-    --danger-soft: #2c1119;
-    --purple: #d2a8ff;
-    /* Was #ffe629, which made one yellow brand, focus and warning at once. */
-    --warning: #ffb224;
-  }
-
-* {
-  box-sizing: border-box;
-  border-radius: 0 !important;
+/* The chrome is black in both themes; the framework owns those tokens. */
+:root {
+  --chrome-bg: var(--header-bg);
+  --chrome-text: var(--header-ink);
+  --chrome-border: var(--header-line);
+  --chrome-surface: var(--header-pill);
+  --chrome-hover: var(--header-hover);
+  --chrome-control: var(--header-muted);
+  --chrome-faint: var(--header-soft);
 }
 
-html { font-size: 100%; }
-
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font: 1rem/1.5 var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-}
-
-a {
-  color: var(--accent);
-  text-decoration: none;
-}
-a:hover {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
-}
-::selection { background: var(--brand); color: var(--on-brand); }
-
-h1, h2, h3 {
-  color: var(--ink);
-  line-height: 1.18;
-  letter-spacing: -0.025em;
-  margin: 0 0 0.75rem;
-}
-h1 { font-size: var(--fs-h1); }
-h2 { font-size: var(--fs-h2); }
-h3 { font-size: var(--fs-h3); }
-p { margin: 0 0 1rem; }
-
-code, pre { font-family: var(--font-mono); }
-code {
-  font-size: 0.875rem;
-  background: var(--surface-2);
-  border: 2px solid var(--border);
-  padding: 0.125rem 0.25rem;
-  color: var(--text);
-}
-pre {
-  margin: 1rem 0;
-  padding: 1rem;
-  border: 2px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text);
-  overflow: auto;
-  font-size: 0.875rem;
-  line-height: 1.55;
-}
-pre code { border: 0; background: none; padding: 0; font-size: inherit; }
-
-.muted { color: var(--muted); }
-.danger { color: var(--danger); }
-.sha { color: var(--muted); font-family: var(--font-mono); font-size: 0.875rem; }
+.danger { color: var(--fail); }
 
 /* Chrome */
 
@@ -275,11 +148,6 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
   font-weight: 900;
 }
 .logo-text { white-space: nowrap; }
-/* The masthead search is a chrome control on a black ground. The class is also used for a
-   page-level filter on "your issues" and "your pull requests", which inherited the black
-   bar and looked like a stray element above the page title: the chrome stays in the header
-   and everywhere else `.search` is an ordinary field. */
-.search { flex: 1; max-width: 25rem; }
 .site-header .search input {
   width: 100%;
   min-height: 2.5rem;
@@ -384,17 +252,9 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
   :root:not([data-theme="light"]) .theme-sun { display: inline; }
   :root:not([data-theme="light"]) .theme-moon { display: none; }
 }
-:root[data-theme="dark"] .theme-sun { display: inline; }
-:root[data-theme="dark"] .theme-moon { display: none; }
+:root[data-theme="dusk"] .theme-sun { display: inline; }
+:root[data-theme="dusk"] .theme-moon { display: none; }
 .avatar-link { gap: 0.5rem; padding-right: 0.5rem; }
-.avatar {
-  display: inline-block;
-  flex: 0 0 auto;
-  border: 2px solid var(--border-strong);
-  background: var(--surface-2);
-  object-fit: cover;
-  vertical-align: middle;
-}
 /* The header is always black, so the avatar keeps a dark border whatever the theme. */
 .site-header .avatar {
   background: #141414;
@@ -415,14 +275,6 @@ pre code { border: 0; background: none; padding: 0; font-size: inherit; }
 /* `--focus` is near-black, which is invisible on the black masthead. Every header link, both
    menus and the bell lost their only focus indicator. */
 .site-header :focus-visible { outline-color: var(--brand); }
-
-.page {
-  width: 100%;
-  max-width: 80rem;
-  /* No bottom margin: it would collapse with the footer's and add to the 3rem gutter. */
-  margin: 2rem auto 0;
-  padding: 0 1.5rem 3rem;
-}
 /* Centred and quiet, like GitHub's: a footer that looks like navigation is a footer
    people click by mistake. */
 .site-footer {
@@ -545,16 +397,31 @@ summary:focus-visible {
   outline-offset: 2px;
 }
 
-input,
+/* Fields take the framework's one control height, one border and 4px radius. Width is
+   not a property of a field: it belongs to what surrounds it. A form stacks fields to the
+   column; a field dropped into a `.cluster` next to a pill sizes to its content, which is
+   what a branch selector in a page head needs. */
+form.stack input:not([type="checkbox"]):not([type="radio"]),
+form.stack select,
+form.stack textarea,
+.field input,
+.field select,
+.input {
+  width: 100%;
+}
+input:not([type="checkbox"]):not([type="radio"]),
 select,
 textarea {
-  width: 100%;
-  min-height: var(--control-h);
-  padding: 0.5rem 0.75rem;
-  border: 2px solid var(--control);
+  min-height: var(--control);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-field);
   background: var(--surface);
-  color: var(--text);
-  font: 1rem/1.5 var(--font-sans);
+  color: var(--ink);
+  font: 500 15px var(--font);
+}
+select {
+  padding-right: var(--s6);
 }
 textarea { min-height: 8rem; resize: vertical; }
 input::placeholder,
@@ -567,17 +434,6 @@ input[type="checkbox"] {
   accent-color: var(--brand);
 }
 select { cursor: pointer; }
-
-.stack { display: grid; gap: 1rem; }
-.stack label { display: grid; gap: 0.25rem; font-size: var(--fs-body); font-weight: 700; }
-.stack .check,
-label.check {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: var(--fs-body);
-  font-weight: 600;
-}
 .stack.compact { gap: 0.5rem; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 
@@ -663,19 +519,6 @@ label.check {
 .issue-state.closed { color: var(--muted); }
 ul.plain { list-style: none; padding: 0; margin: 0; }
 ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; font-size: var(--fs-body); }
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.5rem;
-  padding: 0.125rem 0.5rem;
-  border: 2px solid var(--border);
-  color: var(--muted);
-  font: 800 0.75rem/1.2 var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
 .pill.public { background: var(--success-solid); border-color: var(--success-solid); color: #ffffff; }
 .pill.private { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 
@@ -713,7 +556,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
     border-left-color: var(--label, var(--purple));
   }
 }
-:root[data-theme="dark"] .label-chip {
+:root[data-theme="dusk"] .label-chip {
   border-color: #404040;
   border-left-color: var(--label, var(--purple));
 }
@@ -924,23 +767,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .repo-title a { color: var(--accent); }
 .repo-title strong { color: var(--ink); }
 .repo-icon { display: inline-flex; color: var(--muted); }
-.tabs {
-  display: flex;
-  gap: 0.125rem;
-  margin-top: 1rem;
-  border-bottom: 2px solid var(--border);
-  overflow-x: auto;
-}
-.tab {
-  min-height: 2.75rem;
-  padding: 0.75rem;
-  border-bottom: 3px solid transparent;
-  color: var(--muted);
-  font-size: var(--fs-body);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.tab:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
 /* Every tab is inset the same on both sides. Pulling the first label onto the title's
    axis is what this used to do, but the active tab carries a filled block, and a fill with
    no room on one side reads as a bug rather than as alignment. */
@@ -1280,9 +1106,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   gap: 1rem;
   margin: 1rem 0;
 }
-.stat { display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem; border: 2px solid var(--border); background: var(--surface); }
-.stat strong { font-size: var(--fs-stat); color: var(--ink); }
-.stat span { color: var(--muted); font-size: var(--fs-micro); }
 .token-box {
   margin-bottom: 1rem;
   padding: 0.75rem;
@@ -1291,17 +1114,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   overflow-wrap: anywhere;
 }
 .token-box code { border: 0; background: none; padding: 0; font-size: var(--fs-body); }
-.empty {
-  padding: 2rem;
-  /* A heading follows an empty state as often as it precedes one, and the next section has
-     no margin of its own to keep it off the border. The top half matters where a state tabs
-     strip precedes it, which used to leave the box welded to the rule. */
-  margin: 1.5rem 0;
-  border: 2px dashed var(--border-strong);
-  background: var(--surface);
-  color: var(--muted);
-  text-align: center;
-}
 .error-page { padding: 4rem 1rem; text-align: center; }
 .error-page h1 { margin: 0; color: var(--muted); font-size: 4.5rem; }
 .search-fragment {
@@ -1455,8 +1267,8 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
     background: var(--surface);
   }
 }
-:root[data-theme="dark"] .auth-panel { border-left: 2px solid #262626; }
-:root[data-theme="dark"] .auth-panel .auth-card {
+:root[data-theme="dusk"] .auth-panel { border-left: 2px solid #262626; }
+:root[data-theme="dusk"] .auth-panel .auth-card {
   padding: 2rem;
   border: 2px solid var(--border);
   background: var(--surface);
@@ -1908,37 +1720,13 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .inline-form { display: inline-flex; }
 .settings-section h3 { margin: 1.25rem 0 0.5rem; font-size: var(--fs-h3); }
 
-/* Notification preferences (D37) */
-
-.check-row {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.75rem;
-  align-items: start;
-  padding: 0.5rem 0.125rem;
-  font-weight: 500;
-}
-.check-row input { margin-top: 0.25rem; accent-color: var(--brand); }
-.check-row strong { display: block; }
-
 /* Checks on a pull request (D38) */
 
 .check-list { list-style: none; margin: 0.5rem 0 1rem; padding: 0; display: grid; gap: 0.25rem; }
-.check {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: baseline;
-  padding: 0.5rem;
-  border: 2px solid var(--border);
-  background: var(--surface);
-}
-.check > span[aria-hidden] { font-weight: 700; }
 .check.success > span[aria-hidden] { color: var(--success-solid); }
 .check.failure > span[aria-hidden] { color: var(--danger); }
 .check.pending > span[aria-hidden],
 .check.neutral > span[aria-hidden] { color: var(--muted); }
-.check a { font-weight: 700; }
 
 /* Group-wide issue board */
 
@@ -2062,15 +1850,10 @@ input[type="file"]:focus-visible { outline: 2px solid var(--focus); outline-offs
 .avatar-row { align-items: center; }
 .avatar-row .inline-form { flex: 1 1 22rem; align-items: center; gap: 0.5rem; }
 .avatar-row form { margin: 0; }
-
-/* A form is read down a column; at 80rem the eye loses the next field and the Save
-   button ends up three scrolls from the last one. */
-form.stack { max-width: 44rem; }
 .settings-body { max-width: 44rem; }
 /* A stretched primary button is a bar, not a button. */
 .stack > button,
 .stack > .button { justify-self: start; }
-.hint { margin: 0.5rem 0 0; color: var(--muted); font-size: var(--fs-body); }
 
 /* Repository sidebar */
 
@@ -2440,4 +2223,23 @@ main.page--console {
     position: static;
     max-height: none;
   }
+}
+
+/* ---------- the palette is a native dialog around the framework's overlay ---------- */
+/* `.palette` in the framework is the scrim and `.palette__panel` the box; a <dialog>
+   brings focus trapping and Escape, so it carries them and stays out of the way. */
+.palette-dialog {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+}
+.palette-dialog::backdrop {
+  background: transparent;
+}
+.palette-dialog:not([open]) {
+  display: none;
 }

@@ -460,7 +460,9 @@ describe("repository routes", () => {
     const page = await (await app.request("/acme/widgets", { headers: { cookie } })).text();
     // A second h1 in the README made the content outrank the repository it sits in.
     expect(page.match(/<h1\b/g) ?? []).toHaveLength(1);
-    expect(page).toContain("<h1>widgets</h1>");
+    // The name is a crumb — owner / repository — as the framework's page head draws it
+    // (0065), so the heading is the whole path and the repository is its leaf.
+    expect(page).toMatch(/<h1 class="crumbs crumbs--lg">.*<span>widgets<\/span><\/h1>/);
     expect(page).toContain("<h2>widgets</h2>");
   });
 
@@ -651,7 +653,7 @@ describe("repository routes", () => {
     const home = await app.request("/");
     const html = await home.text();
     expect(html).toContain('id="command-palette"');
-    expect(html).toContain('class="palette-open"');
+    expect(html).toMatch(/class="[^"]*palette-open/);
     // The shortcut hint, so the affordance explains itself without a tooltip.
     expect(html).toContain("Ctrl K");
   });

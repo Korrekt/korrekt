@@ -1,6 +1,6 @@
 import type { Child } from "hono/jsx";
 
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { Avatar, SiteFooter, StatusMessage } from "./pages";
 
 declare module "hono" {
@@ -36,17 +36,24 @@ const THEME_SCRIPT = `
   var label = form.querySelector(".theme-label");
   var current = function () {
     if (root.dataset.theme) return root.dataset.theme;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dusk" : "light";
   };
+  // The framework reads the theme from the attribute, so "follow the system" has to
+  // resolve here; the server sends no attribute for it.
+  if (!root.dataset.theme) {
+    root.dataset.theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dusk"
+      : "light";
+  }
   var describe = function (theme) {
-    if (label) label.textContent = "Switch to " + (theme === "dark" ? "light" : "dark") + " theme";
-    if (field) field.value = theme === "dark" ? "light" : "dark";
+    if (label) label.textContent = "Switch to " + (theme === "dusk" ? "light" : "dusk") + " theme";
+    if (field) field.value = theme === "dusk" ? "light" : "dusk";
   };
   describe(current());
   button.addEventListener("click", function (event) {
     // The cookie is the same one /settings/theme writes, so a reload keeps the choice.
     event.preventDefault();
-    var next = current() === "dark" ? "light" : "dark";
+    var next = current() === "dusk" ? "light" : "dusk";
     root.dataset.theme = next;
     document.cookie = "korrekt_theme=" + next + "; path=/; max-age=31536000; samesite=lax";
     describe(next);
@@ -143,12 +150,12 @@ const PALETTE_SCRIPT = `
  * the order they matter. A section is marked current here rather than by each page, so a
  * page cannot forget and a link cannot appear twice.
  */
-const SECTIONS: { href: string; label: string; current: RegExp }[] = [
-  { href: "/issues", label: "Issues", current: /^\/issues(\/|$)/ },
-  { href: "/pulls", label: "Pull requests", current: /^\/pulls(\/|$)/ },
-  { href: "/", label: "Repositories", current: /^\/$/ },
-  { href: "/groups", label: "Groups", current: /^\/groups(\/|$)/ },
-  { href: "/notifications", label: "Notifications", current: /^\/notifications(\/|$)/ },
+const SECTIONS: { href: string; label: string; icon: IconName; current: RegExp }[] = [
+  { href: "/issues", label: "Issues", icon: "issue", current: /^\/issues(\/|$)/ },
+  { href: "/pulls", label: "Pull requests", icon: "pull", current: /^\/pulls(\/|$)/ },
+  { href: "/", label: "Repositories", icon: "repo", current: /^\/$/ },
+  { href: "/groups", label: "Groups", icon: "group", current: /^\/groups(\/|$)/ },
+  { href: "/notifications", label: "Notifications", icon: "bell", current: /^\/notifications(\/|$)/ },
 ];
 
 export function Layout(props: {
@@ -164,10 +171,12 @@ export function Layout(props: {
   console?: boolean;
   /** Content hash of app.css, passed by the renderer. */
   cssVersion?: string;
+  /** Content hash of the design framework, which loads before app.css. */
+  frameworkVersion?: string;
   /** The code the server was started from, so a stale page can be told from a stale build. */
   build?: string;
   /** `undefined` means "follow the operating system". */
-  theme?: "light" | "dark";
+  theme?: "light" | "dusk";
   /** Where the header toggle sends you back to. */
   next?: string;
   /** Content hash of the viewer's avatar; absent falls back to the generated tile. */
@@ -180,7 +189,7 @@ export function Layout(props: {
   const title = props.title ? `${props.title} · Korrekt` : "Korrekt";
   // With System as the choice the server cannot know what the toggle should point at;
   // this is the answer without JavaScript, and the script corrects it on load.
-  const nextTheme = props.theme === "dark" ? "light" : "dark";
+  const nextTheme = props.theme === "dusk" ? "light" : "dusk";
 
   return (
     <html lang="en" data-theme={props.theme}>
@@ -193,6 +202,15 @@ export function Layout(props: {
         <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
         {/* The version is the file's hash, not a number someone has to remember to bump:
             a stale stylesheet was served for exactly as long as the number was stale. */}
+        {/* The framework first: it owns the tokens, the shell and the page scaffolding
+            (0065). `app.css` follows and carries only what the product adds — prose,
+            code, diffs and the console — so a ported page and its mock share one sheet. */}
+        {props.frameworkVersion ? (
+          <link
+            rel="stylesheet"
+            href={`/assets/framework.css?v=${props.frameworkVersion}`}
+          />
+        ) : null}
         <link rel="stylesheet" href={`/assets/app.css?v=${props.cssVersion ?? "0"}`} />
         {/* Printed, not shown: a reader who thinks a page is old can compare this with the
             server's `/healthz` and see which of the two is behind. */}
@@ -211,121 +229,146 @@ export function Layout(props: {
             {/* Two rows, each with one job: who you are and what you can search, then
                 where you can go. A single row put the sections between a search field and
                 an avatar, where they read as links rather than as places. */}
-            <header class="site-header">
-              <div class="header-row">
-                <a class="logo" href="/" aria-label="Korrekt home">
-                  <span class="logo-mark">K</span>
-                  <span class="logo-text">Korrekt</span>
+            <header class="header">
+              <div class="header__top wrap">
+                <a class="brand" href="/" aria-label="Korrekt">
+                  <span class="brand__mark">K</span>
+                  <span class="brand__word">Korrekt</span>
                 </a>
 
-                <form class="search" method="get" action="/search">
+                <form class="search" method="get" action="/search" role="search">
+                  <span class="search__icon" aria-hidden="true">
+                    <Icon name="search" size={18} />
+                  </span>
                   <input
                     type="search"
                     name="q"
-                    placeholder="Search repositories and issues"
+                    placeholder="Search repositories, issues, people"
                     aria-label="Search"
                   />
+                  <kbd>/</kbd>
                 </form>
 
-                <nav class="header-nav" aria-label="Account and workspace">
+                <div class="header__tools">
                   {props.viewer ? (
-                    <>
-                      {/* "New" is a menu, not a link: the thing you want to create is not
-                          always a repository. */}
-                      <details class="create-menu">
-                        <summary class="create-summary">
-                          <Icon name="plus" />
-                          <span class="visually-hidden">Create new</span>
-                          <Icon name="chevron-down" size={12} class="chevron" />
-                        </summary>
-                        <div class="create-panel">
-                          <a href="/new">
-                            <Icon name="repo" />
-                            <span>New repository</span>
-                          </a>
-                          <a href="/new/issue">
-                            <Icon name="issue" />
-                            <span>New issue</span>
-                          </a>
-                          <a href="/groups/new">
-                            <Icon name="group" />
-                            <span>New group</span>
-                          </a>
-                        </div>
-                      </details>
-                      <details class="account-menu">
-                        <summary class="account-summary">
-                          {/* The same face as everywhere else. A letter in a white box
-                              read as a zero, and it was the only place the real avatar
-                              was not used. */}
-                          <Avatar
-                            login={props.viewer.login}
-                            size={32}
-                            version={props.viewerAvatar}
-                          />
-                          <span class="account-login">{props.viewer.login}</span>
-                          <Icon name="chevron-down" size={12} class="chevron" />
-                        </summary>
-                        <div class="account-panel">
-                          <a href={`/users/${props.viewer.login}`}>Your profile</a>
-                          <a href="/">Your repositories</a>
-                          <a href="/groups">Your groups</a>
-                          <a href="/settings/profile">Settings</a>
-                          <a href="/settings/tokens">Access tokens</a>
-                          <form method="post" action="/logout">
-                            <button class="link-button" type="submit">
-                              Sign out
-                            </button>
-                          </form>
-                        </div>
-                      </details>
-                    </>
-                  ) : (
-                    <a href="/login">Sign in</a>
-                  )}
+                    // "New" is a menu, not a link: the thing you want to create is not
+                    // always a repository.
+                    <details class="create-menu">
+                      <summary class="icon-btn" aria-label="Create new">
+                        <Icon name="plus" size={20} />
+                      </summary>
+                      <div class="create-panel">
+                        <a href="/new">
+                          <Icon name="repo" />
+                          <span>New repository</span>
+                        </a>
+                        <a href="/new/issue">
+                          <Icon name="issue" />
+                          <span>New issue</span>
+                        </a>
+                        <a href="/groups/new">
+                          <Icon name="group" />
+                          <span>New group</span>
+                        </a>
+                      </div>
+                    </details>
+                  ) : null}
+
+                  <a class="icon-btn" href="/notifications" aria-label="Notifications">
+                    <Icon name="bell" size={20} />
+                  </a>
+
                   {/* The palette is the keyboard door to the whole product; the button is
                       for people who have not learned the shortcut yet. */}
-                  <button type="button" class="palette-open" aria-label="Command palette">
-                    <Icon name="search" />
-                    <kbd>Ctrl K</kbd>
+                  <button
+                    type="button"
+                    class="icon-btn palette-open"
+                    aria-label="Command palette"
+                  >
+                    <Icon name="search" size={20} />
                   </button>
+
                   {/* The theme is not about being signed in: a visitor gets it too. */}
                   <form class="theme-toggle" method="post" action="/settings/theme">
                     <input type="hidden" name="next" value={props.next ?? "/"} />
                     <input type="hidden" name="theme" value={nextTheme} />
-                    <button type="submit" class="theme-button">
-                      <span class="theme-icon" aria-hidden="true">
-                        <Icon name="sun" class="theme-sun" />
-                        <Icon name="moon" class="theme-moon" />
+                    <button type="submit" class="icon-btn theme-switch">
+                      <span aria-hidden="true">
+                        <Icon name="sun" size={20} class="theme-sun" />
+                        <Icon name="moon" size={20} class="theme-moon" />
                       </span>
                       <span class="visually-hidden theme-label">
                         {props.theme ? `Switch to ${nextTheme} theme` : "Switch colour theme"}
                       </span>
                     </button>
                   </form>
-                </nav>
+
+                  {props.viewer ? (
+                    <details class="account-menu">
+                      <summary class="icon-btn me" aria-label="Your account">
+                        <Avatar
+                          login={props.viewer.login}
+                          size={26}
+                          version={props.viewerAvatar}
+                        />
+                      </summary>
+                      <div class="account-panel">
+                        <p class="account-name">{props.viewer.login}</p>
+                        <a href={`/users/${props.viewer.login}`}>Your profile</a>
+                        <a href="/">Your repositories</a>
+                        <a href="/groups">Your groups</a>
+                        <a href="/settings/profile">Settings</a>
+                        <a href="/settings/tokens">Access tokens</a>
+                        <form method="post" action="/logout">
+                          <button class="link-button" type="submit">
+                            Sign out
+                          </button>
+                        </form>
+                      </div>
+                    </details>
+                  ) : (
+                    <a class="btn btn--sm" href="/login">
+                      Sign in
+                    </a>
+                  )}
+                </div>
               </div>
 
               {props.viewer ? (
-                <nav class="header-sections" aria-label="Sections">
-                  {SECTIONS.map((section) => (
-                    <a
-                      href={section.href}
-                      aria-current={
-                        props.current && section.current.test(props.current) ? "page" : undefined
-                      }
-                    >
-                      {section.label}
-                    </a>
-                  ))}
-                  {props.admin ? <a href="/admin" aria-current={props.current === "/admin" ? "page" : undefined}>Admin</a> : null}
+                <nav class="header__bottom wrap" aria-label="Sections">
+                  <div class="tabs">
+                    {SECTIONS.map((section) => (
+                      <a
+                        class="tab"
+                        href={section.href}
+                        aria-current={
+                          props.current && section.current.test(props.current)
+                            ? "page"
+                            : undefined
+                        }
+                      >
+                        <Icon name={section.icon} size={18} />
+                        <span>{section.label}</span>
+                      </a>
+                    ))}
+                    {props.admin ? (
+                      <a
+                        class="tab"
+                        href="/admin"
+                        aria-current={props.current === "/admin" ? "page" : undefined}
+                      >
+                        <Icon name="shield" size={18} />
+                        <span>Admin</span>
+                      </a>
+                    ) : null}
+                  </div>
                 </nav>
               ) : null}
             </header>
 
             {/* tabindex -1 lets the skip link move focus here, not just the scroll. */}
             <main
-              class={props.console ? "page page--console" : "page"}
+              class={props.console ? "page page--console" : "wrap page"}
               id="content"
               tabindex={-1}
             >
@@ -340,61 +383,63 @@ export function Layout(props: {
               <SiteFooter docsUrl={props.docsUrl} contactUrl={props.contactUrl} />
             )}
 
-            <dialog class="palette" id="command-palette" aria-label="Command palette">
-              <form method="dialog" class="palette-field">
+            <dialog class="palette-dialog" id="command-palette" aria-label="Command palette">
+              <div class="palette">
+                <div class="palette__panel">
+              <form method="dialog" class="palette__field">
                 <Icon name="search" />
                 <input type="text" placeholder="Go to, or run a command" aria-label="Command palette" />
                 <button type="submit" class="link-button" data-palette-close aria-label="Close">
                   <kbd class="palette-key">esc</kbd>
                 </button>
               </form>
-              <div class="palette-group">
-                <p class="palette-group-title">Go to</p>
-                <a class="palette-item" href="/issues" data-palette-item data-label="issues">
+              <div class="palette__group">
+                <p class="palette__group-title">Go to</p>
+                <a class="palette__item" href="/issues" data-palette-item data-label="issues">
                   <Icon name="issue" />Issues<span class="hint">g i</span>
                 </a>
-                <a class="palette-item" href="/pulls" data-palette-item data-label="pull requests">
+                <a class="palette__item" href="/pulls" data-palette-item data-label="pull requests">
                   <Icon name="pull" />Pull requests<span class="hint">g p</span>
                 </a>
-                <a class="palette-item" href="/" data-palette-item data-label="repositories home">
+                <a class="palette__item" href="/" data-palette-item data-label="repositories home">
                   <Icon name="repo" />Repositories<span class="hint">g r</span>
                 </a>
-                <a class="palette-item" href="/groups" data-palette-item data-label="groups teams">
+                <a class="palette__item" href="/groups" data-palette-item data-label="groups teams">
                   <Icon name="group" />Groups<span class="hint">g g</span>
                 </a>
-                <a class="palette-item" href="/notifications" data-palette-item data-label="notifications inbox">
+                <a class="palette__item" href="/notifications" data-palette-item data-label="notifications inbox">
                   <Icon name="bell" />Notifications<span class="hint">g n</span>
                 </a>
               </div>
-              <div class="palette-group">
-                <p class="palette-group-title">Actions</p>
+              <div class="palette__group">
+                <p class="palette__group-title">Actions</p>
                 {props.viewer ? (
                   <>
-                    <a class="palette-item" href="/new" data-palette-item data-label="new repository create">
+                    <a class="palette__item" href="/new" data-palette-item data-label="new repository create">
                       <Icon name="plus" />New repository<span class="hint">n r</span>
                     </a>
-                    <a class="palette-item" href="/new/issue" data-palette-item data-label="new issue create">
+                    <a class="palette__item" href="/new/issue" data-palette-item data-label="new issue create">
                       <Icon name="issue" />New issue<span class="hint">n i</span>
                     </a>
-                    <a class="palette-item" href="/settings/tokens" data-palette-item data-label="access tokens settings">
+                    <a class="palette__item" href="/settings/tokens" data-palette-item data-label="access tokens settings">
                       <Icon name="moon" />Access tokens<span class="hint">, t</span>
                     </a>
-                    <a class="palette-item" href="/settings/profile" data-palette-item data-label="settings profile account">
+                    <a class="palette__item" href="/settings/profile" data-palette-item data-label="settings profile account">
                       <Icon name="group" />Settings<span class="hint">, s</span>
                     </a>
                   </>
                 ) : (
-                  <a class="palette-item" href="/login" data-palette-item data-label="sign in login">
+                  <a class="palette__item" href="/login" data-palette-item data-label="sign in login">
                     <Icon name="group" />Sign in<span class="hint">↵</span>
                   </a>
                 )}
                 {props.admin ? (
-                  <a class="palette-item" href="/admin" data-palette-item data-label="admin instance">
+                  <a class="palette__item" href="/admin" data-palette-item data-label="admin instance">
                     <Icon name="eye" />Instance admin
                   </a>
                 ) : null}
               </div>
-              <div class="palette-foot">
+              <div class="palette__foot">
                 <span class="palette-key">↑</span>
                 <span class="palette-key">↓</span>
                 <span>move</span>
@@ -402,6 +447,8 @@ export function Layout(props: {
                 <span>open</span>
                 <span class="spacer" />
                 <span><span class="palette-key">/</span> or <span class="palette-key">Ctrl K</span> anywhere</span>
+              </div>
+                </div>
               </div>
             </dialog>
 

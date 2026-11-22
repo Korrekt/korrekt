@@ -1,7 +1,7 @@
 import type { Child } from "hono/jsx";
 
 import { renderMarkdown } from "../lib/markdown";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 
 /**
  * The footer is the one place a person looks for the things that are not part of the
@@ -26,25 +26,19 @@ export function SiteFooter(props: { docsUrl?: string; contactUrl?: string }) {
   ];
 
   return (
-    <footer class="site-footer">
-      <nav class="footer-nav" aria-label="Site">
-        <ul>
-          <li>
-            <a class="footer-brand" href="https://gitkorrekt.com" rel="noreferrer">
-              <span class="footer-mark" aria-hidden="true">
-                K
-              </span>
-              <span>Korrekt</span>
-            </a>
-          </li>
-          {links.map((link) => (
-            <li>
-              <a href={link.href} {...(link.external ? { rel: "noreferrer" } : {})}>
-                {link.label}
-              </a>
-            </li>
-          ))}
-        </ul>
+    <footer class="foot">
+      <nav class="foot__inner" aria-label="Site">
+        <a class="footer-brand" href="https://gitkorrekt.com" rel="noreferrer">
+          <span class="footer-mark" aria-hidden="true">
+            K
+          </span>
+          <span>Korrekt</span>
+        </a>
+        {links.map((link) => (
+          <a href={link.href} {...(link.external ? { rel: "noreferrer" } : {})}>
+            {link.label}
+          </a>
+        ))}
       </nav>
     </footer>
   );
@@ -567,10 +561,10 @@ export function SettingsProfilePage(props: {
 }
 
 export function AppearancePage(props: {
-  theme: "system" | "light" | "dark";
+  theme: "system" | "light" | "dusk";
   saved: boolean;
 }) {
-  const option = (value: "system" | "light" | "dark", label: string, detail: string) => (
+  const option = (value: "system" | "light" | "dusk", label: string, detail: string) => (
     <label class="choice">
       <input type="radio" name="theme" value={value} checked={props.theme === value} />
       <span>
@@ -597,7 +591,7 @@ export function AppearancePage(props: {
           <legend>Theme</legend>
           {option("system", "System", "Follow the operating system setting.")}
           {option("light", "Light", "White field, black chrome.")}
-          {option("dark", "Dark", "Pure black field, black chrome.")}
+          {option("dusk", "Dusk", "The dark field, with the same black chrome.")}
         </fieldset>
         <button class="button primary" type="submit">
           Save appearance
@@ -1558,72 +1552,46 @@ export function RepoHeader(props: {
   repo: RepoSummary;
   active: string;
   /**
-   * The repository overview has no heading of its own, so its name is the document's h1
-   * there. Every other page under this header states its own h1 below, and a second one
-   * here would leave two competing titles.
+   * The overview states the repository in the framework's page head — crumbs, visibility,
+   * counts — so the tab row must not repeat the name above it.
    */
-  titleTag?: "h1" | "strong";
+  showHeading?: boolean;
 }) {
   const base = `/${props.repo.full_name}`;
-  const tab = (name: string, href: string, label: string) => {
-    const active = props.active === name;
+  const tab = (name: string, href: string, label: string, icon: IconName) => {
+    const current = props.active === name;
     return (
-      <a class={active ? "tab active" : "tab"} href={href} aria-current={active ? "page" : undefined}>
-        {label}
+      <a class="tab" href={href} aria-current={current ? "page" : undefined}>
+        <Icon name={icon} size={18} />
+        <span>{label}</span>
       </a>
     );
   };
 
   return (
     <div class="repo-header">
-      <div class="repo-heading">
-        <div class="repo-title">
-          <span class="repo-icon" aria-hidden="true">
-            <Icon name="repo" size={20} />
-          </span>
-          <a href={`/${props.repo.full_name.split("/")[0]}`}>
-            {props.repo.full_name.split("/")[0]}
-          </a>
-          <span>/</span>
-          {props.titleTag === "h1" ? (
-            <h1>{props.repo.name}</h1>
-          ) : (
-            <strong>{props.repo.name}</strong>
-          )}
-          <span class={props.repo.private ? "pill private" : "pill public"}>
-            {props.repo.private ? "Private" : "Public"}
-          </span>
-          {props.repo.archived ? <span class="pill archived">Archived</span> : null}
+      {props.showHeading === false ? null : (
+        <div class="page__head">
+          <h1 class="crumbs crumbs--lg">
+            <a href={`/${props.repo.full_name.split("/")[0]}`}>
+              {props.repo.full_name.split("/")[0]}
+            </a>
+            <span class="crumbs__sep">/</span>
+            <span>{props.repo.name}</span>
+          </h1>
         </div>
-        {typeof props.repo.viewer_starred === "boolean" ? (
-          <div class="repo-actions">
-            <form method="post" action={`${base}/${props.repo.viewer_starred ? "unstar" : "star"}`}>
-              <button type="submit" aria-pressed={props.repo.viewer_starred}>
-                <Icon name={props.repo.viewer_starred ? "star-solid" : "star"} />
-                {props.repo.viewer_starred ? "Starred" : "Star"}
-                <span class="count">{props.repo.stargazers_count ?? 0}</span>
-              </button>
-            </form>
-            <form method="post" action={`${base}/${props.repo.viewer_watching ? "unwatch" : "watch"}`}>
-              <button type="submit" aria-pressed={props.repo.viewer_watching}>
-                <Icon name={props.repo.viewer_watching ? "eye-solid" : "eye"} />
-                {props.repo.viewer_watching ? "Watching" : "Watch"}
-              </button>
-            </form>
-          </div>
-        ) : null}
-      </div>
-      <nav class="tabs">
-        {tab("code", base, "Code")}
-        {tab("issues", `${base}/issues`, "Issues")}
-        {tab("pulls", `${base}/pulls`, "Pull requests")}
-        {tab("commits", `${base}/commits/${props.repo.default_branch ?? "main"}`, "Commits")}
-        {tab("branches", `${base}/branches`, "Branches")}
-        {tab("tags", `${base}/tags`, "Tags")}
-        {tab("releases", `${base}/releases`, "Releases")}
-        {tab("runs", `${base}/runs`, "Actions")}
+      )}
+      <nav class="tabs" aria-label="Repository">
+        {tab("code", base, "Code", "code")}
+        {tab("issues", `${base}/issues`, "Issues", "issue")}
+        {tab("pulls", `${base}/pulls`, "Pull requests", "pull")}
+        {tab("commits", `${base}/commits/${props.repo.default_branch ?? "main"}`, "Commits", "commit")}
+        {tab("branches", `${base}/branches`, "Branches", "branch")}
+        {tab("tags", `${base}/tags`, "Tags", "tag")}
+        {tab("releases", `${base}/releases`, "Releases", "book")}
+        {tab("runs", `${base}/runs`, "Actions", "play")}
         {/* Settings is administration: the tab follows the permission, not the URL. */}
-        {props.repo.permissions?.admin ? tab("settings", `${base}/settings`, "Settings") : null}
+        {props.repo.permissions?.admin ? tab("settings", `${base}/settings`, "Settings", "gear") : null}
       </nav>
     </div>
   );
@@ -1631,44 +1599,68 @@ export function RepoHeader(props: {
 
 export function HomePage(props: { repos: RepoSummary[]; viewer: string | null }) {
   return (
-    <div class="home">
-      <PageHeader
-        title="Repositories"
-        description={
-          props.viewer
-            ? "Everything you can read, newest activity first."
-            : "Public repositories. Sign in to see the ones your groups grant."
-        }
-        actions={props.viewer ? <a class="button primary" href="/new">New repository</a> : null}
-      />
+    <>
+      <div class="page__head">
+        <div>
+          <h1 class="crumbs crumbs--lg">
+            <span>Repositories</span>
+          </h1>
+          <p class="lede row-gap">
+            {props.viewer
+              ? "Everything you can read, newest activity first."
+              : "Public repositories. Sign in to see the ones your groups grant."}
+          </p>
+        </div>
+        {props.viewer ? (
+          <div class="cluster">
+            <a class="btn btn--primary" href="/new">
+              <Icon name="plus" size={17} />
+              New repository
+            </a>
+          </div>
+        ) : null}
+      </div>
 
       {props.repos.length === 0 ? (
-        <Empty>
-          {props.viewer
-            ? "No repositories yet. Create one, or push to an existing one."
-            : "Sign in to see your repositories."}
-        </Empty>
+        <section class="card">
+          <div class="card__body">
+            <div class="empty">
+              <p>
+                {props.viewer
+                  ? "No repositories yet. Create one, or push to an existing one."
+                  : "Sign in to see your repositories."}
+              </p>
+            </div>
+          </div>
+        </section>
       ) : (
-        <ul class="repo-list">
-          {props.repos.map((repo) => (
-            <li>
-              <div>
-                <a class="repo-name" href={`/${repo.full_name}`}>
-                  {repo.full_name}
-                </a>
-                <span class={repo.private ? "pill private" : "pill public"}>
-                  {repo.private ? "Private" : "Public"}
+        <section class="card">
+          <ul class="list">
+            {props.repos.map((repo) => (
+              <li class="list__row">
+                <span class="list__icon">
+                  <Icon name="repo" size={19} />
                 </span>
-                {repo.description ? <p class="repo-description">{repo.description}</p> : null}
-              </div>
-              <div class="repo-meta">
-                Updated <RelativeTime value={repo.pushed_at ?? repo.updated_at} />
-              </div>
-            </li>
-          ))}
-        </ul>
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={`/${repo.full_name}`}>{repo.full_name}</a>{" "}
+                    <span class={repo.private ? "pill pill--draft" : "pill"}>
+                      {repo.private ? "Private" : "Public"}
+                    </span>
+                  </div>
+                  {repo.description ? (
+                    <div class="list__meta">{repo.description}</div>
+                  ) : null}
+                </div>
+                <div class="list__end">
+                  <RelativeTime value={repo.pushed_at ?? repo.updated_at} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-    </div>
+    </>
   );
 }
 
@@ -1974,144 +1966,241 @@ export function RepoPage(props: {
   tags?: Array<{ name: string }>;
   entries?: Array<{ name: string; path: string; type: string }>;
   head?: { sha: string; commit: { message: string; author: { name: string; date: string } } } | null;
+  latestRelease?: { name: string | null; tag_name: string; published_at: string | null } | null;
 }) {
   const base = `/${props.repo.full_name}`;
   const ref = props.repo.default_branch ?? "main";
   const tags = props.tags ?? [];
   const entries = props.entries ?? [];
   const head = props.head ?? null;
-  const about =
-    props.repo.description || props.repo.homepage || (props.repo.topics ?? []).length > 0;
+  const owner = props.repo.full_name.split("/")[0] ?? props.repo.name;
+  const topics = props.repo.topics ?? [];
+  const hasFacts =
+    Boolean(props.repo.description) ||
+    Boolean(props.repo.homepage) ||
+    topics.length > 0 ||
+    Boolean(props.latestRelease);
 
   return (
     <>
-      {/* The overview names the repository, so its own name is the document heading. */}
-      <RepoHeader repo={props.repo} active="code" titleTag="h1" />
+      <RepoHeader repo={props.repo} active="code" showHeading={false} />
 
-      <div class="branch-bar">
-        <details class="ref-picker">
-          <summary>
-            <span class="sha">{ref}</span>
-            <span class="chevron" aria-hidden="true">
-              ▾
+      <div class="page__head">
+        <div>
+          <h1 class="crumbs crumbs--lg">
+            <a href={`/${owner}`}>{owner}</a>
+            <span class="crumbs__sep">/</span>
+            <span>{props.repo.name}</span>
+          </h1>
+          <div class="cluster row-gap">
+            <span class={props.repo.private ? "pill pill--draft" : "pill"}>
+              {props.repo.private ? "Private" : "Public"}
             </span>
-          </summary>
-          <div class="ref-menu">
-            {props.branches.map((branch) => (
-              <a
-                href={`${base}/tree/${branch.name}`}
-                aria-current={branch.name === ref ? "true" : undefined}
-              >
-                {branch.name}
-              </a>
-            ))}
-            {tags.length > 0 ? (
-              <>
-                <div class="ref-menu-head">Tags</div>
-                {tags.map((tag) => (
-                  <a href={`${base}/tree/${tag.name}`}>{tag.name}</a>
-                ))}
-              </>
-            ) : null}
+            {props.repo.archived ? <span class="pill pill--draft">Archived</span> : null}
           </div>
-        </details>
-        <span class="branch-stat">
-          <b>{props.branches.length}</b> {props.branches.length === 1 ? "branch" : "branches"}
-        </span>
-        {tags.length > 0 ? (
-          <span class="branch-stat">
-            <b>{tags.length}</b> {tags.length === 1 ? "tag" : "tags"}
-          </span>
+        </div>
+
+        {typeof props.repo.viewer_starred === "boolean" ? (
+          <div class="cluster">
+            <form method="post" action={`${base}/${props.repo.viewer_watching ? "unwatch" : "watch"}`}>
+              <button
+                class="btn btn--count"
+                type="submit"
+                aria-pressed={props.repo.viewer_watching}
+              >
+                <Icon name={props.repo.viewer_watching ? "eye-solid" : "eye"} size={16} />
+                {props.repo.viewer_watching ? "Watching" : "Watch"}
+              </button>
+            </form>
+            <form method="post" action={`${base}/${props.repo.viewer_starred ? "unstar" : "star"}`}>
+              <button
+                class="btn btn--count"
+                type="submit"
+                aria-pressed={props.repo.viewer_starred}
+              >
+                <Icon name={props.repo.viewer_starred ? "star-solid" : "star"} size={16} />
+                {props.repo.viewer_starred ? "Starred" : "Star"}
+                <span class="pill pill--plain">{props.repo.stargazers_count ?? 0}</span>
+              </button>
+            </form>
+          </div>
         ) : null}
-        <span class="spacer" />
+      </div>
+
+      {props.repo.description ? <p class="lede row-gap">{props.repo.description}</p> : null}
+
+      <div class="cluster row-gap-lg ref-bar">
+        <label class="visually-hidden" for="ref-switch">
+          Branch
+        </label>
+        <select class="select" id="ref-switch" data-base={base}>
+          {props.branches.length === 0 ? <option>{ref}</option> : null}
+          {props.branches.map((branch) => (
+            <option value={branch.name} selected={branch.name === ref}>
+              {branch.name}
+            </option>
+          ))}
+          {tags.map((tag) => (
+            <option value={tag.name} selected={tag.name === ref}>
+              {tag.name}
+            </option>
+          ))}
+        </select>
+        <a class="pill" href={`${base}/branches`}>
+          <b class="num">{props.branches.length}</b>{" "}
+          {props.branches.length === 1 ? "branch" : "branches"}
+        </a>
+        {tags.length > 0 ? (
+          <a class="pill" href={`${base}/tags`}>
+            <b class="num">{tags.length}</b> {tags.length === 1 ? "tag" : "tags"}
+          </a>
+        ) : null}
         {props.repo.clone_url ? (
-          <details class="ref-picker">
+          <details class="btn btn--count clone-menu">
             <summary>Clone</summary>
-            <div class="ref-menu">
-              <div class="ref-menu-head">Clone this repository</div>
+            <div class="clone-panel">
               <code class="clone-url">git clone {props.repo.clone_url}</code>
             </div>
           </details>
         ) : null}
       </div>
 
-      {head ? (
-        <div class="commit-strip">
-          <Avatar login={head.commit.author.name} size={20} />
-          <strong>{head.commit.author.name}</strong>
-          <span class="commit-subject">{head.commit.message.split("\n")[0]}</span>
-          <code class="sha">{head.sha.slice(0, 7)}</code>
-          <RelativeTime value={head.commit.author.date} />
-          <a href={`${base}/commits/${ref}`}>Commits</a>
-        </div>
-      ) : null}
-
-      {entries.length > 0 ? (
-        <table class="file-table">
-          <thead>
-            <tr>
-              <th aria-label="Type" />
-              <th>Name</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((entry) => (
-              <tr>
-                <td class="file-icon" aria-hidden="true">
-                  {entry.type === "dir" ? "▸" : "▤"}
-                </td>
-                <td>
-                  <a href={`${base}/${entry.type === "dir" ? "tree" : "blob"}/${ref}/${entry.path}`}>
-                    {entry.name}
-                    {entry.type === "dir" ? "/" : ""}
-                  </a>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <Empty>
-          This repository is empty. Push a branch and it will appear here.
-        </Empty>
-      )}
-
-      <div class={about ? "repo-body" : "repo-body single"}>
-        {about ? (
-          <aside class="repo-sidebar">
-            <section class="repo-about">
-              <h2>About</h2>
-              {props.repo.description ? (
-                <p class="repo-description">{props.repo.description}</p>
-              ) : null}
-              {props.repo.homepage ? (
-                <p class="repo-homepage">
-                  <a href={props.repo.homepage} rel="nofollow noopener">
-                    {props.repo.homepage}
-                  </a>
-                </p>
-              ) : null}
-              {props.repo.topics && props.repo.topics.length > 0 ? (
-                <div class="topic-list">
-                  {props.repo.topics.map((topic) => (
-                    <span class="topic-chip">{topic}</span>
-                  ))}
+      <div class={hasFacts ? "desk desk--two" : "stack"}>
+        <div class="desk__main">
+          <section class="card">
+            {head ? (
+              <div class="card__head">
+                <div class="cluster">
+                  <span class="avatar avatar--sm" aria-hidden="true">
+                    <Avatar login={head.commit.author.name} size={24} />
+                  </span>
+                  <b>{head.commit.author.name}</b>
+                  <span class="muted">{head.commit.message.split("\n")[0]}</span>
                 </div>
-              ) : null}
+                <div class="cluster">
+                  <span class="sha">{head.sha.slice(0, 7)}</span>
+                  <span class="muted small">
+                    <RelativeTime value={head.commit.author.date} />
+                  </span>
+                  <a class="btn btn--sm" href={`${base}/commits/${ref}`}>
+                    <Icon name="history" size={15} />
+                    History
+                  </a>
+                </div>
+              </div>
+            ) : null}
+
+            {entries.length > 0 ? (
+              <ul class="list">
+                {entries.map((entry) => (
+                  <li class="list__row">
+                    <span
+                      class={entry.type === "dir" ? "list__icon list__icon--dir" : "list__icon"}
+                    >
+                      <Icon name={entry.type === "dir" ? "folder" : "file"} size={19} />
+                    </span>
+                    <div class="list__main">
+                      <div class="list__title">
+                        <a
+                          href={`${base}/${entry.type === "dir" ? "tree" : "blob"}/${ref}/${entry.path}`}
+                        >
+                          {entry.name}
+                          {entry.type === "dir" ? "/" : ""}
+                        </a>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div class="card__body">
+                <Empty>
+                  This repository is empty. Push a branch and it will appear here.
+                </Empty>
+              </div>
+            )}
+          </section>
+
+          {props.readme ? (
+            <section class="card">
+              <div class="card__head">
+                <span class="card__title">{props.readmeName ?? "README.md"}</span>
+                <div class="cluster">
+                  <a class="btn btn--sm" href={`${base}/blob/${ref}/${props.readmeName ?? "README.md"}`}>
+                    <Icon name="file" size={15} />
+                    View
+                  </a>
+                </div>
+              </div>
+              <div class="card__body">
+                <div class="prose">
+                  <Markdown source={props.readme} demote />
+                </div>
+              </div>
             </section>
+          ) : entries.length > 0 ? (
+            <section class="card">
+              <div class="card__body">
+                <Empty>This repository has no README yet.</Empty>
+              </div>
+            </section>
+          ) : null}
+        </div>
+
+        {hasFacts ? (
+          <aside class="desk__facts facts">
+            {props.repo.description || topics.length > 0 || props.repo.homepage ? (
+              <div class="facts__block">
+                <h2 class="facts__title">About</h2>
+                {props.repo.description ? <p class="small">{props.repo.description}</p> : null}
+                {topics.length > 0 ? (
+                  <div class="cluster row-gap">
+                    {topics.map((topic) => (
+                      <a class="tag" href={`/search?q=${encodeURIComponent(`topic:${topic}`)}`}>
+                        {topic}
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
+                {props.repo.homepage ? (
+                  <div class="cluster row-gap">
+                    <a class="facts__link" href={props.repo.homepage} rel="nofollow noopener">
+                      {props.repo.homepage}
+                    </a>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {props.latestRelease ? (
+              <div class="facts__block">
+                <h2 class="facts__title">Releases</h2>
+                <p class="small">
+                  <b>{props.latestRelease.name || props.latestRelease.tag_name}</b>{" "}
+                  <span class="pill pill--open">Latest</span>
+                </p>
+                {props.latestRelease.published_at ? (
+                  <p class="small muted">
+                    <RelativeTime value={props.latestRelease.published_at} />
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </aside>
         ) : null}
-        <section class="repo-main">
-          {props.readme ? (
-            <div class="readme">
-              <div class="readme-header">{props.readmeName ?? "README.md"}</div>
-              <Markdown source={props.readme} demote />
-            </div>
-          ) : entries.length > 0 ? (
-            <Empty>This repository has no README yet.</Empty>
-          ) : null}
-        </section>
       </div>
+
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `(function () {
+  var select = document.getElementById("ref-switch");
+  if (!select) return;
+  select.addEventListener("change", function () {
+    window.location.href = select.getAttribute("data-base") + "/tree/" + encodeURIComponent(select.value);
+  });
+})();`,
+        }}
+      />
     </>
   );
 }
