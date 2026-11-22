@@ -1,7 +1,14 @@
 import type { Child } from "hono/jsx";
 
-import { Icon } from "./icons";
-import { Avatar, Markdown, RelativeTime, type IssueSummary, type RepoSummary } from "./pages";
+import { Icon, type IconName } from "./icons";
+import {
+  Avatar,
+  Empty,
+  Markdown,
+  RelativeTime,
+  type IssueSummary,
+  type RepoSummary,
+} from "./pages";
 
 /**
  * The console view (D51).
@@ -11,6 +18,9 @@ import { Avatar, Markdown, RelativeTime, type IssueSummary, type RepoSummary } f
  * works with scripting off, a link is shareable, and the list never disappears while you
  * read. Nothing here is specific to issues or pulls — the shell takes three panes and a
  * status line, and each page fills them with its own thing.
+ *
+ * The markup is the framework's console (`docs/contributor/design/mocks/console-*.html`),
+ * so the product cannot drift from its own reference one class at a time.
  */
 
 export interface ConsoleShellProps {
@@ -18,21 +28,33 @@ export interface ConsoleShellProps {
   bar: Child;
   tabs?: Child;
   list: Child;
+  /** The middle pane's own class: the code page adds `.code` so each child is a line. */
+  listClass?: string;
+  /** Pull requests want the wider rail and record pane the mock draws (`console--wide`). */
+  wide?: boolean;
   side: Child;
   foot: Child;
 }
 
 export function ConsoleShell(props: ConsoleShellProps) {
   return (
-    <div class="console">
-      <aside class="console-rail">{props.rail}</aside>
-      <section class="console-main">
+    <div class={props.wide ? "console console--wide" : "console"}>
+      <aside class="console-rail" aria-label="Filters">
+        {props.rail}
+      </aside>
+      <section class="console-main" aria-label="Records">
         <div class="console-bar">{props.bar}</div>
         {props.tabs ? <div class="console-tabs">{props.tabs}</div> : null}
-        <div class="console-list">{props.list}</div>
+        <div class={props.listClass ? `console-list ${props.listClass}` : "console-list"}>
+          {props.list}
+        </div>
       </section>
-      <aside class="console-side">{props.side}</aside>
-      <footer class="console-foot">{props.foot}</footer>
+      <aside class="console-side" aria-label="Record">
+        {props.side}
+      </aside>
+      <footer class="console-foot" role="status">
+        {props.foot}
+      </footer>
     </div>
   );
 }
@@ -56,6 +78,48 @@ function countBy<T>(rows: T[], key: (row: T) => string | undefined | null) {
     counts.set(value, (counts.get(value) ?? 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+/**
+ * Label names with their first colour, most-used first. The rail draws the mock's coloured
+ * dot from the repository's own label colour rather than a fixed palette it does not have.
+ */
+function tallyLabels(issues: IssueSummary[]) {
+  const counts = new Map<string, { count: number; color: string }>();
+  for (const issue of issues) {
+    for (const label of issue.labels) {
+      const entry = counts.get(label.name) ?? { count: 0, color: label.color };
+      entry.count += 1;
+      counts.set(label.name, entry);
+    }
+  }
+  return [...counts.entries()].sort((a, b) => b[1].count - a[1].count);
+}
+
+/** The framework's pill for a record; a draft pull is a state of its own in the mock. */
+function statePill(state: string, draft = false) {
+  if (draft) return "pill pill--draft";
+  if (state === "merged") return "pill pill--merged";
+  if (state === "closed") return "pill pill--shut";
+  return "pill pill--open";
+}
+
+function stateWord(state: string, draft = false) {
+  if (draft) return "Draft";
+  if (state === "merged") return "Merged";
+  if (state === "closed") return "Closed";
+  return "Open";
+}
+
+/** The glyph in a `.crow`: colour carries the state, and the label says it in words too. */
+function stateGlyph(state: string): { class: string; name: IconName; label: string } {
+  if (state === "merged") {
+    return { class: "state state--merged state__icon", name: "merged", label: "Merged" };
+  }
+  if (state === "closed") {
+    return { class: "state state--shut state__icon", name: "shut", label: "Closed" };
+  }
+  return { class: "state state--open state__icon", name: "open", label: "Open" };
 }
 
 function ViewSwitch(props: { page: string; console: string; view: "page" | "console" }) {
@@ -97,7 +161,7 @@ export function IssueConsolePage(props: {
 }) {
   const base = `/${props.repo.full_name}`;
   const counts = tally(props.issues);
-  const labels = countBy(props.issues, (issue) => issue.labels[0]?.name);
+  const labels = tallyLabels(props.issues);
   const people = countBy(props.issues, (issue) => issue.user?.login);
   const selected = props.selected;
   const consoleHref = issueHref({
@@ -115,11 +179,11 @@ export function IssueConsolePage(props: {
           <div class="rail-section">
             <p class="rail-title">Repository</p>
             <a class="rail-link" href={base} aria-current="page">
-              <Icon name="repo" size={14} />
+              <Icon name="repo" size={15} />
               {props.repo.name}
             </a>
             <a class="rail-link" href={`${base}/pulls?view=console`}>
-              <Icon name="pull" size={14} />
+              <Icon name="pull" size={15} />
               Pull requests
             </a>
           </div>
@@ -131,34 +195,37 @@ export function IssueConsolePage(props: {
               href={`${base}/issues?view=console`}
               aria-current={props.state === "open" ? "page" : undefined}
             >
-              <Icon name="issue" size={14} />
+              <Icon name="open" size={15} />
               Open
-              <span class="count">{counts.open}</span>
+              <span class="n">{counts.open}</span>
             </a>
             <a
               class="rail-link"
               href={`${base}/issues?view=console&state=closed`}
               aria-current={props.state === "closed" ? "page" : undefined}
             >
-              <Icon name="check" size={14} />
+              <Icon name="shut" size={15} />
               Closed
-              <span class="count">{counts.closed}</span>
+              <span class="n">{counts.closed}</span>
             </a>
           </div>
 
           {labels.length > 0 ? (
             <div class="rail-section">
               <p class="rail-title">Labels</p>
-              {labels.map(([name, count]) => (
+              {labels.map(([name, entry]) => (
                 <a
                   class="rail-link"
                   href={`${base}/issues?view=console&labels=${encodeURIComponent(name)}`}
                   aria-current={props.label === name ? "page" : undefined}
                 >
-                  <span class="label-chip" style={`--label:#888888`}>
-                    {name}
-                  </span>
-                  <span class="count">{count}</span>
+                  <span
+                    class="dot"
+                    style={entry.color ? `background:#${entry.color}` : undefined}
+                    aria-hidden="true"
+                  />
+                  {name}
+                  <span class="n">{entry.count}</span>
                 </a>
               ))}
             </div>
@@ -171,7 +238,7 @@ export function IssueConsolePage(props: {
                 <a class="rail-link" href={`/users/${login}`}>
                   <Avatar login={login} size={20} />
                   {login}
-                  <span class="count">{count}</span>
+                  <span class="n">{count}</span>
                 </a>
               ))}
             </div>
@@ -182,14 +249,14 @@ export function IssueConsolePage(props: {
         <>
           <h1>Issues</h1>
           <span class="muted">{props.repo.full_name}</span>
-          <div class="console-actions">
+          <div class="cluster">
             <ViewSwitch
               view="console"
               page={`${base}/issues${props.state === "closed" ? "?state=closed" : ""}`}
               console={consoleHref}
             />
             {props.canWrite ? (
-              <a class="button primary" href={`${base}/issues/new`}>
+              <a class="btn btn--sm btn--primary" href={`${base}/issues/new`}>
                 New issue
               </a>
             ) : null}
@@ -203,27 +270,26 @@ export function IssueConsolePage(props: {
             href={`${base}/issues?view=console`}
             aria-current={props.state === "open" ? "page" : undefined}
           >
-            <Icon name="issue" size={14} />
-            Open <span class="count">{counts.open}</span>
+            <Icon name="open" size={14} />
+            Open {counts.open}
           </a>
           <a
             class="console-tab"
             href={`${base}/issues?view=console&state=closed`}
             aria-current={props.state === "closed" ? "page" : undefined}
           >
-            <Icon name="check" size={14} />
-            Closed <span class="count">{counts.closed}</span>
+            <Icon name="shut" size={14} />
+            Closed {counts.closed}
           </a>
         </>
       }
       list={
         props.issues.length === 0 ? (
-          <p class="muted" style="padding: var(--space-4)">
-            No issues match this view.
-          </p>
+          <Empty>No issues match this view.</Empty>
         ) : (
           props.issues.map((issue) => {
             const active = selected?.number === issue.number;
+            const glyph = stateGlyph(issue.state);
             return (
               <a
                 class="crow"
@@ -234,22 +300,29 @@ export function IssueConsolePage(props: {
                   assignee: props.assignee,
                   number: issue.number,
                 })}
-                aria-current={active ? "true" : undefined}
+                aria-current={active ? "page" : undefined}
               >
-                <span class={`issue-state ${issue.state}`} aria-hidden="true">
-                  {issue.state === "open" ? "◉" : "✓"}
+                <span class={glyph.class} aria-label={glyph.label}>
+                  <Icon name={glyph.name} size={18} />
                 </span>
                 <span class="num">#{issue.number}</span>
                 <span class="crow-title">{issue.title}</span>
-                <span class="crow-labels">
+                <span class="crow-meta">
                   {issue.labels.slice(0, 2).map((label) => (
-                    <span class="label-chip" style={`--label:#${label.color}`}>
+                    <span
+                      class="lbl"
+                      style={
+                        label.color
+                          ? `background: #${label.color}22; color: #${label.color}`
+                          : undefined
+                      }
+                    >
                       {label.name}
                     </span>
                   ))}
                 </span>
                 <span class="crow-meta">
-                  <Icon name="comment" size={12} />
+                  <Icon name="comment" size={14} />
                   {issue.comments}
                   {" · "}
                   {issue.user?.login ?? "unknown"}
@@ -264,26 +337,35 @@ export function IssueConsolePage(props: {
       side={
         selected ? (
           <>
-            <section class="side-section">
-              <h2 class="side-head">
+            <section class="con__sect">
+              <h2 class="con__sect-head">
                 #{selected.number}
-                <span class="count">
-                  <span class={`state-pill ${selected.state}`}>{selected.state}</span>
+                <span class="cluster">
+                  <span class={statePill(selected.state)}>{stateWord(selected.state)}</span>
                 </span>
               </h2>
-              <div class="side-body">
+              <div class="con__sect-body">
                 <p class="side-title">{selected.title}</p>
                 <p class="side-meta">
-                  <Avatar login={selected.user?.login ?? "unknown"} size={20} />
-                  {selected.user?.login ?? "unknown"}
-                  {" · "}
-                  <RelativeTime value={selected.updated_at} />
-                  {" · "}
-                  {selected.comments} comments
+                  <Avatar login={selected.user?.login ?? "unknown"} size={24} />
+                  <span>
+                    {selected.user?.login ?? "unknown"}
+                    {" · "}
+                    <RelativeTime value={selected.updated_at} />
+                    {" · "}
+                    {selected.comments} comments
+                  </span>
                 </p>
-                <div class="crow-labels">
+                <div class="cluster">
                   {selected.labels.map((label) => (
-                    <span class="label-chip" style={`--label:#${label.color}`}>
+                    <span
+                      class="lbl"
+                      style={
+                        label.color
+                          ? `background: #${label.color}22; color: #${label.color}`
+                          : undefined
+                      }
+                    >
                       {label.name}
                     </span>
                   ))}
@@ -291,9 +373,9 @@ export function IssueConsolePage(props: {
               </div>
             </section>
 
-            <section class="side-section">
-              <h2 class="side-head">Body</h2>
-              <div class="side-body prose">
+            <section class="con__sect">
+              <h2 class="con__sect-head">Body</h2>
+              <div class="con__sect-body prose">
                 {selected.body ? (
                   <Markdown source={selected.body} />
                 ) : (
@@ -302,23 +384,23 @@ export function IssueConsolePage(props: {
               </div>
             </section>
 
-            <section class="side-section">
-              <h2 class="side-head">Actions</h2>
-              <div class="side-body">
-                <div class="side-actions">
-                  <a class="button" href={`${base}/issues/${selected.number}`}>
+            <section class="con__sect">
+              <h2 class="con__sect-head">Actions</h2>
+              <div class="con__sect-body">
+                <div class="cluster">
+                  <a class="btn btn--sm" href={`${base}/issues/${selected.number}`}>
                     Open thread
                   </a>
-                  <a class="button" href={`${base}/issues/${selected.number}#comment`}>
+                  <a class="btn btn--sm" href={`${base}/issues/${selected.number}#comment`}>
                     Comment
                   </a>
                 </div>
               </div>
             </section>
 
-            <section class="side-section">
-              <h2 class="side-head">Details</h2>
-              <div class="side-body">
+            <section class="con__sect">
+              <h2 class="con__sect-head">Details</h2>
+              <div class="con__sect-body">
                 <p class="side-meta">
                   <strong>Assignee</strong>{" "}
                   {(selected.assignees ?? []).length > 0
@@ -336,7 +418,7 @@ export function IssueConsolePage(props: {
       foot={
         <>
           <span>
-            {selected ? `#${selected.number}` : "none"} selected of {props.issues.length}
+            <b>{selected ? `#${selected.number}` : "none"}</b> selected of {props.issues.length}
           </span>
           <span class="sep">|</span>
           <span>
@@ -348,8 +430,9 @@ export function IssueConsolePage(props: {
             {props.label ? ` · label: ${props.label}` : ""}
             {props.assignee ? ` · assignee: ${props.assignee}` : ""}
           </span>
-          <span class="spacer" />
-          <span>click a row to preview</span>
+          <div class="cluster">
+            <span>click a row to preview</span>
+          </div>
         </>
       }
     />
@@ -390,16 +473,17 @@ export function PullConsolePage(props: {
 
   return (
     <ConsoleShell
+      wide
       rail={
         <>
           <div class="rail-section">
             <p class="rail-title">Repository</p>
             <a class="rail-link" href={base}>
-              <Icon name="repo" size={14} />
+              <Icon name="repo" size={15} />
               {props.repo.name}
             </a>
             <a class="rail-link" href={`${base}/issues?view=console`}>
-              <Icon name="issue" size={14} />
+              <Icon name="issue" size={15} />
               Issues
             </a>
           </div>
@@ -410,18 +494,18 @@ export function PullConsolePage(props: {
               href={`${base}/pulls?view=console`}
               aria-current={props.state === "open" ? "page" : undefined}
             >
-              <Icon name="pull" size={14} />
+              <Icon name="open" size={15} />
               Open
-              <span class="count">{counts.open}</span>
+              <span class="n">{counts.open}</span>
             </a>
             <a
               class="rail-link"
               href={`${base}/pulls?view=console&state=closed`}
               aria-current={props.state === "closed" ? "page" : undefined}
             >
-              <Icon name="check" size={14} />
+              <Icon name="shut" size={15} />
               Closed
-              <span class="count">{counts.closed}</span>
+              <span class="n">{counts.closed}</span>
             </a>
           </div>
           {authors.length > 0 ? (
@@ -431,7 +515,7 @@ export function PullConsolePage(props: {
                 <a class="rail-link" href={`/users/${login}`}>
                   <Avatar login={login} size={20} />
                   {login}
-                  <span class="count">{count}</span>
+                  <span class="n">{count}</span>
                 </a>
               ))}
             </div>
@@ -442,7 +526,7 @@ export function PullConsolePage(props: {
         <>
           <h1>Pull requests</h1>
           <span class="muted">{props.repo.full_name}</span>
-          <div class="console-actions">
+          <div class="cluster">
             <ViewSwitch
               view="console"
               page={`${base}/pulls${props.state === "closed" ? "?state=closed" : ""}`}
@@ -458,40 +542,39 @@ export function PullConsolePage(props: {
             href={`${base}/pulls?view=console`}
             aria-current={props.state === "open" ? "page" : undefined}
           >
-            <Icon name="pull" size={14} />
-            Open <span class="count">{counts.open}</span>
+            <Icon name="open" size={14} />
+            Open {counts.open}
           </a>
           <a
             class="console-tab"
             href={`${base}/pulls?view=console&state=closed`}
             aria-current={props.state === "closed" ? "page" : undefined}
           >
-            <Icon name="check" size={14} />
-            Closed <span class="count">{counts.closed}</span>
+            <Icon name="shut" size={14} />
+            Closed {counts.closed}
           </a>
         </>
       }
       list={
         props.pulls.length === 0 ? (
-          <p class="muted" style="padding: var(--space-4)">
-            No pull requests match this view.
-          </p>
+          <Empty>No pull requests match this view.</Empty>
         ) : (
           props.pulls.map((pull) => {
             const active = selected?.number === pull.number;
+            const glyph = stateGlyph(pull.state);
             return (
               <a
                 class="crow"
                 href={`${base}/pulls${pullHref(props.state, pull.number)}`}
-                aria-current={active ? "true" : undefined}
+                aria-current={active ? "page" : undefined}
               >
-                <span class={`issue-state ${pull.state}`} aria-hidden="true">
-                  {pull.state === "open" ? (pull.draft ? "◌" : "◉") : "✓"}
+                <span class={glyph.class} aria-label={pull.draft ? "Draft" : glyph.label}>
+                  <Icon name={glyph.name} size={18} />
                 </span>
                 <span class="num">#{pull.number}</span>
                 <span class="crow-title">{pull.title}</span>
-                <span class="crow-labels">
-                  {pull.draft ? <span class="pill draft">Draft</span> : null}
+                <span class="crow-meta">
+                  {pull.draft ? <span class="pill pill--draft">Draft</span> : null}
                 </span>
                 <span class="crow-meta">
                   {pull.user?.login ?? "unknown"}
@@ -506,34 +589,36 @@ export function PullConsolePage(props: {
       side={
         selected ? (
           <>
-            <section class="side-section">
-              <h2 class="side-head">
+            <section class="con__sect">
+              <h2 class="con__sect-head">
                 #{selected.number}
-                <span class="count">
-                  <span class={`state-pill ${selected.state}`}>
-                    {selected.draft ? "draft" : selected.state}
+                <span class="cluster">
+                  <span class={statePill(selected.state, selected.draft)}>
+                    {stateWord(selected.state, selected.draft)}
                   </span>
                 </span>
               </h2>
-              <div class="side-body">
+              <div class="con__sect-body">
                 <p class="side-title">{selected.title}</p>
                 <p class="side-meta">
-                  <Avatar login={selected.user?.login ?? "unknown"} size={20} />
-                  {selected.user?.login ?? "unknown"}
-                  {" wants to merge "}
-                  <code>{selected.head.ref}</code> into <code>{selected.base.ref}</code>
+                  <Avatar login={selected.user?.login ?? "unknown"} size={24} />
+                  <span>
+                    {selected.user?.login ?? "unknown"}
+                    {" wants to merge "}
+                    <code>{selected.head.ref}</code> into <code>{selected.base.ref}</code>
+                  </span>
                 </p>
                 <p class="side-meta">
                   <strong>{selected.changed_files ?? 0}</strong> files ·{" "}
-                  <strong class="add">+{selected.additions ?? 0}</strong>{" "}
-                  <strong class="del">−{selected.deletions ?? 0}</strong>
+                  <strong style="color: var(--open)">+{selected.additions ?? 0}</strong>{" "}
+                  <strong style="color: var(--fail)">−{selected.deletions ?? 0}</strong>
                 </p>
               </div>
             </section>
 
-            <section class="side-section">
-              <h2 class="side-head">Body</h2>
-              <div class="side-body prose">
+            <section class="con__sect">
+              <h2 class="con__sect-head">Body</h2>
+              <div class="con__sect-body prose">
                 {selected.body ? (
                   <Markdown source={selected.body} />
                 ) : (
@@ -542,14 +627,14 @@ export function PullConsolePage(props: {
               </div>
             </section>
 
-            <section class="side-section">
-              <h2 class="side-head">Actions</h2>
-              <div class="side-body">
-                <div class="side-actions">
-                  <a class="button" href={`${base}/pull/${selected.number}`}>
+            <section class="con__sect">
+              <h2 class="con__sect-head">Actions</h2>
+              <div class="con__sect-body">
+                <div class="cluster">
+                  <a class="btn btn--sm" href={`${base}/pull/${selected.number}`}>
                     Open thread
                   </a>
-                  <a class="button" href={`${base}/pull/${selected.number}/files`}>
+                  <a class="btn btn--sm" href={`${base}/pull/${selected.number}/files`}>
                     Files changed
                   </a>
                 </div>
@@ -561,7 +646,7 @@ export function PullConsolePage(props: {
       foot={
         <>
           <span>
-            {selected ? `#${selected.number}` : "none"} selected of {props.pulls.length}
+            <b>{selected ? `#${selected.number}` : "none"}</b> selected of {props.pulls.length}
           </span>
           <span class="sep">|</span>
           <span>
@@ -569,8 +654,9 @@ export function PullConsolePage(props: {
           </span>
           <span class="sep">|</span>
           <span>{props.repo.full_name}</span>
-          <span class="spacer" />
-          <span>click a row to preview</span>
+          <div class="cluster">
+            <span>click a row to preview</span>
+          </div>
         </>
       }
     />
@@ -633,21 +719,24 @@ export function BlobConsolePage(props: {
           <div class="rail-section">
             <p class="rail-title">Repository</p>
             <a class="rail-link" href={base}>
-              <Icon name="repo" size={14} />
+              <Icon name="repo" size={15} />
               {props.repo.name}
             </a>
             <a class="rail-link" href={`${base}/issues?view=console`}>
-              <Icon name="issue" size={14} />
+              <Icon name="issue" size={15} />
               Issues
             </a>
             <a class="rail-link" href={`${base}/pulls?view=console`}>
-              <Icon name="pull" size={14} />
+              <Icon name="pull" size={15} />
               Pull requests
             </a>
           </div>
           <div class="rail-section">
             <p class="rail-title">
-              Tree <span class="count mono">{props.ref}</span>
+              Tree
+              <span class="cluster">
+                <span class="mono">{props.ref}</span>
+              </span>
             </p>
             {props.entries.map((entry) => {
               const active = entry.path === props.path;
@@ -657,7 +746,7 @@ export function BlobConsolePage(props: {
                   href={`${base}/blob/${props.ref}/${entry.path}?view=console`}
                   aria-current={active ? "page" : undefined}
                 >
-                  <Icon name={entry.type === "dir" ? "folder" : "file"} size={14} />
+                  <Icon name={entry.type === "dir" ? "folder" : "file"} size={15} />
                   {entry.name}
                 </a>
               );
@@ -667,17 +756,17 @@ export function BlobConsolePage(props: {
       }
       bar={
         <>
-          <h1 class="mono" style="font-size: var(--fs-small); font-weight: 600">
+          <h1 class="mono" style="font-size: 14.5px; font-weight: 600">
             {props.path}
           </h1>
           <span class="muted">on {props.ref}</span>
-          <div class="console-actions">
+          <div class="cluster">
             <ViewSwitch
               view="console"
               page={`${base}/blob/${props.ref}/${props.path}`}
               console={`${base}/blob/${props.ref}/${props.path}?view=console`}
             />
-            <a class="button" href={`${base}/raw/${props.ref}/${props.path}`}>
+            <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${props.path}`}>
               Raw
             </a>
           </div>
@@ -694,36 +783,31 @@ export function BlobConsolePage(props: {
             Code
           </a>
           <a class="console-tab" href={`${base}/blame/${props.ref}/${props.path}`}>
-            <Icon name="issue" size={14} />
+            <Icon name="history" size={14} />
             Blame
           </a>
           <a class="console-tab" href={`${base}/commits/${props.ref}`}>
-            <Icon name="check" size={14} />
+            <Icon name="clock" size={14} />
             History
           </a>
         </>
       }
+      listClass="code"
       list={
-        <div class="code-view console-code">
-          <table role="presentation">
-            <tbody>
-              {lines.map((line, index) => (
-                <tr>
-                  <td class="line-number">{index + 1}</td>
-                  <td class="line-code">
-                    <code>{line === "" ? " " : line}</code>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {lines.map((line, index) => (
+            <div class="code__line">
+              <span>{index + 1}</span>
+              <code>{line === "" ? " " : line}</code>
+            </div>
+          ))}
+        </>
       }
       side={
         <>
-          <section class="side-section">
-            <h2 class="side-head">File</h2>
-            <div class="side-body">
+          <section class="con__sect">
+            <h2 class="con__sect-head">File</h2>
+            <div class="con__sect-body">
               <p class="side-meta">
                 <strong>{lines.length}</strong> lines · {props.text.length} bytes
               </p>
@@ -735,11 +819,14 @@ export function BlobConsolePage(props: {
               </p>
             </div>
           </section>
-          <section class="side-section">
-            <h2 class="side-head">
-              Last touched <span class="count">{commits.length}</span>
+          <section class="con__sect">
+            <h2 class="con__sect-head">
+              Last touched
+              <span class="cluster">
+                <span class="pill pill--plain">{commits.length}</span>
+              </span>
             </h2>
-            <div class="side-body">
+            <div class="con__sect-body">
               {commits.length === 0 ? (
                 <p class="muted small">No blame available for this path.</p>
               ) : (
@@ -752,14 +839,14 @@ export function BlobConsolePage(props: {
               )}
             </div>
           </section>
-          <section class="side-section">
-            <h2 class="side-head">Actions</h2>
-            <div class="side-body">
-              <div class="side-actions">
-                <a class="button" href={`${base}/blame/${props.ref}/${props.path}`}>
+          <section class="con__sect">
+            <h2 class="con__sect-head">Actions</h2>
+            <div class="con__sect-body">
+              <div class="cluster">
+                <a class="btn btn--sm" href={`${base}/blame/${props.ref}/${props.path}`}>
                   Blame
                 </a>
-                <a class="button" href={`${base}/raw/${props.ref}/${props.path}`}>
+                <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${props.path}`}>
                   Raw
                 </a>
               </div>
@@ -774,8 +861,9 @@ export function BlobConsolePage(props: {
           <span>
             {lines.length} lines · {props.ref}
           </span>
-          <span class="spacer" />
-          <span>read-only console</span>
+          <div class="cluster">
+            <span>read-only console</span>
+          </div>
         </>
       }
     />

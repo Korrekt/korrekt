@@ -594,13 +594,14 @@ describe("repository routes", () => {
     ).text();
 
     // Three panes and a status line, all on one screen.
-    expect(page).toContain('class="console"');
+    expect(page).toMatch(/class="console(?: console--wide)?"/);
     expect(page).toContain('class="console-rail"');
     expect(page).toContain('class="console-side"');
     expect(page).toContain('class="console-foot"');
-    // The list is still there while the record is open, and one row is the selection.
+    // The list is still there while the record is open, and one row is the selection. The
+    // framework marks the row `page` so its wash applies (the mock does the same).
     expect(page).toContain('class="crow"');
-    expect(page).toContain('aria-current="true"');
+    expect(page).toMatch(/class="crow"[^>]*aria-current="page"/);
     // The right pane is the record itself, not a preview of the list.
     expect(page).toContain("It broke.");
     // The page view offers the switch back.
@@ -615,7 +616,7 @@ describe("repository routes", () => {
     const page = await app.request("/acme/widgets/pulls?view=console");
     expect(page.status).toBe(200);
     const html = await page.text();
-    expect(html).toContain('class="console"');
+    expect(html).toMatch(/class="console(?: console--wide)?"/);
     expect(html).toContain("No pull requests match this view.");
   });
 
@@ -624,9 +625,9 @@ describe("repository routes", () => {
     const page = await app.request("/acme/widgets/blob/main/README.md?view=console");
     expect(page.status).toBe(200);
     const html = await page.text();
-    expect(html).toContain('class="console"');
+    expect(html).toMatch(/class="console(?: console--wide)?"/);
     expect(html).toContain('class="console-rail"');
-    expect(html).toContain('class="line-number"');
+    expect(html).toContain('class="code__line"');
     expect(html).toContain("README.md");
   });
 
