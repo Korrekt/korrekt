@@ -118,7 +118,8 @@ horizontal strip above the records, so the first record is not pushed a screen d
 
 ### Console
 
-The console is a _view_, not a page: the same route with `?view=console`.
+The console is a _view_, not a page: the same route, switched in the browser and
+remembered in `localStorage`. It is never a query parameter.
 
 - Grid: 244px rail, fluid records, 380px record; 26px status bar across the bottom.
 - Rail 30px rows; records 36px rows; record pane sections headed at 36px.

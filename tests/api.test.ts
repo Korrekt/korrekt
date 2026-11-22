@@ -602,7 +602,7 @@ describe("repository routes", () => {
     });
 
     const page = await (
-      await app.request("/acme/widgets/issues?view=console", { headers: { cookie } })
+      await app.request("/acme/widgets/issues", { headers: { cookie } })
     ).text();
 
     // Three panes and a status line, all on one screen.
@@ -621,12 +621,13 @@ describe("repository routes", () => {
     const list = await (
       await app.request("/acme/widgets/issues", { headers: { cookie } })
     ).text();
-    expect(list).toContain("?view=console");
+    expect(list).toContain('data-view-choice="console"');
+    expect(list).not.toContain("?view=console");
   });
 
   test("the pull request console renders without a selection", async () => {
     const { app } = await fixture();
-    const page = await app.request("/acme/widgets/pulls?view=console");
+    const page = await app.request("/acme/widgets/pulls");
     expect(page.status).toBe(200);
     const html = await page.text();
     expect(html).toMatch(/class="console(?: console--wide)?"/);
@@ -635,7 +636,7 @@ describe("repository routes", () => {
 
   test("the console view applies to a file as well", async () => {
     const { app } = await fixture();
-    const page = await app.request("/acme/widgets/blob/main/README.md?view=console");
+    const page = await app.request("/acme/widgets/blob/main/README.md");
     expect(page.status).toBe(200);
     const html = await page.text();
     expect(html).toMatch(/class="console(?: console--wide)?"/);

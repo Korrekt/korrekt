@@ -18,8 +18,9 @@ typography beyond what `components.html` shows — that last one lives in the pr
 
 1. The primary action is **strong yellow**; identity is the same yellow (the K, the current
    section). Links and focus are **strong blue**, because yellow cannot be text on white.
-2. Issues and pull requests **default to the console view on wide screens**, page view below
-   75rem, and either is reachable by `?view=`.
+2. Issues and pull requests have two renderings of the same route. **Page vs Console is a
+   browser preference in `localStorage`**, not a query parameter; the selection inside the
+   console is still a query parameter so a record can be linked.
 3. **Dense 36px rows by default**, with a Comfortable 44px setting.
 4. **System UI type stack**; no webfont is bundled.
 5. White ground in light, `#0B0E12` in dark; the masthead is black in both.

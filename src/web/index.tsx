@@ -117,6 +117,7 @@ import {
   SearchPage,
   TokensPage,
   TreePage,
+  ViewPanels,
   type IssueSummary,
   type MirrorSummary,
   type WebhookDeliverySummary,
@@ -901,6 +902,9 @@ export function createWeb(deps: WebDeps): Hono {
    */
   function selfUrl(c: WebContext): string {
     const url = new URL(c.req.url);
+    if (url.searchParams.get("view") === "console" || url.searchParams.get("view") === "page") {
+      url.searchParams.delete("view");
+    }
     return `${url.pathname}${url.search}`;
   }
 
@@ -4388,18 +4392,12 @@ export function createWeb(deps: WebDeps): Hono {
     if (filters.milestone) query.set("milestone", filters.milestone);
     if (filters.sort) query.set("sort", filters.sort);
 
-    const consoleView = c.req.query("view") === "console";
-    // The status, not just the data: on the console one unreadable endpoint costs one
-    // pane, and only the page view has no pane to put the failure in.
+    // A 4xx keeps its old meaning here: an optional list the caller may not see is an
+    // empty list. Only a 5xx means nothing was learned, and both views say so.
     const issuesAnswer = await apiAnswer<IssueSummaryJson[]>(
       c,
       `/repos/${key}/issues?${query.toString()}`,
     );
-    if (!issuesAnswer.ok && issuesAnswer.status >= 500 && !consoleView) {
-      throw new UpstreamAnswer(issuesAnswer);
-    }
-    // A 4xx keeps its old meaning here: an optional list the caller may not see is an
-    // empty list. Only a 5xx means nothing was learned, and that is what the pane says.
     const issues = issuesAnswer.ok ? issuesAnswer.data : [];
     const recordsFailure =
       !issuesAnswer.ok && issuesAnswer.status >= 500
@@ -4407,46 +4405,22 @@ export function createWeb(deps: WebDeps): Hono {
         : undefined;
 
     const canWrite = repo.permissions?.push === true;
-    if (consoleView) {
-      // Selection is the query, not client state: the list stays on screen, the right pane
-      // is the record, and a link to it is shareable (D51).
-      const wanted = Number(c.req.query("selected"));
-      // With the list unreadable there is no first row to fall back on, but an explicit
-      // selection can still be read on its own — that is what keeps the record pane
-      // working while the list explains itself.
-      const number = Number.isFinite(wanted) && wanted > 0 ? wanted : issues[0]?.number;
-      let selected: (IssueSummary & { body?: string }) | null =
-        issues.find((issue) => issue.number === number) ?? null;
-      let recordFailure: { message?: string } | undefined;
-      if (number) {
-        const answer = await apiAnswer<IssueSummary & { body: string }>(
-          c,
-          `/repos/${key}/issues/${number}`,
-        );
-        if (answer.ok) selected = answer.data;
-        else if (answer.status >= 500) recordFailure = { message: answer.message };
-        // A 4xx keeps what it always meant: no record here, so the row from the list is
-        // what the pane shows.
-      }
-      return c.render(
-        <IssueConsolePage
-          repo={repo}
-          issues={issues}
-          state={state}
-          label={filters.label}
-          assignee={filters.assignee}
-          selected={selected}
-          canWrite={canWrite}
-          href={selfUrl(c)}
-          recordsFailure={recordsFailure}
-          recordFailure={recordFailure}
-        />,
-        { title: "Issues", viewer: login ? { login } : null, console: true },
+    // Selection is still a query parameter: it names which record the console shows, not
+    // how the page is drawn. The view mode itself lives in localStorage.
+    const wanted = Number(c.req.query("selected"));
+    const number = Number.isFinite(wanted) && wanted > 0 ? wanted : issues[0]?.number;
+    let selected: (IssueSummary & { body?: string }) | null =
+      issues.find((issue) => issue.number === number) ?? null;
+    let recordFailure: { message?: string } | undefined;
+    if (number) {
+      const answer = await apiAnswer<IssueSummary & { body: string }>(
+        c,
+        `/repos/${key}/issues/${number}`,
       );
+      if (answer.ok) selected = answer.data;
+      else if (answer.status >= 500) recordFailure = { message: answer.message };
     }
 
-    // The filter vocabulary is only drawn by the page view, so it is read after the
-    // console branch: a failed label read must not cost the console a pane it never uses.
     const labels =
       (await apiJson<Array<{ name: string }>>(c, `/repos/${key}/labels?per_page=100`)) ?? [];
     const milestones =
@@ -4456,14 +4430,33 @@ export function createWeb(deps: WebDeps): Hono {
       )) ?? [];
 
     return c.render(
-      <IssueListPage
-        repo={repo}
-        issues={issues}
-        state={state}
-        filters={filters}
-        labels={labels}
-        milestones={milestones}
-        canWrite={canWrite}
+      <ViewPanels
+        page={
+          <IssueListPage
+            repo={repo}
+            issues={issues}
+            state={state}
+            filters={filters}
+            labels={labels}
+            milestones={milestones}
+            canWrite={canWrite}
+            recordsFailure={recordsFailure}
+          />
+        }
+        console={
+          <IssueConsolePage
+            repo={repo}
+            issues={issues}
+            state={state}
+            label={filters.label}
+            assignee={filters.assignee}
+            selected={selected}
+            canWrite={canWrite}
+            href={selfUrl(c)}
+            recordsFailure={recordsFailure}
+            recordFailure={recordFailure}
+          />
+        }
       />,
       { title: "Issues", viewer: login ? { login } : null },
     );
@@ -4859,7 +4852,6 @@ export function createWeb(deps: WebDeps): Hono {
     if (!repo) return c.notFound();
 
     const state = c.req.query("state") === "closed" ? "closed" : "open";
-    const consoleView = c.req.query("view") === "console";
     const pullsAnswer = await apiAnswer<
       Array<{
         number: number;
@@ -4873,68 +4865,70 @@ export function createWeb(deps: WebDeps): Hono {
         updated_at: string;
       }>
     >(c, `/repos/${key}/pulls?state=${state}&per_page=100`);
-    if (!pullsAnswer.ok && pullsAnswer.status >= 500 && !consoleView) {
-      // The page view's one list is the page; only the console has a pane to keep alive.
-      throw new UpstreamAnswer(pullsAnswer);
-    }
     const pulls = pullsAnswer.ok ? pullsAnswer.data : [];
     const recordsFailure =
       !pullsAnswer.ok && pullsAnswer.status >= 500
         ? { message: pullsAnswer.message }
         : undefined;
 
-    if (consoleView) {
-      const wanted = Number(c.req.query("selected"));
-      const number = Number.isFinite(wanted) && wanted > 0 ? wanted : pulls[0]?.number;
-      let selected: PullRow | null = pulls.find((pull) => pull.number === number) ?? null;
-      let recordFailure: { message?: string } | undefined;
-      let filesFailure: { message?: string } | undefined;
-      if (number) {
-        const detail = await apiAnswer<PullRow>(c, `/repos/${key}/pulls/${number}`);
-        if (detail.ok) {
-          selected = detail.data;
-          // The detail endpoint has no totals; the file list does, so sum it once.
-          const files = await apiAnswer<Array<{ additions: number; deletions: number }>>(
-            c,
-            `/repos/${key}/pulls/${number}/files`,
-          );
-          if (files.ok) {
-            selected = {
-              ...selected,
-              additions: files.data.reduce((sum, file) => sum + file.additions, 0),
-              deletions: files.data.reduce((sum, file) => sum + file.deletions, 0),
-              changed_files: files.data.length,
-            };
-          } else if (files.status >= 500) {
-            // The pull itself was read; only its diff totals were not. The pane says so
-            // rather than reporting the file count as zero.
-            filesFailure = { message: files.message };
-          }
-          // A 4xx from the file list keeps its old meaning: no totals, shown as zero.
-        } else if (detail.status >= 500) {
-          recordFailure = { message: detail.message };
+    const wanted = Number(c.req.query("selected"));
+    const number = Number.isFinite(wanted) && wanted > 0 ? wanted : pulls[0]?.number;
+    let selected: PullRow | null = pulls.find((pull) => pull.number === number) ?? null;
+    let recordFailure: { message?: string } | undefined;
+    let filesFailure: { message?: string } | undefined;
+    if (number) {
+      const detail = await apiAnswer<PullRow>(c, `/repos/${key}/pulls/${number}`);
+      if (detail.ok) {
+        selected = detail.data;
+        // The detail endpoint has no totals; the file list does, so sum it once.
+        const files = await apiAnswer<Array<{ additions: number; deletions: number }>>(
+          c,
+          `/repos/${key}/pulls/${number}/files`,
+        );
+        if (files.ok) {
+          selected = {
+            ...selected,
+            additions: files.data.reduce((sum, file) => sum + file.additions, 0),
+            deletions: files.data.reduce((sum, file) => sum + file.deletions, 0),
+            changed_files: files.data.length,
+          };
+        } else if (files.status >= 500) {
+          // The pull itself was read; only its diff totals were not. The pane says so
+          // rather than reporting the file count as zero.
+          filesFailure = { message: files.message };
         }
-        // A 4xx from the detail read keeps the row from the list, as it always did.
+        // A 4xx from the file list keeps its old meaning: no totals, shown as zero.
+      } else if (detail.status >= 500) {
+        recordFailure = { message: detail.message };
       }
-      return c.render(
-        <PullConsolePage
-          repo={repo}
-          pulls={pulls}
-          state={state}
-          selected={selected}
-          href={selfUrl(c)}
-          recordsFailure={recordsFailure}
-          recordFailure={recordFailure}
-          filesFailure={filesFailure}
-        />,
-        { title: "Pull requests", viewer: login ? { login } : null, console: true },
-      );
+      // A 4xx from the detail read keeps the row from the list, as it always did.
     }
 
-    return c.render(<PullListPage repo={repo} pulls={pulls} state={state} />, {
-      title: "Pull requests",
-      viewer: login ? { login } : null,
-    });
+    return c.render(
+      <ViewPanels
+        page={
+          <PullListPage
+            repo={repo}
+            pulls={pulls}
+            state={state}
+            recordsFailure={recordsFailure}
+          />
+        }
+        console={
+          <PullConsolePage
+            repo={repo}
+            pulls={pulls}
+            state={state}
+            selected={selected}
+            href={selfUrl(c)}
+            recordsFailure={recordsFailure}
+            recordFailure={recordFailure}
+            filesFailure={filesFailure}
+          />
+        }
+      />,
+      { title: "Pull requests", viewer: login ? { login } : null },
+    );
   });
 
   web.get("/:owner/:repo/pulls/new", async (c) => {
@@ -6287,62 +6281,59 @@ export function createWeb(deps: WebDeps): Hono {
     }
 
     const text = new TextDecoder().decode(Uint8Array.fromBase64(contents.content));
-    if (c.req.query("view") === "console") {
-      // The rail (the ref's tree) and the record pane (the blame) are separate reads, so
-      // each may fail on its own. The file itself is not: it is what the address names,
-      // and a code pane of nothing would be a page-level lie.
-      const treeAnswer = await apiAnswer<Array<{ name: string; path: string; type: string }>>(
-        c,
-        `/repos/${key}/contents?ref=${encodeURIComponent(ref)}`,
-      );
-      const treeFailure =
-        !treeAnswer.ok && treeAnswer.status >= 500
-          ? { message: treeAnswer.message }
-          : undefined;
-      const tree = treeAnswer.ok ? treeAnswer.data : [];
-      // The blame endpoint answers `{ ranges: [...] }`, and a 4xx (too large, not found)
-      // must leave the pane empty rather than fail the page.
-      const blameAnswer = await apiAnswer<{ ranges: BlameRange[] }>(
-        c,
-        `/repos/${key}/blame/${encodeURIComponent(ref)}/${contents.path}`,
-      );
-      const blameFailure =
-        !blameAnswer.ok && blameAnswer.status >= 500
-          ? { message: blameAnswer.message }
-          : undefined;
-      const blame = blameAnswer.ok ? (blameAnswer.data.ranges ?? []) : [];
-      return c.render(
-        <BlobConsolePage
-          repo={repo}
-          ref={ref}
-          path={contents.path}
-          text={text}
-          entries={tree
-            .filter((entry) => entry.path !== contents.path)
-            .map((entry) => ({
-              name: entry.name,
-              path: entry.path,
-              type: entry.type === "dir" ? "dir" : "file",
-            }))}
-          blame={blame}
-          href={selfUrl(c)}
-          treeFailure={treeFailure}
-          blameFailure={blameFailure}
-        />,
-        {
-          title: `${repo.full_name}/${contents.path}`,
-          viewer: login ? { login } : null,
-          console: true,
-        },
-      );
-    }
+    // The rail (the ref's tree) and the record pane (the blame) are separate reads, so
+    // each may fail on its own. The file itself is not: it is what the address names,
+    // and a code pane of nothing would be a page-level lie.
+    const treeAnswer = await apiAnswer<Array<{ name: string; path: string; type: string }>>(
+      c,
+      `/repos/${key}/contents?ref=${encodeURIComponent(ref)}`,
+    );
+    const treeFailure =
+      !treeAnswer.ok && treeAnswer.status >= 500
+        ? { message: treeAnswer.message }
+        : undefined;
+    const tree = treeAnswer.ok ? treeAnswer.data : [];
+    // The blame endpoint answers `{ ranges: [...] }`, and a 4xx (too large, not found)
+    // must leave the pane empty rather than fail the page.
+    const blameAnswer = await apiAnswer<{ ranges: BlameRange[] }>(
+      c,
+      `/repos/${key}/blame/${encodeURIComponent(ref)}/${contents.path}`,
+    );
+    const blameFailure =
+      !blameAnswer.ok && blameAnswer.status >= 500
+        ? { message: blameAnswer.message }
+        : undefined;
+    const blame = blameAnswer.ok ? (blameAnswer.data.ranges ?? []) : [];
     return c.render(
-      <BlobPage
-        repo={repo}
-        ref={ref}
-        path={contents.path}
-        text={text}
-        markdown={/\.(md|markdown)$/i.test(contents.path)}
+      <ViewPanels
+        page={
+          <BlobPage
+            repo={repo}
+            ref={ref}
+            path={contents.path}
+            text={text}
+            markdown={/\.(md|markdown)$/i.test(contents.path)}
+          />
+        }
+        console={
+          <BlobConsolePage
+            repo={repo}
+            ref={ref}
+            path={contents.path}
+            text={text}
+            entries={tree
+              .filter((entry) => entry.path !== contents.path)
+              .map((entry) => ({
+                name: entry.name,
+                path: entry.path,
+                type: entry.type === "dir" ? "dir" : "file",
+              }))}
+            blame={blame}
+            href={selfUrl(c)}
+            treeFailure={treeFailure}
+            blameFailure={blameFailure}
+          />
+        }
       />,
       { title: `${repo.full_name}/${contents.path}`, viewer: login ? { login } : null },
     );

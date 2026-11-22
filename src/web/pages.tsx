@@ -537,6 +537,33 @@ export function PageHeader(props: {
   );
 }
 
+/** Both renderings of one page; CSS shows the one the browser asked for. */
+export function ViewPanels(props: { page: Child; console: Child }) {
+  return (
+    <>
+      <div data-view-panel="page">{props.page}</div>
+      <div data-view-panel="console">{props.console}</div>
+    </>
+  );
+}
+
+/**
+ * Page vs Console. It changes how the current page is drawn, never where you are, so the
+ * choice lives in localStorage and the switch is a pair of buttons rather than links.
+ */
+export function ViewSwitch() {
+  return (
+    <div class="view-switch" role="group" aria-label="View">
+      <button type="button" data-view-choice="page" aria-current="page">
+        Page
+      </button>
+      <button type="button" data-view-choice="console">
+        Console
+      </button>
+    </div>
+  );
+}
+
 /**
  * One card of settings: a titled head, then the body. Every settings surface is a stack
  * of these, because a section that is not a card has no boundary and the page turns into
@@ -2915,6 +2942,7 @@ export function BlobPage(props: {
           </h1>
         </div>
         <div class="cluster">
+          <ViewSwitch />
           <a
             class="btn btn--sm"
             href={`/${props.repo.full_name}/blame/${props.ref}/${props.path}`}
@@ -3731,6 +3759,8 @@ export function IssueListPage(props: {
   labels?: Array<{ name: string }>;
   milestones?: Array<{ number: number; title: string }>;
   canWrite?: boolean;
+  /** The list read answered 5xx; the page says so instead of claiming it is empty. */
+  recordsFailure?: { message?: string };
 }) {
   const base = `/${props.repo.full_name}`;
   const filters = props.filters ?? {};
@@ -3770,9 +3800,7 @@ export function IssueListPage(props: {
         <div class="cluster">
           {/* The console is a view of the same list, so the switch belongs here and not in
               the masthead: it changes this page, not where you are. */}
-          <a class="btn" href={`${base}/issues?view=console`}>
-            Console view
-          </a>
+          <ViewSwitch />
           {props.canWrite ? (
             <a class="btn btn--primary" href={`${base}/issues/new`}>
               New issue
@@ -3889,7 +3917,11 @@ export function IssueListPage(props: {
             </form>
           </div>
 
-          {props.issues.length === 0 ? (
+          {props.recordsFailure ? (
+            <div class="notice notice--fail" role="alert">
+              The issues could not be read. {props.recordsFailure.message ?? "Try again."}
+            </div>
+          ) : props.issues.length === 0 ? (
             <section class="card">
               <div class="card__body">
                 <Empty>No issues match this view.</Empty>
@@ -4523,6 +4555,8 @@ export function PullListPage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
   pulls: PullSummary[];
   state: string;
+  /** The list read answered 5xx; the page says so instead of claiming it is empty. */
+  recordsFailure?: { message?: string };
 }) {
   const base = `/${props.repo.full_name}`;
   const href = (state: string) => `${base}/pulls${state === "open" ? "" : "?state=closed"}`;
@@ -4539,9 +4573,7 @@ export function PullListPage(props: {
           </p>
         </div>
         <div class="cluster">
-          <a class="btn" href={`${base}/pulls?view=console`}>
-            Console view
-          </a>
+          <ViewSwitch />
           <a class="btn" href={`${base}/merge-queue`}>
             Merge queue
           </a>
@@ -4562,7 +4594,11 @@ export function PullListPage(props: {
         </div>
       </div>
 
-      {props.pulls.length === 0 ? (
+      {props.recordsFailure ? (
+        <div class="notice notice--fail" role="alert">
+          The pull requests could not be read. {props.recordsFailure.message ?? "Try again."}
+        </div>
+      ) : props.pulls.length === 0 ? (
         <section class="card">
           <div class="card__body">
             <Empty>No pull requests match this view.</Empty>

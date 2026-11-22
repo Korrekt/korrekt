@@ -157,7 +157,7 @@ describe("a console pane fails on its own", () => {
     });
     const cookie = await signedIn();
 
-    const response = await web.request("/acme/widgets/issues?view=console&selected=1", {
+    const response = await web.request("/acme/widgets/issues?selected=1", {
       headers: { cookie },
     });
     // The 5xx is caught at the routed read: it does not become the page's status, and it
@@ -181,7 +181,7 @@ describe("a console pane fails on its own", () => {
     expect(page).toContain("the projection could not be read");
 
     // A retry re-requests the address that failed, filters and selection included.
-    expect(page).toContain('href="/acme/widgets/issues?view=console&amp;selected=1"');
+    expect(page).toContain('href="/acme/widgets/issues?selected=1"');
 
     // The status bar reports the unknown as unknown rather than as zero.
     expect(page).toContain("the counts could not be read");
@@ -193,7 +193,7 @@ describe("a console pane fails on its own", () => {
     });
     const cookie = await signedIn();
 
-    const response = await web.request("/acme/widgets/issues?view=console&selected=1", {
+    const response = await web.request("/acme/widgets/issues?selected=1", {
       headers: { cookie },
     });
     expect(response.status).toBe(200);

@@ -1414,20 +1414,26 @@ svg {
   border: 0;
   background: var(--surface-2);
 }
-.view-switch a {
+.view-switch a,
+.view-switch button {
   display: inline-flex;
   align-items: center;
   height: 28px;
   padding: 0 var(--s3);
+  border: 0;
+  background: none;
   color: var(--muted);
   font: 600 14px/1 var(--font);
+  cursor: pointer;
 }
-.view-switch a:hover:not([aria-current="page"]) {
+.view-switch a:hover:not([aria-current="page"]),
+.view-switch button:hover:not([aria-current="page"]) {
   background: var(--surface-3);
   color: var(--ink);
   text-decoration: none;
 }
-.view-switch a[aria-current="page"] {
+.view-switch a[aria-current="page"],
+.view-switch button[aria-current="page"] {
   background: var(--primary);
   color: var(--primary-ink);
   font-weight: 700;

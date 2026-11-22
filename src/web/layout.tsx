@@ -25,6 +25,55 @@ declare module "hono" {
 }
 
 /**
+ * The view preference is a browser preference, not page state: it has no query parameter
+ * and no server-side toggle. This runs in <head> so the console panel can be selected
+ * before the first paint, and it also retires an old `?view=console` link by keeping its
+ * choice and removing the parameter from the address bar.
+ */
+const VIEW_BOOT_SCRIPT = `
+(function () {
+  var root = document.documentElement;
+  var view = null;
+  try { view = localStorage.getItem("korrekt.view"); } catch (error) {}
+  var url = new URL(location.href);
+  var legacy = url.searchParams.get("view");
+  if (legacy === "console" || legacy === "page") {
+    view = legacy;
+    try { localStorage.setItem("korrekt.view", legacy); } catch (error) {}
+    url.searchParams.delete("view");
+    try { history.replaceState(null, "", url.pathname + url.search + url.hash); } catch (error) {}
+  }
+  if (view === "console") root.dataset.view = "console";
+})();
+`;
+
+const VIEW_SCRIPT = `
+(function () {
+  var root = document.documentElement;
+  function current() {
+    return root.dataset.view === "console" ? "console" : "page";
+  }
+  function draw() {
+    var now = current();
+    document.querySelectorAll("[data-view-choice]").forEach(function (button) {
+      if (button.getAttribute("data-view-choice") === now) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+  }
+  document.querySelectorAll("[data-view-choice]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var view = button.getAttribute("data-view-choice") || "page";
+      if (view === "console") root.dataset.view = "console";
+      else delete root.dataset.view;
+      try { localStorage.setItem("korrekt.view", view); } catch (error) {}
+      draw();
+    });
+  });
+  draw();
+})();
+`;
+
+/**
  * The one piece of script in the product. Without it the toggle is a form that reloads
  * the page in the other theme; with it the switch is instant and the button keeps
  * pointing the right way when the operating system is deciding.
@@ -213,6 +262,7 @@ export function Layout(props: {
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#000000" />
         <title>{title}</title>
+        <script dangerouslySetInnerHTML={{ __html: VIEW_BOOT_SCRIPT }} />
         <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
         {/* The version is the file's hash, not a number someone has to remember to bump:
             a stale stylesheet was served for exactly as long as the number was stale. */}
@@ -532,6 +582,7 @@ export function Layout(props: {
           <>
             <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
             <script dangerouslySetInnerHTML={{ __html: PALETTE_SCRIPT }} />
+            <script dangerouslySetInnerHTML={{ __html: VIEW_SCRIPT }} />
           </>
         )}
         {/* Development only (0066): a server that has picked up an edit leaves the open tab

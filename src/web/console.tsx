@@ -6,6 +6,7 @@ import {
   Empty,
   Markdown,
   RelativeTime,
+  ViewSwitch,
   labelStyle,
   type IssueSummary,
   type RepoSummary,
@@ -124,19 +125,6 @@ function stateGlyph(state: string): { class: string; name: IconName; label: stri
   return { class: "state state--open state__icon", name: "open", label: "Open" };
 }
 
-function ViewSwitch(props: { page: string; console: string; view: "page" | "console" }) {
-  return (
-    <div class="view-switch" role="group" aria-label="View">
-      <a href={props.page} aria-current={props.view === "page" ? "page" : undefined}>
-        Page
-      </a>
-      <a href={props.console} aria-current={props.view === "console" ? "page" : undefined}>
-        Console
-      </a>
-    </div>
-  );
-}
-
 /** One row per issue. The href is the same list with a different selection. */
 function issueHref(props: {
   base: string;
@@ -145,7 +133,7 @@ function issueHref(props: {
   assignee?: string;
   number: number;
 }) {
-  const params = new URLSearchParams({ view: "console", selected: String(props.number) });
+  const params = new URLSearchParams({ selected: String(props.number) });
   if (props.state !== "open") params.set("state", props.state);
   if (props.label) params.set("labels", props.label);
   if (props.assignee) params.set("assignee", props.assignee);
@@ -172,13 +160,6 @@ export function IssueConsolePage(props: {
   const labels = tallyLabels(props.issues);
   const people = countBy(props.issues, (issue) => issue.user?.login);
   const selected = props.selected;
-  const consoleHref = issueHref({
-    base,
-    state: props.state,
-    label: props.label,
-    assignee: props.assignee,
-    number: selected?.number ?? props.issues[0]?.number ?? 0,
-  });
 
   return (
     <ConsoleShell
@@ -190,7 +171,7 @@ export function IssueConsolePage(props: {
               <Icon name="repo" size={15} />
               {props.repo.name}
             </a>
-            <a class="rail-link" href={`${base}/pulls?view=console`}>
+            <a class="rail-link" href={`${base}/pulls`}>
               <Icon name="pull" size={15} />
               Pull requests
             </a>
@@ -200,7 +181,7 @@ export function IssueConsolePage(props: {
             <p class="rail-title">State</p>
             <a
               class="rail-link"
-              href={`${base}/issues?view=console`}
+              href={`${base}/issues`}
               aria-current={props.state === "open" ? "page" : undefined}
             >
               <Icon name="open" size={15} />
@@ -209,7 +190,7 @@ export function IssueConsolePage(props: {
             </a>
             <a
               class="rail-link"
-              href={`${base}/issues?view=console&state=closed`}
+              href={`${base}/issues?state=closed`}
               aria-current={props.state === "closed" ? "page" : undefined}
             >
               <Icon name="shut" size={15} />
@@ -235,7 +216,7 @@ export function IssueConsolePage(props: {
                   {labels.map(([name, entry]) => (
                     <a
                       class="rail-link"
-                      href={`${base}/issues?view=console&labels=${encodeURIComponent(name)}`}
+                      href={`${base}/issues?labels=${encodeURIComponent(name)}`}
                       aria-current={props.label === name ? "page" : undefined}
                     >
                       <span
@@ -271,11 +252,7 @@ export function IssueConsolePage(props: {
           <h1>Issues</h1>
           <span class="muted">{props.repo.full_name}</span>
           <div class="cluster">
-            <ViewSwitch
-              view="console"
-              page={`${base}/issues${props.state === "closed" ? "?state=closed" : ""}`}
-              console={consoleHref}
-            />
+            <ViewSwitch />
             {props.canWrite ? (
               <a class="btn btn--sm btn--primary" href={`${base}/issues/new`}>
                 New issue
@@ -288,7 +265,7 @@ export function IssueConsolePage(props: {
         <>
           <a
             class="console-tab"
-            href={`${base}/issues?view=console`}
+            href={`${base}/issues`}
             aria-current={props.state === "open" ? "page" : undefined}
           >
             <Icon name="open" size={14} />
@@ -296,7 +273,7 @@ export function IssueConsolePage(props: {
           </a>
           <a
             class="console-tab"
-            href={`${base}/issues?view=console&state=closed`}
+            href={`${base}/issues?state=closed`}
             aria-current={props.state === "closed" ? "page" : undefined}
           >
             <Icon name="shut" size={14} />
@@ -485,7 +462,7 @@ export interface PullRow {
 }
 
 function pullHref(state: string, number: number) {
-  const params = new URLSearchParams({ view: "console", selected: String(number) });
+  const params = new URLSearchParams({ selected: String(number) });
   if (state !== "open") params.set("state", state);
   return `?${params.toString()}`;
 }
@@ -520,7 +497,7 @@ export function PullConsolePage(props: {
               <Icon name="repo" size={15} />
               {props.repo.name}
             </a>
-            <a class="rail-link" href={`${base}/issues?view=console`}>
+            <a class="rail-link" href={`${base}/issues`}>
               <Icon name="issue" size={15} />
               Issues
             </a>
@@ -529,7 +506,7 @@ export function PullConsolePage(props: {
             <p class="rail-title">State</p>
             <a
               class="rail-link"
-              href={`${base}/pulls?view=console`}
+              href={`${base}/pulls`}
               aria-current={props.state === "open" ? "page" : undefined}
             >
               <Icon name="open" size={15} />
@@ -538,7 +515,7 @@ export function PullConsolePage(props: {
             </a>
             <a
               class="rail-link"
-              href={`${base}/pulls?view=console&state=closed`}
+              href={`${base}/pulls?state=closed`}
               aria-current={props.state === "closed" ? "page" : undefined}
             >
               <Icon name="shut" size={15} />
@@ -573,11 +550,7 @@ export function PullConsolePage(props: {
           <h1>Pull requests</h1>
           <span class="muted">{props.repo.full_name}</span>
           <div class="cluster">
-            <ViewSwitch
-              view="console"
-              page={`${base}/pulls${props.state === "closed" ? "?state=closed" : ""}`}
-              console={`${base}/pulls${selected ? pullHref(props.state, selected.number) : "?view=console"}`}
-            />
+            <ViewSwitch />
           </div>
         </>
       }
@@ -585,7 +558,7 @@ export function PullConsolePage(props: {
         <>
           <a
             class="console-tab"
-            href={`${base}/pulls?view=console`}
+            href={`${base}/pulls`}
             aria-current={props.state === "open" ? "page" : undefined}
           >
             <Icon name="open" size={14} />
@@ -593,7 +566,7 @@ export function PullConsolePage(props: {
           </a>
           <a
             class="console-tab"
-            href={`${base}/pulls?view=console&state=closed`}
+            href={`${base}/pulls?state=closed`}
             aria-current={props.state === "closed" ? "page" : undefined}
           >
             <Icon name="shut" size={14} />
@@ -804,11 +777,11 @@ export function BlobConsolePage(props: {
               <Icon name="repo" size={15} />
               {props.repo.name}
             </a>
-            <a class="rail-link" href={`${base}/issues?view=console`}>
+            <a class="rail-link" href={`${base}/issues`}>
               <Icon name="issue" size={15} />
               Issues
             </a>
-            <a class="rail-link" href={`${base}/pulls?view=console`}>
+            <a class="rail-link" href={`${base}/pulls`}>
               <Icon name="pull" size={15} />
               Pull requests
             </a>
@@ -832,7 +805,7 @@ export function BlobConsolePage(props: {
                 return (
                   <a
                     class="rail-link"
-                    href={`${base}/blob/${props.ref}/${entry.path}?view=console`}
+                    href={`${base}/blob/${props.ref}/${entry.path}`}
                     aria-current={active ? "page" : undefined}
                   >
                     <Icon name={entry.type === "dir" ? "folder" : "file"} size={15} />
@@ -851,11 +824,7 @@ export function BlobConsolePage(props: {
           </h1>
           <span class="muted">on {props.ref}</span>
           <div class="cluster">
-            <ViewSwitch
-              view="console"
-              page={`${base}/blob/${props.ref}/${props.path}`}
-              console={`${base}/blob/${props.ref}/${props.path}?view=console`}
-            />
+            <ViewSwitch />
             <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${props.path}`}>
               Raw
             </a>
@@ -866,7 +835,7 @@ export function BlobConsolePage(props: {
         <>
           <a
             class="console-tab"
-            href={`${base}/blob/${props.ref}/${props.path}?view=console`}
+            href={`${base}/blob/${props.ref}/${props.path}`}
             aria-current="page"
           >
             <Icon name="file" size={14} />
