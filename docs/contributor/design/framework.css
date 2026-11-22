@@ -1580,6 +1580,23 @@ svg {
 .select--narrow {
   max-width: 18rem;
 }
+/* A file input cannot be restyled further, but its button can carry the framework's shape
+   instead of the browser's, and the field keeps the height a text field has. */
+.input[type="file"] {
+  height: auto;
+  padding: var(--s2) var(--s3);
+  font-size: 14px;
+}
+.input[type="file"]::file-selector-button {
+  margin-right: var(--s3);
+  padding: var(--s1) var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-field);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
 
 .check-row {
   display: flex;
