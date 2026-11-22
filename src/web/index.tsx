@@ -63,8 +63,6 @@ import {
   type RunSummary,
   NotificationSettingsPage,
   AppearancePage,
-  CommitPage,
-  CommitsPage,
   DevicePage,
   ErrorPage,
   GroupPage,
@@ -121,9 +119,13 @@ import {
 import {
   BlameConsolePage,
   BlobConsolePage,
+  CommitConsolePage,
+  CommitsConsolePage,
   DirectoryConsolePage,
+  EditFileConsolePage,
   IssueConsolePage,
   PullConsolePage,
+  pathHref,
   type BlameRange,
   type PullRow,
   type TreeEntry,
@@ -6462,6 +6464,7 @@ export function createWeb(deps: WebDeps): Hono {
         treeFailure={treeFailure}
         partialTree={partialTree}
         blameFailure={blameFailure}
+        canWrite={repo.permissions?.push === true}
       />,
       { title: `${repo.full_name}/${contents.path}`, viewer: login ? { login } : null, console: true },
     );
@@ -6471,6 +6474,176 @@ export function createWeb(deps: WebDeps): Hono {
   web.get("/:owner/:repo/blob/:ref/*", (c) => fileRoute(c, "blob"));
   web.get("/:owner/:repo/tree/:ref", (c) => fileRoute(c, "tree"));
   web.get("/:owner/:repo/blob/:ref", (c) => fileRoute(c, "blob"));
+
+  /**
+   * Editing one file, in the console (D10). The commit is made by Enroute through Korrekt,
+   * never by a Git push, so the policy a push would meet is applied here and in the API
+   * before `CreateCommit`: write access, and no direct push on a protected branch.
+   */
+  const editTarget = (c: WebContext) => {
+    const ref = c.req.param("ref") ?? "main";
+    const marker = `/edit/${ref}`;
+    const index = c.req.path.indexOf(marker);
+    const path =
+      index === -1
+        ? ""
+        : decodeURIComponent(c.req.path.slice(index + marker.length).replace(/^\/+/, ""));
+    return { ref, path };
+  };
+
+  const editRefusal = async (c: WebContext, key: string, ref: string) => {
+    const protections = await deps.deps.store.repo(key).protections.list();
+    const refname = `refs/heads/${ref}`;
+    return protections.find((candidate) =>
+      candidate.pattern.endsWith("*")
+        ? refname.startsWith(candidate.pattern.slice(0, -1))
+        : candidate.pattern === refname,
+    );
+  };
+
+  const editPage = async (c: WebContext) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const { ref, path } = editTarget(c);
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+    if (repo.permissions?.push !== true) {
+      return fail(c, 403, "You do not have write access to this repository.", {
+        title: "Forbidden",
+        viewer: { login },
+      });
+    }
+    // A protected branch is not a refusal: GitHub's editor offers to put the commit on a
+    // new branch and open a pull request, and that is exactly what D10 asks of us — the
+    // commit never lands on the protected ref.
+    const rule = await editRefusal(c, key, ref);
+    const propose = rule ? !rule.allowDirectPush : false;
+
+    const contents = await apiJson<{
+      type: string;
+      content: string;
+      path: string;
+      sha: string;
+    }>(c, `/repos/${key}/contents/${path}?ref=${encodeURIComponent(ref)}`);
+    if (!contents || contents.type !== "file") {
+      return fail(c, 404, "That file is not there.", { title: "Not found", viewer: { login } });
+    }
+
+    const text = new TextDecoder().decode(Uint8Array.fromBase64(contents.content));
+    const { levels, treeFailure, partialTree } = await readTreeLevels(
+      c,
+      key,
+      ref,
+      contents.path,
+    );
+    return c.render(
+      <EditFileConsolePage
+        repo={repo}
+        ref={ref}
+        path={contents.path}
+        text={text}
+        sha={contents.sha}
+        levels={levels}
+        href={selfUrl(c)}
+        treeFailure={treeFailure}
+        partialTree={partialTree}
+        propose={propose}
+      />,
+      { title: `Editing ${contents.path}`, viewer: { login }, console: true },
+    );
+  };
+
+  const editSubmit = async (c: WebContext) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const { ref, path } = editTarget(c);
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+
+    const form = await c.req.parseBody();
+    const message = String(form.message ?? "").trim();
+    const content = String(form.content ?? "");
+    const sha = String(form.sha ?? "");
+    const encoded = new TextEncoder().encode(content).toBase64();
+
+    const rule = await editRefusal(c, key, ref);
+    const propose =
+      String(form.mode ?? "") === "propose" || (rule ? !rule.allowDirectPush : false);
+
+    // A proposal is a real branch: created at the tip the editor read, written to, then
+    // offered as a pull request against the branch that refused the direct commit.
+    let branch = ref;
+    let refused = "";
+    if (propose) {
+      const tip = await apiJson<{ commit: { sha: string } }>(
+        c,
+        `/repos/${key}/branches/${refPath(ref)}`,
+      );
+      if (!tip) {
+        refused = `The tip of ${ref} could not be read.`;
+      } else {
+        const branches = (await apiJson<RefJson[]>(c, `/repos/${key}/branches?per_page=100`)) ?? [];
+        const taken = new Set(branches.map((entry) => entry.name));
+        let name = "";
+        for (let attempt = 1; attempt <= 50 && name === ""; attempt += 1) {
+          const candidate = `edit/${login}-${attempt}`;
+          if (!taken.has(candidate)) name = candidate;
+        }
+        if (name === "") name = `edit/${login}-${Date.now().toString(36)}`;
+        const created = await apiAnswer<unknown>(c, `/repos/${key}/git/refs`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ref: `refs/heads/${name}`, sha: tip.commit.sha }),
+        });
+        if (created.ok) branch = name;
+        else refused = created.message ?? "The new branch could not be created.";
+      }
+    }
+
+    const answer = refused
+      ? { ok: false as const, status: 422, message: refused }
+      : await apiAnswer<unknown>(c, `/repos/${key}/contents/${path}`, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ message, content: encoded, sha, branch }),
+        });
+    if (answer.ok) {
+      return c.redirect(
+        propose
+          ? `/${key}/compare/${refPath(ref)}...${refPath(branch)}`
+          : `/${key}/blob/${refPath(ref)}/${pathHref(path)}`,
+        303,
+      );
+    }
+
+    // Nothing is lost: the textarea carries the submitted text and the API's sentence
+    // explains exactly which rule refused it.
+    const { levels, treeFailure, partialTree } = await readTreeLevels(c, key, ref, path);
+    c.status(answer.status === 409 ? 409 : 422);
+    return c.render(
+      <EditFileConsolePage
+        repo={repo}
+        ref={ref}
+        path={path}
+        text={content}
+        sha={sha}
+        levels={levels}
+        href={selfUrl(c)}
+        treeFailure={treeFailure}
+        partialTree={partialTree}
+        propose={propose}
+        error={answer.message ?? "The commit was refused."}
+      />,
+      { title: `Editing ${path}`, viewer: { login }, console: true },
+    );
+  };
+
+  web.get("/:owner/:repo/edit/:ref", editPage);
+  web.get("/:owner/:repo/edit/:ref/*", editPage);
+  web.post("/:owner/:repo/edit/:ref", editSubmit);
+  web.post("/:owner/:repo/edit/:ref/*", editSubmit);
 
   web.get("/:owner/:repo/blame/:ref/*", async (c) => {
     const login = await viewer(c);
@@ -6686,10 +6859,23 @@ export function createWeb(deps: WebDeps): Hono {
       });
     }
 
-    return c.render(<CommitsPage repo={repo} ref={ref} commits={commits} />, {
-      title: `Commits on ${ref}`,
-      viewer: login ? { login } : null,
-    });
+    return c.render(
+      <CommitsConsolePage
+        repo={repo}
+        ref={ref}
+        commits={commits.map((commit) => ({
+          sha: commit.sha,
+          message: commit.commit.message,
+          author: commit.commit.author.name,
+          date: commit.commit.author.date,
+        }))}
+      />,
+      {
+        title: `Commits on ${ref}`,
+        viewer: login ? { login } : null,
+        console: true,
+      },
+    );
   });
 
   web.get("/:owner/:repo/commit/:sha", async (c) => {
@@ -6713,8 +6899,20 @@ export function createWeb(deps: WebDeps): Hono {
     const diffResponse = await apiCall(c, `/repos/${key}/commits/${sha}.diff`);
     const diff = diffResponse.ok ? await diffResponse.text() : "";
     return c.render(
-      <CommitPage repo={repo} commit={commit} files={commit.files ?? []} diff={diff} />,
-      { title: commit.sha.slice(0, 7), viewer: login ? { login } : null },
+      <CommitConsolePage
+        repo={repo}
+        sha={commit.sha}
+        message={commit.commit.message}
+        author={commit.commit.author.name}
+        date={commit.commit.author.date}
+        files={commit.files ?? []}
+        diff={diff}
+      />,
+      {
+        title: commit.sha.slice(0, 7),
+        viewer: login ? { login } : null,
+        console: true,
+      },
     );
   });
 

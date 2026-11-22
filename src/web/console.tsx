@@ -5,6 +5,7 @@ import { highlightLines, languageFor } from "../lib/highlight";
 import { Icon, type IconName } from "./icons";
 import {
   Avatar,
+  DiffView,
   Empty,
   Markdown,
   RelativeTime,
@@ -46,7 +47,12 @@ export function ConsoleShell(props: ConsoleShellProps) {
       <aside class="console-rail" aria-label="Filters">
         {props.rail}
       </aside>
-      <section class="console-main" aria-label="Records">
+      {/* Without tabs the list is the grid's second child; naming that shape keeps the
+          `1fr` row from being an empty third row the list never reaches. */}
+      <section
+        class={props.tabs ? "console-main" : "console-main console-main--no-tabs"}
+        aria-label="Records"
+      >
         <div class="console-bar">{props.bar}</div>
         {props.tabs ? <div class="console-tabs">{props.tabs}</div> : null}
         <div class={props.listClass ? `console-list ${props.listClass}` : "console-list"}>
@@ -900,6 +906,8 @@ export function BlobConsolePage(props: {
   partialTree?: string;
   /** The blame read answered 5xx; the record pane says so instead of "no blame". */
   blameFailure?: PaneFailure;
+  /** Write access to the repository; the bar offers Edit only when the commit can land. */
+  canWrite?: boolean;
 }) {
   const base = `/${props.repo.full_name}`;
   const lines = props.text.split("\n");
@@ -951,6 +959,15 @@ export function BlobConsolePage(props: {
             <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${pathHref(props.path)}`}>
               Raw
             </a>
+            {props.canWrite ? (
+              <a
+                class="btn btn--sm btn--primary"
+                href={`${base}/edit/${props.ref}/${pathHref(props.path)}`}
+              >
+                <Icon name="pencil" size={14} />
+                Edit
+              </a>
+            ) : null}
           </div>
         </>
       }
@@ -1379,6 +1396,463 @@ export function BlameConsolePage(props: {
           </span>
           <div class="cluster">
             <span>read-only console</span>
+          </div>
+        </>
+      }
+    />
+  );
+}
+
+export interface CommitSummaryRow {
+  sha: string;
+  message: string;
+  author: string;
+  date: string;
+}
+
+const firstLine = (message: string) => message.split("\n")[0] ?? "";
+
+function codeTabs(props: { base: string; ref: string; active: "code" | "history" }) {
+  return (
+    <>
+      <a
+        class="console-tab"
+        href={`${props.base}/tree/${props.ref}`}
+        aria-current={props.active === "code" ? "page" : undefined}
+      >
+        <Icon name="file" size={14} />
+        Code
+      </a>
+      <a
+        class="console-tab"
+        href={`${props.base}/commits/${props.ref}`}
+        aria-current={props.active === "history" ? "page" : undefined}
+      >
+        <Icon name="clock" size={14} />
+        History
+      </a>
+    </>
+  );
+}
+
+/** The ref a history belongs to, and the way out to the branches it is one of. */
+function RefRail(props: { base: string; ref: string; active?: boolean }) {
+  return (
+    <div class="rail-section">
+      <p class="rail-title">Ref</p>
+      <a
+        class="rail-link"
+        href={`${props.base}/commits/${props.ref}`}
+        aria-current={props.active ? "page" : undefined}
+      >
+        <Icon name="branch" size={15} />
+        {props.ref}
+      </a>
+      <a class="rail-link" href={`${props.base}/branches`}>
+        <Icon name="branch" size={15} />
+        All branches
+      </a>
+    </div>
+  );
+}
+
+/**
+ * A ref's history in the console. The middle pane is one dense row per commit: the commit
+ * glyph, the abbreviation a person quotes, the subject, who, and when. The row is the
+ * link, so the whole list is navigable without a table.
+ */
+export function CommitsConsolePage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  ref: string;
+  commits: CommitSummaryRow[];
+}) {
+  const base = `/${props.repo.full_name}`;
+  const newest = props.commits[0];
+
+  return (
+    <ConsoleShell
+      rail={
+        <>
+          <RepositoryRail repo={props.repo} base={base} />
+          <RefRail base={base} ref={props.ref} active />
+        </>
+      }
+      bar={
+        <>
+          <h1>Commits</h1>
+          <span class="muted">on {props.ref}</span>
+          <div class="cluster">
+            <a class="btn btn--sm" href={`${base}/tree/${props.ref}`}>
+              <Icon name="file" size={15} />
+              Browse files
+            </a>
+          </div>
+        </>
+      }
+      tabs={codeTabs({ base, ref: props.ref, active: "history" })}
+      list={
+        props.commits.length === 0 ? (
+          <PaneState what="This branch has no commits." />
+        ) : (
+          props.commits.map((commit) => (
+            <a class="crow" href={`${base}/commit/${commit.sha}`}>
+              <Icon name="commit" size={16} />
+              <span class="num">{commit.sha.slice(0, 7)}</span>
+              <span class="crow-title">{firstLine(commit.message)}</span>
+              <span class="crow-meta">{commit.author}</span>
+              <span class="crow-meta">
+                <RelativeTime value={commit.date} />
+              </span>
+            </a>
+          ))
+        )
+      }
+      side={
+        <>
+          <section class="con__sect">
+            <h2 class="con__sect-head">Ref</h2>
+            <div class="con__sect-body">
+              <p class="side-meta">
+                <strong>{props.ref}</strong>
+              </p>
+              <p class="side-meta">
+                <strong>{props.commits.length}</strong>{" "}
+                {props.commits.length === 1 ? "commit" : "commits"}
+              </p>
+            </div>
+          </section>
+          {newest ? (
+            <section class="con__sect">
+              <h2 class="con__sect-head">Latest</h2>
+              <div class="con__sect-body">
+                <p class="side-meta">
+                  <code>{newest.sha.slice(0, 7)}</code>
+                  <span>{firstLine(newest.message)}</span>
+                </p>
+                <p class="side-meta">
+                  <strong>{newest.author}</strong> <RelativeTime value={newest.date} />
+                </p>
+              </div>
+            </section>
+          ) : null}
+          <section class="con__sect">
+            <h2 class="con__sect-head">Actions</h2>
+            <div class="con__sect-body">
+              <div class="cluster">
+                <a class="btn btn--sm" href={`${base}/tree/${props.ref}`}>
+                  Browse files
+                </a>
+                <a class="btn btn--sm" href={`${base}/branches`}>
+                  Branches
+                </a>
+              </div>
+            </div>
+          </section>
+        </>
+      }
+      foot={
+        <>
+          <span class="mono">{props.ref}</span>
+          <span class="sep">|</span>
+          <span>
+            {props.commits.length} {props.commits.length === 1 ? "commit" : "commits"}
+          </span>
+          <div class="cluster">
+            <span>newest first</span>
+          </div>
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * One commit in the console: the changed files are the rail, the message and the patch are
+ * the middle, and the commit's own facts are the record. The patch keeps the framework's
+ * diff rows, so a commit looks like the files page of a pull request rather than a second
+ * way of drawing a change.
+ */
+export function CommitConsolePage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  sha: string;
+  message: string;
+  author: string;
+  date: string;
+  files: Array<{ filename: string; status: string; additions: number; deletions: number }>;
+  diff?: string;
+}) {
+  const base = `/${props.repo.full_name}`;
+  const additions = props.files.reduce((sum, file) => sum + file.additions, 0);
+  const deletions = props.files.reduce((sum, file) => sum + file.deletions, 0);
+  const subject = firstLine(props.message);
+  const body = props.message.split("\n").slice(1).join("\n").trim();
+
+  return (
+    <ConsoleShell
+      wide
+      rail={
+        <>
+          <RepositoryRail repo={props.repo} base={base} />
+          <div class="rail-section">
+            <p class="rail-title">
+              Files changed
+              <span class="cluster">
+                <span class="pill pill--plain">{props.files.length}</span>
+              </span>
+            </p>
+            {props.files.length === 0 ? (
+              <p class="muted small" style="padding: 6px var(--s3); margin: 0">
+                No files changed.
+              </p>
+            ) : (
+              props.files.map((file) => (
+                <a
+                  class="rail-link"
+                  href={`${base}/blob/${props.sha}/${pathHref(file.filename)}`}
+                >
+                  <FileIcon name={file.filename} size={15} />
+                  <span class="rail-path">{file.filename}</span>
+                  <span class="n">{file.additions + file.deletions}</span>
+                </a>
+              ))
+            )}
+          </div>
+        </>
+      }
+      bar={
+        <>
+          <h1>{subject || props.sha.slice(0, 7)}</h1>
+          <span class="muted">
+            {props.author} · <RelativeTime value={props.date} />
+          </span>
+          <div class="cluster">
+            <a class="btn btn--sm" href={`${base}/tree/${props.sha}`}>
+              <Icon name="file" size={15} />
+              Browse files
+            </a>
+          </div>
+        </>
+      }
+      tabs={codeTabs({ base, ref: props.sha, active: "history" })}
+      listClass="commit"
+      list={
+        <>
+          <div class="commit-view">
+            <h2 class="commit-view__title">{subject}</h2>
+            {body ? <pre class="commit-view__body">{body}</pre> : null}
+            <p class="commit-view__meta">
+              <code>{props.sha.slice(0, 7)}</code> · {props.author} ·{" "}
+              <RelativeTime value={props.date} />
+            </p>
+          </div>
+          <DiffView
+            text={props.diff}
+            empty="This commit has no diff to show: nothing changed, or it could not be read."
+          />
+        </>
+      }
+      side={
+        <>
+          <section class="con__sect">
+            <h2 class="con__sect-head">Commit</h2>
+            <div class="con__sect-body">
+              <p class="side-meta">
+                <code>{props.sha}</code>
+              </p>
+              <p class="side-meta">
+                <strong>{props.author}</strong> <RelativeTime value={props.date} />
+              </p>
+            </div>
+          </section>
+          <section class="con__sect">
+            <h2 class="con__sect-head">
+              Changes
+              <span class="cluster">
+                <span class="pill pill--plain">{props.files.length}</span>
+              </span>
+            </h2>
+            <div class="con__sect-body">
+              <p class="side-meta">
+                <span class="diff-add">+{additions}</span>{" "}
+                <span class="diff-del">−{deletions}</span>
+              </p>
+            </div>
+          </section>
+          <section class="con__sect">
+            <h2 class="con__sect-head">Actions</h2>
+            <div class="con__sect-body">
+              <div class="cluster">
+                <a class="btn btn--sm" href={`${base}/tree/${props.sha}`}>
+                  Browse files
+                </a>
+                <a class="btn btn--sm" href={`${base}/commits/${props.repo.default_branch}`}>
+                  History
+                </a>
+              </div>
+            </div>
+          </section>
+        </>
+      }
+      foot={
+        <>
+          <span class="mono">{props.sha.slice(0, 7)}</span>
+          <span class="sep">|</span>
+          <span>
+            {props.files.length} {props.files.length === 1 ? "file" : "files"} · +
+            {additions} −{deletions}
+          </span>
+          <div class="cluster">
+            <span>{props.author}</span>
+          </div>
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * Editing a file in the console (D10's "apply your policy first"): the tree stays in the
+ * rail so a reader can leave without losing the repository, the text is the middle pane,
+ * and the commit message sits where the status line would. One form, no scripting: the
+ * browser posts the whole file and the server makes one commit.
+ */
+export function EditFileConsolePage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  ref: string;
+  path: string;
+  text: string;
+  sha: string;
+  levels: TreeLevel[];
+  /** The API's refusal, shown above the text so the edit is not lost. */
+  error?: string;
+  /**
+   * The branch forbids direct pushes, so the commit lands on a new branch and opens a
+   * pull request. The form says so before the button does anything.
+   */
+  propose?: boolean;
+  href: string;
+  treeFailure?: PaneFailure;
+  partialTree?: string;
+}) {
+  const base = `/${props.repo.full_name}`;
+  const blob = `${base}/blob/${props.ref}/${pathHref(props.path)}`;
+  const lines = props.text.split("\n").length;
+
+  return (
+    <ConsoleShell
+      rail={
+        <>
+          <RepositoryRail repo={props.repo} base={base} />
+          <TreeRail
+            base={base}
+            ref={props.ref}
+            levels={props.levels}
+            current={props.path}
+            href={props.href}
+            failure={props.treeFailure}
+            partial={props.partialTree}
+          />
+        </>
+      }
+      bar={
+        <>
+          <h1 class="mono" style="font-size: 14.5px; font-weight: 600">
+            Editing {props.path}
+          </h1>
+          <span class="muted">on {props.ref}</span>
+          <div class="cluster">
+            <a class="btn btn--sm" href={blob}>
+              Cancel
+            </a>
+          </div>
+        </>
+      }
+      listClass="editor"
+      list={
+        <form class="editor__form" method="post">
+          {props.propose ? <input type="hidden" name="mode" value="propose" /> : null}
+          {props.error ? (
+            <p class="notice notice--fail editor__error" role="alert">
+              <Icon name="x" size={16} />
+              {props.error}
+            </p>
+          ) : null}
+          <textarea
+            class="editor__text"
+            name="content"
+            spellcheck={false}
+            aria-label={`Contents of ${props.path}`}
+          >
+            {props.text}
+          </textarea>
+          <div class="editor__foot">
+            <input type="hidden" name="sha" value={props.sha} />
+            <label class="field editor__message">
+              <span class="field__label">Commit message</span>
+              <input
+                class="input"
+                name="message"
+                value={`Update ${props.path}`}
+                maxlength={200}
+                required
+              />
+            </label>
+            <button class="btn btn--primary" type="submit">
+              {props.propose ? "Propose changes" : "Commit changes"}
+            </button>
+          </div>
+        </form>
+      }
+      side={
+        <>
+          <section class="con__sect">
+            <h2 class="con__sect-head">File</h2>
+            <div class="con__sect-body">
+              <p class="side-meta">
+                <strong>{lines}</strong> lines · {props.text.length} bytes
+              </p>
+              <p class="side-meta">
+                <strong>Ref</strong> <code>{props.ref}</code>
+              </p>
+              <p class="side-meta">
+                <strong>Path</strong> <span class="mono">{props.path}</span>
+              </p>
+            </div>
+          </section>
+          <section class="con__sect">
+            <h2 class="con__sect-head">Note</h2>
+            <div class="con__sect-body">
+              <p class="small muted">
+                {props.propose
+                  ? `${props.ref} is protected, so the commit goes to a new branch and opens a pull request.`
+                  : `The commit is made on ${props.ref} by Korrekt.`}
+              </p>
+            </div>
+          </section>
+          <section class="con__sect">
+            <h2 class="con__sect-head">Actions</h2>
+            <div class="con__sect-body">
+              <div class="cluster">
+                <a class="btn btn--sm" href={blob}>
+                  Cancel
+                </a>
+                <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${pathHref(props.path)}`}>
+                  Raw
+                </a>
+              </div>
+            </div>
+          </section>
+        </>
+      }
+      foot={
+        <>
+          <span class="mono">{props.path}</span>
+          <span class="sep">|</span>
+          <span>
+            {lines} lines · editing {props.ref}
+          </span>
+          <div class="cluster">
+            <span>one commit, no local changes</span>
           </div>
         </>
       }

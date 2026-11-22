@@ -15,8 +15,10 @@ import type {
   RepoStore,
   StatusRecord,
 } from "../../store/types";
+import { readTreeModes, type GitFileMode } from "../../enroute/git/tree";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import {
+  actorFromClaims,
   apiError,
   apiUrl,
   branchName,
@@ -1231,6 +1233,144 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     return sendJson(c, children);
   };
+
+  /**
+   * `PUT /contents/*` — write one file as a commit, GitHub's shape.
+   *
+   * This is the "edit in a browser" call Enroute names as the API's own: Enroute makes the
+   * blobs, trees and commit and moves the branch, in one compare-and-swap. It runs no
+   * `pre_receive`, so the policy a push would meet is applied here first: write access is
+   * `loadRepo`, a protected branch that forbids direct pushes is refused, and the caller
+   * must name the blob it read so an edit cannot overwrite a newer one.
+   */
+  api.put("/repos/:owner/:repo/contents/*", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const path = restAfterRepoPath(c, "/contents");
+    if (!path) return unprocessable(c, "A file path is required.");
+
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    if (!message) return unprocessable(c, "A commit message is required.");
+    const encoded = typeof body.content === "string" ? body.content : "";
+    if (!encoded) return unprocessable(c, "content is required, base64 encoded.");
+
+    let content: Uint8Array;
+    try {
+      // GitHub's own clients wrap base64 at 60 columns; the bytes are the same either way.
+      content = Uint8Array.fromBase64(encoded.replace(/\s+/g, ""));
+    } catch {
+      return unprocessable(c, "content is not valid base64.");
+    }
+
+    const requested = typeof body.branch === "string" ? body.branch.trim() : "";
+    const { refs } = await deps.enroute.listRefs(loaded.key);
+    const recorded = (await deps.store.repositories.get(loaded.key))?.defaultBranch;
+    const wanted = requested || (recorded ?? "refs/heads/main").replace(/^refs\/heads\//, "");
+    const refname = `refs/heads/${wanted}`;
+    const tip = refs.find((ref) => ref.name === refname)?.objectId;
+    // A tag names a commit too, but a commit cannot be written onto one: the branch is the
+    // only ref `CreateCommit` moves.
+    if (!tip) {
+      return apiError(c, 422, `${wanted} is not a branch of this repository.`);
+    }
+
+    const protections = await deps.store.repo(loaded.key).protections.list();
+    const rule = protections.find((candidate) =>
+      candidate.pattern.endsWith("*")
+        ? refname.startsWith(candidate.pattern.slice(0, -1))
+        : candidate.pattern === refname,
+    );
+    if (rule && !rule.allowDirectPush) {
+      return apiError(
+        c,
+        409,
+        `${refname} is protected: direct edits are not allowed. Open a pull request instead.`,
+      );
+    }
+
+    const tree = await deps.enroute.listTree(loaded.key, tip);
+    const entry = tree.entries.find((item) => item.path === path);
+    if (entry?.kind === "tree") {
+      return unprocessable(c, "That path is a directory, not a file.");
+    }
+    const expected = typeof body.sha === "string" ? body.sha.trim() : "";
+    if (entry && !expected) {
+      return unprocessable(c, "sha is required to replace a file: send the blob you read.");
+    }
+    if (entry && expected !== entry.objectId) {
+      return apiError(c, 409, "The file has changed since it was read; reload and edit again.");
+    }
+
+    // A file's executable bit or symlink is part of what it is. `ListTree` does not carry
+    // the mode, so it comes from the tree object itself.
+    let mode: GitFileMode = "regular";
+    if (entry) {
+      const modes = await readTreeModes(deps.enroute, loaded.key, tip).catch(() => undefined);
+      mode = modes?.get(path) ?? "regular";
+    }
+
+    const actor = actorFromClaims(loaded.claims, deps.publicUrl);
+    // `actorFromClaims` always derives an address; the fallback is here because the shared
+    // Actor type leaves it optional and an Enroute identity may not be empty.
+    const email =
+      actor.email ?? `${actor.login}@users.noreply.${new URL(deps.publicUrl).hostname}`;
+    const author = { name: actor.name || actor.login, email };
+
+    let commit;
+    try {
+      commit = await deps.enroute.createCommit({
+        key: loaded.key,
+        branch: refname,
+        expectedOldCommit: { commitId: tip },
+        message,
+        author,
+        committer: { ...author },
+        changes: [{ path, put: { content, mode } }],
+      });
+    } catch (error) {
+      if (error instanceof EnrouteError) {
+        return apiError(c, 422, `Enroute refused the commit: ${error.message}`);
+      }
+      throw error;
+    }
+
+    // `CreateCommit` answers the commit and its tree, not the blob it made. The written
+    // entry is the sha the next edit has to send, so it is read back rather than guessed.
+    const written = (
+      await deps.enroute.listTree(loaded.key, commit.commitId).catch(() => undefined)
+    )?.entries.find((item) => item.path === path);
+
+    return sendJson(
+      c,
+      {
+        content: {
+          name: path.split("/").pop() ?? path,
+          path,
+          sha: written?.objectId ?? null,
+          size: content.length,
+          url: apiUrl(deps, `/repos/${loaded.key}/contents/${path}`),
+          html_url: fileUrl(deps, loaded.key, wanted, path),
+          download_url: htmlUrl(
+            deps,
+            `/${loaded.key}/raw/${wanted}/${path.split("/").map(encodeURIComponent).join("/")}`,
+          ),
+        },
+        commit: {
+          sha: commit.commitId,
+          node_id: nodeId("Commit", commit.commitId),
+          message,
+          url: apiUrl(deps, `/repos/${loaded.key}/git/commits/${commit.commitId}`),
+          html_url: htmlUrl(deps, `/${loaded.key}/commit/${commit.commitId}`),
+          author: { name: author.name, email: author.email, date: iso(deps.now()) },
+          committer: { name: author.name, email: author.email, date: iso(deps.now()) },
+        },
+      },
+      entry ? 200 : 201,
+    );
+  });
 
   api.get("/repos/:owner/:repo/contents", handler);
   api.get("/repos/:owner/:repo/contents/*", handler);

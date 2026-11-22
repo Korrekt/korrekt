@@ -53,6 +53,8 @@ function fakeEnroute(): EnrouteClient {
     [INDEX, new TextEncoder().encode("export {};\n")],
   ]);
 
+  const refs = new Map<string, string>([["refs/heads/main", COMMIT]]);
+
   const commit = {
     id: COMMIT,
     parentIds: [],
@@ -90,11 +92,17 @@ function fakeEnroute(): EnrouteClient {
     },
     async listRefs() {
       return {
-        refs: [{ name: "refs/heads/main", objectId: COMMIT }],
+        refs: [...refs.entries()].map(([name, objectId]) => ({ name, objectId })),
         defaultBranch: "refs/heads/main",
       };
     },
     async updateRefs(_key, updates) {
+      // A created branch is a branch the next call can read: this is what makes a
+      // proposal (branch, then commit on it) work against the fake.
+      for (const update of updates) {
+        if (update.newObjectId) refs.set(update.refname, update.newObjectId);
+        else if (update.oldObjectId) refs.delete(update.refname);
+      }
       return updates.map((update) => ({ refname: update.refname }));
     },
     async isAncestor(_key, ancestor, descendant) {
@@ -272,6 +280,64 @@ describe("REST tier 1", () => {
       headers: { "if-none-match": tag ?? "" },
     });
     expect(cached.status).toBe(304);
+  });
+
+  test("writes a file as one commit, and refuses a stale sha", async () => {
+    const { request } = await fixture();
+
+    const body = {
+      message: "docs: say more",
+      content: Uint8Array.from(new TextEncoder().encode("# widgets\nmore\n")).toBase64(),
+      sha: README,
+    };
+    const written = await request("/api/v3/repos/acme/widgets/contents/README.md", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(written.status).toBe(200);
+    const answer = await json(written);
+    expect(answer.commit.message).toBe("docs: say more");
+    expect(answer.content.path).toBe("README.md");
+    expect(answer.content.sha).toBe(README);
+
+    const stale = await request("/api/v3/repos/acme/widgets/contents/README.md", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...body, sha: "f".repeat(40) }),
+    });
+    expect(stale.status).toBe(409);
+    expect((await json(stale)).message).toContain("changed since it was read");
+  });
+
+  test("a protected branch refuses a direct edit", async () => {
+    const { request, store } = await fixture();
+    await store.repo("acme/widgets").protections.put(
+      {
+        id: "refs/heads/main",
+        pattern: "refs/heads/main",
+        allowDirectPush: false,
+        blockForce: true,
+        blockDelete: true,
+        requiredApprovals: 0,
+        dismissStale: false,
+        requireUpToDate: false,
+        version: 1,
+      },
+      0,
+    );
+
+    const response = await request("/api/v3/repos/acme/widgets/contents/README.md", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        message: "docs: say more",
+        content: Uint8Array.from(new TextEncoder().encode("x\n")).toBase64(),
+        sha: README,
+      }),
+    });
+    expect(response.status).toBe(409);
+    expect((await json(response)).message).toContain("protected");
   });
 
   test("serves branches, refs, trees, commits and compare", async () => {
@@ -768,6 +834,93 @@ describe("repository routes", () => {
     expect(html).toContain('class="console-rail"');
     expect(html).toContain('class="code__line"');
     expect(html).toContain("README.md");
+  });
+
+  test("a ref's history and one commit are console views", async () => {
+    const { app } = await fixture();
+    const cookie = await signedIn(app);
+
+    const history = await (
+      await app.request("/acme/widgets/commits/main", { headers: { cookie } })
+    ).text();
+    expect(history).toMatch(/class="console(?: console--wide)?"/);
+    expect(history).toContain('class="console-rail"');
+    expect(history).toContain('class="crow"');
+    expect(history).toContain("Initial commit");
+
+    const commit = await (
+      await app.request(`/acme/widgets/commit/${COMMIT}`, { headers: { cookie } })
+    ).text();
+    expect(commit).toMatch(/class="console(?: console--wide)?"/);
+    expect(commit).toContain('class="commit-view"');
+    expect(commit).toContain("Files changed");
+  });
+
+  test("the editor commits a file, and proposes on a protected branch", async () => {
+    const { app, store } = await fixture();
+    const cookie = await signedIn(app);
+    const form = (extra: Record<string, string> = {}) =>
+      new URLSearchParams({
+        message: "docs: say more",
+        content: "# widgets\nmore\n",
+        sha: README,
+        ...extra,
+      }).toString();
+
+    const page = await app.request("/acme/widgets/edit/main/README.md", {
+      headers: { cookie },
+    });
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('class="editor__text"');
+    expect(html).toContain("Commit changes");
+
+    const direct = await app.request("/acme/widgets/edit/main/README.md", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: form(),
+      redirect: "manual",
+    });
+    expect(direct.status).toBe(303);
+    expect(direct.headers.get("location")).toBe("/acme/widgets/blob/main/README.md");
+
+    await store.repo("acme/widgets").protections.put(
+      {
+        id: "refs/heads/main",
+        pattern: "refs/heads/main",
+        allowDirectPush: false,
+        blockForce: true,
+        blockDelete: true,
+        requiredApprovals: 0,
+        dismissStale: false,
+        requireUpToDate: false,
+        version: 1,
+      },
+      0,
+    );
+
+    const protectedPage = await (
+      await app.request("/acme/widgets/edit/main/README.md", { headers: { cookie } })
+    ).text();
+    expect(protectedPage).toContain("Propose changes");
+
+    const proposed = await app.request("/acme/widgets/edit/main/README.md", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: form({ mode: "propose" }),
+      redirect: "manual",
+    });
+    expect(proposed.status).toBe(303);
+    expect(proposed.headers.get("location")).toBe(
+      "/acme/widgets/compare/main...edit/octocat-1",
+    );
+    // The proposal is a real branch, readable by the next request.
+    const branches = await json(
+      await app.request("/api/v3/repos/acme/widgets/branches"),
+    );
+    expect(branches.map((branch: { name: string }) => branch.name)).toContain(
+      "edit/octocat-1",
+    );
   });
 
   test("blame stays in the console instead of becoming a page", async () => {
