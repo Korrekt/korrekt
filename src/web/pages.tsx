@@ -2275,10 +2275,17 @@ export function BlobPage(props: {
         <a href={`/${props.repo.full_name}/raw/${props.ref}/${props.path}`}>Raw</a>
       </div>
       {props.markdown ? (
-        <div class="readme">
-          <div class="readme-header">{props.path.split("/").pop()}</div>
-          <Markdown source={props.text} />
-        </div>
+        <section class="card">
+          <div class="card__head">
+            <span class="card__title">{props.path.split("/").pop()}</span>
+          </div>
+          <div class="card__body">
+            <div class="prose">
+              {/* A README's own h1 would outrank the page that contains it (0065). */}
+              <Markdown source={props.text} demote />
+            </div>
+          </div>
+        </section>
       ) : (
         <div class="code-view">
           <table role="presentation">
