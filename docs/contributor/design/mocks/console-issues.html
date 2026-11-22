@@ -394,7 +394,7 @@
           '<a class="crow" href="#" data-i="' +
           i +
           '"' +
-          (i === 0 ? ' aria-current="page"' : "") +
+          (i === 0 ? ' aria-current="true"' : "") +
           ">" +
           '<span class="state state--open state__icon" data-icon="open" data-icon-size="18"></span>' +
           '<span class="num">#' +
@@ -424,7 +424,7 @@
         var it = ISSUES[i];
         document.querySelectorAll(".crow").forEach(function (r) {
           r.removeAttribute("aria-current");
-          if (Number(r.dataset.i) === i) r.setAttribute("aria-current", "page");
+          if (Number(r.dataset.i) === i) r.setAttribute("aria-current", "true");
         });
         document.getElementById("d-num").textContent = "#" + it.n;
         document.getElementById("d-title").textContent = it.title;
@@ -459,7 +459,7 @@
 
       // keyboard: up/down move the selection without leaving the list
       document.addEventListener("keydown", function (e) {
-        var cur = document.querySelector('.crow[aria-current="page"]');
+        var cur = document.querySelector('.crow[aria-current="true"]');
         if (!cur) return;
         var i = Number(cur.dataset.i);
         if (e.key === "ArrowDown" && i < ISSUES.length - 1) {

@@ -67,20 +67,17 @@ that has drifted.
 
 ## Gaps that matter most
 
-1. **Resizable rails** — specified, not built. Rails collapse by breakpoint today.
-2. **Per-pane states** — the console has empty states; loading and error are still page-level.
-3. **The unread dot** — `icon-btn__dot` exists in the framework and the mock header shows it,
+1. **Per-pane states** — the console has empty states; loading and error are still page-level.
+2. **The unread dot** — `icon-btn__dot` exists in the framework and the mock header shows it,
    but the shell has no unread count: wiring it means fetching one in middleware (like the
    avatar hash) or a decision to leave it off. Not added by guesswork.
-4. **`btn--danger`** — the product uses it for destructive row actions, but the framework has
+3. **`btn--danger`** — the product uses it for destructive row actions, but the framework has
    no danger button: colour is for state, and destructive actions are separated by *place*
    (their own card) instead. Row-level deletes therefore read as ordinary buttons.
-5. **Diff panes** — `.diff-view`/`.diff-file` are still the product's. The framework has
+4. **Diff panes** — `.diff-view`/`.diff-file` are still the product's. The framework has
    `diffline`/`diffline--add`/`diffline--del` and `diffhead`; moving to them means parsing
    the unified patch into lines, which is a change to what a reader sees, not a restyle, so
    it needs its own pass and its own tests.
-6. **One adapter left** — the identity providers list still uses `.simple-list`, whose rules
-   now match `.list__row` exactly. It draws correctly; the markup is what has not moved.
 
 ## Next step
 

@@ -495,6 +495,13 @@ svg {
 
 /* ---------- rail ---------- */
 
+/* A rail is a fixed column: 248px on `.desk`, 240px on `.desk--filters` (README, Desk). Grid
+   items default to `min-width: auto`, so one long label would widen the column and take the
+   measure from the content; the rail keeps its width and wraps inside it instead. */
+.rail {
+  min-width: 0;
+}
+
 .rail__title {
   font-size: 13px;
   font-weight: 700;
@@ -1233,9 +1240,15 @@ svg {
   padding: 0 var(--s2);
   border-radius: 999px;
   font: 600 13.5px/1 var(--font);
-  background: var(--surface-2);
-  color: var(--ink-2);
+  /* A repository's label carries its own colour from the API, so it cannot be one of the
+     five presets: the product sets these two properties from the label's colour. The wash
+     has to stay a tint and the ink has to clear 4.5:1 — deriving both is the product's job,
+     because only it knows the hue. Without them a label is a plain grey one. */
+  background: var(--lbl-wash, var(--surface-2));
+  color: var(--lbl-color, var(--ink-2));
 }
+/* The presets come after `.lbl` and set `background`/`color` outright, so a preset always
+   wins over a `--lbl-wash`/`--lbl-color` pair, even one set inline. */
 .lbl--bug {
   background: var(--fail-wash);
   color: var(--fail);
@@ -1930,9 +1943,23 @@ svg {
   background: var(--surface-2);
   text-decoration: none;
 }
+/* README, Accessibility: the current row of a console uses `aria-current="true"` — a row is
+   a selection, not a location, so `page` would claim a navigation that is not happening.
+   `page` is still accepted because rows are links and a router may mark the route's row;
+   both values draw the same row, so a row is never silently unselected. */
+.crow[aria-current="true"],
 .crow[aria-current="page"] {
   background: var(--brand-wash);
   box-shadow: inset 2px 0 0 var(--brand);
+}
+/* A record can carry more labels than the column has room for. The row is 36px and must
+   not grow, so the cluster stays on one line and clips instead of wrapping. */
+.crow-labels {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  overflow: hidden;
 }
 .crow .num {
   font-family: var(--mono);

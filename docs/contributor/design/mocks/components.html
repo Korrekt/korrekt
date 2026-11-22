@@ -542,10 +542,20 @@
             <span class="lbl lbl--docs">docs</span>
             <span class="lbl lbl--design">design</span>
             <span class="lbl lbl--good">good first issue</span>
+            <span class="lbl" style="--lbl-color: var(--shut); --lbl-wash: var(--shut-wash)"
+              >release blocker</span
+            >
+            <span class="lbl" style="--lbl-color: var(--info)">needs triage</span>
           </div>
           <p>
             A badge is a word, never a number alone: a red 401 with no word is a
             puzzle.
+          </p>
+          <p>
+            The five presets are the framework's own. A repository's labels carry their
+            colour from the API, so they set <span class="mono">--lbl-color</span> and
+            <span class="mono">--lbl-wash</span> instead of taking a preset; with only
+            the ink set, the wash is the plain grey surface and the label still reads.
           </p>
         </div>
 
