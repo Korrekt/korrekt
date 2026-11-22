@@ -1574,36 +1574,3 @@ main h2 {
   gap: var(--s2);
   margin: var(--s2) 0;
 }
-
-/* ---------- page vs console: one address, two renderings ---------- */
-
-[data-view-panel="console"] {
-  display: none;
-}
-html[data-view="console"] [data-view-panel="page"] {
-  display: none;
-}
-html[data-view="console"] [data-view-panel="console"] {
-  display: block;
-}
-/* Only pages that actually have a console rendering lose their column and footer. */
-html[data-view="console"] main.page:has([data-view-panel="console"]) {
-  max-width: none;
-  margin: 0;
-  padding: 0;
-}
-html[data-view="console"] body:has([data-view-panel="console"]) .foot {
-  display: none;
-}
-/* The boot script sets data-view before paint; keep the switch's face correct even
-   before the body script has updated aria-current. */
-html[data-view="console"] .view-switch [data-view-choice="page"] {
-  background: none;
-  color: var(--muted);
-  font-weight: 600;
-}
-html[data-view="console"] .view-switch [data-view-choice="console"] {
-  background: var(--primary);
-  color: var(--primary-ink);
-  font-weight: 700;
-}

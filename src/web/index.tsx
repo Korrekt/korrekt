@@ -63,7 +63,6 @@ import {
   NotificationSettingsPage,
   AppearancePage,
   BlamePage,
-  BlobPage,
   CommitPage,
   CommitsPage,
   DevicePage,
@@ -77,7 +76,6 @@ import {
   type TeamSummary,
   HookDeliveriesPage,
   IssueEditPage,
-  IssueListPage,
   IssuePage,
   LabelsPage,
   LoginPage,
@@ -97,7 +95,6 @@ import {
   NotificationsPage,
   ProfilePage,
   ReleasesPage,
-  PullListPage,
   PullPage,
   PullFilesPage,
   RepoPage,
@@ -117,7 +114,6 @@ import {
   SearchPage,
   TokensPage,
   TreePage,
-  ViewPanels,
   type IssueSummary,
   type MirrorSummary,
   type WebhookDeliverySummary,
@@ -448,6 +444,9 @@ function errorCopy(input: {
       return { status: input.status, message: detail || "Not found." };
   }
 }
+
+/** How many rows a console list reveals before it asks to load more. */
+const LIST_PAGE_SIZE = 10;
 
 export function createWeb(deps: WebDeps): Hono {
   const web = new Hono();
@@ -902,9 +901,23 @@ export function createWeb(deps: WebDeps): Hono {
    */
   function selfUrl(c: WebContext): string {
     const url = new URL(c.req.url);
-    if (url.searchParams.get("view") === "console" || url.searchParams.get("view") === "page") {
-      url.searchParams.delete("view");
-    }
+    return `${url.pathname}${url.search}`;
+  }
+
+  /** The visible slice: a `limit` in the address, bounded so one link cannot ask for all. */
+  function listLimit(c: WebContext, total: number): number {
+    const requested = Number(c.req.query("limit"));
+    const limit =
+      Number.isFinite(requested) && requested > 0
+        ? Math.min(Math.floor(requested), 100)
+        : LIST_PAGE_SIZE;
+    return Math.min(limit, total);
+  }
+
+  function loadMoreHref(c: WebContext, limit: number, total: number): string | undefined {
+    if (limit >= total) return undefined;
+    const url = new URL(c.req.url);
+    url.searchParams.set("limit", String(Math.min(limit + LIST_PAGE_SIZE, total)));
     return `${url.pathname}${url.search}`;
   }
 
@@ -4385,7 +4398,9 @@ export function createWeb(deps: WebDeps): Hono {
       milestone: c.req.query("milestone")?.trim() || undefined,
       sort: c.req.query("sort")?.trim() || undefined,
     };
-    const query = new URLSearchParams({ state, per_page: "100" });
+    // The console counts both states in its rail, so read the whole set and split it
+    // here. A `state=` query would make the closed count a confident zero.
+    const query = new URLSearchParams({ state: "all", per_page: "100" });
     if (filters.label) query.set("labels", filters.label);
     if (filters.assignee) query.set("assignee", filters.assignee);
     if (filters.creator) query.set("creator", filters.creator);
@@ -4393,20 +4408,24 @@ export function createWeb(deps: WebDeps): Hono {
     if (filters.sort) query.set("sort", filters.sort);
 
     // A 4xx keeps its old meaning here: an optional list the caller may not see is an
-    // empty list. Only a 5xx means nothing was learned, and both views say so.
+    // empty list. Only a 5xx means nothing was learned, and the console says so.
     const issuesAnswer = await apiAnswer<IssueSummaryJson[]>(
       c,
       `/repos/${key}/issues?${query.toString()}`,
     );
-    const issues = issuesAnswer.ok ? issuesAnswer.data : [];
+    const allIssues = issuesAnswer.ok ? issuesAnswer.data : [];
+    const issues = allIssues.filter((issue) => issue.state === state);
+    const counts = {
+      open: allIssues.filter((issue) => issue.state === "open").length,
+      closed: allIssues.filter((issue) => issue.state === "closed").length,
+    };
     const recordsFailure =
       !issuesAnswer.ok && issuesAnswer.status >= 500
         ? { message: issuesAnswer.message }
         : undefined;
 
     const canWrite = repo.permissions?.push === true;
-    // Selection is still a query parameter: it names which record the console shows, not
-    // how the page is drawn. The view mode itself lives in localStorage.
+    // Selection names which record the console shows, not how the page is drawn.
     const wanted = Number(c.req.query("selected"));
     const number = Number.isFinite(wanted) && wanted > 0 ? wanted : issues[0]?.number;
     let selected: (IssueSummary & { body?: string }) | null =
@@ -4421,44 +4440,25 @@ export function createWeb(deps: WebDeps): Hono {
       else if (answer.status >= 500) recordFailure = { message: answer.message };
     }
 
-    const labels =
-      (await apiJson<Array<{ name: string }>>(c, `/repos/${key}/labels?per_page=100`)) ?? [];
-    const milestones =
-      (await apiJson<Array<{ number: number; title: string }>>(
-        c,
-        `/repos/${key}/milestones?state=all&per_page=100`,
-      )) ?? [];
+    const limit = listLimit(c, issues.length);
 
     return c.render(
-      <ViewPanels
-        page={
-          <IssueListPage
-            repo={repo}
-            issues={issues}
-            state={state}
-            filters={filters}
-            labels={labels}
-            milestones={milestones}
-            canWrite={canWrite}
-            recordsFailure={recordsFailure}
-          />
-        }
-        console={
-          <IssueConsolePage
-            repo={repo}
-            issues={issues}
-            state={state}
-            label={filters.label}
-            assignee={filters.assignee}
-            selected={selected}
-            canWrite={canWrite}
-            href={selfUrl(c)}
-            recordsFailure={recordsFailure}
-            recordFailure={recordFailure}
-          />
-        }
+      <IssueConsolePage
+        repo={repo}
+        issues={issues}
+        state={state}
+        label={filters.label}
+        assignee={filters.assignee}
+        selected={selected}
+        counts={counts}
+        limit={limit}
+        moreHref={loadMoreHref(c, limit, issues.length)}
+        canWrite={canWrite}
+        href={selfUrl(c)}
+        recordsFailure={recordsFailure}
+        recordFailure={recordFailure}
       />,
-      { title: "Issues", viewer: login ? { login } : null },
+      { title: "Issues", viewer: login ? { login } : null, console: true },
     );
   });
 
@@ -4852,6 +4852,7 @@ export function createWeb(deps: WebDeps): Hono {
     if (!repo) return c.notFound();
 
     const state = c.req.query("state") === "closed" ? "closed" : "open";
+    // Read both states: the rail and the tabs count them side by side.
     const pullsAnswer = await apiAnswer<
       Array<{
         number: number;
@@ -4864,8 +4865,15 @@ export function createWeb(deps: WebDeps): Hono {
         created_at: string;
         updated_at: string;
       }>
-    >(c, `/repos/${key}/pulls?state=${state}&per_page=100`);
-    const pulls = pullsAnswer.ok ? pullsAnswer.data : [];
+    >(c, `/repos/${key}/pulls?state=all&per_page=100`);
+    const allPulls = pullsAnswer.ok ? pullsAnswer.data : [];
+    const pulls = allPulls.filter((pull) =>
+      state === "closed" ? pull.state !== "open" : pull.state === "open",
+    );
+    const counts = {
+      open: allPulls.filter((pull) => pull.state === "open").length,
+      closed: allPulls.filter((pull) => pull.state !== "open").length,
+    };
     const recordsFailure =
       !pullsAnswer.ok && pullsAnswer.status >= 500
         ? { message: pullsAnswer.message }
@@ -4904,30 +4912,24 @@ export function createWeb(deps: WebDeps): Hono {
       // A 4xx from the detail read keeps the row from the list, as it always did.
     }
 
+    const limit = listLimit(c, pulls.length);
+
     return c.render(
-      <ViewPanels
-        page={
-          <PullListPage
-            repo={repo}
-            pulls={pulls}
-            state={state}
-            recordsFailure={recordsFailure}
-          />
-        }
-        console={
-          <PullConsolePage
-            repo={repo}
-            pulls={pulls}
-            state={state}
-            selected={selected}
-            href={selfUrl(c)}
-            recordsFailure={recordsFailure}
-            recordFailure={recordFailure}
-            filesFailure={filesFailure}
-          />
-        }
+      <PullConsolePage
+        repo={repo}
+        pulls={pulls}
+        state={state}
+        selected={selected}
+        counts={counts}
+        limit={limit}
+        moreHref={loadMoreHref(c, limit, pulls.length)}
+        canWrite={repo.permissions?.push === true}
+        href={selfUrl(c)}
+        recordsFailure={recordsFailure}
+        recordFailure={recordFailure}
+        filesFailure={filesFailure}
       />,
-      { title: "Pull requests", viewer: login ? { login } : null },
+      { title: "Pull requests", viewer: login ? { login } : null, console: true },
     );
   });
 
@@ -6305,37 +6307,24 @@ export function createWeb(deps: WebDeps): Hono {
         : undefined;
     const blame = blameAnswer.ok ? (blameAnswer.data.ranges ?? []) : [];
     return c.render(
-      <ViewPanels
-        page={
-          <BlobPage
-            repo={repo}
-            ref={ref}
-            path={contents.path}
-            text={text}
-            markdown={/\.(md|markdown)$/i.test(contents.path)}
-          />
-        }
-        console={
-          <BlobConsolePage
-            repo={repo}
-            ref={ref}
-            path={contents.path}
-            text={text}
-            entries={tree
-              .filter((entry) => entry.path !== contents.path)
-              .map((entry) => ({
-                name: entry.name,
-                path: entry.path,
-                type: entry.type === "dir" ? "dir" : "file",
-              }))}
-            blame={blame}
-            href={selfUrl(c)}
-            treeFailure={treeFailure}
-            blameFailure={blameFailure}
-          />
-        }
+      <BlobConsolePage
+        repo={repo}
+        ref={ref}
+        path={contents.path}
+        text={text}
+        entries={tree
+          .filter((entry) => entry.path !== contents.path)
+          .map((entry) => ({
+            name: entry.name,
+            path: entry.path,
+            type: entry.type === "dir" ? "dir" : "file",
+          }))}
+        blame={blame}
+        href={selfUrl(c)}
+        treeFailure={treeFailure}
+        blameFailure={blameFailure}
       />,
-      { title: `${repo.full_name}/${contents.path}`, viewer: login ? { login } : null },
+      { title: `${repo.full_name}/${contents.path}`, viewer: login ? { login } : null, console: true },
     );
   };
 

@@ -533,7 +533,7 @@ describe("repository routes", () => {
     expect(chosen.headers.get("location")).toBe("/acme/widgets/compare/main...feature");
   });
 
-  test("pull requests and issues share one list design, not two", async () => {
+  test("pull requests and issues share one console list design", async () => {
     const { app, store } = await fixture();
     const cookie = await signedIn(app);
 
@@ -568,15 +568,14 @@ describe("repository routes", () => {
       await app.request("/acme/widgets/issues", { headers: { cookie } })
     ).text();
 
-    // Both lists are the framework's card of rows (0065): one list design, not two.
-    expect(pulls).toContain('class="list__row"');
-    expect(issues).toContain('class="list__row"');
-    expect(pulls).not.toContain('class="issue-board"');
-    expect(issues).not.toContain('class="issue-board"');
-    expect(pulls).not.toContain('class="issue-list"');
+    // Both lists are the framework's console rows: one list design, not two.
+    expect(pulls).toContain('class="crow"');
+    expect(issues).toContain('class="crow"');
+    expect(pulls).not.toContain('class="list__row"');
+    expect(issues).not.toContain('class="list__row"');
     // Both link the record, and both name the branch pair, which is the one thing a pull
     // row carries that an issue row cannot.
-    expect(pulls).toContain('href="/acme/widgets/pull/1"');
+    expect(pulls).toContain('href="/acme/widgets/pulls?selected=1"');
     expect(pulls).toContain("<code>feature</code> into <code>main</code>");
   });
 
@@ -617,12 +616,53 @@ describe("repository routes", () => {
     expect(page).toMatch(/class="crow"[^>]*aria-current="true"/);
     // The right pane is the record itself, not a preview of the list.
     expect(page).toContain("It broke.");
-    // The page view offers the switch back.
-    const list = await (
+    // Console is the only rendering: the page/view switch must not come back.
+    expect(page).not.toContain('data-view-choice="console"');
+    expect(page).not.toContain("?view=console");
+  });
+
+  test("the console counts both states and reveals rows in pages", async () => {
+    const { app, request } = await fixture();
+    const base = "/api/v3/repos/acme/widgets";
+
+    for (let index = 1; index <= 12; index += 1) {
+      await request(`${base}/issues`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: `Issue ${index}` }),
+      });
+    }
+    await request(`${base}/issues/12`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state: "closed" }),
+    });
+
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        login: "octocat",
+        sub: "user-1",
+        groups: "korrekt:acme:write",
+      }).toString(),
+      redirect: "manual",
+    });
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+    const first = await (
       await app.request("/acme/widgets/issues", { headers: { cookie } })
     ).text();
-    expect(list).toContain('data-view-choice="console"');
-    expect(list).not.toContain("?view=console");
+    expect(first).toContain("Showing 10 of 11 open issues");
+    expect(first).toContain("Load more");
+    // The closed row is not in the open list, but the rail still counts it.
+    expect(first).toMatch(/Closed[\s\S]*?<span class="n">1<\/span>/);
+
+    const all = await (
+      await app.request("/acme/widgets/issues?limit=20", { headers: { cookie } })
+    ).text();
+    expect(all).toContain("Showing 11 of 11 open issues");
+    expect(all).not.toContain("Load more");
   });
 
   test("the pull request console renders without a selection", async () => {

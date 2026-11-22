@@ -204,8 +204,8 @@ describe("a console pane fails on its own", () => {
     expect(page).toContain('class="crow"');
     expect(page).not.toContain("The records could not be read.");
     expect(page).not.toContain("The filters could not be counted.");
-    // The status bar still counts, because the count was read.
-    expect(page).toContain("1 open · 0 closed");
+    // The status bar still counts, because the list was read.
+    expect(page).toContain("Showing 1 of 1 open issues");
   });
 });
 

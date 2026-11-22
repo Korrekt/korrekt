@@ -6,7 +6,6 @@ import {
   Empty,
   Markdown,
   RelativeTime,
-  ViewSwitch,
   labelStyle,
   type IssueSummary,
   type RepoSummary,
@@ -60,17 +59,6 @@ export function ConsoleShell(props: ConsoleShellProps) {
       </footer>
     </div>
   );
-}
-
-/** Open/closed counts for the rail and the tabs, computed once from the rows on screen. */
-function tally<T extends { state: string }>(rows: T[]) {
-  let open = 0;
-  let closed = 0;
-  for (const row of rows) {
-    if (row.state === "open") open += 1;
-    else closed += 1;
-  }
-  return { open, closed };
 }
 
 function countBy<T>(rows: T[], key: (row: T) => string | undefined | null) {
@@ -147,6 +135,9 @@ export function IssueConsolePage(props: {
   label?: string;
   assignee?: string;
   selected: (IssueSummary & { body?: string }) | null;
+  counts: { open: number; closed: number };
+  limit: number;
+  moreHref?: string;
   canWrite?: boolean;
   /** This page's own address, so a failed pane retries exactly the read that failed. */
   href: string;
@@ -156,7 +147,8 @@ export function IssueConsolePage(props: {
   recordFailure?: PaneFailure;
 }) {
   const base = `/${props.repo.full_name}`;
-  const counts = tally(props.issues);
+  const counts = props.counts;
+  const visible = props.issues.slice(0, props.limit);
   const labels = tallyLabels(props.issues);
   const people = countBy(props.issues, (issue) => issue.user?.login);
   const selected = props.selected;
@@ -249,10 +241,16 @@ export function IssueConsolePage(props: {
       }
       bar={
         <>
-          <h1>Issues</h1>
+          <h1>
+            Issues
+            {props.recordsFailure ? null : (
+              <span class="muted num">
+                {props.state === "closed" ? counts.closed : counts.open}
+              </span>
+            )}
+          </h1>
           <span class="muted">{props.repo.full_name}</span>
           <div class="cluster">
-            <ViewSwitch />
             {props.canWrite ? (
               <a class="btn btn--sm btn--primary" href={`${base}/issues/new`}>
                 New issue
@@ -291,7 +289,7 @@ export function IssueConsolePage(props: {
         ) : props.issues.length === 0 ? (
           <Empty>No issues match this view.</Empty>
         ) : (
-          props.issues.map((issue) => {
+          visible.map((issue) => {
             const active = selected?.number === issue.number;
             const glyph = stateGlyph(issue.state);
             return (
@@ -426,7 +424,7 @@ export function IssueConsolePage(props: {
             <span>the counts could not be read</span>
           ) : (
             <span>
-              {counts.open} open · {counts.closed} closed
+              Showing {visible.length} of {props.issues.length} {props.state} issues
             </span>
           )}
           <span class="sep">|</span>
@@ -437,7 +435,13 @@ export function IssueConsolePage(props: {
           </span>
           {props.recordsFailure ? null : (
             <div class="cluster">
-              <span>click a row to preview</span>
+              {props.moreHref ? (
+                <a class="more" href={props.moreHref}>
+                  Load more
+                </a>
+              ) : (
+                <span>click a row to preview</span>
+              )}
             </div>
           )}
         </>
@@ -472,6 +476,10 @@ export function PullConsolePage(props: {
   pulls: PullRow[];
   state: string;
   selected: PullRow | null;
+  counts: { open: number; closed: number };
+  limit: number;
+  moreHref?: string;
+  canWrite?: boolean;
   /** This page's own address, so a failed pane retries exactly the read that failed. */
   href: string;
   /** The list read answered 5xx; the rail's tallies and the list itself say so. */
@@ -482,7 +490,8 @@ export function PullConsolePage(props: {
   filesFailure?: PaneFailure;
 }) {
   const base = `/${props.repo.full_name}`;
-  const counts = tally(props.pulls);
+  const counts = props.counts;
+  const visible = props.pulls.slice(0, props.limit);
   const authors = countBy(props.pulls, (pull) => pull.user?.login);
   const selected = props.selected;
 
@@ -547,10 +556,21 @@ export function PullConsolePage(props: {
       }
       bar={
         <>
-          <h1>Pull requests</h1>
+          <h1>
+            Pull requests
+            {props.recordsFailure ? null : (
+              <span class="muted num">
+                {props.state === "closed" ? counts.closed : counts.open}
+              </span>
+            )}
+          </h1>
           <span class="muted">{props.repo.full_name}</span>
           <div class="cluster">
-            <ViewSwitch />
+            {props.canWrite ? (
+              <a class="btn btn--sm btn--primary" href={`${base}/pulls/new`}>
+                New pull request
+              </a>
+            ) : null}
           </div>
         </>
       }
@@ -584,7 +604,7 @@ export function PullConsolePage(props: {
         ) : props.pulls.length === 0 ? (
           <Empty>No pull requests match this view.</Empty>
         ) : (
-          props.pulls.map((pull) => {
+          visible.map((pull) => {
             const active = selected?.number === pull.number;
             const glyph = stateGlyph(pull.state);
             return (
@@ -696,14 +716,20 @@ export function PullConsolePage(props: {
             <span>the counts could not be read</span>
           ) : (
             <span>
-              {counts.open} open · {counts.closed} closed
+              Showing {visible.length} of {props.pulls.length} {props.state} pull requests
             </span>
           )}
           <span class="sep">|</span>
           <span>{props.repo.full_name}</span>
           {props.recordsFailure ? null : (
             <div class="cluster">
-              <span>click a row to preview</span>
+              {props.moreHref ? (
+                <a class="more" href={props.moreHref}>
+                  Load more
+                </a>
+              ) : (
+                <span>click a row to preview</span>
+              )}
             </div>
           )}
         </>
@@ -824,7 +850,6 @@ export function BlobConsolePage(props: {
           </h1>
           <span class="muted">on {props.ref}</span>
           <div class="cluster">
-            <ViewSwitch />
             <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${props.path}`}>
               Raw
             </a>
