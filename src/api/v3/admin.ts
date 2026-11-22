@@ -12,6 +12,7 @@ import {
   accessOf,
   apiUrl,
   auditRequest,
+  putWithAudit,
   isAdmin,
   iso,
   ownerOf,
@@ -636,7 +637,12 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (await deps.store.revocations.has(jti)) {
       return c.json({ message: "That token is already revoked." }, 409);
     }
-    await deps.store.revocations.put(
+    // Revocation and its record in one write (0038). A revocation nobody can attribute
+    // is the case the audit log exists for.
+    await putWithAudit(
+      c,
+      deps,
+      deps.store.revocations,
       {
         id: jti,
         sub: typeof body.sub === "string" ? body.sub : "",
@@ -646,13 +652,13 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         version: 1,
       },
       0,
+      {
+        action: "admin.revoke",
+        claims: c.get("claims"),
+        target: jti,
+        detail: { subject: typeof body.sub === "string" ? body.sub : "" },
+      },
     );
-    await auditRequest(c, deps, {
-      action: "admin.revoke",
-      claims: c.get("claims"),
-      target: jti,
-      detail: { subject: typeof body.sub === "string" ? body.sub : "" },
-    });
     return sendJson(c, { jti, revoked: true }, 201);
   });
 

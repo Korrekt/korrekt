@@ -7,6 +7,8 @@ import {
   apiError,
   UPSTREAM_UNAVAILABLE,
   auditRequest,
+  deleteWithAudit,
+  putWithAudit,
   canRead,
   canWrite,
   forbidden,
@@ -156,7 +158,16 @@ async function createRepository(
       updatedAt: now,
       version: existing.version + 1,
     };
-    await deps.store.repositories.put(meta, existing.version);
+    // The repository row and the record of who created or changed it are one write
+    // (0038): a repository that exists with no record of its creation is exactly the
+    // state an audit log exists to make impossible.
+    await putWithAudit(c, deps, deps.store.repositories, meta, existing.version, {
+      action: "repo.update",
+      claims,
+      scope: key,
+      target: key,
+      detail: { private: meta.private, default_branch: meta.defaultBranch },
+    });
   } else {
     meta = newRepositoryMeta({
       key,
@@ -166,7 +177,13 @@ async function createRepository(
       description: string(body.description) ?? "",
       private: boolean(body.private, true),
     });
-    await deps.store.repositories.put(meta, 0);
+    await putWithAudit(c, deps, deps.store.repositories, meta, 0, {
+      action: "repo.create",
+      claims,
+      scope: key,
+      target: key,
+      detail: { private: meta.private, default_branch: meta.defaultBranch },
+    });
   }
 
   // The first protection rule every repository gets: the trunk can be moved
@@ -203,13 +220,6 @@ async function createRepository(
     event: "repository",
     action: existing ? "edited" : "created",
     actor,
-  });
-  await auditRequest(c, deps, {
-    action: existing ? "repo.update" : "repo.create",
-    claims,
-    scope: key,
-    target: key,
-    detail: { private: meta.private, default_branch: meta.defaultBranch },
   });
   return sendJson(c, await repositoryJson(deps, meta, repo, claims), 201);
 }
@@ -362,7 +372,11 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     }
 
     const stored = await deps.store.repositories.has(loaded.key);
-    await deps.store.repositories.put(
+    // The change and its record in one transaction (0038).
+    await putWithAudit(
+      c,
+      deps,
+      deps.store.repositories,
       {
         ...loaded.meta,
         topics,
@@ -370,15 +384,14 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
         version: loaded.meta.version + 1,
       },
       stored ? loaded.meta.version : 0,
+      {
+        action: "repo.update",
+        claims: loaded.claims,
+        scope: loaded.key,
+        target: loaded.key,
+        detail: { topics: topics.length },
+      },
     );
-
-    await auditRequest(c, deps, {
-      action: "repo.update",
-      claims: loaded.claims,
-      scope: loaded.key,
-      target: loaded.key,
-      detail: { topics: topics.length },
-    });
     return sendJson(c, { names: topics });
   });
 
@@ -630,7 +643,15 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     });
     await deps.enroute.deleteRepository(loaded.key);
     if (await deps.store.repositories.has(loaded.key)) {
-      await deps.store.repositories.delete(loaded.key, loaded.meta.version);
+      // The record leaves with its own deletion in one write (0038), so a repository
+      // cannot disappear without the log saying who removed it.
+      await deleteWithAudit(c, deps, deps.store.repositories, loaded.key, loaded.meta.version, {
+        action: "repo.delete",
+        claims: loaded.claims,
+        scope: loaded.key,
+        target: loaded.key,
+        detail: { private: loaded.meta.private },
+      });
     }
     // Only after the record is gone: a directory removed while its meta still names the
     // repository would leave a repository that half exists, and the projection would
@@ -643,13 +664,6 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       log.warn("could not remove repository directory", { repo: loaded.key, error });
     }
     deps.registry.noteDeleted(loaded.key);
-    await auditRequest(c, deps, {
-      action: "repo.delete",
-      claims: loaded.claims,
-      scope: loaded.key,
-      target: loaded.key,
-      detail: { private: loaded.meta.private },
-    });
 
     return c.body(null, 204);
   });

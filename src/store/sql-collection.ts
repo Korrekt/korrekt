@@ -176,6 +176,21 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
     return ((await this.#row(id))?.version ?? 0) + 1;
   }
 
+  /** Removing a record's search rows, without re-reading the record. */
+  #removeSearchStatements(id: string): SqlStatement[] {
+    if (!this.#search) return [];
+    const key: SqlParams = [this.#kind, this.#scope, id];
+    return [
+      {
+        sql: `INSERT INTO search_fts (search_fts, rowid, title, body)
+              SELECT 'delete', rowid, title, body FROM search
+               WHERE kind = ? AND scope = ? AND id = ?`,
+        params: key,
+      },
+      { sql: "DELETE FROM search WHERE kind = ? AND scope = ? AND id = ?", params: key },
+    ];
+  }
+
   /** Statements that keep `search` and `search_fts` in step with one record. */
   #searchStatements(record: T): SqlStatement[] {
     if (!this.#search) return [];
@@ -215,7 +230,12 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
     ];
   }
 
-  async put(record: T, expectedVersion?: number): Promise<T> {
+  /**
+   * The statements a put needs, after the checks that decide whether it may happen.
+   * Extracted so `putWith` can add statements to the same batch: the audit record and
+   * the change must land together or neither (0038).
+   */
+  async #preparePut(record: T, expectedVersion?: number): Promise<SqlStatement[]> {
     const current = await this.#row(record.id);
 
     if (expectedVersion !== undefined) {
@@ -269,13 +289,24 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
           },
         ];
     statements.push(...this.#searchStatements(record));
+    return statements;
+  }
 
-    let results;
-    try {
-      results = await this.#driver.batch(statements);
-    } catch (failure) {
-      throw conflict(failure, record.id);
-    }
+  async put(record: T, expectedVersion?: number): Promise<T> {
+    return this.putWith(record, expectedVersion, []);
+  }
+
+  /**
+   * A put and any additional statements in one transaction: rqlite runs a request's
+   * statements atomically, so the record and its audit row cannot disagree.
+   */
+  async putWith(
+    record: T,
+    expectedVersion: number | undefined,
+    extra: SqlStatement[],
+  ): Promise<T> {
+    const statements = await this.#preparePut(record, expectedVersion);
+    const results = await this.#batch([...statements, ...extra], record.id);
 
     // A lost compare-and-set changes no row; treating that as success would hide a
     // concurrent write, which is exactly what 0038 forbids.
@@ -285,7 +316,15 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
     return record;
   }
 
-  async delete(id: string, expectedVersion?: number): Promise<void> {
+  async #batch(statements: SqlStatement[], id: string) {
+    try {
+      return await this.#driver.batch(statements);
+    } catch (failure) {
+      throw conflict(failure, id);
+    }
+  }
+
+  async #prepareDelete(id: string, expectedVersion?: number): Promise<SqlStatement[]> {
     const current = await this.#row(id);
     if (!current) throw new NotFoundError(`${id} does not exist`);
 
@@ -295,34 +334,33 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
       );
     }
 
-    const statements: SqlStatement[] = [
+    return [
       {
         sql: `DELETE FROM records
                WHERE kind = ? AND scope = ? AND id = ? AND version = ?`,
         params: [this.#kind, this.#scope, id, current.version],
       },
+      ...this.#removeSearchStatements(id),
     ];
-    if (this.#search) {
-      const key: SqlParams = [this.#kind, this.#scope, id];
-      statements.push(
-        {
-          sql: `INSERT INTO search_fts (search_fts, rowid, title, body)
-                SELECT 'delete', rowid, title, body FROM search
-                 WHERE kind = ? AND scope = ? AND id = ?`,
-          params: key,
-        },
-        {
-          sql: "DELETE FROM search WHERE kind = ? AND scope = ? AND id = ?",
-          params: key,
-        },
-      );
-    }
+  }
 
-    const results = await this.#driver.batch(statements);
+  async delete(id: string, expectedVersion?: number): Promise<void> {
+    return this.deleteWith(id, expectedVersion, []);
+  }
+
+  /** A delete and any additional statements in one transaction (0038). */
+  async deleteWith(
+    id: string,
+    expectedVersion: number | undefined,
+    extra: SqlStatement[],
+  ): Promise<void> {
+    const statements = await this.#prepareDelete(id, expectedVersion);
+    const results = await this.#batch([...statements, ...extra], id);
     if (results[0]?.changes !== 1) {
-      throw new ConflictError(`${id} changed while it was being deleted`);
+      throw new ConflictError(`${id} was not deleted; a concurrent writer may have won`);
     }
   }
+
 }
 
 interface AuditRow {
@@ -365,11 +403,6 @@ function auditRecord(row: AuditRow): AuditRecord {
   };
 }
 
-/**
- * The audit log is append-only (0038). `put` inserts and never updates, `delete` is
- * refused, and `append` is the dedicated path a mutation uses so no caller can be
- * tempted to rewrite evidence.
- */
 export class SqlAuditCollection implements AsyncCollection<AuditRecord> {
   readonly #driver: SqlDriver;
 

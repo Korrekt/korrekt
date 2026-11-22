@@ -4,13 +4,14 @@ import { approvalStoreFor, type ApprovalRuleStore } from "../../policy/approval-
 import type { ProtectionRecord } from "../../store/types";
 import {
   apiUrl,
-  auditRequest,
+  deleteWithAudit,
   loadRepo,
   sendJson,
   unprocessable,
   type ApiDeps,
   type ApiEnv,
   type ApiContext,
+  putWithAudit,
 } from "./helpers";
 
 async function readJson(c: ApiContext): Promise<Record<string, any> | undefined> {
@@ -244,8 +245,9 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     }
     rule.id = pattern;
     rule.pattern = pattern;
-    await repo.protections.put(rule, existing?.version ?? 0);
-    await auditRequest(c, deps, {
+    // One transaction (0038): a protection change that cannot be recorded does not
+    // happen, because a rule nobody can explain later is worse than a refused request.
+    await putWithAudit(c, deps, repo.protections, rule, existing?.version ?? 0, {
       action: "protection.update",
       claims: loaded.claims,
       scope: loaded.key,
@@ -269,13 +271,14 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     const pattern = `refs/heads/${branch}`;
     const repo = deps.store.repo(loaded.key);
     const existing = await repo.protections.get(pattern);
-    if (existing) await repo.protections.delete(existing.id, existing.version);
-    await auditRequest(c, deps, {
-      action: "protection.delete",
-      claims: loaded.claims,
-      scope: loaded.key,
-      target: `${loaded.key}:${pattern}`,
-    });
+    if (existing) {
+      await deleteWithAudit(c, deps, repo.protections, existing.id, existing.version, {
+        action: "protection.delete",
+        claims: loaded.claims,
+        scope: loaded.key,
+        target: `${loaded.key}:${pattern}`,
+      });
+    }
     return c.body(null, 204);
   });
 }

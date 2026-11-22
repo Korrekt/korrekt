@@ -62,12 +62,11 @@ function sanitiseDetail(
   return Object.keys(clean).length > 0 ? clean : undefined;
 }
 
-export async function recordAudit(
-  store: Store,
-  input: AuditInput,
-): Promise<AuditRecord | undefined> {
+/** The record an audit input becomes, without writing it: a mutation that lands in one
+ *  batch (0038) needs the row before the write, not after. */
+export function buildAuditRecord(input: AuditInput): AuditRecord {
   const detail = sanitiseDetail(input.detail);
-  const record: AuditRecord = {
+  return {
     id: auditId(input.at),
     version: 1,
     at: input.at,
@@ -79,6 +78,10 @@ export async function recordAudit(
     ...(input.userAgent ? { userAgent: input.userAgent.slice(0, MAX_TEXT) } : {}),
     ...(detail ? { detail } : {}),
   };
+}
+
+export async function recordAudit(store: Store, input: AuditInput): Promise<AuditRecord> {
+  const record = buildAuditRecord(input);
 
   try {
     await store.audit.put(record, 0);
