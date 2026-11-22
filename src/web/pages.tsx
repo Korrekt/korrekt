@@ -616,6 +616,17 @@ export function ConfirmPage(props: {
   fields?: Array<[string, string]>;
   note?: string;
 }) {
+  const confirmTitle = props.title.startsWith("Remove ")
+    ? "Confirm removal"
+    : props.title.startsWith("Delete ")
+      ? "Confirm deletion"
+      : props.title.startsWith("Stop ")
+        ? "Confirm stop"
+        : props.title.startsWith("Sign out")
+          ? "Confirm sign-out"
+          : props.title.startsWith("Un-revoke")
+            ? "Confirm un-revoke"
+            : props.title;
   return (
     <>
       <PageHeader title={props.title} description={props.description} />
@@ -625,7 +636,7 @@ export function ConfirmPage(props: {
           {props.meta ? <span class="muted small">{props.meta}</span> : null}
         </div>
         <div class="confirm__body">
-          <h2 class="confirm__title">{props.title}</h2>
+          <h2 class="confirm__title">{confirmTitle}</h2>
           <p class="confirm__consequence">{props.consequence}</p>
           {props.stays ? (
             <div class="confirm__stays">
