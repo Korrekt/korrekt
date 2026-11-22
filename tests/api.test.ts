@@ -1231,8 +1231,10 @@ describe("repository routes", () => {
 
     const page = await (await app.request("/acme/widgets/issues", { headers: { cookie } })).text();
 
-    // Three panes and a status line, all on one screen.
-    expect(page).toMatch(/class="console(?: console--wide)?"/);
+    // Three panes and a status line, all on one screen, and the record pane is wide enough
+    // to read the conversation in.
+    expect(page).toMatch(/class="console console--thread"/);
+    expect(page).toContain('class="con__thread"');
     expect(page).toContain('class="console-rail"');
     expect(page).toContain('class="console-side"');
     expect(page).toContain('class="console-foot"');
@@ -1369,7 +1371,7 @@ describe("repository routes", () => {
     const page = await app.request("/acme/widgets/pulls");
     expect(page.status).toBe(200);
     const html = await page.text();
-    expect(html).toMatch(/class="console(?: console--wide)?"/);
+    expect(html).toMatch(/class="console console--thread"/);
     expect(html).toContain("No pull requests match this view.");
   });
 

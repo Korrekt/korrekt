@@ -131,6 +131,8 @@ import {
   pathHref,
   type BlameRange,
   type PullRow,
+  type ThreadComment,
+  type ThreadItem,
   type TreeEntry,
   type TreeLevel,
 } from "./console";
@@ -961,7 +963,14 @@ export function createWeb(deps: WebDeps): Hono {
 
   // Send the browser back where the button was, but never to another host: an open
   // redirect on a POST route is a phishing primitive.
-  function backTo(c: WebContext, fallback: string): string {
+  //
+  // A console pane names its own address in a `next` field, because the referer of a form
+  // post is the page the form is on — and the pane is part of that page, so a reply would
+  // come back to the record's full page and throw the reader out of the console. Only a
+  // path on this site is followed; anything else falls through to the referer.
+  function backTo(c: WebContext, fallback: string, next?: unknown): string {
+    const wanted = typeof next === "string" ? next.trim() : "";
+    if (wanted.startsWith("/") && !wanted.startsWith("//")) return wanted;
     const referer = c.req.header("referer");
     if (!referer) return fallback;
     try {
@@ -4458,6 +4467,19 @@ export function createWeb(deps: WebDeps): Hono {
       else if (answer.status >= 500) recordFailure = { message: answer.message };
     }
 
+    // The conversation belongs to the record the pane already selected, so it is read with
+    // that record and never for the whole list: one extra call, and only when there is a
+    // record to read it for. A failed read leaves the record readable and says so.
+    let comments: ThreadComment[] = [];
+    let commentsFailure: { message?: string } | undefined;
+    if (selected) {
+      const answer = await apiAnswer<
+        Array<{ id: number; body: string; created_at: string; user?: { login: string } | null }>
+      >(c, `/repos/${key}/issues/${selected.number}/comments?per_page=100`);
+      if (answer.ok) comments = answer.data;
+      else if (answer.status >= 500) commentsFailure = { message: answer.message };
+    }
+
     const limit = listLimit(c, issues.length);
 
     return c.render(
@@ -4472,6 +4494,9 @@ export function createWeb(deps: WebDeps): Hono {
         limit={limit}
         moreHref={loadMoreHref(c, limit, issues.length)}
         canWrite={canWrite}
+        viewer={login}
+        comments={comments}
+        commentsFailure={commentsFailure}
         href={selfUrl(c)}
         recordsFailure={recordsFailure}
         recordFailure={recordFailure}
@@ -4656,7 +4681,7 @@ export function createWeb(deps: WebDeps): Hono {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ body: String(form.body ?? "") }),
     });
-    return c.redirect(`/${key}/issues/${number}`, 303);
+    return c.redirect(backTo(c, `/${key}/issues/${number}`, form.next), 303);
   });
 
   web.post("/:owner/:repo/issues/:number/state", async (c) => {
@@ -4668,7 +4693,7 @@ export function createWeb(deps: WebDeps): Hono {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: String(form.state ?? "open") }),
     });
-    return c.redirect(`/${key}/issues/${number}`, 303);
+    return c.redirect(backTo(c, `/${key}/issues/${number}`, form.next), 303);
   });
 
   web.get("/:owner/:repo/issues/:number/edit", async (c) => {
@@ -4891,6 +4916,18 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/${key}/labels`, 303);
   });
 
+  /**
+   * A review's verdict as the console stamps it. GitHub's word for each state, so the
+   * pane reads like the one on the record's own page.
+   */
+  function reviewBadge(state: string): { class: string; word: string } {
+    if (state === "APPROVED") return { class: "state state--open", word: "approved" };
+    if (state === "CHANGES_REQUESTED") {
+      return { class: "state state--fail", word: "requested changes" };
+    }
+    return { class: "state state--shut", word: "commented" };
+  }
+
   web.get("/:owner/:repo/pulls", async (c) => {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
@@ -4960,6 +4997,62 @@ export function createWeb(deps: WebDeps): Hono {
       // A 4xx from the detail read keeps the row from the list, as it always did.
     }
 
+    // A pull's conversation is two reads — the verdicts and the line comments — because
+    // the API keeps them apart; both are asked for only when a record is selected.
+    let thread: ThreadItem[] = [];
+    let threadFailure: { message?: string } | undefined;
+    if (selected) {
+      const [reviews, comments] = await Promise.all([
+        apiAnswer<
+          Array<{
+            body: string;
+            state: string;
+            submitted_at: string;
+            user?: { login: string } | null;
+          }>
+        >(c, `/repos/${key}/pulls/${selected.number}/reviews`),
+        apiAnswer<
+          Array<{
+            body: string;
+            path: string;
+            line?: number;
+            created_at: string;
+            user?: { login: string } | null;
+          }>
+        >(c, `/repos/${key}/pulls/${selected.number}/comments`),
+      ]);
+      if (reviews.ok) {
+        thread = thread.concat(
+          reviews.data.map((review) => ({
+            login: review.user?.login ?? "unknown",
+            when: review.submitted_at,
+            body: review.body,
+            badge: reviewBadge(review.state),
+          })),
+        );
+      }
+      if (comments.ok) {
+        thread = thread.concat(
+          comments.data.map((comment) => ({
+            login: comment.user?.login ?? "unknown",
+            when: comment.created_at,
+            body: comment.body,
+            ...(comment.path
+              ? { path: `${comment.path}${comment.line ? `:${comment.line}` : ""}` }
+              : {}),
+          })),
+        );
+      }
+      // One answer for the pane: a review read that failed and a comment read that worked
+      // still leaves the conversation incomplete, and the pane says which half it has.
+      if (!reviews.ok && reviews.status >= 500) threadFailure = { message: reviews.message };
+      else if (!comments.ok && comments.status >= 500)
+        threadFailure = { message: comments.message };
+      thread = thread
+        .filter((item) => item.body.trim().length > 0 || item.badge !== undefined)
+        .sort((left, right) => left.when.localeCompare(right.when));
+    }
+
     const limit = listLimit(c, pulls.length);
 
     return c.render(
@@ -4972,6 +5065,9 @@ export function createWeb(deps: WebDeps): Hono {
         limit={limit}
         moreHref={loadMoreHref(c, limit, pulls.length)}
         canWrite={repo.permissions?.push === true}
+        viewer={login}
+        thread={thread}
+        threadFailure={threadFailure}
         href={selfUrl(c)}
         recordsFailure={recordsFailure}
         recordFailure={recordFailure}
@@ -5483,7 +5579,7 @@ export function createWeb(deps: WebDeps): Hono {
         ...(capacity ? { capacity } : {}),
       }),
     });
-    return c.redirect(`/${key}/pull/${number}`, 303);
+    return c.redirect(backTo(c, `/${key}/pull/${number}`, form.next), 303);
   });
 
   web.post("/:owner/:repo/pull/:number/state", async (c) => {
@@ -5495,7 +5591,7 @@ export function createWeb(deps: WebDeps): Hono {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: String(form.state ?? "closed") }),
     });
-    return c.redirect(`/${key}/pull/${number}`, 303);
+    return c.redirect(backTo(c, `/${key}/pull/${number}`, form.next), 303);
   });
 
   web.get("/:owner/:repo/settings", (c) =>

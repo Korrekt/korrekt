@@ -105,6 +105,8 @@ function fixture(
     branches?: string[];
     /** Serve the blame ranges the record pane renders. */
     blame?: boolean;
+    /** The selected record's conversation, which the pane now reads and answers in place. */
+    comments?: Array<{ id: number; body: string; created_at: string; user: { login: string } }>;
   } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-web-panes-"));
@@ -223,6 +225,9 @@ function fixture(
         return jsonResponse(BLAME_RANGES);
       }
       if (url.pathname === "/repos/acme/widgets/issues") return jsonResponse([ISSUE]);
+      if (url.pathname === "/repos/acme/widgets/issues/1/comments" && request.method === "GET") {
+        return jsonResponse(options.comments ?? []);
+      }
       if (url.pathname === "/repos/acme/widgets/issues/1") return jsonResponse(ISSUE);
       if (url.pathname === "/repositories" || url.pathname === "/user/repos") {
         return jsonResponse([]);
@@ -290,6 +295,73 @@ describe("a console pane fails on its own", () => {
 
     // The status bar reports the unknown as unknown rather than as zero.
     expect(page).toContain("the counts could not be read");
+  });
+
+  test("the record pane carries the conversation, not a link to it", async () => {
+    const { web, signedIn } = fixture({
+      comments: [
+        {
+          id: 7,
+          body: "Reproduced on 0.4.1.",
+          created_at: new Date(NOW * 1000).toISOString(),
+          user: { login: "bjorn" },
+        },
+      ],
+    });
+    const cookie = await signedIn();
+
+    const page = await (
+      await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+
+    // The record and its replies are one thread, in the pane: opening the record's own
+    // page must not be the only way to read what was said about it.
+    expect(page).toContain('class="con__thread"');
+    expect(page).toContain("It broke.");
+    expect(page).toContain("Reproduced on 0.4.1.");
+    expect(page).toContain('class="con__comment"');
+
+    // And the reply is a form in the same pane, naming the address it returns to.
+    expect(page).toContain('class="con__reply"');
+    expect(page).toContain('action="/acme/widgets/issues/1/comments"');
+    expect(page).toContain('name="next" value="/acme/widgets/issues?selected=1"');
+    // Markdown is written here, so the editor the record's own page uses is the one here.
+    expect(page).toContain("data-markdown-editor");
+  });
+
+  test("a reply from the pane comes back to the pane", async () => {
+    const { web, signedIn } = fixture();
+    const cookie = await signedIn();
+
+    const response = await web.request("/acme/widgets/issues/1/comments", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        body: "A reply",
+        next: "/acme/widgets/issues?selected=1&limit=20",
+      }).toString(),
+    });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/acme/widgets/issues?selected=1&limit=20");
+  });
+
+  test("a form field cannot send the browser to another host", async () => {
+    const { web, signedIn } = fixture();
+    const cookie = await signedIn();
+
+    const forHost = async (next: string) => {
+      const response = await web.request("/acme/widgets/issues/1/comments", {
+        method: "POST",
+        headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ body: "A reply", next }).toString(),
+      });
+      return response.headers.get("location");
+    };
+
+    // A form field is not a redirect policy: an absolute URL or a scheme-relative path in
+    // `next` would be an open redirect, so both fall back to the record's own page.
+    expect(await forHost("https://evil.example/x")).toBe("/acme/widgets/issues/1");
+    expect(await forHost("//evil.example/y")).toBe("/acme/widgets/issues/1");
   });
 
   test("a binary file is refused, not offered as an editor", async () => {

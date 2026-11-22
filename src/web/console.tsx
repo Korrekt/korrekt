@@ -13,6 +13,7 @@ import {
   type IssueSummary,
   type RepoSummary,
 } from "./pages";
+import { MarkdownEditor } from "./markdown-editor";
 import { PaneState, type PaneFailure } from "./panes";
 
 /**
@@ -47,6 +48,11 @@ export interface ConsoleShellProps {
   listClass?: string;
   /** Pull requests want the wider rail and record pane the mock draws (`console--wide`). */
   wide?: boolean;
+  /**
+   * The record pane is the place the record is read: its conversation, its reply, its
+   * facts. `console--thread` gives that pane the width the list does not need.
+   */
+  thread?: boolean;
   side: Child;
   foot: Child;
   /**
@@ -59,8 +65,14 @@ export interface ConsoleShellProps {
 }
 
 export function ConsoleShell(props: ConsoleShellProps) {
+  const shell = props.thread
+    ? "console console--thread"
+    : props.wide
+      ? "console console--wide"
+      : "console";
+
   return (
-    <div class={props.wide ? "console console--wide" : "console"}>
+    <div class={shell}>
       <aside class="console-rail" aria-label="Filters">
         {props.rail}
       </aside>
@@ -196,6 +208,124 @@ function paletteRecord(props: {
   };
 }
 
+/**
+ * One act in a record's conversation: who, when, and what they said.
+ *
+ * The body is the record's own words, so it is rendered as Markdown like everywhere else;
+ * a review also names the file and line it was written on, which is the only difference
+ * between a review comment and a comment.
+ */
+/** One comment as both consoles receive it: the API's issue-comment shape. */
+export interface ThreadComment {
+  id: number;
+  body: string;
+  created_at: string;
+  user?: { login: string } | null;
+}
+
+export interface ThreadItem {
+  login: string;
+  /** ISO timestamp, or the sentence a first item uses instead ("opened 3 days ago"). */
+  when: string;
+  /** The word after the name: "opened", "commented", "approved", "requested changes". */
+  verb?: string;
+  body: string;
+  path?: string;
+  badge?: { class: string; word: string };
+}
+
+/**
+ * The conversation, as the pane's spine: one speaker per row, a hairline between them.
+ *
+ * It is deliberately not the page's `.timeline`: that is a card inside a column with room
+ * to breathe, and this pane is a reading surface for one record. Same content, tighter
+ * rhythm, no heading per part — a "Body" heading above one paragraph cost three lines of
+ * chrome and pushed the reply out of sight.
+ */
+export function RecordThread(props: { items: ThreadItem[]; empty?: string }) {
+  if (props.items.length === 0) {
+    return (
+      <p class="muted" style="padding: var(--s3)">
+        {props.empty ?? "Nothing said yet."}
+      </p>
+    );
+  }
+  return (
+    <div class="con__thread">
+      {props.items.map((item) => (
+        <article class="con__comment">
+          <Avatar login={item.login} size={26} />
+          <div>
+            <div class="con__comment-head">
+              <b>{item.login}</b>
+              {item.badge ? <span class={item.badge.class}>{item.badge.word}</span> : null}
+              {item.path ? <code>{item.path}</code> : null}
+              <span>
+                {item.verb ? `${item.verb} ` : ""}
+                <RelativeTime value={item.when} />
+              </span>
+            </div>
+            <div class="con__comment-text prose">
+              <Markdown source={item.body} />
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The reply, in the column of the comments it follows.
+ *
+ * `next` is the console's own address so the post comes back here and not to the record's
+ * full page: replying must not throw the reader out of the console, which was the whole
+ * reason the pane grew a reply.
+ */
+export function RecordReply(props: {
+  action: string;
+  next: string;
+  id: string;
+  placeholder: string;
+  label: string;
+  /** Pulls take a review, which has three endings; an issue has one. */
+  review?: boolean;
+  note?: string;
+}) {
+  return (
+    <form class="con__reply" method="post" action={props.action}>
+      <input type="hidden" name="next" value={props.next} />
+      <MarkdownEditor
+        id={props.id}
+        name="body"
+        label={props.label}
+        rows={3}
+        placeholder={props.placeholder}
+      />
+      <div class="form__actions">
+        {props.review ? (
+          <>
+            <button class="btn btn--sm" name="event" value="COMMENT" type="submit">
+              Comment
+            </button>
+            <button class="btn btn--primary btn--sm" name="event" value="APPROVE" type="submit">
+              Approve
+            </button>
+            <button class="btn btn--sm" name="event" value="REQUEST_CHANGES" type="submit">
+              Request changes
+            </button>
+          </>
+        ) : (
+          <button class="btn btn--primary btn--sm" type="submit">
+            Comment
+          </button>
+        )}
+      </div>
+      {props.note ? <p class="con__reply-note">{props.note}</p> : null}
+    </form>
+  );
+}
+
 /** One row per issue. The href is the same list with a different selection. */
 function issueHref(props: {
   base: string;
@@ -217,11 +347,17 @@ export function IssueConsolePage(props: {
   state: string;
   label?: string;
   assignee?: string;
-  selected: (IssueSummary & { body?: string }) | null;
+  selected: (IssueSummary & { body?: string; created_at?: string }) | null;
   counts: { open: number; closed: number };
   limit: number;
   moreHref?: string;
   canWrite?: boolean;
+  /** Who is reading, so the pane can offer a reply to somebody and a sign-in to nobody. */
+  viewer?: string | null;
+  /** The selected record's conversation, in the order it happened. */
+  comments?: ThreadComment[];
+  /** The conversation read answered 5xx: the record is still readable, the thread is not. */
+  commentsFailure?: PaneFailure;
   /** This page's own address, so a failed pane retries exactly the read that failed. */
   href: string;
   /** The list read answered 5xx; its row of the rail and the list itself say so. */
@@ -238,6 +374,7 @@ export function IssueConsolePage(props: {
 
   return (
     <ConsoleShell
+      thread
       rail={
         <>
           <div class="rail-section">
@@ -380,7 +517,7 @@ export function IssueConsolePage(props: {
                 </span>
                 <span class="num">#{issue.number}</span>
                 <span class="crow-title">{issue.title}</span>
-                <span class="crow-meta">
+                <span class="crow-labels">
                   {issue.labels.slice(0, 2).map((label) => (
                     <span class="lbl" style={labelStyle(label.color)}>
                       {label.name}
@@ -409,25 +546,18 @@ export function IssueConsolePage(props: {
           />
         ) : selected ? (
           <>
-            <section class="con__sect">
-              <h2 class="con__sect-head">
-                #{selected.number}
-                <span class="cluster">
-                  <span class={statePill(selected.state)}>{stateWord(selected.state)}</span>
+            <div class="con__head">
+              <div class="cluster" style="gap: var(--s2)">
+                <span class="mono muted">#{selected.number}</span>
+                <span class={statePill(selected.state)}>{stateWord(selected.state)}</span>
+                <span class="muted" style="margin-left: auto; font-size: 12.5px">
+                  {selected.comments} comments
                 </span>
-              </h2>
-              <div class="con__sect-body">
-                <p class="side-title">{selected.title}</p>
-                <p class="side-meta">
-                  <Avatar login={selected.user?.login ?? "unknown"} size={24} />
-                  <span>
-                    {selected.user?.login ?? "unknown"}
-                    {" · "}
-                    <RelativeTime value={selected.updated_at} />
-                    {" · "}
-                    {selected.comments} comments
-                  </span>
-                </p>
+              </div>
+              <p class="side-title">{selected.title}</p>
+              {/* No byline here: the first act of the thread below is the same sentence,
+                  and a pane that reads a line twice spends the room the reply needs. */}
+              {selected.labels.length > 0 ? (
                 <div class="cluster">
                   {selected.labels.map((label) => (
                     <span class="lbl" style={labelStyle(label.color)}>
@@ -435,48 +565,85 @@ export function IssueConsolePage(props: {
                     </span>
                   ))}
                 </div>
-              </div>
-            </section>
+              ) : null}
+            </div>
 
-            <section class="con__sect">
-              <h2 class="con__sect-head">Body</h2>
-              <div class="con__sect-body prose">
-                {selected.body ? (
-                  <Markdown source={selected.body} />
-                ) : (
-                  <p class="muted">No description.</p>
-                )}
-              </div>
-            </section>
+            {/* The body is the first act of the conversation, not a section above it:
+                a record and its replies are one thread, which is how it reads. */}
+            <RecordThread
+              items={[
+                {
+                  login: selected.user?.login ?? "unknown",
+                  when: selected.created_at ?? selected.updated_at,
+                  verb: "opened",
+                  body: selected.body?.trim() ? selected.body : "_No description provided._",
+                },
+                ...(props.comments ?? []).map((comment) => ({
+                  login: comment.user?.login ?? "unknown",
+                  when: comment.created_at,
+                  body: comment.body,
+                })),
+              ]}
+            />
 
-            <section class="con__sect">
-              <h2 class="con__sect-head">Actions</h2>
-              <div class="con__sect-body">
-                <div class="cluster">
-                  <a class="btn btn--sm" href={`${base}/issues/${selected.number}`}>
-                    Open thread
-                  </a>
-                  <a class="btn btn--sm" href={`${base}/issues/${selected.number}#comment`}>
-                    Comment
-                  </a>
-                </div>
-              </div>
-            </section>
+            {props.commentsFailure ? (
+              <p class="con__reply-note" style="padding: 0 var(--s3) var(--s3)">
+                The comments could not be read: {props.commentsFailure.message}
+              </p>
+            ) : null}
 
-            <section class="con__sect">
-              <h2 class="con__sect-head">Details</h2>
-              <div class="con__sect-body">
-                <p class="side-meta">
-                  <strong>Assignee</strong>{" "}
-                  {(selected.assignees ?? []).length > 0
-                    ? selected.assignees!.map((assignee) => assignee.login).join(", ")
-                    : "unassigned"}
-                </p>
-                <p class="side-meta">
-                  <strong>Milestone</strong> {selected.milestone?.title ?? "none"}
-                </p>
+            {props.viewer ? (
+              <RecordReply
+                action={`${base}/issues/${selected.number}/comments`}
+                next={props.href}
+                id={`issue-${selected.number}-comment`}
+                label="Comment"
+                placeholder="Leave a comment"
+              />
+            ) : (
+              <p class="con__reply-note" style="padding: 0 var(--s3) var(--s3)">
+                <a href="/login">Sign in</a> to comment.
+              </p>
+            )}
+
+            <dl class="con__facts">
+              <div class="con__fact">
+                <dt>Assignee</dt>
+                <dd>
+                  {(selected.assignees ?? []).map((assignee) => assignee.login).join(", ") ||
+                    "unassigned"}
+                </dd>
               </div>
-            </section>
+              <div class="con__fact">
+                <dt>Milestone</dt>
+                <dd>{selected.milestone?.title ?? "none"}</dd>
+              </div>
+            </dl>
+
+            <div class="con__acts">
+              {props.viewer ? (
+                <form method="post" action={`${base}/issues/${selected.number}/state`}>
+                  <input
+                    type="hidden"
+                    name="state"
+                    value={selected.state === "open" ? "closed" : "open"}
+                  />
+                  {/* Back to this pane, not to the record's own page. */}
+                  <input type="hidden" name="next" value={props.href} />
+                  <button class="btn btn--sm" type="submit">
+                    {selected.state === "open" ? "Close issue" : "Reopen issue"}
+                  </button>
+                </form>
+              ) : null}
+              {props.viewer ? (
+                <a class="btn btn--sm btn--quiet" href={`${base}/issues/${selected.number}/edit`}>
+                  Edit
+                </a>
+              ) : null}
+              <a class="btn btn--sm btn--quiet" href={`${base}/issues/${selected.number}`}>
+                Open full page
+              </a>
+            </div>
           </>
         ) : (
           // An unselected record pane used to be empty, which read the same as a failure.
@@ -548,6 +715,7 @@ export interface PullRow {
   state: string;
   draft?: boolean;
   user?: { login: string } | null;
+  created_at?: string;
   head: { ref: string; sha?: string };
   base: { ref: string; sha?: string };
   updated_at: string;
@@ -580,6 +748,12 @@ export function PullConsolePage(props: {
   recordFailure?: PaneFailure;
   /** The pull was read but its changed-file totals were not; the numbers are unknown. */
   filesFailure?: PaneFailure;
+  /** Who is reading, so the pane can offer a review to somebody and a sign-in to nobody. */
+  viewer?: string | null;
+  /** The conversation: reviews with their verdict, and the comments left on lines. */
+  thread?: ThreadItem[];
+  /** The conversation read answered 5xx: the record is still readable, the thread is not. */
+  threadFailure?: PaneFailure;
 }) {
   const base = `/${props.repo.full_name}`;
   const counts = props.counts;
@@ -589,7 +763,7 @@ export function PullConsolePage(props: {
 
   return (
     <ConsoleShell
-      wide
+      thread
       rail={
         <>
           <div class="rail-section">
@@ -699,10 +873,10 @@ export function PullConsolePage(props: {
                 </span>
                 <span class="num">#{pull.number}</span>
                 <span class="crow-title">{pull.title}</span>
+                {/* The draft marker rides in the byline: this list is drawn in the thread
+                    layout, whose row has no separate slot for a tag. */}
                 <span class="crow-meta">
                   {pull.draft ? <span class="pill pill--draft">Draft</span> : null}
-                </span>
-                <span class="crow-meta">
                   {pull.user?.login ?? "unknown"}
                   {" · "}
                   <RelativeTime value={pull.updated_at} />
@@ -721,63 +895,75 @@ export function PullConsolePage(props: {
           />
         ) : selected ? (
           <>
-            <section class="con__sect">
-              <h2 class="con__sect-head">
-                #{selected.number}
-                <span class="cluster">
-                  <span class={statePill(selected.state, selected.draft)}>
-                    {stateWord(selected.state, selected.draft)}
-                  </span>
+            <div class="con__head">
+              <div class="cluster" style="gap: var(--s2)">
+                <span class="mono muted">#{selected.number}</span>
+                <span class={statePill(selected.state, selected.draft)}>
+                  {stateWord(selected.state, selected.draft)}
                 </span>
-              </h2>
-              <div class="con__sect-body">
-                <p class="side-title">{selected.title}</p>
-                <p class="side-meta">
-                  <Avatar login={selected.user?.login ?? "unknown"} size={24} />
-                  <span>
-                    {selected.user?.login ?? "unknown"}
-                    {" wants to merge "}
-                    <code>{selected.head.ref}</code> into <code>{selected.base.ref}</code>
-                  </span>
-                </p>
-                {props.filesFailure ? (
-                  // The pull was read; only its diff totals were not. Saying so beats
-                  // printing `0 files`, which is a fact about the code nobody checked.
-                  <p class="side-meta muted">The changed-file counts could not be read.</p>
-                ) : (
-                  <p class="side-meta">
-                    <strong>{selected.changed_files ?? 0}</strong> files ·{" "}
-                    <strong style="color: var(--open)">+{selected.additions ?? 0}</strong>{" "}
-                    <strong style="color: var(--fail)">−{selected.deletions ?? 0}</strong>
-                  </p>
-                )}
+                <span class="muted" style="margin-left: auto; font-size: 12.5px">
+                  {props.filesFailure ? (
+                    "size unknown"
+                  ) : (
+                    <>
+                      {selected.changed_files ?? 0}
+                      {selected.changed_files === 1 ? " file" : " files"} ·{" "}
+                      <b style="color: var(--open)">+{selected.additions ?? 0}</b>{" "}
+                      <b style="color: var(--fail)">−{selected.deletions ?? 0}</b>
+                    </>
+                  )}
+                </span>
               </div>
-            </section>
+              <p class="side-title">{selected.title}</p>
+              <p class="side-meta">
+                <Avatar login={selected.user?.login ?? "unknown"} size={20} />
+                <span>
+                  {selected.user?.login ?? "unknown"} wants to merge{" "}
+                  <code>{selected.head.ref}</code> into <code>{selected.base.ref}</code>
+                  {" · "}
+                  <RelativeTime value={selected.created_at ?? selected.updated_at} />
+                </span>
+              </p>
+            </div>
 
-            <section class="con__sect">
-              <h2 class="con__sect-head">Body</h2>
-              <div class="con__sect-body prose">
-                {selected.body ? (
-                  <Markdown source={selected.body} />
-                ) : (
-                  <p class="muted">No description.</p>
-                )}
-              </div>
-            </section>
+            <RecordThread
+              items={[
+                {
+                  login: selected.user?.login ?? "unknown",
+                  when: selected.created_at ?? selected.updated_at,
+                  verb: "opened",
+                  body: selected.body?.trim() ? selected.body : "_No description provided._",
+                },
+                ...(props.thread ?? []),
+              ]}
+            />
 
-            <section class="con__sect">
-              <h2 class="con__sect-head">Actions</h2>
-              <div class="con__sect-body">
-                <div class="cluster">
-                  <a class="btn btn--sm" href={`${base}/pull/${selected.number}`}>
-                    Open thread
-                  </a>
-                  <a class="btn btn--sm" href={`${base}/pull/${selected.number}/files`}>
-                    Files changed
-                  </a>
-                </div>
-              </div>
-            </section>
+            {props.threadFailure ? (
+              <p class="con__reply-note" style="padding: 0 var(--s3) var(--s3)">
+                The conversation could not be read: {props.threadFailure.message}
+              </p>
+            ) : null}
+
+            {props.viewer && selected.state === "open" ? (
+              <RecordReply
+                action={`${base}/pull/${selected.number}/reviews`}
+                next={props.href}
+                id={`pull-${selected.number}-review`}
+                label="Review"
+                placeholder="Explain your review"
+                review
+                note="A comment here is a review comment. Approving answers one open requirement (0030)."
+              />
+            ) : null}
+
+            <div class="con__acts">
+              <a class="btn btn--sm" href={`${base}/pull/${selected.number}/files`}>
+                Files changed
+              </a>
+              <a class="btn btn--sm btn--quiet" href={`${base}/pull/${selected.number}`}>
+                Open full page
+              </a>
+            </div>
           </>
         ) : (
           <PaneState what="No record is selected." hint="Pick a row to read it here." />

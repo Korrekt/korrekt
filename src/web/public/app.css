@@ -529,6 +529,14 @@ select {
   overflow-x: auto;
   overflow-wrap: break-word;
 }
+/* The framework's `.prose` already carries the rhythm, and the card or pane around it
+   carries the inset. Both a second time was the padding around every comment: 24px of
+   left inset became 48px, and a two-line comment sat in a box of air. */
+.prose .markdown-body {
+  padding: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
 .markdown-body > :first-child {
   margin-top: 0;
 }
