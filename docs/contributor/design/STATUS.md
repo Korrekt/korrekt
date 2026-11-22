@@ -5,9 +5,9 @@ Written for the question "does the app look like the framework, and if not, wher
 ## The framework
 
 **Complete for every surface the product has today.** `framework.css`, `icons.js` and
-`framework.js` cover the shell, page layouts, the console view, the palette, menus, forms,
-tables, lists, cards, badges, avatars, icons, timelines, diffs, code panes and the
-empty/error states. Every component is demonstrated with its states in `mocks/components.html`, and the
+`framework.js` cover the shell, its chrome (skip link, theme toggle, link button), page
+layouts, the console view, the palette, menus, forms, tables, lists, cards, badges, avatars,
+icons, timelines, diffs, code panes and the empty/error states. Every component is demonstrated with its states in `mocks/components.html`, and the
 icon library has its own catalogue at `mocks/icons.html`.
 
 Deliberately not covered: email templates, print styles, native clients, and Markdown
@@ -40,6 +40,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | The stylesheet itself                                       | Yes             | **Adopted**: the product serves `framework.css` and loads it first; `app.css` carries only what the product adds     |
 | Design tokens, light/dark, squares, black masthead          | Yes             | **Implemented**: tokens come from the framework, and the theme is its `dusk`                                         |
 | Masthead (two rows, context, search, tools)                 | Yes             | **Implemented**: the repository pill beside the logo, and the place's own tabs in the second row                     |
+| Shell chrome (skip link, theme toggle, link button)         | Yes             | **Implemented**: `.skip-link`, `.theme-switch` with its two glyphs, and `.btn--link` come from the framework         |
 | Section menu                                                | Yes             | **Implemented** where there is no narrower context (home, issues, pulls, groups, settings, admin)                    |
 | Generated avatars                                           | Yes             | **Implemented**; five-family superformula, deterministic, two-colour and bound tests                                 |
 | Icons (Lucide + Material file types)                        | Yes             | **Implemented**: `src/web/icons.tsx` mirrors `icons.js`; `src/web/file-icons.ts` mirrors `file-icons.js`             |

@@ -156,6 +156,9 @@ Every component is demonstrated with its states in [`mocks/components.html`](moc
 | Component           | Height / inset                 | Rules                                                                                                                                                                                                                     |
 | ------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `.btn`              | 40px, 16px padding             | Square. `--primary` is strong yellow with ink text and no border; one per view. `--sm` is 32px, for table cells and pane actions. `--danger` is solid red for a confirmed destructive action. `aria-pressed` for toggles. |
+| `.btn--link`        | 14px text                      | A `<button>` for a POST that must not be a link. It drops the 40px control shape and takes the link colour; hover underlines, never fills.                                                                                |
+| `.skip-link`        | off-screen at rest             | The shell's first tab stop. One header-height above the viewport until `:focus`, which brings it to the top left. Never `display: none`.                                                                                  |
+| `.theme-switch`     | 40px header control            | The glyph names the destination: `.theme-moon` in light, `.theme-sun` in dusk. The accessible name names the theme it switches to.                                                                                        |
 | `.input`, `.select` | 40px, 12px padding, 4px radius | Visible label above, hint below. Never a placeholder as label.                                                                                                                                                            |
 | `.check-row`        | 28px row                       | 18px box, label to the right, whole row clickable.                                                                                                                                                                        |
 | `.md-editor`        | 38px bar, 170px+ body          | Toolbar, Write/Preview tabs, and a plain Markdown textarea. Preview is server-rendered with the same renderer as the stored comment.                                                                                      |
@@ -202,9 +205,11 @@ review verdict do not use the class. The reasoning and the rejected options are 
   focus to the trigger.
 - **Lists:** `↑`/`↓` move the selection, `Home`/`End` jump, `Enter` opens the full page.
 - **Focus:** 2px `--focus` ring, 2px offset, never removed; blue on paper and yellow on the
-  black masthead. The skip link is the first tab stop.
+  black masthead. The skip link is the first tab stop: off-screen at rest, on focus it lands at
+  the top left over the header, and `:target` keeps the sticky header off whatever it jumps to.
 - **Theme:** the toggle is a `/settings/theme` form; without JavaScript it reloads in the other
-  theme, with it the page flips instantly.
+  theme, with it the page flips instantly. One glyph is drawn — the moon in light, the sun in
+  dusk — and the accessible name says which theme it switches to.
 
 ## Accessibility
 
@@ -241,7 +246,7 @@ button in a row or a grey tint for a state.
 | Path                                                                                                                                                                                                                                                       | What                                                                            |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `index.html`                                                                                                                                                                                                                                               | Gallery: every screen, one link each — no images                                |
-| `mocks/components.html`                                                                                                                                                                                                                                    | Token and component catalogue                                                   |
+| `mocks/components.html`                                                                                                                                                                                                                                    | Token and component catalogue, including the shell chrome                       |
 | `mocks/menu.html`                                                                                                                                                                                                                                          | The menu: closed and open, in the header and on paper, and its item states      |
 | `mocks/icons.html`                                                                                                                                                                                                                                         | The icon library, its groups, aliases and live filter                           |
 | `mocks/login.html`                                                                                                                                                                                                                                         | The approved sign-in, reproduced exactly                                        |

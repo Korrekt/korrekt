@@ -206,6 +206,30 @@ svg {
   }
 }
 
+/* ---------- skip link: the shell's first tab stop ----------
+
+   A keyboard user should reach the page before the masthead, so the link exists on every
+   page and is the first thing Tab finds. It cannot be `display: none` — a hidden link
+   cannot take focus. It sits one header-height above the viewport instead, and only the
+   focus state brings it back down over the black bar. The fill is strong blue, so the
+   text is `--state-ink`: the ink that reads on a saturated fill, white in light and
+   near-black in dusk. */
+
+.skip-link {
+  position: absolute;
+  left: var(--s3);
+  top: calc(-1 * var(--s8));
+  z-index: 100;
+  padding: var(--s2) var(--s4);
+  border: 2px solid var(--brand);
+  background: var(--brand);
+  color: var(--state-ink);
+  font-weight: 700;
+}
+.skip-link:focus {
+  top: var(--s3);
+}
+
 /* ---------- header: two rows, 64 + 48 ---------- */
 
 .header {
@@ -779,6 +803,22 @@ svg {
 }
 .btn--quiet:hover {
   background: var(--surface-2);
+}
+/* A POST that must not be a link still reads as one. `--link` gives the control's chrome
+   back to the text: no border, no fill, no 40px height. `--brand-ink` is the link colour;
+   padding, not height, keeps the target about 25px, and hover underlines rather than
+   fills, because a fill would make it a button again. */
+.btn--link {
+  height: auto;
+  padding: var(--s1) 0;
+  border: 0;
+  background: none;
+  color: var(--brand-ink);
+  font: 600 14px/1.2 var(--font);
+}
+.btn--link:hover {
+  background: none;
+  text-decoration: underline;
 }
 .btn[aria-pressed="true"] {
   background: var(--primary);
@@ -1362,6 +1402,29 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: var(--s2);
+}
+/* The glyph names the theme the button switches to: the moon in light, the sun in dusk.
+   Only one is drawn; the rules stay beside the switch so the generic `.icon` display
+   cannot un-hide both at once. */
+.theme-switch .theme-sun {
+  display: none;
+}
+.theme-switch .theme-moon {
+  display: inline;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-switch .theme-sun {
+    display: inline;
+  }
+  :root:not([data-theme="light"]) .theme-switch .theme-moon {
+    display: none;
+  }
+}
+:root[data-theme="dusk"] .theme-switch .theme-sun {
+  display: inline;
+}
+:root[data-theme="dusk"] .theme-switch .theme-moon {
+  display: none;
 }
 
 /* ---------- issue detail bits ---------- */

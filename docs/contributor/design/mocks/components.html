@@ -130,6 +130,33 @@
         background: var(--header-hover);
         border-color: transparent;
       }
+      /* Shell chrome is drawn over the black bar, so the catalogue needs a strip of it.
+         The skip link's rest state is above the viewport, so its stage clips; a second
+         stage holds the focus position, because focusing a demo link would steal the
+         page's own focus. */
+      .chrome-stage {
+        display: flex;
+        align-items: center;
+        gap: var(--s3);
+        padding: var(--s3);
+        background: var(--header-bg);
+      }
+      .chrome-stage .spec-label {
+        margin-right: auto;
+        color: var(--header-muted);
+      }
+      .skip-stage {
+        position: relative;
+        height: 56px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        background: var(--surface-2);
+      }
+      .skip-stage--focus .skip-link {
+        top: var(--s2);
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+      }
       /* The docs chrome styles `.spec h2`, which would otherwise turn the component
          title into an uppercase section eyebrow. */
       .spec .confirm .confirm__title {
@@ -720,6 +747,81 @@
           <p>
             The same component outside the header: a bordered <span class="mono">.btn</span>
             trigger, one mono row. It does not look for header tokens it cannot have.
+          </p>
+        </div>
+      </div>
+
+      <h2>Shell chrome</h2>
+      <p class="spec-note">
+        The frame every page carries: the first tab stop, the header's theme control, and a button
+        that is a POST but must read as a link. The skip link's target needs
+        <span class="mono">scroll-margin-top</span>; the product sets that on
+        <span class="mono">:target</span> in <span class="mono">app.css</span>.
+      </p>
+      <div class="spec-grid">
+        <div class="spec-box" style="grid-column: 1 / -1">
+          <span class="spec-label">.skip-link</span>
+          <div class="spec-grid">
+            <div>
+              <p class="spec-label" style="margin-bottom: var(--s2)">
+                At rest — above the viewport
+              </p>
+              <div class="skip-stage">
+                <a class="skip-link" href="#content">Skip to content</a>
+              </div>
+            </div>
+            <div>
+              <p class="spec-label" style="margin-bottom: var(--s2)">
+                Focused — top left, over the header
+              </p>
+              <div class="skip-stage skip-stage--focus">
+                <a class="skip-link" href="#content">Skip to content</a>
+              </div>
+            </div>
+          </div>
+          <p>
+            First in the tab order and never <span class="mono">display: none</span>, because a
+            hidden link cannot take focus. At rest it sits one header-height above the viewport;
+            focus brings it to the top left with the focus ring. White on blue in light, near-black
+            on blue in dusk, so both clear 4.5:1.
+          </p>
+        </div>
+
+        <div class="spec-box">
+          <span class="spec-label">.btn--link</span>
+          <div class="cluster">
+            <form method="post" action="#">
+              <button class="btn btn--link" type="submit">Resend verification email</button>
+            </form>
+            <button class="btn btn--link" type="button" aria-label="Close">
+              <kbd class="key">esc</kbd>
+            </button>
+          </div>
+          <p>
+            A <span class="mono">&lt;button&gt;</span> for a POST that must not be a link. It keeps
+            the link's colour and underlines on hover, and drops the 40px control shape: the padding
+            is the target.
+          </p>
+        </div>
+
+        <div class="spec-box">
+          <span class="spec-label">.theme-switch</span>
+          <div class="chrome-stage">
+            <span class="spec-label">Header</span>
+            <form class="theme-toggle" method="post" action="#">
+              <button type="submit" class="icon-btn theme-switch">
+                <span aria-hidden="true">
+                  <span class="theme-sun" data-icon="sun" data-icon-size="20"></span>
+                  <span class="theme-moon" data-icon="moon" data-icon-size="20"></span>
+                </span>
+                <span class="visually-hidden theme-label">Switch colour theme</span>
+              </button>
+            </form>
+          </div>
+          <p>
+            One 40px header control. The glyph names the theme it switches to — the moon in light,
+            the sun in dusk — and changes with this page's theme. The accessible name names the
+            destination too, so the glyph is never the only carrier.
           </p>
         </div>
       </div>

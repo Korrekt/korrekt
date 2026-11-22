@@ -83,8 +83,9 @@
 /* Chrome */
 
 /* The shell itself — the two-row black header, the tabs, the search field, the theme
-   switch — is the framework's (`.header`, `.tabs`, `.search`, `.icon-btn`). What the
-   product adds to it is below: the page-title filter and the switch's two icons. */
+   switch and its glyphs, and the skip link — is the framework's (`.header`, `.tabs`,
+   `.search`, `.icon-btn`, `.theme-switch`, `.skip-link`). What the product adds to it
+   is below: the page-title filter. */
 
 /* A filter in the page title row, not a masthead field. */
 .dashboard-search {
@@ -162,42 +163,11 @@
   border-top: 1px solid var(--line);
   background: var(--surface-2);
 }
-/* The icon names the action, so it follows the theme the page is rendered in. Scoped to
-   the switch so the generic `.icon { display }` rule cannot un-hide both at once. */
-.theme-switch .theme-sun {
-  display: none;
-}
-.theme-switch .theme-moon {
-  display: inline;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .theme-sun {
-    display: inline;
-  }
-  :root:not([data-theme="light"]) .theme-moon {
-    display: none;
-  }
-}
-:root[data-theme="dusk"] .theme-sun {
-  display: inline;
-}
-:root[data-theme="dusk"] .theme-moon {
-  display: none;
-}
 /* Icons are inline SVG on a 16-unit grid; they take the colour of the text they sit in. */
 .icon {
   display: inline-block;
   flex: 0 0 auto;
   vertical-align: -0.15em;
-}
-
-.link-button {
-  border: 0;
-  background: none;
-  color: var(--brand-ink);
-  cursor: pointer;
-  padding: 0.25rem 0;
-  font: 600 0.875rem/1.2 var(--font-sans);
 }
 /* The public pages the footer links to. `.foot` and `.foot__inner` are the framework's. */
 .prose-page {
@@ -433,23 +403,6 @@ select {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-/* Accessibility helpers */
-
-.skip-link {
-  position: absolute;
-  left: 0.75rem;
-  top: -4rem;
-  z-index: 100;
-  padding: 0.6rem 1rem;
-  border: 2px solid var(--brand);
-  background: var(--brand);
-  color: var(--header-ink);
-  font-weight: 700;
-}
-.skip-link:focus {
-  top: 0.75rem;
 }
 
 /* The sticky header must never cover the element a skip link or an anchor jumps to.

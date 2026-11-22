@@ -694,7 +694,7 @@ export function Layout(props: {
                     placeholder="Go to, or run a command"
                     aria-label="Command palette"
                   />
-                  <button type="submit" class="link-button" data-palette-close aria-label="Close">
+                  <button type="submit" class="btn btn--link" data-palette-close aria-label="Close">
                     <kbd class="key">esc</kbd>
                   </button>
                 </form>
