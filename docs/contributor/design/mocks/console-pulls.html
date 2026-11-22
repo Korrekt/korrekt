@@ -281,7 +281,6 @@
         },
       ];
 
-      var LABEL = { 42: "Approved", 39: "Changes requested", 31: "Draft" };
 
       function short(w) {
         var n = (w.match(/\d+/) || [1])[0];
@@ -298,11 +297,9 @@
       function render() {
         list.innerHTML = PULLS.slice(0, limit)
           .map(function (it, i) {
-            var meta = it.draft
-              ? '<span class="pill pill--draft">Draft</span>'
-              : LABEL[it.n]
-                ? '<span class="pill pill--plain">' + LABEL[it.n] + "</span>"
-                : "";
+            // A row carries the draft marker and nothing else: the review's verdict is the
+            // pane's business, and the product has no slot for it in the row.
+            var meta = it.draft ? '<span class="pill pill--draft">Draft</span>' : "";
             return (
               '<a class="crow" href="#" data-i="' +
               i +
