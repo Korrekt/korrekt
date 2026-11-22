@@ -598,10 +598,11 @@ describe("repository routes", () => {
     expect(page).toContain('class="console-rail"');
     expect(page).toContain('class="console-side"');
     expect(page).toContain('class="console-foot"');
-    // The list is still there while the record is open, and one row is the selection. The
-    // framework marks the row `page` so its wash applies (the mock does the same).
+    // The list is still there while the record is open, and one row is the selection. A row
+    // is a selection rather than a location, so the framework marks it `true` (README,
+    // Accessibility; the mock does the same) — and its wash applies to both values.
     expect(page).toContain('class="crow"');
-    expect(page).toMatch(/class="crow"[^>]*aria-current="page"/);
+    expect(page).toMatch(/class="crow"[^>]*aria-current="true"/);
     // The right pane is the record itself, not a preview of the list.
     expect(page).toContain("It broke.");
     // The page view offers the switch back.
@@ -691,8 +692,13 @@ describe("repository routes", () => {
     const page = await files.text();
     expect(page).toContain("Changed files");
     expect(page).toContain("README.md");
-    expect(page).toContain('class="diff-file"');
-    expect(page).toContain('<pre class="diff-view">');
+    expect(page).toContain('class="diffhead"');
+    // A new file: the hunk header keeps its own text and takes no tint.
+    expect(page).toContain("@@ -0,0 +1,1 @@");
+    // Its one added line has a blank old number, the first new number, and its text.
+    expect(page).toContain(
+      '<div class="diffline diffline--add"><span></span><span>1</span><code># widgets</code></div>',
+    );
     expect(page).toContain("+1");
   });
 });

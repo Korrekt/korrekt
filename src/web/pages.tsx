@@ -192,6 +192,22 @@ export function Avatar(props: { login: string; size?: number; version?: string }
 }
 
 /**
+ * A label's colour, as the two properties `.lbl` reads. A repository picks its own hue, so
+ * it cannot be one of the framework's five presets — and the tint and the ink have to be
+ * derived from it rather than used raw: `#ffd166` as text on white is unreadable, and a
+ * colour that reads on paper does not read in dusk. Mixing against the theme's own ink and
+ * surface makes both safe in either theme, with no second palette in the product.
+ */
+export function labelStyle(color?: string): string | undefined {
+  if (!color) return undefined;
+  const hex = color.startsWith("#") ? color : `#${color}`;
+  return [
+    `--lbl-color: color-mix(in oklab, ${hex} 72%, var(--ink))`,
+    `--lbl-wash: color-mix(in oklab, ${hex} 16%, var(--surface))`,
+  ].join("; ");
+}
+
+/**
  * A timestamp the way a person reads it: "3 hours ago", with the exact moment in the
  * `title` and in `datetime` for anything that needs to parse it.
  */
@@ -265,6 +281,237 @@ function shiftHeadings(html: string): string {
 
 export function Empty(props: { children: Child }) {
   return <div class="empty">{props.children}</div>;
+}
+
+export type DiffLineKind = "context" | "add" | "del" | "hunk" | "meta";
+
+export interface DiffLine {
+  kind: DiffLineKind;
+  /** Absent on the side that does not have the line: an addition has no old number. */
+  oldNumber?: number;
+  newNumber?: number;
+  content: string;
+}
+
+export interface DiffFile {
+  path: string;
+  additions: number;
+  deletions: number;
+  binary: boolean;
+  lines: DiffLine[];
+}
+
+/**
+ * Lines a patch carries before its first hunk that only describe the change (mode, index,
+ * rename). They are the `.diffhead`'s business, not rows a reader scrolls past.
+ */
+const DIFF_HEADER_META =
+  /^(index |new file mode |deleted file mode |old mode |new mode |similarity index |dissimilarity index |rename from |rename to |copy from |copy to )/;
+
+/** `@@ -1,2 +1,2 @@`, with the section heading (`@@ … @@ fn name`) allowed after it. */
+const DIFF_HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+
+function headerPath(value: string, generated: "a/" | "b/"): string | undefined {
+  // git appends a tab and a timestamp to the name; the name itself may contain spaces.
+  const name = value.split("\t")[0] ?? "";
+  if (name === "/dev/null") return undefined;
+  return name.startsWith(generated) ? name.slice(generated.length) : name;
+}
+
+/** The path in `diff --git a/x b/x`, for a binary change that has no `---`/`+++` lines. */
+function gitHeaderPath(line: string): string | undefined {
+  const rest = line.slice("diff --git ".length);
+  const at = rest.lastIndexOf(" b/");
+  return at === -1 ? undefined : rest.slice(at + 3);
+}
+
+function readDiffFile(block: string[]): DiffFile {
+  const file: DiffFile = { path: "", additions: 0, deletions: 0, binary: false, lines: [] };
+  let oldPath: string | undefined;
+  let newPath: string | undefined;
+  let oldNumber = 0;
+  let newNumber = 0;
+  let inHunk = false;
+
+  for (const line of block) {
+    const hunk = DIFF_HUNK.exec(line);
+    if (hunk) {
+      oldNumber = Number(hunk[1]);
+      newNumber = Number(hunk[2]);
+      inHunk = true;
+      // The header is text the reader can see in the patch; it just carries no line.
+      file.lines.push({ kind: "hunk", content: line });
+      continue;
+    }
+
+    if (!inHunk) {
+      if (line.startsWith("--- ")) {
+        oldPath = headerPath(line.slice(4), "a/");
+        continue;
+      }
+      if (line.startsWith("+++ ")) {
+        newPath = headerPath(line.slice(4), "b/");
+        continue;
+      }
+      if (line.startsWith("diff --git ")) continue;
+      if (line.startsWith("Binary files ")) {
+        // No hunk follows a binary file; this marker is the whole of what can be shown.
+        file.binary = true;
+        file.lines.push({ kind: "meta", content: line });
+        continue;
+      }
+      if (DIFF_HEADER_META.test(line) || line === "") continue;
+      // Something this parser does not model. Printing it is the honest answer: the
+      // caller sent it, and a silent drop would be a lie about the diff.
+      file.lines.push({ kind: "meta", content: line });
+      continue;
+    }
+
+    if (line.startsWith("\\")) {
+      // `\ No newline at end of file` annotates the line above; it is not a line itself.
+      file.lines.push({ kind: "meta", content: line });
+    } else if (line.startsWith("+")) {
+      file.additions++;
+      file.lines.push({ kind: "add", newNumber, content: line.slice(1) });
+      newNumber++;
+    } else if (line.startsWith("-")) {
+      file.deletions++;
+      file.lines.push({ kind: "del", oldNumber, content: line.slice(1) });
+      oldNumber++;
+    } else if (line.startsWith(" ")) {
+      file.lines.push({ kind: "context", oldNumber, newNumber, content: line.slice(1) });
+      oldNumber++;
+      newNumber++;
+    } else {
+      file.lines.push({ kind: "meta", content: line });
+    }
+  }
+
+  file.path = newPath ?? oldPath ?? gitHeaderPath(block[0] ?? "") ?? "";
+  return file;
+}
+
+/**
+ * Split a unified patch into files and their lines, for the framework's `.diff` grid.
+ *
+ * The patch is the one string the API already returned, so this reads it rather than
+ * asking for a second representation (D7). Numbers are carried per side because a removed
+ * line has no new number and an added one has no old number — printing either would put
+ * a line number beside text that never had it.
+ */
+export function parseUnifiedDiff(text: string): DiffFile[] {
+  const lines = text.split("\n");
+  // A patch ends in a newline. The empty string after it is the end of the text, not a
+  // line of the file, and must not become a phantom row.
+  while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+
+  const files: DiffFile[] = [];
+  let block: string[] = [];
+  for (const line of lines) {
+    if (line.startsWith("diff --git ")) {
+      if (block.length > 0) files.push(readDiffFile(block));
+      block = [line];
+    } else if (block.length === 0) {
+      if (line !== "") block = [line];
+    } else {
+      block.push(line);
+    }
+  }
+  if (block.length > 0) files.push(readDiffFile(block));
+  return files;
+}
+
+/** The hunk and line rows of one file: one `.diffline` per line of the patch. */
+export function DiffLines(props: { lines: DiffLine[] }) {
+  return (
+    <div class="diff">
+      {props.lines.map((line) => {
+        const tone =
+          line.kind === "add"
+            ? " diffline--add"
+            : line.kind === "del"
+              ? " diffline--del"
+              : "";
+        // A hunk header names the range the rows after it cover, so it is drawn as a band
+        // across the diff rather than as a row indented past two empty number columns.
+        if (line.kind === "hunk") {
+          return (
+            <div class="diffhead">
+              <code>{line.content}</code>
+            </div>
+          );
+        }
+        // A header line is not code; muting it keeps the tint meaning "this line changed".
+        const neutral = line.kind === "meta" ? "muted" : undefined;
+        return (
+          <div class={`diffline${tone}`}>
+            <span>{line.oldNumber ?? ""}</span>
+            <span>{line.newNumber ?? ""}</span>
+            <code class={neutral}>{line.content}</code>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** One changed file: the head the reader scans for, then its lines. */
+export function DiffFileView(props: {
+  path: string;
+  additions: number;
+  deletions: number;
+  lines: DiffLine[];
+  /** A status word, where the caller has one; the files page records each file's status. */
+  status?: string;
+  /** What to say when there is nothing to draw — a binary file, or a patch left out. */
+  empty?: string;
+}) {
+  return (
+    <section>
+      <div class="diffhead">
+        {props.status ? (
+          <span class={`status ${props.status}`}>{props.status}</span>
+        ) : (
+          <Icon name="file" size={14} />
+        )}
+        <code>{props.path}</code>
+        <span class="cluster">
+          <span class="diff-add">+{props.additions}</span>{" "}
+          <span class="diff-del">−{props.deletions}</span>
+        </span>
+      </div>
+      {props.lines.length > 0 ? (
+        <DiffLines lines={props.lines} />
+      ) : (
+        <p class="notice muted">{props.empty ?? "No text change in this file."}</p>
+      )}
+    </section>
+  );
+}
+
+/** Every file in a patch, in patch order. An empty patch is said, not left blank. */
+export function DiffView(props: { text?: string; empty?: string; emptyFile?: string }) {
+  const files = parseUnifiedDiff(props.text ?? "");
+  if (files.length === 0) {
+    return (
+      <p class="notice muted">
+        {props.empty ?? "This diff is empty: nothing changed, or it could not be read."}
+      </p>
+    );
+  }
+  return (
+    <>
+      {files.map((file) => (
+        <DiffFileView
+          path={file.path}
+          additions={file.additions}
+          deletions={file.deletions}
+          lines={file.lines}
+          empty={props.emptyFile}
+        />
+      ))}
+    </>
+  );
 }
 
 /**
@@ -2723,16 +2970,17 @@ export function CommitPage(props: {
           ))}
         </ul>
       </section>
-      {props.diff ? (
-        <section class="card">
-          <div class="card__head">
-            <h2 class="card__title">Diff</h2>
-          </div>
-          <div class="card__body card__body--tight">
-            <pre class="diff-view">{props.diff}</pre>
-          </div>
-        </section>
-      ) : null}
+      <section class="card">
+        <div class="card__head">
+          <h2 class="card__title">Diff</h2>
+        </div>
+        <div class="card__body card__body--tight">
+          <DiffView
+            text={props.diff}
+            empty="This commit has no diff to show: nothing changed, or it could not be read."
+          />
+        </div>
+      </section>
     </>
   );
 }
@@ -3573,7 +3821,7 @@ export function IssueListPage(props: {
                       </div>
                       <div class="list__meta">
                         {issue.labels.map((label) => (
-                          <span class="lbl" style={`background: #${label.color}22; color: #${label.color}`}>
+                          <span class="lbl" style={labelStyle(label.color)}>
                             {label.name}
                           </span>
                         ))}
@@ -3732,7 +3980,7 @@ export function IssuePage(props: {
             ) : (
               <div class="cluster row-gap">
                 {props.issue.labels.map((label) => (
-                  <span class="lbl" style={`background: #${label.color}22; color: #${label.color}`}>
+                  <span class="lbl" style={labelStyle(label.color)}>
                     {label.name}
                   </span>
                 ))}
@@ -3920,7 +4168,7 @@ export function LabelsPage(props: {
           <ul class="list">
             {props.labels.map((label) => (
               <li class="list__row">
-                <span class="lbl" style={`--label:#${label.color}`}>
+                <span class="lbl" style={labelStyle(label.color)}>
                   {label.name}
                 </span>
                 <div class="list__main">
@@ -4255,7 +4503,7 @@ export function PullListPage(props: {
                       {(pull.labels ?? []).map((label) => (
                         <span
                           class="lbl"
-                          style={label.color ? `background: #${label.color}22; color: #${label.color}` : undefined}
+                          style={labelStyle(label.color)}
                         >
                           {label.name}
                         </span>
@@ -4620,16 +4868,15 @@ export function PullPage(props: {
             </ul>
           </section>
 
-          {props.diff ? (
-            <section class="card">
-              <div class="card__head">
-                <span class="card__title">Diff</span>
-              </div>
-              <div class="diff">
-                <pre class="diff-view">{props.diff}</pre>
-              </div>
-            </section>
-          ) : null}
+          <section class="card">
+            <div class="card__head">
+              <span class="card__title">Diff</span>
+            </div>
+            <DiffView
+              text={props.diff}
+              empty="This pull request has no diff to show: nothing changed, or it could not be read."
+            />
+          </section>
 
           <div class="timeline">
             {props.reviews.map((review) => (
@@ -4949,26 +5196,23 @@ export function PullFilesPage(props: {
       ) : props.files.length === 0 ? (
         <Empty>This pull request changes no files.</Empty>
       ) : (
-        props.files.map((file) => (
-          <section class="diff-file">
-            <div class="diff-file-head">
-              <span class={`status ${file.status}`}>{file.status}</span>
-              <code>{file.filename}</code>
-              <span class="muted">
-                +{file.additions} −{file.deletions}
-              </span>
-            </div>
-            {file.patch ? (
-              <pre class="diff-view">{file.patch}</pre>
-            ) : (
-              // The API omits `patch` for binary and oversized files; an empty box would
-              // read as "no change" rather than "nothing to show here".
-              <p class="muted">
-                No text diff: this file is binary, or its patch is too large to show.
-              </p>
-            )}
-          </section>
-        ))
+        props.files.map((file) => {
+          const parsed = file.patch ? parseUnifiedDiff(file.patch) : [];
+          return (
+            <section class="card row-gap-lg">
+              <DiffFileView
+                status={file.status}
+                path={file.filename}
+                additions={file.additions}
+                deletions={file.deletions}
+                lines={parsed[0]?.lines ?? []}
+                // The API omits `patch` for binary and oversized files; an empty box would
+                // read as "no change" rather than "nothing to show here".
+                empty="No text diff: this file is binary, or its patch is too large to show."
+              />
+            </section>
+          );
+        })
       )}
     </>
   );
@@ -7163,7 +7407,7 @@ export function GroupIssuesPage(props: {
                         <span class="issue-number muted">#{issue.number}</span>
                         <div class="issue-labels">
                           {issue.labels.map((label) => (
-                            <span class="lbl" style={`--label:#${label.color}`}>
+                            <span class="lbl" style={labelStyle(label.color)}>
                               {label.name}
                             </span>
                           ))}
@@ -7832,7 +8076,7 @@ export function DashboardPage(props: {
                         <span class="issue-number muted">#{item.number}</span>
                         <div class="issue-labels">
                           {item.labels.map((label) => (
-                            <span class="lbl" style={`--label:#${label.color}`}>
+                            <span class="lbl" style={labelStyle(label.color)}>
                               {label.name}
                             </span>
                           ))}

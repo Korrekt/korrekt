@@ -837,27 +837,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .markdown-body > ol,
 .markdown-body > blockquote { max-width: 78ch; }
 
-/* A changed file is a head and a diff, ruled together: the head names the file, the diff
-   is the file. Seventeen files are one column, not seventeen cards. */
-.diff-file {
-  margin-bottom: 1.5rem;
-  border: 2px solid var(--border);
-  background: var(--surface);
-}
-.diff-file-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
-  padding: 0.5rem 1rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-2);
-  font-size: var(--fs-small);
-}
-.diff-file-head code { overflow-wrap: anywhere; }
-.diff-file-head .muted { margin-left: auto; font-family: var(--font-mono); }
-.diff-file .diff-view { border: 0; margin: 0; max-height: none; }
-.diff-file > p { padding: 0 1rem; }
 .code-view { border: 2px solid var(--border); overflow: auto; background: var(--surface); }
 .code-view table { border-collapse: collapse; width: 100%; }
 .code-view td { padding: 0 0.5rem; font-size: 0.875rem; line-height: 1.55; }
@@ -880,18 +859,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   font-size: var(--fs-small);
 }
 .blame-view .blame-commit code { border: 0; background: none; padding: 0; font-size: var(--fs-small); }
-.diff-view {
-  max-height: 70vh;
-  padding: 1rem;
-  border: 2px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-  line-height: 1.55;
-  white-space: pre;
-  overflow: auto;
-}
 .status {
   display: inline-flex;
   align-items: center;
@@ -1770,7 +1737,6 @@ main.page--console {
 .crow .num { color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-micro); }
 .crow-title { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crow-meta { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); font-size: var(--fs-micro); white-space: nowrap; }
-.crow-labels { display: flex; gap: 0.25rem; }
 
 /* Rail sections and rows. Same rhythm as the centre list, one size smaller. */
 .rail-section { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
@@ -2038,8 +2004,7 @@ ul.plain li {
 
 /* The code panes keep their own layout — a gutter, a rule, a monospace grid — but take
    the framework's type and colours. */
-.code-view,
-.diff-view {
+.code-view {
   font-family: var(--mono);
   font-size: 13px;
   line-height: 1.6;
