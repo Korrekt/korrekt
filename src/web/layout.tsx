@@ -630,17 +630,10 @@ export function Layout(props: {
                             class="menu__item"
                             href="/settings/profile"
                             aria-current={
-                              props.current === "/settings/profile" ? "page" : undefined
+                              props.current?.startsWith("/settings") ? "page" : undefined
                             }
                           >
                             Settings
-                          </a>
-                          <a
-                            class="menu__item"
-                            href="/settings/tokens"
-                            aria-current={props.current === "/settings/tokens" ? "page" : undefined}
-                          >
-                            Access tokens
                           </a>
                         </div>
                         <div class="menu__group">
