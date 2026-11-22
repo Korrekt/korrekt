@@ -162,6 +162,16 @@ Every component is demonstrated with its states in [`mocks/components.html`](moc
 | `.palette`          | 690px, 11vh from top           | One overlay, server-rendered, local filter.                                                                              |
 | `.console-foot`     | 26px                           | Reports state; moves nothing.                                                                                            |
 
+### Open: what a destructive row action says and looks like
+
+The framework has no danger button, and colour is for state. Four row actions in the product
+destroy access, a ref, a label or a rule, and they currently draw as ordinary buttons. Three
+ways to close that — a red button, deletion moved to the record's own card, or a quiet
+`Remove bjorn…` that leads to a confirmation naming the object and stating the consequence in
+red text — are drawn side by side in [`mocks/danger.html`](mocks/danger.html). Nothing there is
+contract until the decision is taken; the rule then moves into `framework.css` and
+`components.html` first, and the product follows.
+
 ## Interaction and keyboard
 
 - **Selection:** one selected record, always visible. Clicking a row selects it; it never

@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Destructive actions — Korrekt design framework</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../framework.js"></script>
+    <style>
+      /* Documentation chrome only. Product pages never set layout outside the framework. */
+      .spec {
+        padding: var(--s5) var(--gutter) var(--s8);
+        max-width: 1360px;
+        margin: 0 auto;
+      }
+      .spec h1 {
+        font-size: 32px;
+        letter-spacing: -0.02em;
+        margin: 0 0 var(--s2);
+      }
+      .spec-lede {
+        color: var(--muted);
+        max-width: 76ch;
+        margin: 0 0 var(--s6);
+      }
+      .spec h2 {
+        font-size: 15px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: var(--s7) 0 var(--s3);
+        padding-bottom: var(--s2);
+        border-bottom: 1px solid var(--line);
+      }
+      .spec-note {
+        font-size: 14px;
+        color: var(--muted);
+        margin: 0 0 var(--s4);
+        max-width: 80ch;
+      }
+      .spec-status {
+        display: inline-block;
+        padding: 2px 8px;
+        border: 1px solid var(--warn);
+        color: var(--warn);
+        font: 600 12px var(--mono);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .spec-option {
+        border: 1px solid var(--line);
+        background: var(--surface);
+        padding: var(--s4);
+        display: grid;
+        gap: var(--s3);
+      }
+      .spec-option > h3 {
+        font-size: 15px;
+        margin: 0;
+      }
+      .spec-option > p {
+        font-size: 13.5px;
+        color: var(--muted);
+        margin: 0;
+        max-width: 80ch;
+      }
+      .spec-verdict {
+        font-size: 13.5px;
+        color: var(--ink-2);
+        border-left: 3px solid var(--line-strong);
+        padding-left: var(--s3);
+      }
+      /* The proposals below are shown here and nowhere else: nothing is contract until
+         the decision is taken and the rule moves into framework.css. */
+      .proposal-colour .btn--danger {
+        background: var(--fail);
+        border-color: var(--fail);
+        color: #fff;
+      }
+      [data-theme="dusk"] .proposal-colour .btn--danger {
+        color: #10151c;
+      }
+      .proposal-colour .btn--danger:hover {
+        filter: brightness(1.08);
+      }
+      .proposal-place {
+        border: 1px solid var(--fail);
+        border-top-width: 3px;
+        padding: var(--s4);
+        display: grid;
+        gap: var(--s3);
+      }
+      .proposal-place h4 {
+        font-size: 14px;
+        margin: 0 0 var(--s1);
+      }
+      .proposal-place p {
+        font-size: 13.5px;
+        color: var(--muted);
+        margin: 0;
+      }
+      .proposal-words .confirm {
+        border: 1px solid var(--line);
+        background: var(--surface);
+        padding: var(--s4);
+        display: grid;
+        gap: var(--s3);
+      }
+      .proposal-words .consequence {
+        color: var(--fail);
+        font-size: 14px;
+        margin: 0;
+      }
+      .spec-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+      .spec-table th,
+      .spec-table td {
+        text-align: left;
+        padding: var(--s2) var(--s3);
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      .spec-table th {
+        font: 600 12.5px var(--mono);
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .spec-table code {
+        font: 12.5px var(--mono);
+        color: var(--ink-2);
+      }
+      .yes,
+      .no {
+        font-weight: 600;
+      }
+      .yes {
+        color: var(--fail);
+      }
+      .no {
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body data-ctx="settings" data-active="repositories">
+    <div id="site-header"></div>
+
+    <main class="spec">
+      <h1>Destructive actions</h1>
+      <p class="spec-lede">
+        Seven call sites in the product carry <code>btn--danger</code>, and the framework has
+        no such class. So every one of them renders as an ordinary button today, and a
+        destructive row action looks exactly like "Edit". This page is the mock the decision
+        needs: the same four destructive rows drawn three ways, plus the two call sites that
+        are not destructive at all and are wrong to label as if they were.
+        <br /><br />
+        <span class="spec-status">Open decision — nothing below is contract</span>
+      </p>
+
+      <h2>The seven call sites, as they are</h2>
+      <p class="spec-note">
+        Read this table as the problem statement. Four actions destroy something a person
+        would miss. Two do not, and should not look as though they do.
+      </p>
+      <table class="spec-table">
+        <thead>
+          <tr>
+            <th>Where</th>
+            <th>Action</th>
+            <th>Destroys something</th>
+            <th>What the reader sees now</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Group settings · member row</td>
+            <td><code>Remove</code></td>
+            <td class="yes">yes — access is gone</td>
+            <td>plain button, same as "Make owner" beside it</td>
+          </tr>
+          <tr>
+            <td>Group settings · repository grant row</td>
+            <td><code>Remove</code></td>
+            <td class="yes">yes — the team loses the repository</td>
+            <td>plain button</td>
+          </tr>
+          <tr>
+            <td>Branches, tags · row</td>
+            <td><code>Delete</code></td>
+            <td class="yes">yes — the ref is gone</td>
+            <td>plain button, in a row of three</td>
+          </tr>
+          <tr>
+            <td>Repository settings · labels card</td>
+            <td><code>Delete</code></td>
+            <td class="yes">yes — the label leaves every issue</td>
+            <td>plain button, below "Rename"</td>
+          </tr>
+          <tr>
+            <td>Repository settings · approval rule editor</td>
+            <td><code>Delete</code></td>
+            <td class="yes">yes — the rule is gone</td>
+            <td>plain button beside "Save rule", same weight</td>
+          </tr>
+          <tr>
+            <td>Pull request · review form</td>
+            <td><code>Request changes</code></td>
+            <td class="no">no — it is a verdict, not a deletion</td>
+            <td>plain button, and that is correct</td>
+          </tr>
+          <tr>
+            <td>Run page</td>
+            <td><code>Cancel run</code></td>
+            <td class="no">no — the log and the checks stay</td>
+            <td>plain button, and that is correct</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>Option A — a red button</h2>
+      <p class="spec-note">
+        Define <code>.btn--danger</code> as the framework's failure colour. Four rows turn
+        red, the class name stops lying, and every call site is already written.
+      </p>
+      <div class="spec-option proposal-colour">
+        <h3>Group settings · members</h3>
+        <ul class="list">
+          <li class="list__row">
+            <span class="list__main">
+              <span class="list__title">anner</span>
+              <span class="list__meta">owner · joined 3 months ago</span>
+            </span>
+            <span class="list__end cluster cluster--tight">
+              <button class="btn btn--sm" type="button">Make owner</button>
+              <button class="btn btn--sm btn--danger" type="button">Remove</button>
+            </span>
+          </li>
+          <li class="list__row">
+            <span class="list__main">
+              <span class="list__title">bjorn</span>
+              <span class="list__meta">member · joined last week</span>
+            </span>
+            <span class="list__end cluster cluster--tight">
+              <button class="btn btn--sm" type="button">Make owner</button>
+              <button class="btn btn--sm btn--danger" type="button">Remove</button>
+            </span>
+          </li>
+        </ul>
+        <p class="spec-verdict">
+          Costs: rule 1 says colour carries <b>state</b>, and "this row can be deleted" is not
+          a state — it is permanent. Two red buttons per row make a list of four people read
+          as four alarms, and red next to the page's one primary action competes with it. It
+          also needs a second rule per theme, because the failure colour is dark in light and
+          light in dark: white on the dusk red is 2.4:1.
+        </p>
+      </div>
+
+      <h2>Option B — place, not colour</h2>
+      <p class="spec-note">
+        The row keeps only what a row is for: looking at the record and changing it. Deleting
+        the record moves to that record's own card, at the bottom, under its own heading —
+        far enough away that nobody arrives at it while aiming for something else.
+      </p>
+      <div class="spec-option proposal-place">
+        <h4>Remove bjorn from acme/write</h4>
+        <p>
+          bjorn loses write access to every repository in the group. Their open pull requests
+          stay open; their tokens for this group stop working.
+        </p>
+        <div class="cluster">
+          <button class="btn" type="button">Remove bjorn</button>
+          <button class="btn btn--quiet" type="button">Keep the membership</button>
+        </div>
+        <p class="spec-verdict">
+          Costs: the row cannot say "Remove" any more, so removing someone is a two-step
+          journey the reader has to discover — a page they have to know exists.
+        </p>
+      </div>
+
+      <h2>Option C — place, words, and a red sentence (recommended)</h2>
+      <p class="spec-note">
+        The row keeps one quiet action, and its words name what will happen:
+        <code>Remove bjorn…</code>. The ellipsis is the promise that a second step exists, and
+        that step is where the object is named, the consequence is stated, and the button is
+        the only primary action on the page. Red is used as <b>text</b>, on the consequence —
+        which is a state — and never as a button fill.
+      </p>
+      <div class="spec-grid">
+        <div class="spec-option proposal-words">
+          <h3>Step 1 — the row</h3>
+          <ul class="list">
+            <li class="list__row">
+              <span class="list__main">
+                <span class="list__title">bjorn</span>
+                <span class="list__meta">member · joined last week</span>
+              </span>
+              <span class="list__end cluster cluster--tight">
+                <button class="btn btn--sm btn--quiet" type="button">Make owner</button>
+                <button class="btn btn--sm" type="button">Remove bjorn…</button>
+              </span>
+            </li>
+          </ul>
+          <p class="spec-verdict">
+            Nothing is red, nothing is loud, and the button is still findable because it says
+            the name of the thing it removes.
+          </p>
+        </div>
+        <div class="spec-option proposal-words">
+          <h3>Step 2 — the confirmation</h3>
+          <div class="confirm">
+            <h4 style="margin: 0; font-size: 15px">Remove bjorn from acme/write</h4>
+            <p class="consequence">
+              bjorn loses write access immediately. Their tokens for this group stop working.
+            </p>
+            <div class="cluster">
+              <button class="btn btn--primary" type="button">Remove bjorn</button>
+              <button class="btn btn--quiet" type="button">Cancel</button>
+            </div>
+          </div>
+          <p class="spec-verdict">
+            The red line is the state: what will be true after the click. The button is ink,
+            because on this page it is the only action and does not need to shout.
+          </p>
+        </div>
+      </div>
+
+      <h2>The two that are not destructive</h2>
+      <p class="spec-note">
+        <code>Request changes</code> is a review verdict and <code>Cancel run</code> stops
+        work without losing it. Both keep an ordinary button; if the decision is A, both lose
+        the class rather than gain the colour.
+      </p>
+      <div class="spec-grid">
+        <div class="spec-option">
+          <h3>Review form</h3>
+          <div class="cluster">
+            <button class="btn" type="button">Comment</button>
+            <button class="btn btn--primary" type="button">Approve</button>
+            <button class="btn" type="button">Request changes</button>
+          </div>
+          <p class="spec-verdict">
+            A reviewer asking for changes has broken nothing. Red here says the reviewer did
+            something wrong.
+          </p>
+        </div>
+        <div class="spec-option">
+          <h3>Run page</h3>
+          <div class="cluster">
+            <button class="btn" type="button">Cancel run</button>
+            <button class="btn btn--quiet" type="button">Re-run</button>
+          </div>
+          <p class="spec-verdict">
+            The log, the checks and the artefacts stay. Cancelling is a stop, not a deletion.
+          </p>
+        </div>
+      </div>
+
+      <h2>How the chosen one lands</h2>
+      <p class="spec-note">
+        1 — the decision is taken here, by looking. 2 — the rule moves into
+        <code>framework.css</code> and the picked option is drawn in <code>components.html</code>
+        as contract. 3 — the seven call sites follow, with the two non-destructive ones
+        corrected. 4 — the gap closes in <code>STATUS.md</code>. Until step 2, this page is the
+        only place the proposal exists.
+      </p>
+    </main>
+
+    <footer class="foot">
+      <div class="foot__inner">
+        <span>Korrekt design framework</span
+        ><a href="../index.html">All screens</a><a href="components.html">Components</a
+        ><a href="../README.md">Spec</a>
+      </div>
+    </footer>
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        window.korrekt.paintIcons(document);
+      });
+    </script>
+  </body>
+</html>

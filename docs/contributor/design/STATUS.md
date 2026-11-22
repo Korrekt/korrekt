@@ -72,10 +72,12 @@ that has drifted.
 
 1. **`btn--danger`** — the product uses it for destructive row actions, but the framework has
    no danger button: colour is for state, and destructive actions are separated by *place*
-   (their own card) instead. Row-level deletes therefore read as ordinary buttons.
+   (their own card) instead. Row-level deletes therefore read as ordinary buttons. Three
+   options are drawn in [`mocks/danger.html`](mocks/danger.html); picking one is the last
+   decision this page is waiting on.
 
 ## Next step
 
 The remaining work is the list above, plus a visit to each surface against its mock in both
 themes after the next round of changes. The framework does not change during that work; if it
-has to, the change lands here first, with a mock.
+has to, the change lands here first, with a mock — which is what `mocks/danger.html` is.
