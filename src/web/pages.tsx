@@ -5067,7 +5067,7 @@ export interface NotificationThread {
 
 export function NotificationsPage(props: { threads: NotificationThread[] }) {
   return (
-    <div class="settings">
+    <>
       <PageHeader
         title="Notifications"
         description="Assignments, reviews, mentions and merges that involve you."
@@ -5078,33 +5078,48 @@ export function NotificationsPage(props: { threads: NotificationThread[] }) {
         }
       />
       {props.threads.length === 0 ? (
-        <Empty>No notifications.</Empty>
+        <section class="card">
+          <div class="card__body">
+            <Empty>No notifications.</Empty>
+          </div>
+        </section>
       ) : (
-        <ul class="issue-list">
-          {props.threads.map((thread) => (
-            <li>
-              <span class={`issue-state ${thread.unread ? "open" : "closed"}`}>
-                {thread.unread ? "●" : "○"}
-              </span>
-              <div class="issue-body">
-                <a class="issue-title" href={thread.subject.url}>
-                  {thread.subject.title}
-                </a>
-                <div class="muted">
-                  {thread.repository.full_name} · {thread.reason} ·{" "}
-                  <RelativeTime value={thread.updated_at} />
+        <section class="card">
+          <ul class="list">
+            {props.threads.map((thread) => (
+              <li class="list__row">
+                <span
+                  class={
+                    thread.unread
+                      ? "state state--open state__icon"
+                      : "state state--shut state__icon"
+                  }
+                  aria-label={thread.unread ? "Unread" : "Read"}
+                >
+                  <Icon name={thread.unread ? "open" : "shut"} size={22} />
+                </span>
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={thread.subject.url}>{thread.subject.title}</a>
+                  </div>
+                  <div class="list__meta">
+                    {thread.repository.full_name} · {thread.reason} ·{" "}
+                    <RelativeTime value={thread.updated_at} />
+                  </div>
                 </div>
-              </div>
-              {thread.unread ? (
-                <form method="post" action={`/notifications/${thread.id}/read`}>
-                  <button class="link-button" type="submit">Mark read</button>
-                </form>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+                {thread.unread ? (
+                  <form method="post" action={`/notifications/${thread.id}/read`}>
+                    <button class="btn btn--sm" type="submit">
+                      Mark read
+                    </button>
+                  </form>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-    </div>
+    </>
   );
 }
 
@@ -5171,66 +5186,114 @@ export function SearchPage(props: {
   return (
     <div>
       <PageHeader title={`Search results for “${props.query}”`} />
-      <h2>Code</h2>
-      {props.code && props.code.length > 0 ? (
-        <ul class="simple-list">
-          {props.code.map((file) => (
-            <li>
-              <div>
-                <a href={file.html_url}>
-                  <code>{file.path}</code>
-                </a>
-                <div class="muted">{file.repository.full_name}</div>
-                {file.text_matches?.[0]?.fragment ? (
-                  <pre class="search-fragment">{file.text_matches[0].fragment}</pre>
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Empty>No code matches.</Empty>
-      )}
-
-      <h2>Repositories</h2>
-      {props.repos.length === 0 ? (
-        <Empty>No repositories match.</Empty>
-      ) : (
-        <ul class="repo-list">
-          {props.repos.map((repo) => (
-            <li>
-              <div>
-                <a class="repo-name" href={`/${repo.full_name}`}>{repo.full_name}</a>
-                {repo.description ? <p class="repo-description">{repo.description}</p> : null}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <h2>Issues and pull requests</h2>
-      {props.issues.length === 0 ? (
-        <Empty>No issues or pull requests match.</Empty>
-      ) : (
-        <ul class="issue-list">
-          {props.issues.map((issue) => (
-            <li>
-              <span class={`issue-state ${issue.state === "open" ? "open" : "closed"}`}>
-                {issue.state === "open" ? "◉" : "✓"}
-              </span>
-              <div class="issue-body">
-                <a class="issue-title" href={issue.html_url}>
-                  {issue.pull_request ? "PR" : "Issue"} #{issue.number}: {issue.title}
-                </a>
-                <div class="muted">
-                  {issue.repository_url.split("/").slice(-2).join("/")} ·{" "}
-                  {issue.user?.login ?? "unknown"}
+      <section class="card">
+        <div class="card__head">
+          <span class="card__title">Code</span>
+          <div class="cluster">
+            <span class="pill">{(props.code ?? []).length}</span>
+          </div>
+        </div>
+        {props.code && props.code.length > 0 ? (
+          <ul class="list">
+            {props.code.map((file) => (
+              <li class="list__row">
+                <span class="list__icon">
+                  <Icon name="file" size={19} />
+                </span>
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={file.html_url}>
+                      <code>{file.path}</code>
+                    </a>
+                  </div>
+                  <div class="list__meta">{file.repository.full_name}</div>
+                  {file.text_matches?.[0]?.fragment ? (
+                    <pre class="search-fragment">{file.text_matches[0].fragment}</pre>
+                  ) : null}
                 </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div class="card__body">
+            <Empty>No code matches.</Empty>
+          </div>
+        )}
+      </section>
+
+      <section class="card">
+        <div class="card__head">
+          <span class="card__title">Repositories</span>
+          <div class="cluster">
+            <span class="pill">{props.repos.length}</span>
+          </div>
+        </div>
+        {props.repos.length === 0 ? (
+          <div class="card__body">
+            <Empty>No repositories match.</Empty>
+          </div>
+        ) : (
+          <ul class="list">
+            {props.repos.map((repo) => (
+              <li class="list__row">
+                <span class="list__icon">
+                  <Icon name="repo" size={19} />
+                </span>
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={`/${repo.full_name}`}>{repo.full_name}</a>
+                  </div>
+                  {repo.description ? (
+                    <div class="list__meta">{repo.description}</div>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section class="card">
+        <div class="card__head">
+          <span class="card__title">Issues and pull requests</span>
+          <div class="cluster">
+            <span class="pill">{props.issues.length}</span>
+          </div>
+        </div>
+        {props.issues.length === 0 ? (
+          <div class="card__body">
+            <Empty>No issues or pull requests match.</Empty>
+          </div>
+        ) : (
+          <ul class="list">
+            {props.issues.map((issue) => (
+              <li class="list__row">
+                <span
+                  class={
+                    issue.state === "open"
+                      ? "state state--open state__icon"
+                      : "state state--shut state__icon"
+                  }
+                  aria-label={issue.state}
+                >
+                  <Icon name={issue.state === "open" ? "open" : "shut"} size={22} />
+                </span>
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={issue.html_url}>
+                      {issue.pull_request ? "PR" : "Issue"} #{issue.number}: {issue.title}
+                    </a>
+                  </div>
+                  <div class="list__meta">
+                    {issue.repository_url.split("/").slice(-2).join("/")} ·{" "}
+                    {issue.user?.login ?? "unknown"}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
