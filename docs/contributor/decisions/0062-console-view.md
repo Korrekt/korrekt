@@ -52,6 +52,11 @@ does not turn back into a separate page view.
   routes resolve the split from the repository's refs, longest candidate first. Without
   that, the branch a proposed edit lands on is unreachable from the console that made it.
 - Pagination is a link, not a client-side illusion: the address names the rows shown.
+- The console reads its tree from `GET /git/trees/:sha`, one level per directory, and not
+  from `/contents`. A directory there is a bare array — GitHub's shape — so it cannot say
+  that the server stopped listing; Enroute truncates a tree that is too large. The tree API
+  carries `truncated` and each entry's sha, which is also how the next level is named, so a
+  listing can state its own limit instead of looking complete when it is not.
 - The design reference has only console mocks for issues, pulls, files, history, commits, editing and uploading.
 - A directory listing uses the console's own dense row (`.crow--file`): glyph, name, kind.
 - The rail narrows the list and never repeats the context. The repository and the

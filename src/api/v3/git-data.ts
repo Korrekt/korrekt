@@ -901,7 +901,9 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         mode: treeMode(entry.kind),
         type: entry.kind,
         sha: entry.objectId,
-        size: entry.kind === "blob" ? 0 : undefined,
+        // A tree entry carries the sha and the kind, not the blob's length. GitHub fills
+        // `size` in; a zero here would be a length the server never counted, so the field
+        // is absent and a client that needs it reads the blob.
         url: apiUrl(
           deps,
           `/repos/${loaded.key}/git/${entry.kind === "tree" ? "trees" : "blobs"}/${entry.objectId}`,

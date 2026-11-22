@@ -764,6 +764,12 @@ export interface TreeEntry {
 export interface TreeLevel {
   path: string;
   entries: TreeEntry[];
+  /**
+   * The server stopped listing this tree: Enroute refuses to answer a tree that is too
+   * large in full, and the remainder is not knowable from what it sent. A level without
+   * this flag is the whole level; a level with it is not, and the rail says so.
+   */
+  truncated?: boolean;
 }
 
 /** A path is segments of data: a space or a `#` in a file name is not a fragment. */
@@ -838,6 +844,11 @@ function TreeRail(props: {
       {props.partial ? (
         <p class="muted small" style="padding: 6px var(--s3); margin: 0">
           {props.partial}
+        </p>
+      ) : null}
+      {props.levels.some((level) => level.truncated) ? (
+        <p class="muted small rail__truncated" style="padding: 6px var(--s3); margin: 0">
+          This tree is too large to list in full; the rows stop before its end.
         </p>
       ) : null}
     </div>
@@ -1068,6 +1079,12 @@ export function DirectoryConsolePage(props: {
   partialTree?: string;
   /** Write access: the bar offers New file and Upload only when a commit can land. */
   canWrite?: boolean;
+  /**
+   * The server stopped listing this directory. What is on screen is not all of it, and the
+   * remainder cannot be counted — Enroute truncates the answer rather than paginate it — so
+   * the pane says only what it knows.
+   */
+  truncated?: boolean;
 }) {
   const base = `/${props.repo.full_name}`;
   const dirs = props.entries.filter((entry) => entry.type === "dir").length;
@@ -1152,6 +1169,15 @@ export function DirectoryConsolePage(props: {
                 <span class="crow-title">..</span>
                 <span class="crow-meta">Parent directory</span>
               </a>
+            ) : null}
+            {props.truncated ? (
+              <p class="notice notice--warn console-note" role="status">
+                <Icon name="circle-alert" size={16} />
+                <span>
+                  This directory is too large to list in full. The rows stop where the server
+                  stopped, and the rest is not counted.
+                </span>
+              </p>
             ) : null}
             {props.entries.map((entry) => (
               <a class="crow crow--file" href={entryHref(base, props.ref, entry)}>

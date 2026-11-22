@@ -6194,10 +6194,12 @@ export function createWeb(deps: WebDeps): Hono {
     // The landing page is the repository: refs, the head commit, the tree, then the README.
     // Reading the root listing first means the README is one request instead of three
     // guesses, and the tree comes free with it.
-    const [branches, tags, listing, contributors] = await Promise.all([
+    const [branches, tags, root, contributors] = await Promise.all([
       apiJson<Array<{ name: string }>>(c, `/repos/${key}/branches`),
       apiJson<Array<{ name: string }>>(c, `/repos/${key}/tags`),
-      apiJson<Array<{ name: string; path: string; type: string }>>(c, `/repos/${key}/contents`),
+      // The root listing comes from the tree API for the reason the console reads trees:
+      // it is the answer that can say it was truncated.
+      readTreeLevel(c, key, repo.default_branch ?? "main"),
       apiJson<Array<{ login: string; contributions: number }>>(
         c,
         `/repos/${key}/contributors?per_page=100`,
@@ -6206,7 +6208,8 @@ export function createWeb(deps: WebDeps): Hono {
 
     const ref = repo.default_branch ?? "main";
     const refs = branches ?? [];
-    const entries = (listing ?? []).sort((left, right) => {
+    const listing = root.ok ? root.entries : [];
+    const entries = [...listing].sort((left, right) => {
       const dir = Number(right.type === "dir") - Number(left.type === "dir");
       return dir !== 0 ? dir : left.name.localeCompare(right.name);
     });
@@ -6253,6 +6256,7 @@ export function createWeb(deps: WebDeps): Hono {
         branches={refs}
         tags={tags ?? []}
         entries={entries}
+        treeTruncated={root.ok && root.truncated}
         head={head}
         latestRelease={latestRelease}
         contributors={contributors ?? []}
@@ -6292,64 +6296,6 @@ export function createWeb(deps: WebDeps): Hono {
   web.post("/:owner/:repo/watch", socialAction("watch"));
   web.post("/:owner/:repo/unwatch", socialAction("unwatch"));
 
-  const asTreeEntries = (rows: Array<{ name: string; path: string; type: string }>): TreeEntry[] =>
-    rows.map((entry) => ({
-      name: entry.name,
-      path: entry.path,
-      type: entry.type === "dir" ? "dir" : "file",
-    }));
-
-  /**
-   * The rail's tree for one path: one read per directory between the repository root and
-   * `current`. The caller's own listing is passed in when it already has it, rather than
-   * asking the same question twice. A file's directory is the deepest level, so the file
-   * itself appears in the tree.
-   */
-  const readTreeLevels = async (
-    c: WebContext,
-    key: string,
-    ref: string,
-    current: string,
-    listing?: Array<{ name: string; path: string; type: string }>,
-  ) => {
-    const segments = current.split("/").filter(Boolean);
-    const directories = [""];
-    const deepest = listing ? segments.length : segments.length - 1;
-    for (let depth = 1; depth <= deepest; depth += 1) {
-      directories.push(segments.slice(0, depth).join("/"));
-    }
-
-    const answers = await Promise.all(
-      directories.map(async (directory) => {
-        if (listing && directory === current) {
-          return { directory, ok: true as const, entries: asTreeEntries(listing) };
-        }
-        const answer = await apiAnswer<Array<{ name: string; path: string; type: string }>>(
-          c,
-          `/repos/${key}/contents/${directory}?ref=${encodeURIComponent(ref)}`,
-        );
-        return answer.ok
-          ? { directory, ok: true as const, entries: asTreeEntries(answer.data) }
-          : { directory, ok: false as const, message: answer.message };
-      }),
-    );
-
-    const levels: TreeLevel[] = [];
-    let treeFailure: PaneFailure | undefined;
-    let partialTree: string | undefined;
-    for (const answer of answers) {
-      if (answer.ok) {
-        levels.push({ path: answer.directory, entries: answer.entries });
-      } else if (answer.directory === "") {
-        // The root is the rail's ground: without it there is no tree to draw at all.
-        treeFailure = { message: answer.message };
-      } else {
-        partialTree = "A folder above this path could not be read.";
-      }
-    }
-    return { levels, treeFailure, partialTree };
-  };
-
   /**
    * A ref may contain slashes (`edit/octocat-1`) and so may the path after it, so the URL
    * alone cannot say where one ends: the longest prefix of the remainder that names a ref
@@ -6386,6 +6332,75 @@ export function createWeb(deps: WebDeps): Hono {
     return first;
   };
 
+  /**
+   * One level of a tree, read from the git tree API.
+   *
+   * Not `/contents`, which answers a directory as a bare array — GitHub's shape, with
+   * nowhere to say that the server stopped listing. Enroute truncates a tree that is too
+   * large rather than paginate it, so a listing that cannot carry `truncated` can only lie
+   * by omission. The tree API carries it, and carries each entry's sha, which is how the
+   * next level is named.
+   */
+  const readTreeLevel = async (c: WebContext, key: string, treeish: string, prefix = "") => {
+    const answer = await apiAnswer<{
+      tree: Array<{ path: string; type: string; sha: string }>;
+      truncated: boolean;
+    }>(c, `/repos/${key}/git/trees/${encodeURIComponent(treeish)}`);
+    if (!answer.ok) return { ok: false as const, message: answer.message };
+    // A tree's entries are named from the root of *that* tree, so a subtree's answer is
+    // relative to it; the console addresses everything from the repository root.
+    const absolute = (path: string) => (prefix === "" ? path : `${prefix}/${path}`);
+    return {
+      ok: true as const,
+      entries: answer.data.tree.map((entry) => ({
+        name: entry.path.slice(entry.path.lastIndexOf("/") + 1),
+        path: absolute(entry.path),
+        type: entry.type === "tree" ? ("dir" as const) : ("file" as const),
+        sha: entry.sha,
+      })),
+      truncated: answer.data.truncated,
+    };
+  };
+
+  /**
+   * The rail's tree for one path: one read per level from the ref down, so the rail is
+   * expanded exactly along the current path and every row links to what it names. The walk
+   * also names the path itself, so a page learns whether it is a directory or a file from
+   * the answer that draws its rail rather than from a second question.
+   */
+  const readTreePath = async (c: WebContext, key: string, ref: string, path: string) => {
+    const segments = path.split("/").filter(Boolean);
+    const levels: TreeLevel[] = [];
+    let treeish = ref;
+    let target: TreeEntry | undefined;
+    let treeFailure: PaneFailure | undefined;
+    let partialTree: string | undefined;
+
+    for (let depth = 0; depth <= segments.length; depth += 1) {
+      const answer = await readTreeLevel(c, key, treeish, segments.slice(0, depth).join("/"));
+      if (!answer.ok) {
+        if (depth === 0) treeFailure = { message: answer.message };
+        else partialTree = "A folder above this path could not be read.";
+        break;
+      }
+      levels.push({
+        path: segments.slice(0, depth).join("/"),
+        entries: answer.entries,
+        ...(answer.truncated ? { truncated: true } : {}),
+      });
+      if (depth === segments.length) break;
+      const next = answer.entries.find(
+        (entry) => entry.path === segments.slice(0, depth + 1).join("/"),
+      );
+      if (!next) break;
+      target = next;
+      if (next.type !== "dir") break;
+      treeish = next.sha;
+    }
+
+    return { levels, target, treeFailure, partialTree };
+  };
+
   const fileRoute = async (c: WebContext, mode: "tree" | "blob") => {
     const login = await viewer(c);
     const owner = c.req.param("owner") ?? "";
@@ -6401,41 +6416,47 @@ export function createWeb(deps: WebDeps): Hono {
       });
     }
 
-    const contents = await apiJson<
-      | { type: "file"; content: string; path: string }
-      | Array<{ type: string; name: string; path: string; size: number }>
-    >(c, `/repos/${key}/contents/${path}?ref=${encodeURIComponent(ref)}`);
+    // One walk answers both questions the page has: what the rail draws, and whether the
+    // address names a directory or a file. Nothing here has to guess from an array shape.
+    const { levels, target, treeFailure, partialTree } = await readTreePath(c, key, ref, path);
 
-    if (!contents) {
+    if (path !== "" && target?.path !== path) {
+      // The tree answered without the path in it. A failure further up is not a 404: it is
+      // "cannot check", and saying "not found" would be a verdict we did not reach.
+      if (treeFailure || partialTree) {
+        return fail(c, 500, partialTree ?? treeFailure?.message ?? "The tree could not be read.", {
+          title: "Not readable",
+          viewer: login ? { login } : null,
+        });
+      }
       return fail(c, 404, "Path not found.", {
         title: "Not found",
         viewer: login ? { login } : null,
       });
     }
 
-    // A directory and a file are the same console: the rail always draws the ref's tree,
-    // and the middle pane is either a listing or the file.
-    const isDirectory = Array.isArray(contents);
-    const { levels, treeFailure, partialTree } = await readTreeLevels(
-      c,
-      key,
-      ref,
-      isDirectory ? path : contents.path,
-      isDirectory ? contents : undefined,
-    );
+    const isDirectory = target === undefined || target.type === "dir";
 
     if (isDirectory) {
+      const level = levels[levels.length - 1];
+      if (!level) {
+        return fail(c, 500, treeFailure?.message ?? "The tree could not be read.", {
+          title: "Not readable",
+          viewer: login ? { login } : null,
+        });
+      }
       return c.render(
         <DirectoryConsolePage
           repo={repo}
           ref={ref}
           path={path}
-          entries={asTreeEntries(contents)}
+          entries={level.entries}
           levels={levels}
           href={selfUrl(c)}
           treeFailure={treeFailure}
           partialTree={partialTree}
           canWrite={repo.permissions?.push === true}
+          truncated={level.truncated === true}
         />,
         {
           title: `${repo.full_name}${path ? `/${path}` : ""}`,
@@ -6445,7 +6466,17 @@ export function createWeb(deps: WebDeps): Hono {
       );
     }
 
-    const text = new TextDecoder().decode(Uint8Array.fromBase64(contents.content));
+    const file = await apiJson<{ type: string; content: string; path: string }>(
+      c,
+      `/repos/${key}/contents/${pathHref(path)}?ref=${encodeURIComponent(ref)}`,
+    );
+    if (!file || file.type !== "file") {
+      return fail(c, 404, "Path not found.", {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+    const text = new TextDecoder().decode(Uint8Array.fromBase64(file.content));
     // The rail (the ref's tree) and the record pane (the blame) are separate reads, so
     // each may fail on its own. The file itself is not: it is what the address names,
     // and a code pane of nothing would be a page-level lie.
@@ -6453,7 +6484,7 @@ export function createWeb(deps: WebDeps): Hono {
     // must leave the pane empty rather than fail the page.
     const blameAnswer = await apiAnswer<{ ranges: BlameRange[] }>(
       c,
-      `/repos/${key}/blame/${encodeURIComponent(ref)}/${contents.path}`,
+      `/repos/${key}/blame/${encodeURIComponent(ref)}/${pathHref(path)}`,
     );
     const blameFailure =
       !blameAnswer.ok && blameAnswer.status >= 500 ? { message: blameAnswer.message } : undefined;
@@ -6462,7 +6493,7 @@ export function createWeb(deps: WebDeps): Hono {
       <BlobConsolePage
         repo={repo}
         ref={ref}
-        path={contents.path}
+        path={path}
         text={text}
         levels={levels}
         blame={blame}
@@ -6473,7 +6504,7 @@ export function createWeb(deps: WebDeps): Hono {
         canWrite={repo.permissions?.push === true}
       />,
       {
-        title: `${repo.full_name}/${contents.path}`,
+        title: `${repo.full_name}/${path}`,
         viewer: login ? { login } : null,
         console: true,
       },
@@ -6607,7 +6638,7 @@ export function createWeb(deps: WebDeps): Hono {
       target = contents.path;
     }
 
-    const { levels, treeFailure, partialTree } = await readTreeLevels(c, key, ref, target);
+    const { levels, treeFailure, partialTree } = await readTreePath(c, key, ref, target);
     return c.render(
       <EditFileConsolePage
         repo={repo}
@@ -6645,7 +6676,7 @@ export function createWeb(deps: WebDeps): Hono {
       status: number;
     },
   ) => {
-    const { levels, treeFailure, partialTree } = await readTreeLevels(
+    const { levels, treeFailure, partialTree } = await readTreePath(
       c,
       input.key,
       input.ref,
@@ -7102,7 +7133,7 @@ export function createWeb(deps: WebDeps): Hono {
       }>;
     }>(c, `/repos/${key}/blame/${ref}/${path}`);
     if (!repo || !blame) return c.notFound();
-    const { levels, treeFailure, partialTree } = await readTreeLevels(c, key, ref, path);
+    const { levels, treeFailure, partialTree } = await readTreePath(c, key, ref, path);
     return c.render(
       <BlameConsolePage
         repo={repo}

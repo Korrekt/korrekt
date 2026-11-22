@@ -2576,6 +2576,8 @@ export function RepoPage(props: {
   branches: Array<{ name: string }>;
   tags?: Array<{ name: string }>;
   entries?: Array<{ name: string; path: string; type: string }>;
+  /** The tree stopped before its end; the list says so rather than look complete. */
+  treeTruncated?: boolean;
   head?: {
     sha: string;
     commit: { message: string; author: { name: string; date: string } };
@@ -2710,6 +2712,15 @@ export function RepoPage(props: {
               </div>
             ) : null}
 
+            {props.treeTruncated ? (
+              <p class="notice notice--warn" style="margin: var(--s4)">
+                <Icon name="circle-alert" size={16} />
+                <span>
+                  This tree is too large to list in full. The rows stop where the server stopped,
+                  and the rest is not counted.
+                </span>
+              </p>
+            ) : null}
             {entries.length > 0 ? (
               <ul class="list">
                 {entries.map((entry) => (

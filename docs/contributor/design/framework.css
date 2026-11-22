@@ -1298,6 +1298,11 @@ svg {
   color: var(--muted);
   margin-top: 1px;
 }
+/* A notice inside a console pane is part of the list, so it keeps the list's inset rather
+   than reaching the pane's edge. */
+.console-note {
+  margin: var(--s3);
+}
 .notice--brand {
   background: var(--brand-wash);
   border-color: var(--brand-wash);

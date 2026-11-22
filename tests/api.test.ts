@@ -39,7 +39,7 @@ const PNG_64 = Uint8Array.fromBase64(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
 );
 
-function fakeEnroute(): EnrouteClient {
+function fakeEnroute(options: { truncatedTree?: boolean } = {}): EnrouteClient {
   const repositories = new Map<string, EnrouteRepository>();
   repositories.set("acme/widgets", {
     key: "acme/widgets",
@@ -113,14 +113,23 @@ function fakeEnroute(): EnrouteClient {
       if (!data) throw new EnrouteError(5, "no such object");
       return { header: { kind: "blob" as const, size: data.length }, data };
     },
-    async listTree() {
+    // `ListTree` walks the whole tree breadth-first and answers paths from the root of the
+    // tree it was given, so a commit names everything and a subtree names only what is
+    // under it. The console reads one level per directory; `?recursive=1` takes it whole.
+    async listTree(_key: string, sha: string) {
+      if (sha === SUBTREE) {
+        return {
+          entries: [{ path: "index.ts", kind: "blob" as const, objectId: INDEX }],
+          truncated: false,
+        };
+      }
       return {
         entries: [
           { path: "README.md", kind: "blob" as const, objectId: README },
           { path: "src", kind: "tree" as const, objectId: SUBTREE },
           { path: "src/index.ts", kind: "blob" as const, objectId: INDEX },
         ],
-        truncated: false,
+        truncated: options.truncatedTree === true,
       };
     },
     async listCommits() {
@@ -142,7 +151,7 @@ function fakeEnroute(): EnrouteClient {
   };
 }
 
-async function fixture() {
+async function fixture(options: { truncatedTree?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-api-"));
   dirs.push(dir);
 
@@ -161,7 +170,7 @@ async function fixture() {
   };
   await store.repositories.put(meta, 0);
 
-  const enroute = fakeEnroute();
+  const enroute = fakeEnroute({ truncatedTree: options.truncatedTree === true });
   const deps: ApiDeps = {
     enroute,
     store,
@@ -1297,6 +1306,38 @@ describe("repository routes", () => {
     expect(html).toContain('class="code__line"');
     expect(html).toContain('href="/acme/widgets/tree/main/src"');
     expect(html).toContain('href="/acme/widgets/blob/main/src/index.ts" aria-current="page"');
+  });
+
+  test("a truncated tree says so, in the listing and in the rail", async () => {
+    const { app } = await fixture({ truncatedTree: true });
+
+    // The rail's root level is the answer that stopped, so the rail is where the missing
+    // rows would have been and where the fact belongs. The `src` listing itself was read
+    // from its own tree and is complete.
+    const nested = await app.request("/acme/widgets/tree/main/src");
+    expect(nested.status).toBe(200);
+    const nestedHtml = await nested.text();
+    expect(nestedHtml).toContain("too large to list in full");
+
+    // The root's own listing is the truncated one, so the pane states it instead of
+    // printing a count it would be guessing.
+    const root = await app.request("/acme/widgets/tree/main");
+    expect(root.status).toBe(200);
+    expect(await root.text()).toContain("notice--warn");
+
+    const overview = await app.request("/acme/widgets");
+    expect(overview.status).toBe(200);
+    expect(await overview.text()).toContain("too large to list in full");
+  });
+
+  test("a whole tree reports the paths it holds and no size it never measured", async () => {
+    const { request } = await fixture();
+    const tree = await json(await request("/api/v3/repos/acme/widgets/git/trees/main?recursive=1"));
+    const blob = tree.tree.find((entry: { path: string }) => entry.path === "README.md");
+    // Enroute's tree entries carry a path, a kind and a sha; a `size` here would be a
+    // number nobody counted.
+    expect(blob).not.toHaveProperty("size");
+    expect(tree.truncated).toBe(false);
   });
 
   test("the stylesheet URL is the content hash, not a number", async () => {
