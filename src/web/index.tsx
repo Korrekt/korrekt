@@ -7017,23 +7017,35 @@ export function createWeb(deps: WebDeps): Hono {
           enctype="multipart/form-data"
           class="form"
         >
-          <label class="field">
-            <span class="field__label">Files</span>
-            <input class="input" type="file" name="files" multiple required />
-            <span class="field__hint">
-              One commit for the whole selection, up to 32 MiB. A file with an
-              existing name is replaced.
-            </span>
-          </label>
-          <label class="field">
-            <span class="field__label">Commit message</span>
+          <div class="field">
+            <label class="field__label" for="upload-files">
+              Files
+            </label>
             <input
               class="input"
+              id="upload-files"
+              type="file"
+              name="files"
+              multiple
+              required
+            />
+            <p class="field__hint">
+              One commit for the whole selection, up to 32 MiB. A file with an
+              existing name is replaced.
+            </p>
+          </div>
+          <div class="field">
+            <label class="field__label" for="upload-message">
+              Commit message
+            </label>
+            <input
+              class="input"
+              id="upload-message"
               name="message"
               value={`Add files to ${dir || "the repository"}`}
               required
             />
-          </label>
+          </div>
           <div class="form__actions">
             <input type="hidden" name="propose" value={propose ? "1" : "0"} />
             <button class="btn btn--primary" type="submit">
