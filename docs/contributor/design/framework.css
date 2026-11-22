@@ -1166,6 +1166,37 @@ svg {
   text-decoration: none;
 }
 
+/* Page vs Console. The same box as `.seg` at the size the spec table gives it, but the
+   current view is a quiet surface instead of a brand wash: it changes how this page is
+   drawn, not which page you are on, and it never goes in the masthead. */
+.view-switch {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+}
+.view-switch a {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 var(--s3);
+  color: var(--muted);
+  font: 600 14px/1 var(--font);
+}
+.view-switch a + a {
+  border-left: 1px solid var(--line);
+}
+.view-switch a:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+  text-decoration: none;
+}
+.view-switch a[aria-current="page"] {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
 .subtabs {
   display: flex;
   align-items: stretch;
