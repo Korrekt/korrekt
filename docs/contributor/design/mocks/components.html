@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Components — Korrekt design framework</title>
     <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
     <script src="../framework.js"></script>
     <style>
       /* Documentation chrome only. Product pages never set layout outside the framework. */
@@ -145,10 +146,12 @@
 
       <h2>Colour</h2>
       <p class="spec-note">
-        Blue is action and links. Yellow is identity: the mark, the current
-        thing, the one primary button in a view. Green, purple, amber and red
-        are <b>state</b> and are never used for decoration. Both themes carry
-        their own values; switch with the moon in the header.
+        Strong yellow is the product's one action colour: the mark, the current
+        section, the primary button in a view. Strong blue is for links and
+        focus, because yellow cannot be text on white. Green, purple, red and
+        orange are <b>state</b>; they are saturated, never greyed out, and never
+        used for decoration. Both themes carry their own values; switch with the
+        moon in the header.
       </p>
       <div class="swatches">
         <div class="swatch">
@@ -173,15 +176,19 @@
         </div>
         <div class="swatch">
           <div class="swatch__chip" style="background: var(--brand)"></div>
-          <div class="swatch__meta"><b>brand</b>action, links</div>
+          <div class="swatch__meta"><b>brand</b>links, focus</div>
+        </div>
+        <div class="swatch">
+          <div class="swatch__chip" style="background: var(--primary)"></div>
+          <div class="swatch__meta"><b>primary</b>the one primary action</div>
         </div>
         <div class="swatch">
           <div class="swatch__chip" style="background: var(--mark)"></div>
-          <div class="swatch__meta"><b>mark</b>the K, the current tab</div>
+          <div class="swatch__meta"><b>mark</b>the K, the current section</div>
         </div>
         <div class="swatch">
           <div class="swatch__chip" style="background: var(--open)"></div>
-          <div class="swatch__meta"><b>open</b>healthy, merged</div>
+          <div class="swatch__meta"><b>open</b>open, healthy</div>
         </div>
         <div class="swatch">
           <div class="swatch__chip" style="background: var(--shut)"></div>
@@ -198,6 +205,10 @@
         <div class="swatch">
           <div class="swatch__chip" style="background: var(--fail)"></div>
           <div class="swatch__meta"><b>fail</b>refused, broken</div>
+        </div>
+        <div class="swatch">
+          <div class="swatch__chip" style="background: var(--danger)"></div>
+          <div class="swatch__meta"><b>danger</b>destructive action</div>
         </div>
       </div>
 
@@ -377,11 +388,13 @@
             <button class="btn btn--sm">Small</button>
             <button class="btn btn--sm" aria-pressed="true">Pressed</button>
             <button class="btn btn--sm" disabled>Disabled</button>
+            <button class="btn btn--sm btn--danger">Delete</button>
           </div>
           <p>
-            40px high, 32px for <span class="mono">--sm</span>. Square. One
-            primary per view; a row of primaries is a row with no decision in
-            it.
+            40px high, 32px for <span class="mono">--sm</span>. Square.
+            <span class="mono">--primary</span> is the full-strength yellow with
+            ink text; there is one per view. <span class="mono">--danger</span>
+            is solid red and only for an action that destroys something.
           </p>
         </div>
 
@@ -435,6 +448,37 @@
           </div>
           <p>Underline is ink, never yellow: 1.26:1 is not an indicator.</p>
         </div>
+      </div>
+
+      <h2>Icons</h2>
+      <p class="spec-note">
+        One library: Lucide on a 24px grid, 2px stroke, round joins,
+        <span class="mono">currentColor</span>. Use 18px in dense rows, 20px in
+        controls, 24px when the icon is the subject. Every name and its product
+        aliases are at <a href="icons.html">icons.html</a>; a new icon is added
+        to the library, never drawn inline.
+      </p>
+      <div class="spec-box">
+        <div class="cluster" style="gap: var(--s5)">
+          <span data-icon="search" data-icon-size="24"></span>
+          <span data-icon="plus" data-icon-size="24"></span>
+          <span data-icon="bell" data-icon-size="24"></span>
+          <span data-icon="git-pull-request" data-icon-size="24"></span>
+          <span data-icon="git-merge" data-icon-size="24"></span>
+          <span data-icon="circle-dot" data-icon-size="24"></span>
+          <span data-icon="message-square" data-icon-size="24"></span>
+          <span data-icon="shield-check" data-icon-size="24"></span>
+          <span data-icon="trash-2" data-icon-size="24"></span>
+          <span data-icon="settings" data-icon-size="24"></span>
+        </div>
+        <p>
+          The product aliases <span class="mono">open</span>,
+          <span class="mono">shut</span>, <span class="mono">merged</span>,
+          <span class="mono">issue</span>, <span class="mono">pull</span>,
+          <span class="mono">comment</span> and <span class="mono">gear</span>
+          resolve to these drawings. Aliases are vocabulary, not a second icon
+          set.
+        </p>
       </div>
 
       <h2>Data</h2>
@@ -542,20 +586,26 @@
             <span class="lbl lbl--docs">docs</span>
             <span class="lbl lbl--design">design</span>
             <span class="lbl lbl--good">good first issue</span>
-            <span class="lbl" style="--lbl-color: var(--shut); --lbl-wash: var(--shut-wash)"
+            <span
+              class="lbl"
+              style="--lbl-color: var(--shut); --lbl-wash: var(--shut-wash)"
               >release blocker</span
             >
-            <span class="lbl" style="--lbl-color: var(--info)">needs triage</span>
+            <span class="lbl" style="--lbl-color: var(--info)"
+              >needs triage</span
+            >
           </div>
           <p>
             A badge is a word, never a number alone: a red 401 with no word is a
             puzzle.
           </p>
           <p>
-            The five presets are the framework's own. A repository's labels carry their
-            colour from the API, so they set <span class="mono">--lbl-color</span> and
-            <span class="mono">--lbl-wash</span> instead of taking a preset; with only
-            the ink set, the wash is the plain grey surface and the label still reads.
+            The five presets are the framework's own. A repository's labels
+            carry their colour from the API, so they set
+            <span class="mono">--lbl-color</span> and
+            <span class="mono">--lbl-wash</span> instead of taking a preset;
+            with only the ink set, the wash is the plain grey surface and the
+            label still reads.
           </p>
         </div>
 
@@ -607,8 +657,20 @@
             <div>A token is a password that does not expire on its own.</div>
           </div>
           <div class="notice notice--brand">
-            <span data-icon="check" data-icon-size="20"></span>
+            <span data-icon="info" data-icon-size="20"></span>
             <div>Squash and merge is disabled on <b>main</b>.</div>
+          </div>
+          <div class="notice notice--open">
+            <span data-icon="check" data-icon-size="20"></span>
+            <div>The hook signature verified.</div>
+          </div>
+          <div class="notice notice--warn">
+            <span data-icon="triangle-alert" data-icon-size="20"></span>
+            <div>The clock is 7 minutes ahead.</div>
+          </div>
+          <div class="notice notice--fail">
+            <span data-icon="circle-x" data-icon-size="20"></span>
+            <div>The refusal is final; the push did not land.</div>
           </div>
           <p>One sentence of fact, one of consequence. No exclamation marks.</p>
         </div>
@@ -674,7 +736,7 @@
             <li>
               Put yellow text on white, or yellow underlines as indicators.
             </li>
-            <li>Use a 11px label to explain a 40px control.</li>
+            <li>Use an 11px label to explain a 40px control.</li>
             <li>Add a second tab bar under the header for the same content.</li>
             <li>Hide a setting behind a permission the user cannot see.</li>
           </ul>

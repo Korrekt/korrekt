@@ -1477,7 +1477,7 @@ export function TeamPage(props: {
                     <form method="post" action={`${base}/members`}>
                       <input type="hidden" name="login" value={login} />
                       <input type="hidden" name="action" value="remove" />
-                      <button class="btn btn--sm btn--danger" type="submit">
+                      <button class="btn btn--sm" type="submit">
                         Remove
                       </button>
                     </form>
@@ -1515,7 +1515,7 @@ export function TeamPage(props: {
                     <form method="post" action={`${base}/repositories`}>
                       <input type="hidden" name="repo" value={grant.repo} />
                       <input type="hidden" name="action" value="remove" />
-                      <button class="btn btn--sm btn--danger" type="submit">
+                      <button class="btn btn--sm" type="submit">
                         Remove
                       </button>
                     </form>
@@ -3140,7 +3140,7 @@ export function RefsPage(props: {
         ) : null}
         {props.canWrite && !ref.isDefault ? (
           <a
-            class="btn btn--sm btn--danger"
+            class="btn btn--sm"
             href={`${base}/${area}/${refPath(ref.name)}/delete`}
           >
             Delete
@@ -4225,7 +4225,7 @@ export function LabelsPage(props: {
                     </details>
                     <form method="post" action={`${base}/labels/delete`}>
                       <input type="hidden" name="name" value={label.name} />
-                      <button class="btn btn--sm btn--danger" type="submit">
+                      <button class="btn btn--sm" type="submit">
                         Delete
                       </button>
                     </form>
@@ -4993,7 +4993,7 @@ export function PullPage(props: {
                   Approve
                 </button>
                 <button
-                  class="btn btn--danger"
+                  class="btn"
                   name="event"
                   value="REQUEST_CHANGES"
                   type="submit"
@@ -7813,7 +7813,7 @@ export function RunPage(props: {
                 method="post"
                 action={`/api/v3/repos/${props.repo.full_name}/actions/runs/${props.run.number}/cancel`}
               >
-                <button class="btn btn--danger" type="submit">
+                <button class="btn" type="submit">
                   Cancel run
                 </button>
               </form>
@@ -8381,7 +8381,7 @@ export function ApprovalRulesPage(props: {
                             Save rule
                           </button>
                           <button
-                            class="btn btn--danger"
+                            class="btn"
                             type="submit"
                             name="intent"
                             value="delete"

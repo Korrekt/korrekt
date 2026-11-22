@@ -7,9 +7,9 @@
    draws the same colour, type and spacing as one that has. */
 
 :root {
-  /* Colour. `--brand` is NOT redefined here: it is the framework's blue, and the one
-     yellow is `--mark`. Shadowing it with the mark turned every primary button yellow. */
-  --on-brand: var(--mark-ink);
+  /* Colour. `--brand` stays the framework's strong blue for links, focus and selection.
+     The one action colour is `--primary`: full-strength yellow with ink text. */
+  --on-brand: #ffffff;
   --text: var(--ink-2);
   --bg: var(--paper);
   --border: var(--line);
@@ -28,7 +28,7 @@
   --purple: var(--shut);
   --warning: var(--warn);
   --info-fill: var(--info);
-  --danger-fill: #a40e26;
+  --danger-fill: var(--danger);
   --on-fill: #ffffff;
 
   /* Space: the framework's scale, under the names the older rules use. */
@@ -240,13 +240,13 @@ button:disabled,
 }
 .button.primary,
 button.primary {
-  background: var(--brand);
-  border-color: var(--brand-deep);
-  color: var(--on-brand);
+  background: var(--primary);
+  border-color: var(--primary-line);
+  color: var(--primary-ink);
   font-weight: 700;
 }
 .button.primary:hover,
-button.primary:hover { background: var(--brand-hover); }
+button.primary:hover { background: var(--primary-hover); }
 .button.danger {
   background: transparent;
   border-color: var(--danger);
@@ -599,10 +599,10 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 }
 .repo-actions button[aria-pressed="true"] {
   background: var(--brand);
-  border-color: var(--brand-deep);
+  border-color: var(--brand);
   color: var(--on-brand);
 }
-.repo-actions button[aria-pressed="true"]:hover { background: var(--brand-hover); }
+.repo-actions button[aria-pressed="true"]:hover { background: var(--brand-ink); }
 .repo-actions .count {
   padding: 0 0.5rem;
   border: 2px solid currentColor;
@@ -940,10 +940,9 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 /* Authentication */
 
 .auth-body { background: var(--bg); }
-/* The sign-in is a closed surface with the sign-in's own palette (README, "Sign-in"): in
-   it the mark and the one action are the yellow, not the product's blue. Scoped to the
-   surface — setting `--brand` on `:root` once turned every primary button in the product
-   yellow, which is why this lives here and nowhere else. */
+/* The sign-in is a closed surface with its own palette (README, "Sign-in"): the black
+   panel, the cream ground and the mark are local to it. Scoped to the surface; the
+   product's own primary action is `--primary`, not this surface's yellow accent. */
 .auth-screen {
   --brand: var(--mark);
   --brand-deep: var(--mark);

@@ -1,10 +1,10 @@
 # Korrekt design framework
 
 The visual contract for the product, and the reference implementation of it. One stylesheet,
-one script, plain HTML mocks, no build step.
+one icon library, two small scripts, plain HTML mocks, no build step.
 
 - **View it:** open [`index.html`](index.html) in a browser, then
-  [`mocks/components.html`](mocks/components.html).
+  [`mocks/components.html`](mocks/components.html) and [`mocks/icons.html`](mocks/icons.html).
 - **Status of the framework:** complete for the surfaces the product has today.
 - **Status of the product:** partially implemented — see [`STATUS.md`](STATUS.md). The
   framework is the source of truth; where the app differs, the app is wrong.
@@ -13,23 +13,26 @@ one script, plain HTML mocks, no build step.
 
 ## Decisions this framework locks
 
-| Question           | Answer                                                                                               | Why                                                                                                                                                                 |
-| ------------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ground             | White `#FFFFFF`; dark `#0E1116`                                                                      | Pure black gives the black masthead nothing to be darker than.                                                                                                      |
-| Corners            | Square everywhere except fields (4px) and badges (pill)                                              | Rounded cards read as a generic component kit, not a forge.                                                                                                         |
-| Header             | Black in both themes, two rows, 64px + 48px                                                          | The sign-in's black panel, carried inside.                                                                                                                          |
-| Identity colour    | Yellow `#FFE629` — the K, the current section, one primary action in a view                          | It is the sign-in's one accent; using it elsewhere would dilute it.                                                                                                 |
-| Action/link colour | Blue `#1B4DD6` on white, `#7BA2FF` on dark                                                           | Yellow cannot be link text on white (1.26:1).                                                                                                                       |
-| State colours      | Green open/healthy, purple closed, violet merged, amber warning, red failure                         | State is never decoration.                                                                                                                                          |
-| Avatars            | One superformula generator, five parameter families chosen by the seed, one or two background carves | One envelope gave one silhouette; five give a field range. Each family is gated against both discs and spider legs. No core, no ring: the carve is the composition. |
-| Console default    | Console on wide screens for issues and pulls; page view below 75rem                                  | The console is for working; the page is for reading one thing.                                                                                                      |
-| Density            | Dense 36px rows by default, Comfortable 44px as a setting                                            | Console for triage, comfortable for reading.                                                                                                                        |
-| Typeface           | System UI stack, no webfont                                                                          | Bundle weight buys nothing on a self-hosted forge.                                                                                                                  |
+| Question           | Answer                                                                                                     | Why                                                                                                                                                                 |
+| ------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ground             | White `#FFFFFF`; dark `#0B0E12`                                                                            | Pure black gives the black masthead nothing to be darker than.                                                                                                      |
+| Corners            | Square everywhere except fields (4px) and badges (pill)                                                    | Rounded cards read as a generic component kit, not a forge.                                                                                                         |
+| Header             | Black in both themes, two rows, 64px + 48px                                                                | The sign-in's black panel, carried inside.                                                                                                                          |
+| Primary colour     | Strong yellow `#FFE629` — the K, the current section, the one primary action in a view                     | The sign-in's one accent, carried at full strength. The primary button is yellow with ink text.                                                                     |
+| Link/focus colour  | Strong blue `#0B4DFF` on white, `#8CB0FF` on dark                                                          | Yellow cannot be link text on white (1.26:1); links and focus need their own strong hue.                                                                            |
+| State colours      | Strong green open/healthy, strong purple closed, strong magenta merged, strong red failure, orange warning | State is never decoration, and never a grey tint: the hue is saturated enough to read at a glance.                                                                  |
+| Destructive action | Quiet, named row action; solid red confirmation                                                            | Red belongs where the consequence is stated, not on every row. See [`mocks/danger.html`](mocks/danger.html).                                                        |
+| Icons              | One Lucide library on a 24px grid, 2px stroke; product words are aliases                                   | One grid and one stroke stop the product from growing a second set of silhouettes. ISC licensed.                                                                    |
+| Avatars            | One superformula generator, five parameter families chosen by the seed, one or two background carves       | One envelope gave one silhouette; five give a field range. Each family is gated against both discs and spider legs. No core, no ring: the carve is the composition. |
+| Console default    | Console on wide screens for issues and pulls; page view below 75rem                                        | The console is for working; the page is for reading one thing.                                                                                                      |
+| Density            | Dense 36px rows by default, Comfortable 44px as a setting                                                  | Console for triage, comfortable for reading.                                                                                                                        |
+| Typeface           | System UI stack, no webfont                                                                                | Bundle weight buys nothing on a self-hosted forge.                                                                                                                  |
 
 ## Principles
 
-1. **Colour means something.** Ink for structure, blue for action and links, yellow for
-   identity, four hues for state. If a colour is decorative, remove it.
+1. **Colour means something, and it is strong.** Ink for structure, blue for links and
+   focus, yellow for the primary action and identity, saturated hues for state. If a colour
+   is decorative, remove it; if it is grey, it is probably not a state.
 2. **One measure.** Body 16px, controls 40px, dense rows 36px, one spacing scale. A gap not
    on the scale is an offset, and offsets are bugs.
 3. **Components own their space.** Page content never sets margins. `.title`, `.section`,
@@ -47,22 +50,25 @@ one script, plain HTML mocks, no build step.
 
 | Token           | Light     | Dark      | Use                                 |
 | --------------- | --------- | --------- | ----------------------------------- |
-| `--paper`       | `#FFFFFF` | `#0E1116` | Page ground                         |
-| `--surface`     | `#FFFFFF` | `#131820` | Cards, panes                        |
-| `--surface-2`   | `#F5F6F8` | `#181E27` | Heads, rails, status bar            |
-| `--ink`         | `#11161C` | `#F0F3F7` | Titles, rules                       |
-| `--muted`       | `#57606C` | `#A8B2BF` | Secondary copy                      |
-| `--line`        | `#DFE3E8` | `#252C36` | Rules                               |
-| `--line-strong` | `#C6CCD4` | `#333B47` | Control borders                     |
-| `--brand`       | `#1B4DD6` | `#7BA2FF` | Links, primary buttons              |
+| `--paper`       | `#FFFFFF` | `#0B0E12` | Page ground                         |
+| `--surface`     | `#FFFFFF` | `#121821` | Cards, panes                        |
+| `--surface-2`   | `#F2F4F7` | `#1A212B` | Heads, rails, status bar            |
+| `--ink`         | `#0B0F14` | `#F7F9FC` | Titles, rules                       |
+| `--muted`       | `#475467` | `#AAB6C4` | Secondary copy                      |
+| `--line`        | `#E4E7EC` | `#2C3644` | Rules                               |
+| `--line-strong` | `#7D8795` | `#66788C` | Control borders                     |
+| `--brand`       | `#0B4DFF` | `#8CB0FF` | Links and focus                     |
+| `--primary`     | `#FFE629` | `#FFE629` | The one primary action              |
 | `--mark`        | `#FFE629` | `#FFE629` | The K, current section, one primary |
-| `--open`        | `#137A48` | `#58CE8F` | Open, healthy, merged               |
-| `--shut`        | `#8A4BB5` | `#C39BEF` | Closed                              |
-| `--merged`      | `#7A3FD0` | `#B18CF5` | Landed                              |
-| `--warn`        | `#A5610A` | `#F0B45E` | Attention                           |
-| `--fail`        | `#BF2233` | `#FF8794` | Refused, broken                     |
+| `--open`        | `#067A3A` | `#4ADE80` | Open, healthy                       |
+| `--shut`        | `#7C3AED` | `#C4A0FF` | Closed                              |
+| `--merged`      | `#A21CAF` | `#F0A6FF` | Landed                              |
+| `--warn`        | `#B93A0A` | `#FFB224` | Attention                           |
+| `--fail`        | `#C4001C` | `#FF6473` | Refused, broken                     |
+| `--danger`      | `#C81E1E` | `#C81E1E` | A destructive action                |
 
-Contrast is specified and measured in
+The primary button is `--primary` with `--primary-ink` text; do not use `--primary` as text
+on white. Contrast is specified and measured in
 [`../decisions/0059-visual-system.md`](../decisions/0059-visual-system.md). The gate:
 4.5:1 for text, 3:1 for control boundaries, and no indicator carried by yellow on white.
 
@@ -106,7 +112,9 @@ the title block from the content.
 - `desk--two`: fluid content, 320px facts.
 - `desk--filters`: 240px filter rail, fluid content.
 
-Facts collapse first (1180px), then rails (900px), and the content keeps its measure.
+Facts collapse first (1180px), then rails (900px), and the content keeps its measure. On a
+filter desk the rail becomes one horizontal strip above the records, so the first record is
+not pushed a screen down.
 
 ### Console
 
@@ -140,37 +148,38 @@ contrast between the two is deliberate.
 
 Every component is demonstrated with its states in [`mocks/components.html`](mocks/components.html).
 
-| Component           | Height / inset                 | Rules                                                                                                                    |
-| ------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `.btn`              | 40px, 16px padding             | Square. `--primary` is blue; one per view. `--sm` is 32px, for table cells and pane actions. `aria-pressed` for toggles. |
-| `.input`, `.select` | 40px, 12px padding, 4px radius | Visible label above, hint below. Never a placeholder as label.                                                           |
-| `.check-row`        | 28px row                       | 18px box, label to the right, whole row clickable.                                                                       |
-| `.seg`              | 38px                           | Two to four options, current filled with `--brand-wash`.                                                                 |
-| `.tab` / `.subtab`  | 48px / 44px                    | Current is ink text with a 2px underline; on the black masthead the underline may be yellow.                             |
-| `.view-switch`      | 32px                           | Page vs Console. Lives in the page bar, never in the masthead.                                                           |
-| `.rail-link`        | 40px (console 30px)            | Icon, label, count right. Current: wash + 2px left rule.                                                                 |
-| `.list__row`        | 56px+                          | State, title, one meta line, trailing count.                                                                             |
-| `.crow`             | 36px                           | State, number, title, labels, author · age. The console's dense row.                                                     |
-| `.table`            | 48px rows                      | 13px caps head on `--surface-2`; numbers right-aligned and tabular.                                                      |
-| `.card`             | 56px head, 16px body           | A boundary, not a decoration. No radius, no shadow.                                                                      |
-| Pills and labels    | 24px                           | A pill is a word. A label carries its own colour dot or tint.                                                            |
-| `.avatar`           | 24 / 32 / 56 / 220             | Square, generated superformula. Never a letter bubble.                                                                   |
-| `.notice`           | 16px inset                     | Fact plus consequence; `--brand` for a hint, default for a warning.                                                      |
-| `.empty`            | 48px inset                     | Says what is empty, then what to do.                                                                                     |
-| `.timeline`         | 32px avatar column             | Header strip, body; the rule is implied by the avatar column.                                                            |
-| `.diff` / `.code`   | 13px mono, 48px gutters        | Add/delete rows tinted; changed hunk marked in the code pane.                                                            |
-| `.palette`          | 690px, 11vh from top           | One overlay, server-rendered, local filter.                                                                              |
-| `.console-foot`     | 26px                           | Reports state; moves nothing.                                                                                            |
+| Component           | Height / inset                 | Rules                                                                                                                                                                                                       |
+| ------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.btn`              | 40px, 16px padding             | Square. `--primary` is strong yellow with ink text; one per view. `--sm` is 32px, for table cells and pane actions. `--danger` is solid red for a confirmed destructive action. `aria-pressed` for toggles. |
+| `.input`, `.select` | 40px, 12px padding, 4px radius | Visible label above, hint below. Never a placeholder as label.                                                                                                                                              |
+| `.check-row`        | 28px row                       | 18px box, label to the right, whole row clickable.                                                                                                                                                          |
+| `.seg`              | 38px                           | Two to four options, current filled with `--primary-wash` and a 3px primary rule.                                                                                                                           |
+| `.tab` / `.subtab`  | 48px / 44px                    | Current is ink text with a 2px underline; on the black masthead the underline is yellow.                                                                                                                    |
+| `.view-switch`      | 32px                           | Page vs Console. Lives in the page bar, never in the masthead.                                                                                                                                              |
+| `.rail-link`        | 40px (console 30px)            | Icon, label, count right. Current: primary wash + 3px primary left rule.                                                                                                                                    |
+| `.list__row`        | 56px+                          | State, title, one meta line, trailing count.                                                                                                                                                                |
+| `.crow`             | 36px                           | State, number, title, labels, author · age. The console's dense row.                                                                                                                                        |
+| `.table`            | 48px rows                      | 13px caps head on `--surface-2`; numbers right-aligned and tabular.                                                                                                                                         |
+| `.card`             | 56px head, 16px body           | A boundary, not a decoration. No radius, no shadow.                                                                                                                                                         |
+| Pills and labels    | 24px                           | A pill is a word. A label carries its own colour dot or tint.                                                                                                                                               |
+| `.avatar`           | 24 / 32 / 56 / 220             | Square, generated superformula. Never a letter bubble.                                                                                                                                                      |
+| `.icon`             | 18 / 20 / 24                   | Lucide, 24px grid, 2px stroke, `currentColor`. Named from [`icons.js`](icons.js); never drawn inline.                                                                                                       |
+| `.notice`           | 16px inset                     | Fact plus consequence; a 3px state rule. `--brand` hint, `--open`, `--warn`, `--fail`.                                                                                                                      |
+| `.empty`            | 48px inset                     | Says what is empty, then what to do.                                                                                                                                                                        |
+| `.timeline`         | 32px avatar column             | Header strip, body; the rule is implied by the avatar column.                                                                                                                                               |
+| `.diff` / `.code`   | 13px mono, 48px gutters        | Add/delete rows tinted; changed hunk marked in the code pane.                                                                                                                                               |
+| `.palette`          | 690px, 11vh from top           | One overlay, server-rendered, local filter.                                                                                                                                                                 |
+| `.console-foot`     | 26px                           | Reports state; moves nothing.                                                                                                                                                                               |
 
-### Open: what a destructive row action says and looks like
+### Destructive actions: quiet row, red confirmation
 
-The framework has no danger button, and colour is for state. Four row actions in the product
-destroy access, a ref, a label or a rule, and they currently draw as ordinary buttons. Three
-ways to close that — a red button, deletion moved to the record's own card, or a quiet
-`Remove bjorn…` that leads to a confirmation naming the object and stating the consequence in
-red text — are drawn side by side in [`mocks/danger.html`](mocks/danger.html). Nothing there is
-contract until the decision is taken; the rule then moves into `framework.css` and
-`components.html` first, and the product follows.
+The framework has one destructive button, `.btn--danger`: solid red, for the confirmation
+step only. A destructive row action is a quiet button that names its object and ends in an
+ellipsis (`Remove bjorn…`); it opens a confirmation that names the object, states the
+consequence in red, and offers the red button. Cancel is quiet, so the safe action is the
+easiest one. Red never fills a row, and the two call sites that only stop work or record a
+review verdict do not use the class. The reasoning and the rejected options are in
+[`mocks/danger.html`](mocks/danger.html).
 
 ## Interaction and keyboard
 
@@ -178,7 +187,8 @@ contract until the decision is taken; the rule then moves into `framework.css` a
   navigates. Opening the full record is an explicit action (`↵`, or a button).
 - **Palette:** `Ctrl/⌘ K` or `/`; arrows move, `Enter` opens, `Esc` closes.
 - **Lists:** `↑`/`↓` move the selection, `Home`/`End` jump, `Enter` opens the full page.
-- **Focus:** 2px `--brand` ring, 2px offset, never removed. The skip link is the first tab stop.
+- **Focus:** 2px `--focus` ring, 2px offset, never removed; blue on paper and yellow on the
+  black masthead. The skip link is the first tab stop.
 - **Theme:** the toggle is a `/settings/theme` form; without JavaScript it reloads in the other
   theme, with it the page flips instantly.
 
@@ -203,12 +213,14 @@ contract until the decision is taken; the rule then moves into `framework.css` a
 
 ## Do / do not
 
-**Do** use colour for state and identity; give every row a number, a title and one meta line;
-let panes own their padding; write the consequence next to the fact; use one primary action.
+**Do** use strong colour for state and identity; give every row a number, a title and one meta
+line; let panes own their padding; write the consequence next to the fact; use one primary
+action; name an icon from the library instead of drawing one.
 
 **Do not** round cards, tables, avatars or buttons; put yellow text on white or use it as an
 indicator; explain a 40px control with an 11px label; add a second tab bar for content the
-first one already names; hide a setting behind a permission the user cannot see.
+first one already names; hide a setting behind a permission the user cannot see; use a red
+button in a row or a grey tint for a state.
 
 ## Files
 
@@ -216,12 +228,16 @@ first one already names; hide a setting behind a permission the user cannot see.
 | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `index.html`                                                                                  | Gallery: every screen, one link each — no images                     |
 | `mocks/components.html`                                                                       | Token and component catalogue                                        |
+| `mocks/icons.html`                                                                            | The icon library, its groups, aliases and live filter                |
 | `mocks/login.html`                                                                            | The approved sign-in, reproduced exactly                             |
 | `mocks/repo.html`, `mocks/issues.html`, `mocks/profile.html`, `mocks/settings.html`           | Page layouts                                                         |
 | `mocks/console-issues.html`, `console-pull.html`, `console-code.html`, `console-palette.html` | The console view                                                     |
+| `mocks/danger.html`                                                                           | The destructive-action rule, the rejected options and the audit      |
 | `mocks/avatars/`                                                                              | The avatar system, its five families, sizes, and one hundred handles |
 | `framework.css`                                                                               | The reference implementation; the product uses the same class names  |
-| `framework.js`                                                                                | Header from a context description, avatars, theme, icon set          |
+| `icons.js`                                                                                    | Lucide v0.468.0 on the 24px grid, plus the product's aliases         |
+| `LUCIDE-LICENSE.txt`                                                                          | The ISC licence and copyright notice that must ship with `icons.js`  |
+| `framework.js`                                                                                | Header from a context description, avatars, theme                    |
 | `STATUS.md`                                                                                   | What is implemented in the product, and what is next                 |
 
 Mocks are deliberately vanilla: no framework, no build, no dependencies. A mock that needs a

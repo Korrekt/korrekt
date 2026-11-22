@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Icons — Korrekt design framework</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* Documentation chrome only. Product pages never set layout outside the framework. */
+      .spec {
+        padding: var(--s5) var(--gutter) var(--s8);
+        max-width: 1360px;
+        margin: 0 auto;
+      }
+      .spec h1 {
+        font-size: 32px;
+        letter-spacing: -0.02em;
+        margin: 0 0 var(--s2);
+      }
+      .spec-lede {
+        color: var(--muted);
+        max-width: 76ch;
+        margin: 0 0 var(--s5);
+      }
+      .spec h2 {
+        font-size: 13px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: var(--s7) 0 var(--s3);
+        padding-bottom: var(--s2);
+        border-bottom: 1px solid var(--line);
+      }
+      .icon-search {
+        display: flex;
+        align-items: center;
+        gap: var(--s2);
+        max-width: 26rem;
+        margin-bottom: var(--s5);
+      }
+      .icon-search .input {
+        padding-left: var(--s3);
+      }
+      .icons-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+        border-top: 1px solid var(--line);
+        border-left: 1px solid var(--line);
+      }
+      .icon-cell {
+        display: grid;
+        justify-items: center;
+        gap: var(--s2);
+        padding: var(--s4) var(--s2);
+        border-right: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+        color: var(--ink);
+        text-align: center;
+      }
+      .icon-cell:hover {
+        background: var(--surface-2);
+      }
+      .icon-cell svg {
+        width: 24px;
+        height: 24px;
+      }
+      .icon-cell b {
+        font: 500 12.5px var(--mono);
+        color: var(--ink-2);
+        overflow-wrap: anywhere;
+      }
+      .icon-cell span {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .alias-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--s2);
+      }
+      .alias {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s2);
+        padding: 4px 8px 4px 4px;
+        border: 1px solid var(--line);
+        font: 500 12.5px var(--mono);
+        color: var(--ink-2);
+      }
+      .alias svg {
+        width: 18px;
+        height: 18px;
+      }
+      .alias span {
+        color: var(--muted);
+      }
+      .empty-result {
+        padding: var(--s6);
+        border: 1px dashed var(--line-strong);
+        color: var(--muted);
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body data-ctx="repo" data-active="code">
+    <div id="site-header"></div>
+
+    <main class="spec">
+      <h1>Icons</h1>
+      <p class="spec-lede">
+        One library, not forty drawings. Every glyph is a Lucide icon on the
+        24&nbsp;px grid with a 2&nbsp;px stroke, round joins and
+        <span class="mono">currentColor</span>. Product words such as
+        <span class="mono">open</span> and <span class="mono">pull</span> are
+        aliases of a library icon, so the same concept cannot acquire a second
+        silhouette. The library is ISC licensed; the notice ships in
+        <a href="../LUCIDE-LICENSE.txt">LUCIDE-LICENSE.txt</a>.
+      </p>
+
+      <label class="icon-search">
+        <span data-icon="search" data-icon-size="20"></span>
+        <input
+          class="input"
+          id="icon-filter"
+          type="search"
+          placeholder="Filter icons by name"
+          aria-label="Filter icons"
+        />
+      </label>
+
+      <h2>Product aliases</h2>
+      <p class="spec-lede">
+        These are the words the product uses. The alias never changes the
+        drawing; it only names it.
+      </p>
+      <div class="alias-row" id="aliases"></div>
+
+      <div id="groups"></div>
+    </main>
+
+    <footer class="foot">
+      <div class="foot__inner">
+        <span>Korrekt design framework</span
+        ><a href="../index.html">All screens</a
+        ><a href="components.html">Components</a><a href="../README.md">Spec</a>
+      </div>
+    </footer>
+
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var lib = window.KorrektIcons;
+        var aliases = document.getElementById("aliases");
+        var groups = document.getElementById("groups");
+        var filter = document.getElementById("icon-filter");
+
+        Object.keys(lib.aliases).forEach(function (name) {
+          var target = lib.aliases[name];
+          if (name === target) return;
+          var el = document.createElement("span");
+          el.className = "alias";
+          el.innerHTML =
+            lib.svg(name, 18) +
+            name +
+            ' <span aria-hidden="true">→</span> <span>' +
+            target +
+            "</span>";
+          aliases.appendChild(el);
+        });
+
+        var sections = Object.keys(lib.groups).map(function (group) {
+          var names = lib.groups[group];
+          var section = document.createElement("section");
+          section.setAttribute("data-group", group.toLowerCase());
+          section.innerHTML =
+            "<h2>" +
+            group +
+            "</h2>" +
+            '<div class="icons-grid">' +
+            names
+              .map(function (name) {
+                return (
+                  '<div class="icon-cell" data-name="' +
+                  name +
+                  '">' +
+                  lib.svg(name, 24) +
+                  "<b>" +
+                  name +
+                  "</b>" +
+                  "<span>" +
+                  group +
+                  "</span></div>"
+                );
+              })
+              .join("") +
+            "</div>";
+          groups.appendChild(section);
+          return section;
+        });
+
+        filter.addEventListener("input", function () {
+          var q = filter.value.trim().toLowerCase();
+          var shown = 0;
+          sections.forEach(function (section) {
+            var cells = section.querySelectorAll(".icon-cell");
+            var visible = 0;
+            cells.forEach(function (cell) {
+              var match = cell.getAttribute("data-name").indexOf(q) !== -1;
+              cell.hidden = !match;
+              if (match) visible++;
+            });
+            section.hidden = visible === 0;
+            shown += visible;
+          });
+          var empty = document.getElementById("no-icons");
+          if (!empty) {
+            empty = document.createElement("p");
+            empty.id = "no-icons";
+            empty.className = "empty-result";
+            empty.textContent = "No icon has that name.";
+            groups.appendChild(empty);
+          }
+          empty.hidden = shown !== 0;
+        });
+
+        window.korrekt.paintIcons(document);
+      });
+    </script>
+  </body>
+</html>
