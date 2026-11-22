@@ -305,9 +305,9 @@ const MARKDOWN_SCRIPT = `
  * page cannot forget and a link cannot appear twice.
  */
 const SECTIONS: { href: string; label: string; icon: IconName; current: RegExp }[] = [
+  { href: "/", label: "Repositories", icon: "repo", current: /^\/$/ },
   { href: "/issues", label: "Issues", icon: "issue", current: /^\/issues(\/|$)/ },
   { href: "/pulls", label: "Pull requests", icon: "pull", current: /^\/pulls(\/|$)/ },
-  { href: "/", label: "Repositories", icon: "repo", current: /^\/$/ },
   { href: "/groups", label: "Groups", icon: "group", current: /^\/groups(\/|$)/ },
   { href: "/notifications", label: "Notifications", icon: "bell", current: /^\/notifications(\/|$)/ },
 ];
