@@ -289,6 +289,70 @@ describe("REST tier 1", () => {
     expect(cached.status).toBe(304);
   });
 
+  test("the contents listing and the tree API name the same entries", async () => {
+    const { request } = await fixture();
+
+    const listing = async (path: string) =>
+      (await json<Array<{ name: string; path: string }>>(await request(path)))
+        .map((entry) => entry.name)
+        .sort();
+    const tree = async (path: string) =>
+      (await json<{ tree: Array<{ path: string }> }>(await request(path))).tree
+        .map((entry) => entry.path)
+        .sort();
+
+    // Both routes read one directory through the same walk, so neither can list a level the
+    // other does not. The root is read from the branch tip and the subtree from its own sha;
+    // the tree API names a subtree's entries from that subtree's root, while a contents
+    // listing keeps the repository-root path, so the names are the shared fact.
+    expect(await listing("/api/v3/repos/acme/widgets/contents")).toEqual(
+      await tree("/api/v3/repos/acme/widgets/git/trees/main"),
+    );
+    expect(await listing("/api/v3/repos/acme/widgets/contents/src")).toEqual(
+      await tree(`/api/v3/repos/acme/widgets/git/trees/${SUBTREE}`),
+    );
+    expect(await listing("/api/v3/repos/acme/widgets/contents")).toEqual(["README.md", "src"]);
+
+    const nested = await json<Array<{ path: string }>>(
+      await request("/api/v3/repos/acme/widgets/contents/src"),
+    );
+    expect(nested.map((entry) => entry.path)).toEqual(["src/index.ts"]);
+  });
+
+  test("a directory entry carries no size nobody measured", async () => {
+    const { request } = await fixture();
+    const listing = await json<Array<Record<string, unknown>>>(
+      await request("/api/v3/repos/acme/widgets/contents"),
+    );
+    expect(listing.length).toBeGreaterThan(0);
+    for (const entry of listing) expect(entry).not.toHaveProperty("size");
+  });
+
+  test("a truncated tree says so in a header on the contents listing", async () => {
+    const whole = await fixture();
+    const complete = await whole.request("/api/v3/repos/acme/widgets/contents");
+    expect(complete.status).toBe(200);
+    expect(complete.headers.get("x-korrekt-truncated")).toBeNull();
+
+    const cut = await fixture({ truncatedTree: true });
+    const partial = await cut.request("/api/v3/repos/acme/widgets/contents");
+    expect(partial.status).toBe(200);
+    expect(partial.headers.get("x-korrekt-truncated")).toBe("true");
+    // The body is still GitHub's bare array: the fact is in the header, not in the shape.
+    expect(Array.isArray(await json(partial))).toBe(true);
+  });
+
+  test("one file still comes back as base64 through the contents route", async () => {
+    const { request } = await fixture();
+    const file = await json(await request("/api/v3/repos/acme/widgets/contents/README.md"));
+    expect(file.type).toBe("file");
+    expect(file.encoding).toBe("base64");
+    expect(file.sha).toBe(README);
+    // A blob's size is measured: `GetObject` heads the object before streaming it.
+    expect(file.size).toBe(new TextEncoder().encode("# widgets\n").length);
+    expect(Uint8Array.fromBase64(file.content)).toEqual(new TextEncoder().encode("# widgets\n"));
+  });
+
   test("writes a file as one commit, and refuses a stale sha", async () => {
     const { request } = await fixture();
 

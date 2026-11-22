@@ -44,6 +44,7 @@ import { AvatarImageError, fetchProviderAvatar, normaliseAvatar } from "../lib/a
 import { generatedAvatar } from "./avatar";
 import { log } from "../lib/logger";
 import { renderMarkdown } from "../lib/markdown";
+import { sniffImageType } from "../lib/media-type";
 import {
   AdminPage,
   type AdminGroups,
@@ -208,30 +209,13 @@ async function auditWeb(
 }
 
 /**
- * Image type from the magic bytes. SVG is deliberately absent: served from this origin it
- * is a script-execution surface, and sanitising one is a harder problem than refusing it.
+ * Image type from the magic bytes, for avatars. The signature reading is `sniffImageType`'s
+ * — one place knows what a PNG starts with — and SVG is refused here on purpose: an avatar
+ * served from this origin is a script-execution surface, and sanitising one is a harder
+ * problem than refusing it.
  */
 function sniffImage(bytes: Uint8Array): { contentType: string; extension: string } | undefined {
-  const starts = (...signature: number[]) =>
-    signature.every((byte, index) => bytes[index] === byte);
-
-  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) {
-    return { contentType: "image/png", extension: "png" };
-  }
-  if (starts(0xff, 0xd8, 0xff)) {
-    return { contentType: "image/jpeg", extension: "jpg" };
-  }
-  // RIFF....WEBP
-  if (
-    starts(0x52, 0x49, 0x46, 0x46) &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return { contentType: "image/webp", extension: "webp" };
-  }
-  return undefined;
+  return sniffImageType(bytes);
 }
 
 /**

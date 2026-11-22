@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import type { Hono } from "hono";
 
-import type { EnrouteCommit, FileChange } from "../../enroute/api/objects";
+import type { EnrouteCommit, FileChange, TreeEntry } from "../../enroute/api/objects";
 import type { PathChange } from "../../enroute/api/commits";
 import type { TokenClaims } from "../../enroute/hooks/token";
 import type { EnrouteRef } from "../../enroute/api/refs";
@@ -9,6 +9,7 @@ import { EnrouteError } from "../../enroute/grpc/status";
 import { CHECK_CONCLUSIONS, combinedStatus, type ContextResult } from "../../policy/checks";
 import type { CheckConclusion, CheckRunRecord, RepoStore, StatusRecord } from "../../store/types";
 import { readTreeModes, type GitFileMode } from "../../enroute/git/tree";
+import { mediaTypeFor } from "../../lib/media-type";
 import { announceCommit } from "./commit-events";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import {
@@ -147,6 +148,51 @@ function treeMode(kind: "blob" | "tree"): string {
 function fileUrl(deps: ApiDeps, key: string, ref: string, path: string): string {
   const encoded = path.split("/").map(encodeURIComponent).join("/");
   return htmlUrl(deps, `/${key}/blob/${ref}/${encoded}`);
+}
+
+interface TreeLevel {
+  sha: string;
+  /** The branch or tag `treeish` named, or the object id when it named none. */
+  ref: string;
+  /** Everything the walk returned, named from the root of the tree it read. */
+  walk: TreeEntry[];
+  /** The entries one level under `path`, named from that same root. */
+  entries: TreeEntry[];
+  truncated: boolean;
+}
+
+/**
+ * One directory, read once for `GET /git/trees/:sha` and for `GET /contents`.
+ *
+ * `ListTree` walks every path under the tree it was given and names each from that tree's
+ * root, breadth first (`proto/enroute/api/v1alpha1/object.proto`), so the entries one level
+ * under `path` are a selection from one answer rather than a second request. The
+ * `truncated` on that answer belongs to every listing drawn from it: the entries are then a
+ * prefix of the tree rather than the whole of it, and a caller that draws them anyway has
+ * to say so. Two renderings of one directory is how the two would come to disagree.
+ */
+async function readTreeLevel(
+  deps: ApiDeps,
+  key: string,
+  treeish: string | undefined,
+  path = "",
+): Promise<TreeLevel | undefined> {
+  const resolved = await resolveRef(deps, key, treeish);
+  if (!resolved) return undefined;
+
+  const tree = await deps.enroute.listTree(key, resolved.sha);
+  const prefix = path === "" ? "" : `${path}/`;
+  const entries = tree.entries.filter(
+    (entry) => entry.path.startsWith(prefix) && !entry.path.slice(prefix.length).includes("/"),
+  );
+
+  return {
+    sha: resolved.sha,
+    ref: resolved.name,
+    walk: tree.entries,
+    entries,
+    truncated: tree.truncated,
+  };
 }
 
 function changeJson(deps: ApiDeps, key: string, change: FileChange): Record<string, unknown> {
@@ -884,18 +930,15 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
 
-    const resolved = await resolveRef(deps, loaded.key, c.req.param("sha"));
-    const sha = resolved?.sha ?? c.req.param("sha");
     const recursive = ["1", "true"].includes(c.req.query("recursive") ?? "");
-    const tree = await deps.enroute.listTree(loaded.key, sha);
+    const level = await readTreeLevel(deps, loaded.key, c.req.param("sha"));
+    if (!level) return c.json({ message: "Not Found" }, 404);
 
-    const entries = recursive
-      ? tree.entries
-      : tree.entries.filter((entry) => !entry.path.includes("/"));
+    const entries = recursive ? level.walk : level.entries;
 
     return sendJson(c, {
-      sha,
-      url: apiUrl(deps, `/repos/${loaded.key}/git/trees/${sha}`),
+      sha: level.sha,
+      url: apiUrl(deps, `/repos/${loaded.key}/git/trees/${level.sha}`),
       tree: entries.map((entry) => ({
         path: entry.path,
         mode: treeMode(entry.kind),
@@ -909,7 +952,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
           `/repos/${loaded.key}/git/${entry.kind === "tree" ? "trees" : "blobs"}/${entry.objectId}`,
         ),
       })),
-      truncated: tree.truncated,
+      truncated: level.truncated,
     });
   });
 
@@ -1286,23 +1329,22 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const path = restAfterRepoPath(c, "/contents");
-    const resolved = await resolveRef(deps, loaded.key, c.req.query("ref"));
-    if (!resolved) return c.json({ message: "Not Found" }, 404);
+    const level = await readTreeLevel(deps, loaded.key, c.req.query("ref"), path);
+    if (!level) return c.json({ message: "Not Found" }, 404);
 
-    const tree = await deps.enroute.listTree(loaded.key, resolved.sha);
-    const entry = path === "" ? undefined : tree.entries.find((item) => item.path === path);
+    const entry = path === "" ? undefined : level.walk.find((item) => item.path === path);
     const isDirectory =
-      path === "" ||
-      entry?.kind === "tree" ||
-      (!entry && tree.entries.some((item) => item.path.startsWith(`${path}/`)));
+      path === "" || entry?.kind === "tree" || (!entry && level.entries.length > 0);
 
     if (entry?.kind === "blob") {
       const object = await deps.enroute.getObject(loaded.key, entry.objectId);
       const raw = c.req.header("accept")?.includes("vnd.github.raw");
 
       if (raw) {
+        // The bytes are in hand, so the type is a fact rather than a guess: a client that
+        // asks for a blob should not have to sniff what the server already holds.
         return c.newResponse(Uint8Array.from(object.data), 200, {
-          "content-type": "application/octet-stream",
+          "content-type": mediaTypeFor(path, object.data),
           "content-length": String(object.data.length),
         });
       }
@@ -1317,16 +1359,16 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         content: object.data.toBase64(),
         sha: entry.objectId,
         url: apiUrl(deps, `/repos/${loaded.key}/contents/${path}`),
-        html_url: fileUrl(deps, loaded.key, resolved.name, path),
+        html_url: fileUrl(deps, loaded.key, level.ref, path),
         git_url: apiUrl(deps, `/repos/${loaded.key}/git/blobs/${entry.objectId}`),
         download_url: htmlUrl(
           deps,
-          `/${loaded.key}/raw/${resolved.name}/${path.split("/").map(encodeURIComponent).join("/")}`,
+          `/${loaded.key}/raw/${level.ref}/${path.split("/").map(encodeURIComponent).join("/")}`,
         ),
         _links: {
           self: apiUrl(deps, `/repos/${loaded.key}/contents/${path}`),
           git: apiUrl(deps, `/repos/${loaded.key}/git/blobs/${entry.objectId}`),
-          html: fileUrl(deps, loaded.key, resolved.name, path),
+          html: fileUrl(deps, loaded.key, level.ref, path),
         },
       });
     }
@@ -1334,21 +1376,21 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!isDirectory) return c.json({ message: "Not Found" }, 404);
 
     const prefix = path === "" ? "" : `${path}/`;
-    const children = tree.entries
-      .filter((item) => item.path.startsWith(prefix))
-      .filter((item) => item.path.slice(prefix.length).split("/").length === 1)
+    const children = level.entries
       .map((item) => {
         const childPath = item.path;
         const name = childPath.slice(prefix.length);
         const type = item.kind === "tree" ? "dir" : "file";
         return {
           type,
-          size: 0,
           name,
           path: childPath,
           sha: item.objectId,
+          // No `size`, for the same reason the tree route has none: Enroute's tree entries
+          // carry a path, a kind and an object id, not a byte count. A zero here would be a
+          // length nobody measured; a client that needs one reads the blob.
           url: apiUrl(deps, `/repos/${loaded.key}/contents/${childPath}`),
-          html_url: fileUrl(deps, loaded.key, resolved.name, childPath),
+          html_url: fileUrl(deps, loaded.key, level.ref, childPath),
           git_url: apiUrl(
             deps,
             `/repos/${loaded.key}/git/${item.kind === "tree" ? "trees" : "blobs"}/${item.objectId}`,
@@ -1358,13 +1400,18 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
               ? null
               : htmlUrl(
                   deps,
-                  `/${loaded.key}/raw/${resolved.name}/${childPath.split("/").map(encodeURIComponent).join("/")}`,
+                  `/${loaded.key}/raw/${level.ref}/${childPath.split("/").map(encodeURIComponent).join("/")}`,
                 ),
         };
       })
       .sort((left, right) => left.name.localeCompare(right.name));
 
-    return sendJson(c, children);
+    const response = sendJson(c, children);
+    // GitHub answers a directory as a bare array, so there is nowhere inside it to say that
+    // Enroute stopped walking the tree. The header says it without changing the shape a
+    // client expects; it is sent only when the listing really is a prefix of the directory.
+    if (level.truncated) response.headers.set("x-korrekt-truncated", "true");
+    return response;
   };
 
   const commitBody = (
