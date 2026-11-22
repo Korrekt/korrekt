@@ -452,6 +452,55 @@
         </div>
 
         <div class="spec-box">
+          <span class="spec-label">.md-editor</span>
+          <div class="md-editor">
+            <div class="md-editor__bar">
+              <div class="md-editor__tools" role="toolbar" aria-label="Markdown formatting">
+                <button class="md-editor__tool" type="button" aria-label="Bold">
+                  <span data-icon="bold" data-icon-size="16"></span>
+                </button>
+                <button class="md-editor__tool" type="button" aria-label="Italic">
+                  <span data-icon="italic" data-icon-size="16"></span>
+                </button>
+                <button class="md-editor__tool" type="button" aria-label="Heading">
+                  <span data-icon="heading" data-icon-size="16"></span>
+                </button>
+                <button class="md-editor__tool" type="button" aria-label="Quote">
+                  <span data-icon="quote" data-icon-size="16"></span>
+                </button>
+                <button class="md-editor__tool" type="button" aria-label="Link">
+                  <span data-icon="link" data-icon-size="16"></span>
+                </button>
+                <button class="md-editor__tool" type="button" aria-label="Code">
+                  <span data-icon="code" data-icon-size="16"></span>
+                </button>
+                <button class="md-editor__tool" type="button" aria-label="Bulleted list">
+                  <span data-icon="list" data-icon-size="16"></span>
+                </button>
+                <button class="md-editor__tool" type="button" aria-label="Numbered list">
+                  <span data-icon="list-ordered" data-icon-size="16"></span>
+                </button>
+              </div>
+              <div class="md-editor__modes" role="tablist" aria-label="Write or preview">
+                <button class="md-editor__mode" type="button" role="tab" aria-selected="true">
+                  Write
+                </button>
+                <button class="md-editor__mode" type="button" role="tab" aria-selected="false">
+                  Preview
+                </button>
+              </div>
+            </div>
+            <textarea class="md-editor__input" rows="4" aria-label="Markdown">**Strong** and *italic* text.</textarea>
+            <div class="md-editor__hint">Markdown supported.</div>
+          </div>
+          <p>
+            The writing surface is a plain textarea that submits Markdown.
+            The toolbar inserts syntax; Write and Preview are tabs, not a
+            second rendering of the page.
+          </p>
+        </div>
+
+        <div class="spec-box">
           <span class="spec-label">.seg</span>
           <div class="seg">
             <a href="#" aria-current="true">Open 12</a><a href="#">Closed 34</a>

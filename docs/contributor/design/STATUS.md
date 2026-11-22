@@ -40,7 +40,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Masthead (two rows, context, search, tools)                 | Yes             | **Implemented**: the repository pill beside the logo, and the place's own tabs in the second row                 |
 | Section menu                                                | Yes             | **Implemented** where there is no narrower context (home, issues, pulls, groups, settings, admin)                |
 | Generated avatars                                           | Yes             | **Implemented**; five-family superformula, deterministic, two-colour and bound tests                             |
-| Icons (one Lucide library)                                  | Yes             | **Implemented**: `src/web/icons.tsx` mirrors `icons.js`; 45 names on the 24px grid, 2px stroke                   |
+| Icons (one Lucide library)                                  | Yes             | **Implemented**: `src/web/icons.tsx` mirrors `icons.js`; 52 names on the 24px grid, 2px stroke                   |
 | Command palette                                             | Yes             | **Implemented**; `Ctrl/⌘ K`, `/`, local filter                                                                   |
 | Issues, console view                                        | Yes             | **Implemented**: `.console-rail`, `.crow`, `.con__sect`; both state counts, title count, ten rows then `Load more` |
 | Pull requests, console view                                 | Yes             | **Implemented**: `console--wide`, `.con__sect`, both state counts, title count and the same `Load more` footer   |
@@ -49,6 +49,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Repository overview                                         | Yes             | **Implemented**: page head, commit card, tree list, README card, facts rail                                      |
 | Home / repository list                                      | Yes             | **Implemented**: page head, then one card of rows                                                                |
 | Issue / pull detail pages                                   | Yes             | **Implemented**: record column with a timeline, facts rail, cards for files and diff                             |
+| Markdown writing                                            | Yes             | **Implemented**: `.md-editor` toolbar + Write/Preview; preview uses the stored-comment renderer                    |
 | Documentation site                                          | Yes             | **Implemented**: rail of groups, article card, prose measure and the table skin                                  |
 | Settings (account)                                          | Yes             | **Implemented**: rail, ruled page head, cards, `.field`/`.input` throughout                                      |
 | Settings (repository)                                       | Yes             | **Implemented**: details, record, mirror, protection, webhooks and deletion as cards                             |

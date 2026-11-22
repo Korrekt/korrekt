@@ -6,10 +6,9 @@
  * are the second line of defence for links and stray attributes.
  */
 export function renderMarkdown(source: string): string {
-  const escaped = source
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  // `>` is blockquote syntax, and a tag cannot start without `<`; escaping it
+  // would turn every quoted reply into visible `&gt;` text.
+  const escaped = source.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
   const html = Bun.markdown.html(escaped, {
     tables: true,

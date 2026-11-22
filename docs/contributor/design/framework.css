@@ -1209,6 +1209,10 @@ svg {
   display: grid;
   gap: var(--s4);
 }
+/* The reply box is a new act, not another comment in the thread. */
+.timeline + .card {
+  margin-top: var(--s5);
+}
 .timeline__item {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);
@@ -1576,6 +1580,106 @@ svg {
 .form {
   display: grid;
   gap: var(--s5);
+}
+/* A card form owns the join between its head and body; `.form`'s gap would open a
+   second, unexplained hole under the title. */
+.card.form {
+  gap: 0;
+}
+
+/* ---------- Markdown editor: a toolbar, Write/Preview, and a plain textarea ---------- */
+
+.md-editor {
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+}
+.md-editor:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--focus-wash);
+}
+.md-editor__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 38px;
+  padding: var(--s1) var(--s2);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.md-editor__tools {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex-wrap: wrap;
+}
+.md-editor__tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-field);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.md-editor__tool:hover {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.md-editor__tool:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.md-editor__modes {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.md-editor__mode {
+  height: 28px;
+  padding: 0 var(--s2);
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 600 13px/1 var(--font);
+  cursor: pointer;
+}
+.md-editor__mode:hover {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.md-editor__mode[aria-selected="true"] {
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+.md-editor__input {
+  display: block;
+  width: 100%;
+  min-height: 170px;
+  padding: var(--s3);
+  border: 0;
+  resize: vertical;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.md-editor__input:focus {
+  outline: none;
+}
+.md-editor__preview {
+  min-height: 170px;
+  padding: var(--s3);
+}
+.md-editor__hint {
+  padding: var(--s2) var(--s3);
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12.5px;
 }
 .form__actions {
   display: flex;

@@ -43,6 +43,7 @@ import { AdminIdentityPage, type AdminProvider } from "./admin-identity";
 import { AvatarImageError, fetchProviderAvatar, normaliseAvatar } from "../lib/avatar-image";
 import { generatedAvatar } from "./avatar";
 import { log } from "../lib/logger";
+import { renderMarkdown } from "../lib/markdown";
 import {
   AdminPage,
   type AdminGroups,
@@ -1659,6 +1660,18 @@ export function createWeb(deps: WebDeps): Hono {
             .catch(() => undefined)
         : undefined;
     return c.redirect(logout ?? "/", 303);
+  });
+
+  /**
+   * The comment editor's preview. It is the same renderer as the stored comment, so the
+   * preview cannot promise Markdown the page will later refuse, and it is sanitized on
+   * the same path. Previewing writes nothing, so it needs no session.
+   */
+  web.post("/markdown/preview", async (c) => {
+    const body = await c.req
+      .json<{ text?: string }>()
+      .catch(() => ({ text: undefined }));
+    return c.html(renderMarkdown(typeof body.text === "string" ? body.text : ""));
   });
 
   web.get("/settings", (c) => c.redirect("/settings/profile", 303));

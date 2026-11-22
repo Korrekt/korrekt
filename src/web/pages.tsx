@@ -2,6 +2,7 @@ import type { Child } from "hono/jsx";
 
 import { renderMarkdown } from "../lib/markdown";
 import { Icon, type IconName } from "./icons";
+import { MarkdownEditor } from "./markdown-editor";
 
 /**
  * The footer is the one place a person looks for the things that are not part of the
@@ -3447,10 +3448,17 @@ export function ComparePage(props: {
                 <span class="field__label">Title</span>
                 <input class="input" name="title" required placeholder="What does this change?" />
               </label>
-              <label class="field">
-                <span class="field__label">Description</span>
-                <textarea class="input" name="body" rows={5} placeholder="Why does it change?" />
-              </label>
+              <div class="field">
+                <label class="field__label" for="compare-body">
+                  Description
+                </label>
+                <MarkdownEditor
+                  id="compare-body"
+                  name="body"
+                  rows={5}
+                  placeholder="Why does it change?"
+                />
+              </div>
               <div class="form__actions">
                 <button class="btn btn--primary" type="submit">
                   Compare &amp; pull request
@@ -3716,7 +3724,7 @@ export function IssuePage(props: {
 
           {props.viewer ? (
             <form
-              class="form card"
+              class="card"
               method="post"
               action={`${base}/issues/${props.issue.number}/comments`}
             >
@@ -3724,19 +3732,14 @@ export function IssuePage(props: {
                 <span class="card__title">Add a comment</span>
               </div>
               <div class="card__body">
-                <div class="field">
-                  <label class="field__label" for="issue-comment">
-                    Comment
-                  </label>
-                  <textarea
-                    class="input"
-                    id="issue-comment"
-                    name="body"
-                    rows={6}
-                    required
-                    placeholder="Leave a comment"
-                  />
-                </div>
+                <MarkdownEditor
+                  id="issue-comment"
+                  name="body"
+                  label="Comment"
+                  rows={8}
+                  required
+                  placeholder="Leave a comment"
+                />
                 <div class="form__actions row-gap">
                   <button class="btn btn--primary" type="submit">
                     Comment
@@ -3834,12 +3837,17 @@ export function IssueEditPage(props: {
           <span class="field__label">Title</span>
           <input class="input" name="title" value={props.issue.title} required />
         </label>
-        <label class="field">
-          <span class="field__label">Description</span>
-          <textarea class="input" name="body" rows={10}>
-            {props.issue.body}
-          </textarea>
-        </label>
+        <div class="field">
+          <label class="field__label" for="issue-edit-body">
+            Description
+          </label>
+          <MarkdownEditor
+            id="issue-edit-body"
+            name="body"
+            rows={10}
+            value={props.issue.body}
+          />
+        </div>
         <div class="field-row">
           <label class="field">
             <span class="field__label">Labels</span>
@@ -4145,13 +4153,17 @@ export function NewIssuePage(props: {
           <span class="field__label">Title</span>
           <input class="input" name="title" required placeholder="Something is wrong" />
         </label>
-        <label class="field">
-          <span class="field__label">Description</span>
-          <textarea class="input" name="body" rows={10} placeholder="What happened?" />
-          <span class="field__hint">
-            Markdown. Code in fences, and a blank line between paragraphs.
-          </span>
-        </label>
+        <div class="field">
+          <label class="field__label" for="new-issue-body">
+            Description
+          </label>
+          <MarkdownEditor
+            id="new-issue-body"
+            name="body"
+            rows={10}
+            placeholder="What happened?"
+          />
+        </div>
         <div class="field-row">
           <label class="field">
             <span class="field__label">Labels</span>
@@ -4241,10 +4253,17 @@ export function NewPullPage(props: {
           <span class="field__label">Title</span>
           <input class="input" name="title" required placeholder="Add a feature" />
         </label>
-        <label class="field">
-          <span class="field__label">Description</span>
-          <textarea class="input" name="body" rows={8} placeholder="What does this change?" />
-        </label>
+        <div class="field">
+          <label class="field__label" for="new-pull-body">
+            Description
+          </label>
+          <MarkdownEditor
+            id="new-pull-body"
+            name="body"
+            rows={8}
+            placeholder="What does this change?"
+          />
+        </div>
         <div class="form__actions">
           <button class="btn btn--primary" type="submit">
             Create pull request
@@ -4598,7 +4617,7 @@ export function PullPage(props: {
 
           {props.viewer && open ? (
             <form
-              class="form card"
+              class="card"
               method="post"
               action={`${base}/pull/${props.pull.number}/reviews`}
             >
@@ -4606,18 +4625,13 @@ export function PullPage(props: {
                 <span class="card__title">Leave a review</span>
               </div>
               <div class="card__body">
-              <div class="field">
-                <label class="field__label" for="review-body">
-                  Review
-                </label>
-                <textarea
-                  class="input"
-                  id="review-body"
-                  name="body"
-                  rows={5}
-                  placeholder="Explain your review"
-                />
-              </div>
+              <MarkdownEditor
+                id="review-body"
+                name="body"
+                label="Review"
+                rows={5}
+                placeholder="Explain your review"
+              />
               {capacities.length > 0 ? (
                 <>
                   {capacities.length > 1 ? (
@@ -5933,11 +5947,18 @@ export function NewReleasePage(props: {
           <span class="field__label">Title</span>
           <input class="input" name="name" placeholder="Version 1.0.0" />
         </label>
-        <label class="field">
-          <span class="field__label">Notes</span>
-          <textarea class="input" name="body" rows={10} placeholder="What changed?" />
-          <span class="field__hint">Markdown, shown on the release page.</span>
-        </label>
+        <div class="field">
+          <label class="field__label" for="release-body">
+            Notes
+          </label>
+          <MarkdownEditor
+            id="release-body"
+            name="body"
+            rows={10}
+            placeholder="What changed?"
+            hint="Markdown, shown on the release page."
+          />
+        </div>
         <label class="check-row">
           <input type="checkbox" name="draft" value="1" /> <span>Draft — not listed yet</span>
         </label>

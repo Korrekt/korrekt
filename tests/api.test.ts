@@ -422,7 +422,13 @@ describe("web UI", () => {
     expect(created.status).toBe(303);
 
     const issuePage = await app.request("/acme/widgets/issues/1", { headers: { cookie } });
-    expect(await issuePage.text()).toContain("A bug");
+    const issueMarkup = await issuePage.text();
+    expect(issueMarkup).toContain("A bug");
+    // The comment box writes Markdown, with a toolbar and a server-rendered preview.
+    expect(issueMarkup).toContain("data-markdown-editor");
+    expect(issueMarkup).toContain('data-md-action="bold"');
+    expect(issueMarkup).toContain('data-md-mode="preview"');
+    expect(issueMarkup).toContain('name="body"');
 
     const cookieFromSession = session.cookie(
       (await session.issue({ sub: "user-1", login: "octocat", groups: [] }, NOW)) ?? "",
@@ -663,6 +669,24 @@ describe("repository routes", () => {
     ).text();
     expect(all).toContain("Showing 11 of 11 open issues");
     expect(all).not.toContain("Load more");
+  });
+
+  test("markdown preview uses the comment renderer and sanitizer", async () => {
+    const { app } = await fixture();
+    const response = await app.request("/markdown/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        text: "**bold**\n\n> quoted\n\n<script>alert(1)</script>",
+      }),
+    });
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("<strong>bold</strong>");
+    // `>` is Markdown syntax, not a tag opener.
+    expect(html).toContain("<blockquote>");
+    // Raw HTML is escaped before Markdown runs, so no tag reaches the preview.
+    expect(html).not.toContain("<script");
   });
 
   test("the pull request console renders without a selection", async () => {
