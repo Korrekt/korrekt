@@ -11,6 +11,7 @@ import type { EnrouteRepository } from "../src/enroute/api/repository";
 import { mintToken } from "../src/enroute/hooks/token";
 import { createJsonlStore } from "../src/store/store";
 import { createSessionService } from "../src/auth/session";
+import { statsDecision } from "../scripts/backfill-pull-stats";
 import type { RepositoryMeta } from "../src/store/types";
 
 const NOW = 1_700_000_000;
@@ -19,6 +20,8 @@ const TREE = "b".repeat(40);
 const COMMIT = "a".repeat(40);
 const SUBTREE = "d".repeat(40);
 const INDEX = "e".repeat(40);
+/** A head branch ahead of `main`, for the pull-request create route. */
+const FEATURE = "f".repeat(40);
 
 const dirs: string[] = [];
 
@@ -45,6 +48,8 @@ function fakeEnroute(
     calls?: { diffCommit: number };
     /** Head-first history, when a test needs a branch ahead of the fake's only commit. */
     headCommits?: Array<{ id: string; summary: string; body: string }>;
+    /** Extra branches, so a test can open a pull request through the REST create route. */
+    refs?: Record<string, string>;
   } = {},
 ): EnrouteClient {
   const repositories = new Map<string, EnrouteRepository>();
@@ -60,7 +65,10 @@ function fakeEnroute(
     [INDEX, new TextEncoder().encode("export {};\n")],
   ]);
 
-  const refs = new Map<string, string>([["refs/heads/main", COMMIT]]);
+  const refs = new Map<string, string>([
+    ["refs/heads/main", COMMIT],
+    ...Object.entries(options.refs ?? {}),
+  ]);
 
   const commit = {
     id: COMMIT,
@@ -278,6 +286,26 @@ describe("REST tier 1", () => {
     expect(scopes).toContain("read:org");
   });
 
+  test("advertises the scope an operation accepts, so a refusal can explain itself", async () => {
+    const { app, request } = await fixture();
+
+    const repository = await request("/api/v3/repos/acme/widgets");
+    expect(repository.headers.get("x-accepted-oauth-scopes")).toBe("repo");
+
+    // Nothing about the caller or the server needs a scope.
+    expect((await request("/api/v3/meta")).headers.get("x-accepted-oauth-scopes")).toBe("");
+    expect((await request("/api/v3/user")).headers.get("x-accepted-oauth-scopes")).toBe("");
+    const inbox = await request("/api/v3/notifications");
+    expect(inbox.status).toBe(200);
+    expect(inbox.headers.get("x-accepted-oauth-scopes")).toBe("");
+
+    // The 401 returns before the header middleware runs, and still names the scope. A
+    // public repository would answer anonymously (D31), so this asks one that needs a token.
+    const anonymous = await app.request("/api/v3/user/repos");
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.headers.get("x-accepted-oauth-scopes")).toBe("repo");
+  });
+
   test("serves the viewer, meta and rate limit", async () => {
     const { request } = await fixture();
 
@@ -301,6 +329,19 @@ describe("REST tier 1", () => {
     expect(body.full_name).toBe("acme/widgets");
     expect(body.default_branch).toBe("main");
     expect(body.permissions.push).toBe(true);
+
+    // `gh` treats null as unknown, so these must be the answers this forge gives: squash
+    // is the only merge (0020), and none of the unimplemented conveniences claim otherwise.
+    expect(body.has_pull_requests).toBe(true);
+    expect(body.allow_squash_merge).toBe(true);
+    expect(body.allow_merge_commit).toBe(false);
+    expect(body.allow_rebase_merge).toBe(false);
+    expect(body.allow_auto_merge).toBe(false);
+    expect(body.allow_update_branch).toBe(false);
+    expect(body.delete_branch_on_merge).toBe(false);
+    expect(body.merge_commit_message).toBe("PR_TITLE");
+    expect(body.squash_merge_commit_title).toBe("PR_TITLE");
+    expect(body.squash_merge_commit_message).toBe("PR_BODY");
 
     const contents = await request("/api/v3/repos/acme/widgets/contents/README.md");
     expect(contents.status).toBe(200);
@@ -365,7 +406,55 @@ describe("REST tier 1", () => {
     expect(anonymous.pull).toBe(true);
   });
 
-  test("a pull request's size is stored, matches `/files`, and a list computes no diff", async () => {
+  test("a pull request is created with its size, and a list computes no diff", async () => {
+    const calls = { diffCommit: 0 };
+    const { request, store } = await fixture({
+      calls,
+      refs: { "refs/heads/feature": FEATURE },
+    });
+
+    const created = await request("/api/v3/repos/acme/widgets/pulls", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Change", head: "feature", base: "main" }),
+    });
+    expect(created.status).toBe(201);
+    const pull = await json<Record<string, number | null>>(created);
+    // Measured once, before the record was written. The 201 itself costs no second diff.
+    expect(pull.additions).toBe(1);
+    expect(pull.deletions).toBe(0);
+    expect(pull.changed_files).toBe(1);
+    expect(calls.diffCommit).toBe(1);
+
+    const stored = await store.repo("acme/widgets").pulls.get("1");
+    expect(stored?.stats).toMatchObject({
+      headSha: FEATURE,
+      baseSha: COMMIT,
+      additions: 1,
+      deletions: 0,
+      changedFiles: 1,
+    });
+
+    // The list reads the stored fact: every row already has its size, and no row pays for
+    // a diff — which is the point of writing it at head-move time rather than on read.
+    const listed = await json<Array<Record<string, number | null>>>(
+      await request("/api/v3/repos/acme/widgets/pulls"),
+    );
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.additions).toBe(1);
+    expect(listed[0]?.deletions).toBe(0);
+    expect(listed[0]?.changed_files).toBe(1);
+    expect(calls.diffCommit).toBe(1);
+
+    const files = await json<Array<{ additions: number; deletions: number }>>(
+      await request("/api/v3/repos/acme/widgets/pulls/1/files"),
+    );
+    expect(pull.additions).toBe(files.reduce((total, file) => total + file.additions, 0));
+    expect(pull.deletions).toBe(files.reduce((total, file) => total + file.deletions, 0));
+    expect(pull.changed_files).toBe(files.length);
+  });
+
+  test("a pull request without measured stats says null, and the single read fills it", async () => {
     const calls = { diffCommit: 0 };
     const { request, store } = await fixture({ calls });
 
@@ -409,15 +498,18 @@ describe("REST tier 1", () => {
       0,
     );
 
-    // The list answers from the store. Nothing has been computed yet, so both rows say
-    // zero and — the point of the test — no row pays for a diff.
-    const listedBefore = await json<Array<Record<string, number>>>(
+    // A legacy record has no measurement, and the list must not invent one: null is
+    // "not measured", which a client can tell apart from "no changes". No diff is paid.
+    const listedBefore = await json<Array<Record<string, number | null>>>(
       await request("/api/v3/repos/acme/widgets/pulls"),
     );
     expect(listedBefore).toHaveLength(2);
-    expect(listedBefore.every((item) => item.additions === 0)).toBe(true);
+    expect(listedBefore.every((item) => item.additions === null)).toBe(true);
+    expect(listedBefore.every((item) => item.deletions === null)).toBe(true);
+    expect(listedBefore.every((item) => item.changed_files === null)).toBe(true);
     expect(calls.diffCommit).toBe(0);
 
+    // The safety net: one single-pull read measures, answers and writes it down.
     const pull = await json<Record<string, number>>(
       await request("/api/v3/repos/acme/widgets/pulls/1"),
     );
@@ -426,14 +518,6 @@ describe("REST tier 1", () => {
     expect(pull.deletions).toBe(0);
     expect(pull.changed_files).toBe(1);
 
-    const files = await json<Array<{ additions: number; deletions: number }>>(
-      await request("/api/v3/repos/acme/widgets/pulls/1/files"),
-    );
-    expect(pull.additions).toBe(files.reduce((total, file) => total + file.additions, 0));
-    expect(pull.deletions).toBe(files.reduce((total, file) => total + file.deletions, 0));
-    expect(pull.changed_files).toBe(files.length);
-
-    // Filled on the first read and written down, so the next read is free.
     const stored = await store.repo("acme/widgets").pulls.get("1");
     expect(stored?.stats).toMatchObject({
       headSha: COMMIT,
@@ -442,22 +526,99 @@ describe("REST tier 1", () => {
       deletions: 0,
       changedFiles: 1,
     });
+    // A measurement is not an edit: the record must not move up the "updated" sort.
     expect(stored?.updatedAt).toBe(NOW);
 
-    const readAgain = await json<Record<string, number>>(
-      await request("/api/v3/repos/acme/widgets/pulls/1"),
-    );
-    expect(calls.diffCommit).toBe(2); // the `/files` request above, and nothing new
-    expect(readAgain.additions).toBe(1);
-
-    const listedAfter = await json<Array<Record<string, number>>>(
+    const listedAfter = await json<Array<Record<string, number | null>>>(
       await request("/api/v3/repos/acme/widgets/pulls"),
     );
-    const additionsOf = (items: Array<Record<string, number>>, number: number) =>
+    const additionsOf = (items: Array<Record<string, number | null>>, number: number) =>
       items.find((item) => item.number === number)?.additions;
     expect(additionsOf(listedAfter, 1)).toBe(1);
-    expect(additionsOf(listedAfter, 2)).toBe(0); // still unfilled, and still no diff
-    expect(calls.diffCommit).toBe(2);
+    expect(additionsOf(listedAfter, 2)).toBeNull(); // still unmeasured, still no diff
+    expect(calls.diffCommit).toBe(1);
+  });
+
+  test("a pull whose head is another repository is never given a number", async () => {
+    const calls = { diffCommit: 0 };
+    const { request, store } = await fixture({ calls });
+
+    await store.repo("acme/widgets").pulls.put(
+      {
+        id: "1",
+        version: 1,
+        number: 1,
+        title: "From elsewhere",
+        body: "",
+        state: "open",
+        draft: false,
+        author: { sub: "user-1", login: "octocat" },
+        headRef: "feature",
+        headSha: COMMIT,
+        headRepo: "other/widgets",
+        baseRef: "main",
+        baseSha: COMMIT,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    const pull = await json<Record<string, number | null>>(
+      await request("/api/v3/repos/acme/widgets/pulls/1"),
+    );
+    // The diff lives in the other repository; this one has no number to give and does not
+    // pretend the change is empty.
+    expect(pull.additions).toBeNull();
+    expect(pull.deletions).toBeNull();
+    expect(pull.changed_files).toBeNull();
+    expect(calls.diffCommit).toBe(0);
+
+    expect(await store.repo("acme/widgets").pulls.get("1")).not.toHaveProperty("stats");
+  });
+
+  test("the backfill decides from the record alone", () => {
+    const record = {
+      id: "1",
+      version: 1,
+      number: 1,
+      title: "Change",
+      body: "",
+      state: "open" as const,
+      draft: false,
+      author: { sub: "user-1", login: "octocat" },
+      headRef: "feature",
+      headSha: COMMIT,
+      baseRef: "main",
+      baseSha: COMMIT,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const measured = {
+      headSha: COMMIT,
+      baseSha: COMMIT,
+      additions: 1,
+      deletions: 0,
+      changedFiles: 1,
+    };
+
+    expect(statsDecision(record, "acme/widgets")).toBe("missing");
+    expect(statsDecision({ ...record, stats: measured }, "acme/widgets")).toBe("current");
+    // The head moved after the measurement: the number describes a commit nobody sees.
+    expect(statsDecision({ ...record, headSha: FEATURE, stats: measured }, "acme/widgets")).toBe(
+      "stale",
+    );
+    // A retarget moves the base, and the diff is against a different tree.
+    expect(
+      statsDecision(
+        { ...record, baseRef: "next", baseSha: FEATURE, stats: measured },
+        "acme/widgets",
+      ),
+    ).toBe("stale");
+    // A head in another repository has no diff this one can read, so nothing is invented.
+    expect(
+      statsDecision({ ...record, headRepo: "other/widgets", stats: measured }, "acme/widgets"),
+    ).toBe("unmeasurable");
   });
 
   test("serves a pull request's commits as commit objects", async () => {

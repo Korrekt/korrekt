@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { ANONYMOUS_CLAIMS, authenticate } from "../../auth/authenticate";
 import { accessFromClaims } from "../../policy/access";
 import { apiError, runnerRefusal, unauthorized, type ApiDeps, type ApiEnv } from "./helpers";
+import { acceptedScopes } from "./scopes";
 import { registerGitDataRoutes, registerContentsRoutes } from "./git-data";
 import { registerIssueRoutes } from "./issues";
 import { registerPullRoutes } from "./pulls";
@@ -98,7 +99,9 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
     await next();
     c.header("X-GitHub-Api-Version", "2022-11-28");
     c.header("X-OAuth-Scopes", "repo, read:org, read:user, user:email");
-    c.header("X-Accepted-OAuth-Scopes", "");
+    // What this operation accepts, per operation: `gh` turns a refusal into "needs the X
+    // scope", and a blank value is a hint that never fires.
+    c.header("X-Accepted-OAuth-Scopes", acceptedScopes(c.req.method, c.req.path));
     c.header("X-RateLimit-Limit", "5000");
     c.header("X-RateLimit-Remaining", "4999");
     c.header("X-RateLimit-Reset", String(Math.floor(deps.now() / 3600) * 3600 + 3600));

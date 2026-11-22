@@ -43,6 +43,20 @@ prints that configuration rather than pretending a local path works.
 3. Pull, then restart one replica at a time.
 4. Watch the store: the first replica applies migrations under a lock and gates on
    the schema version; the others wait for it.
+5. Once a new replica is serving, fill in pull-request sizes for records written by the
+   previous version. The backfill is idempotent, only rewrites a record whose stored
+   size is missing or describes a different head/base, and is safe while replicas serve.
+   It reads the store through the app's own environment, so run it where the app runs —
+   from a checkout on the host the store address is the compose service name and is not
+   reachable:
+
+   ```sh
+   docker compose exec -T app bun scripts/backfill-pull-stats.ts --dry-run
+   docker compose exec -T app bun scripts/backfill-pull-stats.ts
+   ```
+
+   It prints a per-repository summary. Until it runs, such pulls answer `null` for
+   `additions`, `deletions` and `changed_files`; they do not answer `0`.
 
 A replica whose schema version does not match refuses to serve rather than
 serving half-understood data. During a rollout this means traffic drains to the

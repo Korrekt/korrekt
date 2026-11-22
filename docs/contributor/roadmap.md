@@ -78,7 +78,15 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 - **No Git LFS.** A repository that needs it needs different software.
 - **No forks.** Contributions arrive as proposal branches inside one repository.
 - **Squash only.** Merge commits and rebase merges cannot be produced on this
-  substrate, and pretending otherwise would lose review fidelity.
+  substrate, and pretending otherwise would lose review fidelity. The repository
+  settings say so: `allow_squash_merge` is the one merge flag that is true, and the
+  merge-commit message fields describe a method no route offers.
+- **Pull sizes are measured, or null.** `additions`, `deletions` and `changed_files`
+  are written when a pull's head moves, so a list answers them from the record. A pull
+  whose head lives in another repository — or one written before that behaviour — has
+  nothing to report and answers `null`, not `0`: a client cannot tell "no changes" from
+  "not computed". `bun scripts/backfill-pull-stats.ts` fills old records after an
+  upgrade.
 - **No custom roles.** Clients project fixed roles; a custom role would have to be
   rounded down, and rounding has a wrong direction.
 - **Four visibility levels.** `organisation` is reported as `private` over the API

@@ -13,6 +13,7 @@
  * rule, because there is nothing left to fail.
  */
 
+import { computePullStats } from "../api/v3/helpers";
 import type { EnrouteClient } from "../enroute/api/client";
 import type { RefCommand } from "../enroute/hooks/codec";
 import type { Actor, PullRecord, Store } from "../store/types";
@@ -144,8 +145,15 @@ export interface ProposalPolicy {
 
 export interface ProposalPolicyOptions {
   store: Store;
-  /** Only the three calls a proposal needs, so a test does not fake a whole client. */
-  enroute: Pick<EnrouteClient, "listRefs" | "updateRefs" | "listCommits">;
+  /**
+   * Only the calls a proposal needs, so a test does not fake a whole client. The diff
+   * calls measure the new head: a draft written here must carry its size, or the list
+   * that shows it would have to say "not measured" for work it just saw.
+   */
+  enroute: Pick<
+    EnrouteClient,
+    "listRefs" | "updateRefs" | "listCommits" | "findMergeBases" | "diffCommit" | "getObject"
+  >;
   publicUrl: string;
 }
 
@@ -253,6 +261,11 @@ export function createProposalPolicy(options: ProposalPolicyOptions): ProposalPo
 
     const { title, body } = await describe(input.repoKey, input.sha, input.branch);
     const number = await repo.allocate("pull");
+    const stats = await computePullStats(enroute, input.repoKey, {
+      number,
+      headSha: input.sha,
+      baseSha,
+    });
     const pull: PullRecord = {
       id: String(number),
       version: 1,
@@ -270,6 +283,9 @@ export function createProposalPolicy(options: ProposalPolicyOptions): ProposalPo
       createdAt: input.now,
       updatedAt: input.now,
       lastPushAt: input.now,
+      // Undefined means "could not measure": the record is written without stats rather
+      // than with zeros, and a later single-pull read fills it.
+      ...(stats ? { stats } : {}),
     };
     await repo.pulls.put(pull, 0);
     return pull;
@@ -294,12 +310,21 @@ export function createProposalPolicy(options: ProposalPolicyOptions): ProposalPo
       if (!current) return undefined;
       if (current.headSha === sha && current.lastPushAt === now) return current;
 
+      // Measured before the write, so the new head never appears in a list without its
+      // size. A failure leaves the old `stats` stale, which readers treat as unmeasured.
+      const stats = await computePullStats(enroute, repoKey, {
+        number: current.number,
+        headSha: sha,
+        baseSha: current.baseSha,
+        ...(current.headRepo !== undefined ? { headRepo: current.headRepo } : {}),
+      });
       const next: PullRecord = {
         ...current,
         headSha: sha,
         updatedAt: now,
         lastPushAt: now,
         version: current.version + 1,
+        ...(stats ? { stats } : {}),
       };
       try {
         await repo.pulls.put(next, current.version);

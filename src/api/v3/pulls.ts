@@ -53,7 +53,9 @@ import {
   apiUrl,
   canRead,
   canWrite,
+  computePullStats,
   forbidden,
+  hasCurrentStats,
   htmlUrl,
   iso,
   labelLookup,
@@ -69,6 +71,7 @@ import {
   repositoryJson,
   sendJson,
   setLink,
+  storePullStats,
   unprocessable,
   userJson,
   type ApiDeps,
@@ -112,12 +115,12 @@ function branchNameOf(ref: string): string {
  * Pull size is stored, not computed per response.
  *
  * A list page holds N pull requests, and diffing each one would turn one cheap store
- * read into N gRPC diffs and blob reads — which is why these fields were constants. So
- * the totals ride on the record: a single-pull request may afford one diff, and every
- * later read, list included, answers from the store. The stored value names the head and
- * base it describes; a push or a retarget changes one of them, making it stale, and the
- * next single-pull read fills it again. A list never pays for that refresh: it answers
- * with the stored value when it matches and zero when it does not.
+ * read into N gRPC diffs and blob reads. So the totals are written when the head moves
+ * (`computePullStats` at creation, in the proposal policy, and by the backfill), and
+ * every read, list included, answers from the store. The stored value names the head and
+ * base it describes; a push or a retarget makes it stale, and the single-pull read is the
+ * one place that pays to measure it again. A list never does: it answers the stored fact
+ * or null, because zero would claim the pull has no changes when nobody has looked.
  */
 async function pullJson(
   deps: ApiDeps,
@@ -260,74 +263,13 @@ async function pullJson(
     review_comments: 0,
     maintainer_can_modify: false,
     commits: 0,
-    additions: stats.additions,
-    deletions: stats.deletions,
-    changed_files: stats.changedFiles,
+    // `null` is the honest answer for a pull whose head/base pair has not been measured —
+    // a cross-repository head can never be measured here. Zero would claim "no changes",
+    // which is exactly the lie this endpoint used to print for every unopened pull.
+    additions: stats ? stats.additions : null,
+    deletions: stats ? stats.deletions : null,
+    changed_files: stats ? stats.changedFiles : null,
   };
-}
-
-const NO_PULL_STATS = { additions: 0, deletions: 0, changedFiles: 0 };
-
-function hasCurrentStats(pull: PullRecord): pull is PullRecord & { stats: PullStats } {
-  return (
-    pull.stats !== undefined &&
-    pull.stats.headSha === pull.headSha &&
-    pull.stats.baseSha === pull.baseSha
-  );
-}
-
-async function computePullStats(
-  deps: ApiDeps,
-  key: string,
-  pull: PullRecord,
-): Promise<PullStats | undefined> {
-  // A head in another repository is not one of this repository's commits, so the diff
-  // cannot be read here (the `/files` route refuses for the same reason).
-  if (pull.headRepo && pull.headRepo !== key) return undefined;
-
-  try {
-    const bases = await deps.enroute.findMergeBases(key, pull.headSha, pull.baseSha);
-    const base = bases.baseCommitIds[0] ?? pull.baseSha;
-    const diff = await deps.enroute.diffCommit(key, pull.headSha, base);
-    const rendered = await renderChanges(deps, key, diff.changes);
-    return {
-      headSha: pull.headSha,
-      baseSha: pull.baseSha,
-      additions: rendered.stats.reduce((total, stat) => total + stat.additions, 0),
-      deletions: rendered.stats.reduce((total, stat) => total + stat.deletions, 0),
-      changedFiles: diff.changes.length,
-    };
-  } catch (error) {
-    // A size is not worth failing a readable pull request over: the answer degrades to
-    // zero and the next read tries again.
-    log.warn("could not compute a pull request's size", {
-      repo: key,
-      pull: pull.number,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return undefined;
-  }
-}
-
-/**
- * Write the totals onto the record without touching `updatedAt`: a refresh caused by
- * somebody reading must not move the pull request up the "recently updated" sort.
- */
-async function storePullStats(repo: RepoStore, number: number, stats: PullStats): Promise<void> {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const current = await findPull(repo, number);
-    // The head moved while the diff was in flight; the answer describes a version that
-    // no longer exists, so the next reader computes against the new one.
-    if (!current || current.headSha !== stats.headSha || current.baseSha !== stats.baseSha) return;
-    if (hasCurrentStats(current)) return;
-    const next: PullRecord = { ...current, stats, version: current.version + 1 };
-    try {
-      await repo.pulls.put(next, current.version);
-      return;
-    } catch (error) {
-      if (!(error instanceof ConflictError)) throw error;
-    }
-  }
 }
 
 async function pullStatsFor(
@@ -336,15 +278,18 @@ async function pullStatsFor(
   key: string,
   pull: PullRecord,
   fill: boolean,
-): Promise<Omit<PullStats, "headSha" | "baseSha">> {
+): Promise<PullStats | undefined> {
   if (hasCurrentStats(pull)) return pull.stats;
-  if (!fill) return NO_PULL_STATS;
-  const computed = await computePullStats(deps, key, pull);
-  if (!computed) return NO_PULL_STATS;
+  // The safety net for records written before sizes were stored at head-move time (and
+  // for a head moved by a path that is not ours to change): one diff, on the single-pull
+  // read only. A list never fills, so it answers with the stored fact or null.
+  if (!fill) return undefined;
+  const computed = await computePullStats(deps.enroute, key, pull);
+  if (!computed) return undefined;
   try {
     await storePullStats(repo, pull.number, computed);
   } catch (error) {
-    // A cache that cannot be written is not a reason to refuse a readable pull request.
+    // A measurement that cannot be written down is still a correct answer to this read.
     log.warn("could not store a pull request's size", {
       repo: key,
       pull: pull.number,
@@ -1109,6 +1054,15 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const number = await repo.allocate("pull");
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
     const now = deps.now();
+    // Measured before it is written down, so the first list that contains this pull
+    // already has its real size. A cross-repository head answers undefined here and the
+    // record carries no `stats` at all: null in JSON, never a zero.
+    const stats = await computePullStats(deps.enroute, loaded.key, {
+      number,
+      headSha: head.sha,
+      baseSha,
+      ...(crossRepository ? { headRepo: head.repoKey } : {}),
+    });
     const pull: PullRecord = {
       id: String(number),
       version: 1,
@@ -1129,6 +1083,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       createdAt: now,
       updatedAt: now,
       ...(proposalHead ? { lastPushAt: now } : {}),
+      ...(stats ? { stats } : {}),
     };
     await repo.pulls.put(pull, 0);
     deps.webhooks?.emit({

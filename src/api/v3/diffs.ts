@@ -1,6 +1,13 @@
+import type { EnrouteClient } from "../../enroute/api/client";
 import type { FileChange } from "../../enroute/api/objects";
 import { unifiedDiff, diffStat, type FileDiffInput, type FileStat } from "../../lib/diff";
-import type { ApiContext, ApiDeps } from "./helpers";
+import type { ApiContext } from "./helpers";
+
+/**
+ * Only the object read, so a caller that is not an API route — the proposal policy
+ * measuring a head it just wrote — can render a diff without pretending to be one.
+ */
+export type DiffSource = { enroute: Pick<EnrouteClient, "getObject"> };
 
 const MAX_FILES = 100;
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -11,7 +18,7 @@ function binary(data: Uint8Array): boolean {
 }
 
 async function readText(
-  deps: ApiDeps,
+  deps: DiffSource,
   key: string,
   objectId: string | undefined,
   budget: { used: number },
@@ -34,7 +41,7 @@ export interface RenderedDiff {
 }
 
 export async function renderChanges(
-  deps: ApiDeps,
+  deps: DiffSource,
   key: string,
   changes: FileChange[],
 ): Promise<RenderedDiff> {

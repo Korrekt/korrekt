@@ -12,6 +12,8 @@ import type {
   Collection,
   FollowRecord,
   LabelRecord,
+  PullRecord,
+  PullStats,
   RepoStore,
   RepositoryMeta,
   Store,
@@ -26,10 +28,13 @@ import {
   type AuditInput,
 } from "../../lib/audit";
 import { auditStatement } from "../../store/sql-store";
+import { ConflictError } from "../../store/jsonl";
 import { log } from "../../lib/logger";
 import type { EnrouteRepository } from "../../enroute/api/repository";
 import type { WebhookDispatcher } from "../../webhooks/deliver";
 import type { MergeQueueService } from "../../policy/merge-queue";
+import { renderChanges } from "./diffs";
+import { acceptedScopes } from "./scopes";
 
 export interface ApiDeps {
   enroute: EnrouteClient;
@@ -591,6 +596,91 @@ export async function viewerJson(
   };
 }
 
+/** The part of a pull request a size is measured for. */
+export type MeasuredPull = Pick<PullRecord, "number" | "headSha" | "baseSha"> & {
+  headRepo?: string | undefined;
+};
+
+/**
+ * The diff totals for one head/base pair, or `undefined` when there are none to claim.
+ *
+ * Undefined is a real answer: a head in another repository cannot be diffed here, and an
+ * Enroute failure is "I could not measure", not "nothing changed". Callers answer `null`
+ * for the three integers in that case, because a confident zero is indistinguishable from
+ * an unmeasured pull and `gh pr list --json additions` printed it for every pull nobody
+ * had opened.
+ */
+export async function computePullStats(
+  enroute: Pick<EnrouteClient, "findMergeBases" | "diffCommit" | "getObject">,
+  key: string,
+  pull: MeasuredPull,
+): Promise<PullStats | undefined> {
+  // The head is not one of this repository's commits, so the diff cannot be read here
+  // (the `/files` route refuses for the same reason).
+  if (pull.headRepo !== undefined && pull.headRepo !== key) return undefined;
+  // A caller wired with the reduced client the proposal tests use has no diff calls at
+  // all; asking would throw for a reason that says nothing about the pull.
+  if (typeof enroute.findMergeBases !== "function" || typeof enroute.diffCommit !== "function") {
+    return undefined;
+  }
+
+  try {
+    const bases = await enroute.findMergeBases(key, pull.headSha, pull.baseSha);
+    const base = bases.baseCommitIds[0] ?? pull.baseSha;
+    const diff = await enroute.diffCommit(key, pull.headSha, base);
+    const rendered = await renderChanges({ enroute }, key, diff.changes);
+    return {
+      headSha: pull.headSha,
+      baseSha: pull.baseSha,
+      additions: rendered.stats.reduce((total, stat) => total + stat.additions, 0),
+      deletions: rendered.stats.reduce((total, stat) => total + stat.deletions, 0),
+      changedFiles: diff.changes.length,
+    };
+  } catch (error) {
+    log.warn("could not compute a pull request's size", {
+      repo: key,
+      pull: pull.number,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return undefined;
+  }
+}
+
+export function hasCurrentStats(pull: PullRecord): pull is PullRecord & { stats: PullStats } {
+  return (
+    pull.stats !== undefined &&
+    pull.stats.headSha === pull.headSha &&
+    pull.stats.baseSha === pull.baseSha
+  );
+}
+
+/**
+ * Write the totals onto the record without touching `updatedAt`: a measurement must not
+ * move the pull request up the "recently updated" sort.
+ */
+export async function storePullStats(
+  repo: RepoStore,
+  number: number,
+  stats: PullStats,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await repo.pulls.get(String(number));
+    // The head moved while the diff was in flight; the measurement describes a version
+    // that no longer exists, so the next writer measures the new one.
+    if (!current || current.headSha !== stats.headSha || current.baseSha !== stats.baseSha) {
+      return false;
+    }
+    if (hasCurrentStats(current)) return true;
+    try {
+      await repo.pulls.put({ ...current, stats, version: current.version + 1 }, current.version);
+      return true;
+    } catch (error) {
+      if (!(error instanceof ConflictError)) throw error;
+    }
+  }
+  return false;
+}
+
 export async function repositoryJson(
   deps: ApiDeps,
   meta: RepositoryMeta,
@@ -682,6 +772,25 @@ export async function repositoryJson(
     has_wiki: false,
     has_pages: false,
     has_discussions: false,
+    // Settings GitHub answers with booleans and `gh` treats as unknown when null. These
+    // describe what this forge actually does (0020: squash is the only merge), so a client
+    // that reads `allow_merge_commit` to enable a menu enables nothing.
+    has_pull_requests: true,
+    allow_squash_merge: true,
+    allow_merge_commit: false,
+    allow_rebase_merge: false,
+    // No auto-merge and no "update branch" endpoint exists; a false here is the honest
+    // answer rather than a promise the server would refuse.
+    allow_auto_merge: false,
+    allow_update_branch: false,
+    // A merge never deletes the head branch — only closing a proposal deletes its branch
+    // (0056) — so this describes the default and nothing here would change it.
+    delete_branch_on_merge: false,
+    // A squash commit is titled after the pull request and its body is the trailer
+    // `squashMerge` writes. The merge-commit fields are moot: no merge commit is produced.
+    merge_commit_message: "PR_TITLE",
+    squash_merge_commit_title: "PR_TITLE",
+    squash_merge_commit_message: "PR_BODY",
     forks_count: 0,
     mirror_url: meta.mirror ? meta.mirror.upstream : null,
     archived: meta.archived,
@@ -775,6 +884,10 @@ export function upstreamUnavailable(
 export function unauthorized(c: ApiContext): Response {
   c.header("WWW-Authenticate", 'Bearer realm="korrekt"');
   c.header("X-OAuth-Scopes", "repo, read:org, read:user, user:email");
+  // The scope this operation accepts, so a client can say which one is missing instead of
+  // repeating the bare status. The header middleware never runs on this path — it returns
+  // before `next()` — so the 401 would otherwise be the one answer with no hint.
+  c.header("X-Accepted-OAuth-Scopes", acceptedScopes(c.req.method, c.req.path));
   return apiError(c, 401, "Requires authentication");
 }
 
