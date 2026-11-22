@@ -2253,6 +2253,11 @@ main.page--console {
 
 /* ---------- adapters for markup the framework already has a shape for ---------- */
 
+/* A page that is one form reads at a column, not across a 4K window. */
+.form-page {
+  max-width: 44rem;
+}
+
 /* A card's body is usually one list or one `.form`. When it is several blocks, the card
    owns the space between them, so a page never sets its own margins (rule 4). */
 .card__body > * + * {

@@ -300,6 +300,27 @@ export function SettingsCard(props: {
 }
 
 /**
+ * A page whose only content is one form. The head names it; the card holds the fields, so
+ * a creation form is the same object as a settings form rather than a login card that
+ * happens to be on a signed-in page.
+ */
+export function FormPage(props: {
+  title: string;
+  description?: string;
+  actions?: Child;
+  children: Child;
+}) {
+  return (
+    <>
+      <PageHeader title={props.title} description={props.description} actions={props.actions} />
+      <section class="card form-page">
+        <div class="card__body">{props.children}</div>
+      </section>
+    </>
+  );
+}
+
+/**
  * A confirmation after a redirect. `role="status"` is announced without stealing focus,
  * which is the right behaviour for "saved" and the wrong one for an error the person
  * must act on.
@@ -738,33 +759,40 @@ export function NewGroupPage(props: { canCreate: boolean; login: string | null }
         description="A group owns repositories and teams. There are no sub-groups: one level, always."
       />
       {props.canCreate ? (
-        <form method="post" action="/groups" class="stack">
-          <label>
-            Group key
-            <input
-              name="key"
-              required
-              placeholder="acme"
-              pattern="[a-z0-9][a-z0-9._\-]*"
-              aria-describedby="group-key-hint"
-            />
-          </label>
-          <p class="hint" id="group-key-hint">
-            One path segment, and it becomes the owner in every clone URL: lowercase
-            letters, digits, dots and dashes.
-          </p>
-          <label>
-            Display name
-            <input name="name" placeholder="Acme" />
-          </label>
-          <label>
-            Description
-            <input name="description" placeholder="What this group works on" />
-          </label>
-          <button class="btn btn--primary" type="submit">
-            Create group
-          </button>
-        </form>
+        <section class="card">
+          <div class="card__body">
+            <form method="post" action="/groups" class="form">
+              <label class="field">
+                <span class="field__label">Group key</span>
+                <input
+                  class="input input--narrow mono"
+                  name="key"
+                  required
+                  placeholder="acme"
+                  pattern="[a-z0-9][a-z0-9._\-]*"
+                  aria-describedby="group-key-hint"
+                />
+                <span class="field__hint" id="group-key-hint">
+                  One path segment, and it becomes the owner in every clone URL: lowercase
+                  letters, digits, dots and dashes.
+                </span>
+              </label>
+              <label class="field">
+                <span class="field__label">Display name</span>
+                <input class="input" name="name" placeholder="Acme" />
+              </label>
+              <label class="field">
+                <span class="field__label">Description</span>
+                <input class="input" name="description" placeholder="What this group works on" />
+              </label>
+              <div class="form__actions">
+                <button class="btn btn--primary" type="submit">
+                  Create group
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
       ) : (
         <Empty>
           <p>Creating a group needs administrator access on this installation.</p>
@@ -2625,52 +2653,54 @@ export function NewRefPage(props: {
   const chosen = props.source ?? props.repo.default_branch;
 
   return (
-    <>
-      <div class="auth-card wide">
-        <h1>New {noun}</h1>
-        <p class="muted">
-          {props.kind === "branch"
-            ? "A branch starts at an existing commit. Pick the branch or tag to start from."
-            : "A tag names a commit for good. Pick the branch or tag whose tip to tag."}
-        </p>
-        {props.error ? (
-          <p class="flash error" role="alert">
-            {props.error}
-          </p>
-        ) : null}
-        <form method="post" action={`${base}/${area}/new`} class="stack">
-          <label>
-            {noun === "branch" ? "Branch name" : "Tag name"}
-            <input
-              name="name"
-              value={props.name ?? ""}
-              required
-              autocomplete="off"
-              placeholder={props.kind === "branch" ? "feature/widgets" : "v1.0.0"}
-            />
-          </label>
-          <label>
-            Source
-            <select name="source">
-              {(["branch", "tag"] as const).map((group) => (
-                <optgroup label={group === "branch" ? "Branches" : "Tags"}>
-                  {props.sources
-                    .filter((source) => source.group === group)
-                    .map((source) => (
-                      <option value={source.name} selected={source.name === chosen}>
-                        {source.name}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
+    <FormPage
+      title={`New ${noun}`}
+      description={
+        props.kind === "branch"
+          ? "A branch starts at an existing commit. Pick the branch or tag to start from."
+          : "A tag names a commit for good. Pick the branch or tag whose tip to tag."
+      }
+    >
+      {props.error ? (
+        <StatusMessage tone="fail">
+          <span role="alert">{props.error}</span>
+        </StatusMessage>
+      ) : null}
+      <form method="post" action={`${base}/${area}/new`} class="form">
+        <label class="field">
+          <span class="field__label">{noun === "branch" ? "Branch name" : "Tag name"}</span>
+          <input
+            class="input input--narrow mono"
+            name="name"
+            value={props.name ?? ""}
+            required
+            autocomplete="off"
+            placeholder={props.kind === "branch" ? "feature/widgets" : "v1.0.0"}
+          />
+        </label>
+        <label class="field">
+          <span class="field__label">Source</span>
+          <select class="select select--narrow" name="source">
+            {(["branch", "tag"] as const).map((group) => (
+              <optgroup label={group === "branch" ? "Branches" : "Tags"}>
+                {props.sources
+                  .filter((source) => source.group === group)
+                  .map((source) => (
+                    <option value={source.name} selected={source.name === chosen}>
+                      {source.name}
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <div class="form__actions">
           <button class="btn btn--primary" type="submit">
             Create {noun}
           </button>
-        </form>
-      </div>
-    </>
+        </div>
+      </form>
+    </FormPage>
   );
 }
 
@@ -2690,46 +2720,43 @@ export function DeleteRefPage(props: {
   const refname = `refs/${props.kind === "branch" ? "heads" : "tags"}/${props.ref.name}`;
 
   return (
-    <>
-      <div class="auth-card wide">
-        <h1>Delete {noun}</h1>
-        <p>
-          This deletes <code>{refname}</code> at <code>{props.ref.sha.slice(0, 7)}</code>.
-          The commits stay in the repository, but nothing points at them until another
-          branch or tag does. It cannot be undone from this page.
+    <FormPage
+      title={`Delete ${noun}`}
+      description={`This deletes ${refname} at ${props.ref.sha.slice(0, 7)}. The commits stay in the repository, but nothing points at them until another branch or tag does.`}
+    >
+      {props.ref.isDefault ? (
+        <StatusMessage tone="fail">
+          <span role="alert">
+            This is the default branch. It cannot be deleted while it is the default: choose
+            another default branch first.
+          </span>
+        </StatusMessage>
+      ) : null}
+      {props.ref.protected && !props.ref.isDefault ? (
+        <p class="muted">
+          A protection rule covers this {noun}. If it blocks deletions, the API will refuse
+          and this page will say so — nothing is deleted quietly.
         </p>
-        {props.ref.isDefault ? (
-          <p class="flash error">
-            This is the default branch. It cannot be deleted while it is the default:
-            choose another default branch first.
-          </p>
-        ) : null}
-        {props.ref.protected && !props.ref.isDefault ? (
-          <p class="console-warning">
-            A protection rule covers this {noun}. If it blocks deletions, the API will
-            refuse and this page will say so — nothing is deleted quietly.
-          </p>
-        ) : null}
-        <form
-          method="post"
-          action={`${base}/${area}/${refPath(props.ref.name)}/delete`}
-          class="stack"
-        >
-          <label class="check">
-            <input type="checkbox" name="confirm" value="1" required />I understand this
-            deletes the {noun}
-          </label>
-          <div class="cluster">
-            <button class="btn btn--danger" type="submit">
-              Delete {noun}
-            </button>
-            <a class="btn" href={`${base}/${area}`}>
-              Cancel
-            </a>
-          </div>
-        </form>
-      </div>
-    </>
+      ) : null}
+      <form
+        method="post"
+        action={`${base}/${area}/${refPath(props.ref.name)}/delete`}
+        class="form"
+      >
+        <label class="check-row">
+          <input type="checkbox" name="confirm" value="1" required />
+          <span>I understand this deletes the {noun}</span>
+        </label>
+        <div class="form__actions">
+          <button class="btn" type="submit">
+            Delete {noun}
+          </button>
+          <a class="btn btn--quiet" href={`${base}/${area}`}>
+            Cancel
+          </a>
+        </div>
+      </form>
+    </FormPage>
   );
 }
 
@@ -2824,27 +2851,35 @@ export function ComparePage(props: {
       </p>
 
       {same || props.ahead === 0 ? null : (
-        <div class="auth-card wide">
-          <h2>Open a pull request</h2>
-          <form method="post" action={`${base}/pulls`} class="stack">
-            <input type="hidden" name="base" value={props.base} />
-            <input type="hidden" name="head" value={props.head} />
-            <p class="muted">
-              From <code>{props.head}</code> into <code>{props.base}</code>.
-            </p>
-            <label>
-              Title
-              <input name="title" required placeholder="What does this change?" />
-            </label>
-            <label>
-              Description
-              <textarea name="body" rows={5} placeholder="Why does it change?" />
-            </label>
-            <button class="btn btn--primary" type="submit">
-              Compare &amp; pull request
-            </button>
-          </form>
-        </div>
+        <section class="card row-gap-lg">
+          <div class="card__head">
+            <h2 class="card__title">Open a pull request</h2>
+            <div class="cluster">
+              <span class="muted small">
+                From <code>{props.head}</code> into <code>{props.base}</code>
+              </span>
+            </div>
+          </div>
+          <div class="card__body">
+            <form method="post" action={`${base}/pulls`} class="form">
+              <input type="hidden" name="base" value={props.base} />
+              <input type="hidden" name="head" value={props.head} />
+              <label class="field">
+                <span class="field__label">Title</span>
+                <input class="input" name="title" required placeholder="What does this change?" />
+              </label>
+              <label class="field">
+                <span class="field__label">Description</span>
+                <textarea class="input" name="body" rows={5} placeholder="Why does it change?" />
+              </label>
+              <div class="form__actions">
+                <button class="btn btn--primary" type="submit">
+                  Compare &amp; pull request
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
       )}
 
       {props.commits.length > 0 ? (
@@ -2888,32 +2923,41 @@ export function ComparePage(props: {
 
 export function NewRepoPage(props: { viewer: string }) {
   return (
-    <div class="auth-card wide">
-      <h1>New repository</h1>
-      <form method="post" action="/new" class="stack">
-        <label>
-          Owner
-          <input name="owner" value={props.viewer} required />
+    <FormPage
+      title="New repository"
+      description="A repository is a set of refs and the policy around them. It belongs to you or to a group."
+    >
+      <form method="post" action="/new" class="form">
+        <label class="field">
+          <span class="field__label">Owner</span>
+          <input class="input input--narrow" name="owner" value={props.viewer} required />
+          <span class="field__hint">Your handle, or a group you can create in.</span>
         </label>
-        <label>
-          Name
-          <input name="name" required placeholder="widgets" />
+        <label class="field">
+          <span class="field__label">Name</span>
+          <input class="input input--narrow" name="name" required placeholder="widgets" />
+          <span class="field__hint">
+            Lowercase letters, digits, dots, dashes and underscores. It becomes the path in
+            every clone URL, and it cannot be renamed later.
+          </span>
         </label>
-        <label>
-          Description
-          <input name="description" placeholder="What is this for?" />
+        <label class="field">
+          <span class="field__label">Description</span>
+          <input class="input" name="description" placeholder="What is this for?" />
         </label>
-        <label class="check">
-          <input type="checkbox" name="private" value="1" /> Private
+        <label class="check-row">
+          <input type="checkbox" name="private" value="1" /> <span>Private</span>
         </label>
-        <label class="check">
-          <input type="checkbox" name="auto_init" value="1" checked /> Add a README
+        <label class="check-row">
+          <input type="checkbox" name="auto_init" value="1" checked /> <span>Add a README</span>
         </label>
-        <button class="btn btn--primary" type="submit">
-          Create repository
-        </button>
+        <div class="form__actions">
+          <button class="btn btn--primary" type="submit">
+            Create repository
+          </button>
+        </div>
       </form>
-    </div>
+    </FormPage>
   );
 }
 
@@ -3411,37 +3455,45 @@ export function IssueEditPage(props: {
   const base = `/${props.repo.full_name}`;
 
   return (
-    <>
-      <div class="auth-card wide">
-        <h1>Edit issue #{props.issue.number}</h1>
-        <form method="post" action={`${base}/issues/${props.issue.number}/edit`} class="stack">
-          <label>
-            Title
-            <input name="title" value={props.issue.title} required />
-          </label>
-          <label>
-            Description
-            <textarea name="body" rows={10}>{props.issue.body}</textarea>
-          </label>
-          <label>
-            Labels
+    <FormPage
+      title={`Edit issue #${props.issue.number}`}
+      description={`Opened in ${props.repo.full_name}. Changing the state here is the same write as closing it from the issue.`}
+    >
+      <form method="post" action={`${base}/issues/${props.issue.number}/edit`} class="form">
+        <label class="field">
+          <span class="field__label">Title</span>
+          <input class="input" name="title" value={props.issue.title} required />
+        </label>
+        <label class="field">
+          <span class="field__label">Description</span>
+          <textarea class="input" name="body" rows={10}>
+            {props.issue.body}
+          </textarea>
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span class="field__label">Labels</span>
             <input
+              class="input"
               name="labels"
               value={props.issue.labels.map((label) => label.name).join(", ")}
               placeholder="bug, ui"
             />
           </label>
-          <label>
-            Assignees
+          <label class="field">
+            <span class="field__label">Assignees</span>
             <input
+              class="input"
               name="assignees"
               value={props.issue.assignees.map((assignee) => assignee.login).join(", ")}
               placeholder="octocat"
             />
           </label>
-          <label>
-            Milestone
-            <select name="milestone">
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span class="field__label">Milestone</span>
+            <select class="select" name="milestone">
               <option value="" selected={!props.issue.milestone}>
                 No milestone
               </option>
@@ -3455,9 +3507,9 @@ export function IssueEditPage(props: {
               ))}
             </select>
           </label>
-          <label>
-            State
-            <select name="state">
+          <label class="field">
+            <span class="field__label">State</span>
+            <select class="select" name="state">
               <option value="open" selected={props.issue.state === "open"}>
                 Open
               </option>
@@ -3466,17 +3518,17 @@ export function IssueEditPage(props: {
               </option>
             </select>
           </label>
-          <div class="cluster">
-            <button class="btn btn--primary" type="submit">
-              Save changes
-            </button>
-            <a class="btn" href={`${base}/issues/${props.issue.number}`}>
-              Cancel
-            </a>
-          </div>
-        </form>
-      </div>
-    </>
+        </div>
+        <div class="form__actions">
+          <button class="btn btn--primary" type="submit">
+            Save changes
+          </button>
+          <a class="btn btn--quiet" href={`${base}/issues/${props.issue.number}`}>
+            Cancel
+          </a>
+        </div>
+      </form>
+    </FormPage>
   );
 }
 
@@ -3688,43 +3740,50 @@ export function NewIssuePage(props: {
   milestones?: Array<{ number: number; title: string }>;
 }) {
   return (
-    <>
-      <div class="auth-card wide">
-        <h1>New issue</h1>
-        <form method="post" action={`/${props.repo.full_name}/issues`} class="stack">
-          <label>
-            Title
-            <input name="title" required placeholder="Something is wrong" />
+    <FormPage
+      title="New issue"
+      description={`Opened in ${props.repo.full_name}. Anyone who can read the repository can read it.`}
+    >
+      <form method="post" action={`/${props.repo.full_name}/issues`} class="form">
+        <label class="field">
+          <span class="field__label">Title</span>
+          <input class="input" name="title" required placeholder="Something is wrong" />
+        </label>
+        <label class="field">
+          <span class="field__label">Description</span>
+          <textarea class="input" name="body" rows={10} placeholder="What happened?" />
+          <span class="field__hint">
+            Markdown. Code in fences, and a blank line between paragraphs.
+          </span>
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span class="field__label">Labels</span>
+            <input class="input" name="labels" placeholder="bug, ui" />
           </label>
-          <label>
-            Description
-            <textarea name="body" rows={10} placeholder="What happened?" />
+          <label class="field">
+            <span class="field__label">Assignees</span>
+            <input class="input" name="assignees" placeholder="octocat" />
           </label>
-          <label>
-            Labels
-            <input name="labels" placeholder="bug, ui" />
+        </div>
+        {props.milestones && props.milestones.length > 0 ? (
+          <label class="field">
+            <span class="field__label">Milestone</span>
+            <select class="select select--narrow" name="milestone">
+              <option value="">No milestone</option>
+              {props.milestones.map((milestone) => (
+                <option value={String(milestone.number)}>{milestone.title}</option>
+              ))}
+            </select>
           </label>
-          <label>
-            Assignees
-            <input name="assignees" placeholder="octocat" />
-          </label>
-          {props.milestones && props.milestones.length > 0 ? (
-            <label>
-              Milestone
-              <select name="milestone">
-                <option value="">No milestone</option>
-                {props.milestones.map((milestone) => (
-                  <option value={String(milestone.number)}>{milestone.title}</option>
-                ))}
-              </select>
-            </label>
-          ) : null}
+        ) : null}
+        <div class="form__actions">
           <button class="btn btn--primary" type="submit">
             Create issue
           </button>
-        </form>
-      </div>
-    </>
+        </div>
+      </form>
+    </FormPage>
   );
 }
 
@@ -3857,44 +3916,50 @@ export function NewPullPage(props: {
   branches: Array<{ name: string }>;
 }) {
   return (
-    <>
-      <div class="auth-card wide">
-        <h1>New pull request</h1>
-        <form method="post" action={`/${props.repo.full_name}/pulls`} class="stack">
-          <label>
-            Base branch
-            <select name="base">
+    <FormPage
+      title="New pull request"
+      description={`From a branch in ${props.repo.full_name} into another. The reviews it needs are decided by the base branch.`}
+    >
+      <form method="post" action={`/${props.repo.full_name}/pulls`} class="form">
+        <div class="field-row">
+          <label class="field">
+            <span class="field__label">Base branch</span>
+            <select class="select" name="base">
               {props.branches.map((branch) => (
                 <option value={branch.name} selected={branch.name === props.repo.default_branch}>
                   {branch.name}
                 </option>
               ))}
             </select>
+            <span class="field__hint">What the change lands on.</span>
           </label>
-          <label>
-            Compare branch
-            <select name="head">
+          <label class="field">
+            <span class="field__label">Compare branch</span>
+            <select class="select" name="head">
               {props.branches.map((branch) => (
                 <option value={branch.name} selected={branch.name !== props.repo.default_branch}>
                   {branch.name}
                 </option>
               ))}
             </select>
+            <span class="field__hint">What it adds.</span>
           </label>
-          <label>
-            Title
-            <input name="title" required placeholder="Add a feature" />
-          </label>
-          <label>
-            Description
-            <textarea name="body" rows={8} placeholder="What does this change?" />
-          </label>
+        </div>
+        <label class="field">
+          <span class="field__label">Title</span>
+          <input class="input" name="title" required placeholder="Add a feature" />
+        </label>
+        <label class="field">
+          <span class="field__label">Description</span>
+          <textarea class="input" name="body" rows={8} placeholder="What does this change?" />
+        </label>
+        <div class="form__actions">
           <button class="btn btn--primary" type="submit">
             Create pull request
           </button>
-        </form>
-      </div>
-    </>
+        </div>
+      </form>
+    </FormPage>
   );
 }
 
@@ -5516,36 +5581,44 @@ export function NewReleasePage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
 }) {
   return (
-    <>
-      <div class="auth-card wide">
-        <h1>New release</h1>
-        <form method="post" action={`/${props.repo.full_name}/releases`} class="stack">
-          <label>
-            Tag
-            <input name="tag_name" required placeholder="v1.0.0" />
+    <FormPage
+      title="New release"
+      description={`A tag plus notes, kept for ${props.repo.full_name}. Assets can be attached once it exists.`}
+    >
+      <form method="post" action={`/${props.repo.full_name}/releases`} class="form">
+        <div class="field-row">
+          <label class="field">
+            <span class="field__label">Tag</span>
+            <input class="input mono" name="tag_name" required placeholder="v1.0.0" />
+            <span class="field__hint">Created at the target if it does not exist.</span>
           </label>
-          <label>
-            Target
-            <input name="target_commitish" value={props.repo.default_branch} />
+          <label class="field">
+            <span class="field__label">Target</span>
+            <input class="input mono" name="target_commitish" value={props.repo.default_branch} />
           </label>
-          <label>
-            Title
-            <input name="name" placeholder="Version 1.0.0" />
-          </label>
-          <label>
-            Notes
-            <textarea name="body" rows={10} placeholder="What changed?" />
-          </label>
-          <label class="check">
-            <input type="checkbox" name="draft" value="1" /> Draft
-          </label>
-          <label class="check">
-            <input type="checkbox" name="prerelease" value="1" /> Pre-release
-          </label>
-          <button class="btn btn--primary" type="submit">Create release</button>
-        </form>
-      </div>
-    </>
+        </div>
+        <label class="field">
+          <span class="field__label">Title</span>
+          <input class="input" name="name" placeholder="Version 1.0.0" />
+        </label>
+        <label class="field">
+          <span class="field__label">Notes</span>
+          <textarea class="input" name="body" rows={10} placeholder="What changed?" />
+          <span class="field__hint">Markdown, shown on the release page.</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" name="draft" value="1" /> <span>Draft — not listed yet</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" name="prerelease" value="1" /> <span>Pre-release</span>
+        </label>
+        <div class="form__actions">
+          <button class="btn btn--primary" type="submit">
+            Create release
+          </button>
+        </div>
+      </form>
+    </FormPage>
   );
 }
 
