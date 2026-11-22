@@ -316,6 +316,7 @@
     play: "play",
     chart: "chart-no-axes-column",
     book: "book",
+    repo: "book",
     lock: "lock",
     people: "users",
     org: "building-2",

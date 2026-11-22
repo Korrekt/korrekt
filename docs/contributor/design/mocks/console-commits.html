@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Commits on main · console view — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../file-icons.js"></script>
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="repo" data-active="code">
+    <div id="site-header"></div>
+
+    <div class="console">
+      <aside class="console-rail">
+        <div class="rail-section">
+          <p class="rail-title">Ref</p>
+          <a class="rail-link" href="#" aria-current="page"
+            ><span data-icon="branch" data-icon-size="15"></span>main</a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="branch" data-icon-size="15"></span>All branches</a
+          >
+        </div>
+      </aside>
+
+      <section class="console-main">
+        <div class="console-bar">
+          <h1>Commits</h1>
+          <span class="muted">on main</span>
+          <div class="cluster">
+            <a class="btn btn--sm" href="#"
+              ><span data-icon="file" data-icon-size="15"></span>Browse files</a
+            >
+          </div>
+        </div>
+
+        <div class="console-tabs">
+          <a class="console-tab" href="#"
+            ><span data-icon="file" data-icon-size="14"></span>Code</a
+          >
+          <a class="console-tab" href="#" aria-current="page"
+            ><span data-icon="clock" data-icon-size="14"></span>History</a
+          >
+        </div>
+
+        <div class="console-list">
+          <a class="crow" href="#">
+            <span data-icon="commit" data-icon-size="16"></span>
+            <span class="num">6cafc67</span>
+            <span class="crow-title">Seed the 0.4.1 repository (#1)</span>
+            <span class="crow-meta">octocat</span>
+            <span class="crow-meta">3 hours ago</span>
+          </a>
+          <a class="crow" href="#">
+            <span data-icon="commit" data-icon-size="16"></span>
+            <span class="num">c7db369</span>
+            <span class="crow-title">Merge probe (#4)</span>
+            <span class="crow-meta">octocat</span>
+            <span class="crow-meta">2 days ago</span>
+          </a>
+          <a class="crow" href="#">
+            <span data-icon="commit" data-icon-size="16"></span>
+            <span class="num">4e67f01</span>
+            <span class="crow-title">first commit on 0.4.1</span>
+            <span class="crow-meta">octocat</span>
+            <span class="crow-meta">2 days ago</span>
+          </a>
+        </div>
+      </section>
+
+      <aside class="console-side">
+        <div class="con__sect">
+          <div class="con__sect-head">Ref</div>
+          <div class="con__sect-body" style="gap: var(--s2)">
+            <p class="small" style="margin: 0"><b>main</b></p>
+            <p class="small" style="margin: 0"><b>3</b> commits</p>
+          </div>
+        </div>
+        <div class="con__sect">
+          <div class="con__sect-head">Latest</div>
+          <div class="con__sect-body" style="gap: var(--s2)">
+            <p class="small" style="margin: 0">
+              <code>6cafc67</code> Seed the 0.4.1 repository (#1)
+            </p>
+            <p class="small" style="margin: 0">
+              <b>octocat</b> <span class="muted">3 hours ago</span>
+            </p>
+          </div>
+        </div>
+        <div class="con__sect">
+          <div class="con__sect-head">Actions</div>
+          <div class="con__sect-body" style="gap: var(--s2)">
+            <a class="btn btn--sm" href="#">Browse files</a>
+            <a class="btn btn--sm" href="#">Branches</a>
+          </div>
+        </div>
+      </aside>
+
+      <footer class="console-foot">
+        <span class="mono">main</span>
+        <span class="sep">|</span>
+        <span>3 commits</span>
+        <div class="cluster"><span>newest first</span></div>
+      </footer>
+    </div>
+  </body>
+</html>

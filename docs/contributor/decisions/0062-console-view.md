@@ -25,6 +25,12 @@ level per directory between the root and the current path, expanded along that p
 and every row links to the directory or file it names. Opening a directory therefore
 never leaves the console and never costs the reader their place.
 
+History is the same surface again: a ref's commits are dense `.crow` rows, one commit
+is the changed files in the rail and its patch in the middle, and editing a file keeps
+the tree and puts the text where the code was. A commit is made by Korrekt through
+Enroute's `CreateCommit`, never by a push, so a protected branch sends the edit to a
+new branch and a pull request instead of refusing it.
+
 The former Page/Console switch, `?view=console|page`, and the localStorage view
 preference are retired. They existed to choose between two renderings; there is now
 one. Below 75rem the record pane drops; below 54rem the rail drops. The console
@@ -35,5 +41,5 @@ does not turn back into a separate page view.
 - One rendering serves every record, so the page and console cannot disagree.
 - The selection is a URL, so a triage session is linkable and restorable.
 - Pagination is a link, not a client-side illusion: the address names the rows shown.
-- The design reference has only console mocks for issues, pulls, directories and files.
+- The design reference has only console mocks for issues, pulls, files, history, commits and editing.
 - A directory listing uses the console's own dense row (`.crow--file`): glyph, name, kind.

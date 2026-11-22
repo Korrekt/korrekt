@@ -2146,6 +2146,9 @@ svg {
   min-width: 0;
   min-height: 0;
 }
+.console-main--no-tabs {
+  grid-template-rows: auto minmax(0, 1fr);
+}
 .console-side {
   border-left: 1px solid var(--line);
   overflow: auto;
@@ -2584,6 +2587,83 @@ svg {
   .code--blame .code__line {
     grid-template-columns: 96px 44px minmax(0, 1fr);
   }
+}
+
+/* ---------- editing and one commit, inside the console frame ---------- */
+
+.console-list.editor {
+  display: grid;
+  /* The form is the pane: its text row takes the height the console gives the list. */
+  grid-template-rows: minmax(0, 1fr);
+  padding-top: 0;
+  overflow: hidden;
+}
+/* Flex, not named grid rows: the error notice is optional, and an absent first row must
+   not shift the text into the row the footer was meant for. */
+.editor__form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.editor__error {
+  flex: none;
+  margin: var(--s3);
+}
+.editor__text {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  resize: none;
+  border: 0;
+  padding: var(--s3);
+  background: var(--surface);
+  color: var(--ink);
+  font: 13px/1.62 var(--mono);
+  tab-size: 2;
+}
+.editor__text:focus {
+  outline: none;
+}
+.editor__foot {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s3);
+  padding: var(--s3);
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.editor__message {
+  flex: 1;
+  margin: 0;
+}
+
+.commit-view {
+  padding: var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+.commit-view__title {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.commit-view__body {
+  margin-top: var(--s2);
+  color: var(--ink-2);
+  font: 13px/1.6 var(--mono);
+  white-space: pre-wrap;
+}
+.commit-view__meta {
+  margin-top: var(--s2);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* A long path in the rail keeps its row: the name clips, the count does not. */
+.rail-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---------- pieces the pages needed but the first pass had not named ---------- */
