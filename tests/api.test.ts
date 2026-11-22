@@ -1314,16 +1314,23 @@ describe("profiles and appearance", () => {
     const saved = await app.request("/settings/appearance", {
       method: "POST",
       headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ theme: "dark" }).toString(),
+      body: new URLSearchParams({ theme: "dusk" }).toString(),
       redirect: "manual",
     });
     expect(saved.status).toBe(303);
-    expect(saved.headers.get("set-cookie")).toContain("korrekt_theme=dark");
+    expect(saved.headers.get("set-cookie")).toContain("korrekt_theme=dusk");
 
     const page = await app.request("/acme/widgets", {
+      headers: { cookie: `${cookie}; korrekt_theme=dusk` },
+    });
+    // `dusk` is the framework's name for the dark theme; one palette, one word (0065).
+    expect(await page.text()).toContain('data-theme="dusk"');
+
+    // A preference saved before the rename still selects the same theme.
+    const legacy = await app.request("/acme/widgets", {
       headers: { cookie: `${cookie}; korrekt_theme=dark` },
     });
-    expect(await page.text()).toContain('data-theme="dark"');
+    expect(await legacy.text()).toContain('data-theme="dusk"');
 
     const system = await app.request("/settings/appearance", {
       method: "POST",

@@ -29,10 +29,7 @@ export function SiteFooter(props: { docsUrl?: string; contactUrl?: string }) {
     <footer class="foot">
       <nav class="foot__inner" aria-label="Site">
         <a class="footer-brand" href="https://gitkorrekt.com" rel="noreferrer">
-          <span class="footer-mark" aria-hidden="true">
-            K
-          </span>
-          <span>Korrekt</span>
+          Korrekt
         </a>
         {links.map((link) => (
           <a href={link.href} {...(link.external ? { rel: "noreferrer" } : {})}>
@@ -257,18 +254,25 @@ export function Empty(props: { children: Child }) {
   return <div class="empty">{props.children}</div>;
 }
 
+/**
+ * The head every page gets, in the framework's shape: a title at the display size, a lede
+ * under it, and the page's actions on the right edge. Pages never set their own margins —
+ * the head owns its rhythm, so two pages cannot drift apart.
+ */
 export function PageHeader(props: {
   title: string;
   description?: string;
   actions?: Child;
 }) {
   return (
-    <div class="page-header">
+    <div class="page__head">
       <div>
-        <h1>{props.title}</h1>
-        {props.description ? <p class="page-description">{props.description}</p> : null}
+        <h1 class="crumbs crumbs--lg">
+          <span>{props.title}</span>
+        </h1>
+        {props.description ? <p class="lede row-gap">{props.description}</p> : null}
       </div>
-      {props.actions ? <div class="page-actions">{props.actions}</div> : null}
+      {props.actions ? <div class="cluster">{props.actions}</div> : null}
     </div>
   );
 }
@@ -302,13 +306,13 @@ export function SettingsLayout(props: {
   return (
     <>
       <PageHeader title={props.title} description={props.description} />
-      <div class="settings-layout">
-        <nav class="settings-nav" aria-label="Settings">
+      <div class="desk desk--two">
+        <nav aria-label="Settings">
           <ul>
             {props.items.map((item) => (
               <li>
                 <a
-                  class={item.key === props.active ? "settings-link active" : "settings-link"}
+                  class="rail__item"
                   href={item.href}
                   aria-current={item.key === props.active ? "page" : undefined}
                 >

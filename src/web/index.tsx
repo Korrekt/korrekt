@@ -501,7 +501,10 @@ export function createWeb(deps: WebDeps): Hono {
     "*",
     jsxRenderer(
       (props, c) => {
-        const theme = cookieValue(c.req.header("cookie"), THEME_COOKIE);
+        const storedTheme = cookieValue(c.req.header("cookie"), THEME_COOKIE);
+        // "dark" was this theme's name before the framework gave it one; a saved
+        // preference outlives a rename.
+        const theme = storedTheme === "dark" ? "dusk" : storedTheme;
         const url = new URL(c.req.url);
         // Cached by the middleware, where awaiting is legal: a route with no store behind
         // it must still render a page, so a failed read simply means no avatar.

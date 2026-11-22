@@ -409,7 +409,9 @@ form.stack textarea,
 .input {
   width: 100%;
 }
-input:not([type="checkbox"]):not([type="radio"]),
+/* The lowest specificity a field can have: a component that owns a field — the header
+   search, the palette — must be able to override this without a fight. */
+input,
 select,
 textarea {
   min-height: var(--control);
@@ -419,6 +421,14 @@ textarea {
   background: var(--surface);
   color: var(--ink);
   font: 500 15px var(--font);
+}
+input[type="checkbox"],
+input[type="radio"] {
+  min-height: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  accent-color: var(--brand);
 }
 select {
   padding-right: var(--s6);
