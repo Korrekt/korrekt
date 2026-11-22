@@ -227,6 +227,9 @@ export const app = createApp({
     tokenSecret: config.tokenSecret,
     publicUrl: config.publicUrl,
     now,
+    // A mailbox is what email sign-in needs; the login page offers the form only when
+    // there is one (D36).
+    emailSignIn: smtp !== undefined,
   },
 });
 

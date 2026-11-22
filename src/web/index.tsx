@@ -32,6 +32,10 @@ import { randomUrlSafe } from "../auth/oidc";
 import { createSealedStore } from "../auth/sealed";
 import { mintToken, verifyToken } from "../enroute/hooks/token";
 import { Layout } from "./layout";
+import { identityFor } from "../identity/registry";
+import { IdentityError } from "../identity/service";
+import { browserClaims } from "../api/v3/identity";
+import { SecuritySettingsPage, type PasskeySummary } from "./security";
 import { AvatarImageError, fetchProviderAvatar, normaliseAvatar } from "../lib/avatar-image";
 import { generatedAvatar } from "./avatar";
 import { log } from "../lib/logger";
@@ -143,6 +147,12 @@ export interface WebDeps {
   /** Footer destinations an operator may override; the defaults are the product's own. */
   docsUrl?: string;
   contactUrl?: string;
+  /**
+   * Email codes are the one sign-in method that needs infrastructure beyond the app: a
+   * mailbox. The form is offered only when the deployment has one, because a page that
+   * promises a code it cannot send is worse than a page that says so.
+   */
+  emailSignIn?: boolean;
 }
 
 const OIDC_STATE_COOKIE = "korrekt_oidc_state";
@@ -956,7 +966,13 @@ export function createWeb(deps: WebDeps): Hono {
     }
 
     return c.render(
-      <LoginPage oidc={Boolean(deps.oidc?.enabled)} devLogin={deps.devLogin} next={next} />,
+      <LoginPage
+        oidc={Boolean(deps.oidc?.enabled)}
+        devLogin={deps.devLogin}
+        next={next}
+        passkey
+        emailSignIn={deps.emailSignIn}
+      />,
       { title: "Sign in", viewer: null, bare: true },
     );
   });
@@ -1114,6 +1130,183 @@ export function createWeb(deps: WebDeps): Hono {
     });
     c.header("Set-Cookie", deps.session.cookie(token));
     return c.redirect(safeNext(String(form.next ?? "")) ?? "/", 303);
+  });
+
+  // ── Email codes and passkeys (D36) ─────────────────────────────────────────
+  // Both ceremonies live in the identity service, so there is exactly one verifier and
+  // one set of challenges. They are called here rather than over HTTP because the API
+  // router authenticates every path it serves, and `authorize`-signed challenges are for
+  // people who have no credential yet.
+
+  const identityService = () => identityFor(deps.deps.store);
+
+  /** A ceremony body, which the browser sends as JSON and a test may send as a form. */
+  const readJsonBody = async (c: WebContext): Promise<Record<string, unknown>> => {
+    if ((c.req.header("content-type") ?? "").includes("application/json")) {
+      try {
+        return (await c.req.json()) as Record<string, unknown>;
+      } catch {
+        return {};
+      }
+    }
+    try {
+      return (await c.req.parseBody()) as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  };
+
+  /** The claims a local sign-in carries: the profile, plus the groups Korrekt owns. */
+  async function localClaims(login: string) {
+    return await browserClaims(deps.deps, login, `local:${login}`);
+  }
+
+  web.post("/login/passkey/options", async (c) => {
+    const body = await readJsonBody(c);
+    const login = typeof body.login === "string" ? body.login.trim().slice(0, 80) : "";
+    try {
+      const result = await identityService().beginPasskeyAssertion(login || undefined);
+      return c.json(result);
+    } catch (error) {
+      if (error instanceof IdentityError) {
+        return c.json({ message: "The passkey could not be started." }, 400);
+      }
+      throw error;
+    }
+  });
+
+  web.post("/login/passkey", async (c) => {
+    const body = await readJsonBody(c);
+    const challengeId = typeof body.challengeId === "string" ? body.challengeId : "";
+    const credential = body.credential;
+    if (!challengeId || !credential) {
+      return c.json({ message: "challengeId and credential are required." }, 422);
+    }
+    try {
+      const result = await identityService().finishPasskeyAssertion({
+        challengeId,
+        credential: credential as never,
+      });
+      const claims = await localClaims(result.login);
+      const token = await startSession(c, claims);
+      if (!token) return c.json({ message: "Sessions are not configured." }, 500);
+      await notePerson(result.login);
+      // Ordered before the cookie, as the API's version is: a sign-in that cannot be
+      // recorded leaves the browser signed out (0038).
+      await auditWeb(c, deps, {
+        action: "session.login",
+        claims,
+        detail: { method: "passkey" },
+      });
+      c.header("Set-Cookie", deps.session.cookie(token));
+      return c.json({ login: result.login });
+    } catch (error) {
+      if (error instanceof IdentityError) {
+        return c.json({ message: "That passkey was not accepted." }, 401);
+      }
+      throw error;
+    }
+  });
+
+  web.post("/login/email", async (c) => {
+    const form = await c.req.parseBody();
+    const login = String(form.login ?? "").trim();
+    const purpose = form.purpose === "recovery" ? "recovery" : "sign-in";
+    const next = safeNext(String(form.next ?? ""));
+
+    const showLogin = (error?: string) =>
+      c.render(
+        <LoginPage passkey emailSignIn devLogin={false} error={error} next={next} />,
+        { title: "Sign in", viewer: null, bare: true },
+      );
+
+    if (!login) return showLogin("An email address or login is required.");
+
+    try {
+      if (purpose === "recovery") await identityService().requestRecoveryEmail(login);
+      else await identityService().requestEmailCode({ login, purpose: "sign-in" });
+    } catch (error) {
+      if (!(error instanceof IdentityError)) throw error;
+      if (error.status === 429) {
+        return c.render(
+          <LoginPage
+            passkey
+            emailSignIn
+            devLogin={false}
+            next={next}
+            notice="Too many codes have been requested. Try again in a few minutes."
+          />,
+          { title: "Sign in", viewer: null, bare: true },
+        );
+      }
+      return showLogin("The code could not be sent. Try again in a moment.");
+    }
+
+    // One message whether or not the account exists: saying which would turn this page
+    // into a way to enumerate who has an account here.
+    return c.render(
+      <LoginPage
+        passkey
+        emailSignIn
+        devLogin={false}
+        next={next}
+        codeRequest={{ login, purpose }}
+        notice="If that account has a verified address, a code is on its way. It expires shortly."
+      />,
+      { title: "Sign in", viewer: null, bare: true },
+    );
+  });
+
+  web.post("/login/email/verify", async (c) => {
+    const form = await c.req.parseBody();
+    const login = String(form.login ?? "").trim();
+    const code = String(form.code ?? "").trim();
+    const purpose = form.purpose === "recovery" ? "recovery" : "sign-in";
+    const next = safeNext(String(form.next ?? ""));
+
+    const retry = (error: string) =>
+      c.render(
+        <LoginPage
+          passkey
+          emailSignIn
+          devLogin={false}
+          error={error}
+          next={next}
+          codeRequest={{ login, purpose }}
+        />,
+        { title: "Sign in", viewer: null, bare: true },
+      );
+
+    if (!login || !code) return retry("A code is required.");
+
+    let who: string;
+    try {
+      // Recovery redeems either an emailed recovery code or one an admin minted; sign-in
+      // only accepts the code it just sent.
+      who =
+        purpose === "recovery"
+          ? (await identityService().redeemRecovery({ login, code })).login
+          : (await identityService().verifyEmailCode({ login, code, purpose: "sign-in" })).login;
+    } catch (error) {
+      if (!(error instanceof IdentityError)) throw error;
+      return retry(
+        error.status === 429
+          ? "Too many attempts. Try again in a few minutes."
+          : "That code is wrong or has expired.",
+      );
+    }
+
+    const claims = await localClaims(who);
+    const token = await startSession(c, claims);
+    if (!token) return retry("Sessions are not configured on this instance.");
+    await notePerson(who);
+    await auditWeb(c, deps, {
+      action: "session.login",
+      claims,
+      detail: { method: purpose === "recovery" ? "recovery_code" : "email_code" },
+    });
+    c.header("Set-Cookie", deps.session.cookie(token));
+    return c.redirect(next ?? "/", 303);
   });
 
   // ── OAuth device flow (D34) ────────────────────────────────────────────────
@@ -1976,6 +2169,91 @@ export function createWeb(deps: WebDeps): Hono {
       title: "Access tokens",
       viewer: { login: claims.login },
     });
+  });
+
+  web.get("/settings/security", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+
+    const listed = await apiJson<{ passkeys: PasskeySummary[] }>(c, "/user/passkeys");
+    const status = c.req.query("status");
+    return c.render(
+      <SecuritySettingsPage
+        passkeys={listed?.passkeys ?? []}
+        flash={
+          status === "added"
+            ? "Passkey added."
+            : status === "removed"
+              ? "Passkey removed."
+              : undefined
+        }
+        error={
+          status === "refused"
+            ? "That change could not be saved. Nothing on this account changed."
+            : undefined
+        }
+      />,
+      { title: "Settings", viewer: { login: claims.login } },
+    );
+  });
+
+  /**
+   * The WebAuthn ceremony runs in the browser, so these three routes exist to stand in
+   * front of the API: the session cookie is host-only on the web origin and is therefore
+   * never sent to the API host, and the browser cannot read it to turn it into a bearer
+   * token either.
+   */
+  web.post("/settings/security/passkeys/options", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.json({ message: "Sign in first." }, 401);
+    const answer = await apiAnswer<Record<string, unknown>>(c, "/user/passkeys/options", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    if (!answer.ok) {
+      return c.json(
+        { message: answer.message ?? "The passkey could not be started." },
+        answer.status as never,
+      );
+    }
+    return c.json(answer.data ?? {});
+  });
+
+  web.post("/settings/security/passkeys", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.json({ message: "Sign in first." }, 401);
+    const answer = await apiAnswer<PasskeySummary>(c, "/user/passkeys", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: await c.req.text(),
+    });
+    if (!answer.ok) {
+      return c.json(
+        { message: answer.message ?? "The passkey was refused." },
+        answer.status as never,
+      );
+    }
+    return c.json(answer.data ?? {}, 201);
+  });
+
+  web.post("/settings/security/passkeys/delete", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const id = String(form.id ?? "").trim();
+    if (!id) return c.redirect("/settings/security", 303);
+
+    const answer = await apiAnswer(c, `/user/passkeys/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    // The answer, not the list afterwards, is the evidence: an id that was never there is
+    // absent for the same reason a removed one is, and reporting that as success would be
+    // a page congratulating itself over someone else's credential.
+    return c.redirect(
+      `/settings/security${answer.ok ? "?status=removed" : "?status=refused"}`,
+      303,
+    );
   });
 
   web.post("/settings/tokens/revoke", async (c) => {

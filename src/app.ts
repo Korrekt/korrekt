@@ -50,6 +50,8 @@ export interface AppOptions {
     tokenSecret: string | undefined;
     publicUrl: string;
     now: () => number;
+    /** True when a mailbox is configured, which is what email sign-in needs. */
+    emailSignIn?: boolean;
   };
 }
 

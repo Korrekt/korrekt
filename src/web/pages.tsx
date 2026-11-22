@@ -334,6 +334,7 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   { key: "profile", label: "Profile", href: "/settings/profile" },
   { key: "appearance", label: "Appearance", href: "/settings/appearance" },
   { key: "emails", label: "Emails", href: "/settings/emails" },
+  { key: "security", label: "Security", href: "/settings/security" },
   { key: "sessions", label: "Sessions", href: "/settings/sessions" },
   { key: "notifications", label: "Notifications", href: "/settings/notifications" },
   { key: "tokens", label: "Access tokens", href: "/settings/tokens" },
@@ -1676,6 +1677,13 @@ export function LoginPage(props: {
   oidc?: boolean;
   error?: string;
   next?: string;
+  /** Email codes need a mailbox to send to, so the form appears only when one is set up. */
+  emailSignIn?: boolean;
+  /** Passkeys need a browser ceremony; the button is rendered whenever one can run. */
+  passkey?: boolean;
+  /** Set once a code has been asked for: the page then asks for the code itself. */
+  codeRequest?: { login: string; purpose: "sign-in" | "recovery" };
+  notice?: string;
 }) {
   const devForm = () => (
     <form method="post" action="/login" class="stack">
@@ -1743,7 +1751,7 @@ export function LoginPage(props: {
             <h1>Sign in to Korrekt</h1>
             {/* Only a page with nothing to click has to explain itself; the rest says
                 the same thing the buttons do. */}
-            {!props.oidc && !props.devLogin ? (
+            {!props.oidc && !props.devLogin && !props.emailSignIn && !props.passkey ? (
               <p class="lead">Browser sign-in needs an OIDC issuer.</p>
             ) : null}
 
@@ -1766,7 +1774,59 @@ export function LoginPage(props: {
               </details>
             ) : null}
 
-            {!props.oidc && !props.devLogin ? (
+            {props.notice ? <div class="flash">{props.notice}</div> : null}
+
+            {props.emailSignIn || props.passkey ? <div class="divider">or</div> : null}
+
+            {props.emailSignIn && props.codeRequest ? (
+              <form method="post" action="/login/email/verify" class="stack">
+                <input type="hidden" name="login" value={props.codeRequest.login} />
+                <input type="hidden" name="purpose" value={props.codeRequest.purpose} />
+                {props.next ? <input type="hidden" name="next" value={props.next} /> : null}
+                <label>
+                  Code
+                  <input
+                    name="code"
+                    required
+                    autocomplete="one-time-code"
+                    inputmode="numeric"
+                    placeholder="XXXX-XXXX"
+                  />
+                </label>
+                <button class="button primary" type="submit">
+                  Sign in
+                </button>
+              </form>
+            ) : null}
+
+            {props.emailSignIn && !props.codeRequest ? (
+              <form method="post" action="/login/email" class="stack">
+                {props.next ? <input type="hidden" name="next" value={props.next} /> : null}
+                <label>
+                  Email or login
+                  <input name="login" required autocomplete="username" placeholder="octocat" />
+                </label>
+                <div class="button-row">
+                  <button class="button" type="submit" name="purpose" value="sign-in">
+                    Email me a code
+                  </button>
+                  <button class="button" type="submit" name="purpose" value="recovery">
+                    Recover my account
+                  </button>
+                </div>
+              </form>
+            ) : null}
+
+            {props.passkey ? (
+              <div class="stack">
+                <button class="button" type="button" id="passkey-signin">
+                  Sign in with a passkey
+                </button>
+                <p class="muted" id="passkey-signin-status" role="status"></p>
+              </div>
+            ) : null}
+
+            {!props.oidc && !props.devLogin && !props.emailSignIn ? (
               <p class="muted">
                 Use an access token with <code>git</code> and <code>gh</code>, or set{" "}
                 <code>KORREKT_DEV_LOGIN=1</code> for local work.
@@ -1782,6 +1842,54 @@ export function LoginPage(props: {
           </div>
         </section>
       </div>
+      {props.passkey ? (
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(() => {
+  const button = document.getElementById("passkey-signin");
+  const status = document.getElementById("passkey-signin-status");
+  if (!button || !status) return;
+  const say = (text) => { status.textContent = text; };
+  if (!window.PublicKeyCredential || !PublicKeyCredential.parseRequestOptionsFromJSON) {
+    button.hidden = true;
+    return;
+  }
+  const post = async (path, body) => {
+    const answer = await fetch(path, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    });
+    const data = await answer.json().catch(() => ({}));
+    if (!answer.ok) throw new Error(data.message || "The forge refused the request.");
+    return data;
+  };
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      say("Waiting for your authenticator\u2026");
+      const { challengeId, options } = await post("/login/passkey/options");
+      const credential = await navigator.credentials.get(
+        PublicKeyCredential.parseRequestOptionsFromJSON(options.publicKey),
+      );
+      if (!credential) throw new Error("The authenticator returned nothing.");
+      await post("/login/passkey", { challengeId, credential: credential.toJSON() });
+      const next = ${JSON.stringify(props.next ?? "/")};
+      window.location.assign(next);
+    } catch (error) {
+      say(
+        error && error.name === "NotAllowedError"
+          ? "Cancelled."
+          : String((error && error.message) || error),
+      );
+      button.disabled = false;
+    }
+  });
+})();`,
+          }}
+        />
+      ) : null}
       <script
         dangerouslySetInnerHTML={{
           __html: `(() => {
