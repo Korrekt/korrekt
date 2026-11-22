@@ -551,7 +551,7 @@ export function IssueConsolePage(props: {
                 <span class="mono muted">#{selected.number}</span>
                 <span class={statePill(selected.state)}>{stateWord(selected.state)}</span>
                 <span class="muted" style="margin-left: auto; font-size: 12.5px">
-                  {selected.comments} comments
+                  {selected.comments} {selected.comments === 1 ? "comment" : "comments"}
                 </span>
               </div>
               <p class="side-title">{selected.title}</p>
