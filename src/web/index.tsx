@@ -7313,10 +7313,12 @@ export function createWeb(deps: WebDeps): Hono {
     },
   );
 
-  web.get("/:owner/:repo/commits/:ref", async (c) => {
+  // A history is addressed by a ref and nothing else, so the whole remainder is the ref:
+  // `commits/edit/octocat-1` names the branch, not the branch `edit` and a path.
+  const showCommits = async (c: WebContext) => {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-    const ref = c.req.param("ref");
+    const { ref } = await refAndPath(c, key, "commits");
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) {
       return fail(c, 404, "Repository not found.", {
@@ -7354,7 +7356,10 @@ export function createWeb(deps: WebDeps): Hono {
         console: true,
       },
     );
-  });
+  };
+
+  web.get("/:owner/:repo/commits/:ref", showCommits);
+  web.get("/:owner/:repo/commits/*", showCommits);
 
   web.get("/:owner/:repo/commit/:sha", async (c) => {
     const login = await viewer(c);

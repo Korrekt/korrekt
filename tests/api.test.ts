@@ -1269,6 +1269,10 @@ describe("repository routes", () => {
     const raw = await app.request("/acme/widgets/raw/edit/octocat-1/README.md");
     expect(raw.status).toBe(200);
 
+    const history = await app.request("/acme/widgets/commits/edit/octocat-1");
+    expect(history.status).toBe(200);
+    expect(await history.text()).toContain("Commits on edit/octocat-1");
+
     const editor = await app.request("/acme/widgets/edit/edit/octocat-1/README.md", {
       headers: { cookie },
     });
