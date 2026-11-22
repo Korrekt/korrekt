@@ -5,10 +5,12 @@ _can I use it today?_
 
 ## Status
 
-Implemented and tested (636 tests, 6 opt-in integration skips, `bun check` clean), on
+Implemented and tested (658 tests, 6 opt-in integration skips, `bun check` clean), on
 the rqlite store required by [0007](./decisions/0007-persistence-rqlite.md). The
 application boots against a real cluster, applies migrations 1–5, and serves the
-documentation below.
+documentation below. `docker compose up -d` is the development environment, and a
+saved file shows up in the tab you already have open
+([0066](./decisions/0066-development-loop.md)).
 
 | Area | State |
 | --- | --- |

@@ -59,7 +59,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Menus (clone, create, account)                                 | No              | **Implemented** on tokens: the framework has no menu, so its row rhythm attached to `<details>` |
 | Code browser (tree, blob, blame, diff)              | Yes             | **Implemented**: cards and the framework's code panes                                |
 | Creation forms (new issue, repo, pull, release, group, ref) | Yes | **Implemented**: `FormPage` — page head above, card of `.field`s below                |
-| Sign-in                                                        | Closed surface  | **Implemented**; the approved original                                               |
+| Sign-in                                                        | Closed surface  | **Implemented**; the approved original, yellow primary and method glyphs |
 
 So: the system *and* the page layouts are in the app. Every surface listed above is built
 from the framework's own components — the shell with a context's tabs in the black strip,
