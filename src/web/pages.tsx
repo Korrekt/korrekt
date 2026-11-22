@@ -304,9 +304,12 @@ export function SettingsCard(props: {
  * which is the right behaviour for "saved" and the wrong one for an error the person
  * must act on.
  */
-export function StatusMessage(props: { children: Child }) {
+export function StatusMessage(props: { tone?: "brand" | "fail"; children: Child }) {
   return (
-    <div class="status-message" role="status">
+    <div
+      class={props.tone === "fail" ? "status-message status-message--fail" : "status-message"}
+      role="status"
+    >
       {props.children}
     </div>
   );
@@ -1623,44 +1626,6 @@ export function DevicePage(props: {
   );
 }
 
-export function RepoHeader(props: {
-  repo: RepoSummary;
-  active: string;
-  /**
-   * The overview states the repository in the framework's page head — crumbs, visibility,
-   * counts — so the tab row must not repeat the name above it.
-   */
-  showHeading?: boolean;
-}) {
-  const base = `/${props.repo.full_name}`;
-  const tab = (name: string, href: string, label: string, icon: IconName) => {
-    const current = props.active === name;
-    return (
-      <a class="tab" href={href} aria-current={current ? "page" : undefined}>
-        <Icon name={icon} size={18} />
-        <span>{label}</span>
-      </a>
-    );
-  };
-
-  return (
-    <div class="repo-header">
-      <nav class="tabs" aria-label="Repository">
-        {tab("code", base, "Code", "code")}
-        {tab("issues", `${base}/issues`, "Issues", "issue")}
-        {tab("pulls", `${base}/pulls`, "Pull requests", "pull")}
-        {tab("commits", `${base}/commits/${props.repo.default_branch ?? "main"}`, "Commits", "commit")}
-        {tab("branches", `${base}/branches`, "Branches", "branch")}
-        {tab("tags", `${base}/tags`, "Tags", "tag")}
-        {tab("releases", `${base}/releases`, "Releases", "book")}
-        {tab("runs", `${base}/runs`, "Actions", "play")}
-        {/* Settings is administration: the tab follows the permission, not the URL. */}
-        {props.repo.permissions?.admin ? tab("settings", `${base}/settings`, "Settings", "gear") : null}
-      </nav>
-    </div>
-  );
-}
-
 export function HomePage(props: { repos: RepoSummary[]; viewer: string | null }) {
   return (
     <>
@@ -2073,7 +2038,6 @@ export function RepoPage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active="code" showHeading={false} />
 
       <div class="page__head">
         <div>
@@ -2303,7 +2267,6 @@ export function TreePage(props: {
 }) {
   return (
     <>
-      <RepoHeader repo={props.repo} active="code" />
       <div class="path-bar">
         <a href={`/${props.repo.full_name}/tree/${props.ref}`}>{props.repo.full_name}</a>
         {props.path
@@ -2350,7 +2313,6 @@ export function BlobPage(props: {
   const lines = props.text.split("\n");
   return (
     <>
-      <RepoHeader repo={props.repo} active="code" />
       <div class="path-bar">
         <a href={`/${props.repo.full_name}/tree/${props.ref}`}>{props.repo.full_name}</a>
         {props.path.split("/").map((part, index, all) => (
@@ -2410,7 +2372,6 @@ export function CommitsPage(props: {
 }) {
   return (
     <>
-      <RepoHeader repo={props.repo} active="commits" />
       <h1>Commits on {props.ref}</h1>
       <ul class="commit-list">
         {props.commits.map((commit) => (
@@ -2442,7 +2403,6 @@ export function CommitPage(props: {
 }) {
   return (
     <>
-      <RepoHeader repo={props.repo} active="commits" />
       <div class="commit-header">
         <h1>{props.commit.commit.message.split("\n")[0]}</h1>
         <p class="muted">
@@ -2489,7 +2449,6 @@ export function BlamePage(props: {
 }) {
   return (
     <>
-      <RepoHeader repo={props.repo} active="code" />
       <div class="path-bar">
         <a href={`/${props.repo.full_name}/blob/${props.ref}/${props.path}`}>
           {props.path}
@@ -2608,7 +2567,6 @@ export function RefsPage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active={area} />
       <div class="list-heading">
         <h1>{props.kind === "branch" ? "Branches" : "Tags"}</h1>
         {props.canWrite ? (
@@ -2668,7 +2626,6 @@ export function NewRefPage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active={area} />
       <div class="auth-card wide">
         <h1>New {noun}</h1>
         <p class="muted">
@@ -2734,7 +2691,6 @@ export function DeleteRefPage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active={area} />
       <div class="auth-card wide">
         <h1>Delete {noun}</h1>
         <p>
@@ -2805,7 +2761,6 @@ export function ComparePage(props: {
   if (!props.head) {
     return (
       <>
-        <RepoHeader repo={props.repo} active="code" />
         <div class="list-heading">
           <h1>Comparing changes</h1>
           <a class="btn" href={`${base}/branches`}>
@@ -2849,7 +2804,6 @@ export function ComparePage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active="code" />
       <div class="list-heading">
         <h1>Comparing changes</h1>
         <a class="btn" href={`${base}/branches`}>
@@ -3073,7 +3027,6 @@ export function IssueListPage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active="issues" />
       <div class="page__head">
         <div>
           <h1 class="crumbs crumbs--lg">
@@ -3279,7 +3232,6 @@ export function IssuePage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active="issues" />
       <div class="page__head">
         <div>
           <h1 class="crumbs crumbs--lg">
@@ -3460,7 +3412,6 @@ export function IssueEditPage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active="issues" />
       <div class="auth-card wide">
         <h1>Edit issue #{props.issue.number}</h1>
         <form method="post" action={`${base}/issues/${props.issue.number}/edit`} class="stack">
@@ -3538,7 +3489,6 @@ export function LabelsPage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active="issues" />
       <IssueNav base={base} active="labels" />
       <PageHeader
         title="Labels"
@@ -3647,7 +3597,6 @@ export function MilestonesPage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active="issues" />
       <IssueNav base={base} active="milestones" />
       <PageHeader
         title="Milestones"
@@ -3740,7 +3689,6 @@ export function NewIssuePage(props: {
 }) {
   return (
     <>
-      <RepoHeader repo={props.repo} active="issues" />
       <div class="auth-card wide">
         <h1>New issue</h1>
         <form method="post" action={`/${props.repo.full_name}/issues`} class="stack">
@@ -3810,7 +3758,6 @@ export function PullListPage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active="pulls" />
       <div class="page__head">
         <div>
           <h1 class="crumbs crumbs--lg">
@@ -3911,7 +3858,6 @@ export function NewPullPage(props: {
 }) {
   return (
     <>
-      <RepoHeader repo={props.repo} active="pulls" />
       <div class="auth-card wide">
         <h1>New pull request</h1>
         <form method="post" action={`/${props.repo.full_name}/pulls`} class="stack">
@@ -4145,7 +4091,6 @@ export function PullPage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active="pulls" />
       <div class="page__head">
         <div>
           <h1 class="crumbs crumbs--lg">
@@ -4550,7 +4495,6 @@ export function PullFilesPage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active="pulls" />
       <div class="list-heading">
         <h1>
           Changed files <span class="muted">#{props.pull.number}</span>
@@ -4611,7 +4555,6 @@ export function MergeQueuePage(props: {
   const base = `/${props.repo.full_name}`;
   return (
     <>
-      <RepoHeader repo={props.repo} active="pulls" />
       <div class="list-heading">
         <h1>Merge queue</h1>
         <a class="btn" href={`${base}/pulls`}>Pull requests</a>
@@ -4840,7 +4783,6 @@ export function RepoSettingsPage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active="settings" />
       <SettingsLayout
         title="Settings"
         description="How this repository behaves: what it says about itself, who may push, and what it tells other systems."
@@ -5104,7 +5046,6 @@ export function HookDeliveriesPage(props: {
 }) {
   return (
     <>
-      <RepoHeader repo={props.repo} active="settings" />
       <p class="muted">
         <a href={`/${props.repo.full_name}/settings`}>← Repository settings</a>
       </p>
@@ -5407,7 +5348,6 @@ export function ReleasesPage(props: {
 }) {
   return (
     <>
-      <RepoHeader repo={props.repo} active="releases" />
       <PageHeader
         title="Releases"
         description="Tagged versions with notes and binary assets."
@@ -5453,7 +5393,6 @@ export function NewReleasePage(props: {
 }) {
   return (
     <>
-      <RepoHeader repo={props.repo} active="releases" />
       <div class="auth-card wide">
         <h1>New release</h1>
         <form method="post" action={`/${props.repo.full_name}/releases`} class="stack">
@@ -6624,26 +6563,30 @@ export function EmailSettingsPage(props: {
       active="emails"
       items={SETTINGS_NAV}
     >
-      <section class="settings-section">
-        <h2>Addresses</h2>
+      <SettingsCard title="Addresses">
         {props.emails.length === 0 ? (
-          <p class="muted">No address yet. Sign in through an identity provider that sends one.</p>
+          <p class="muted">
+            No address yet. Sign in through an identity provider that sends one.
+          </p>
         ) : (
-          <ul class="simple-list">
+          <ul class="list">
             {props.emails.map((entry) => (
-              <li>
-                <div>
-                  <strong>{entry.email}</strong>
-                  <div class="muted">
-                    {entry.primary ? "primary" : "secondary"} ·{" "}
-                    {entry.verified ? "verified" : "not verified"} · {entry.visibility}
+              <li class="list__row">
+                <div class="list__main">
+                  <div class="list__title">{entry.email}</div>
+                  <div class="list__meta">
+                    <span class={entry.primary ? "pill pill--brand" : "pill"}>
+                      {entry.primary ? "primary" : "secondary"}
+                    </span>
+                    <span>{entry.verified ? "verified" : "not verified"}</span>
+                    <span>· {entry.visibility}</span>
                   </div>
                 </div>
                 <div class="email-actions">
                   {!entry.primary && entry.verified ? (
                     <form method="post" action="/settings/emails/primary">
                       <input type="hidden" name="email" value={entry.email} />
-                      <button class="btn" type="submit">
+                      <button class="btn btn--sm" type="submit">
                         Make primary
                       </button>
                     </form>
@@ -6651,7 +6594,7 @@ export function EmailSettingsPage(props: {
                   {!entry.primary ? (
                     <form method="post" action="/settings/emails/delete">
                       <input type="hidden" name="email" value={entry.email} />
-                      <button class="btn" type="submit">
+                      <button class="btn btn--sm" type="submit">
                         Remove
                       </button>
                     </form>
@@ -6661,24 +6604,32 @@ export function EmailSettingsPage(props: {
             ))}
           </ul>
         )}
+      </SettingsCard>
 
-        <form method="post" action="/settings/emails" class="board-filters">
-          <label>
-            Add an address
-            <input name="email" type="email" required placeholder="you@example.com" />
+      <SettingsCard title="Add an address">
+        <form method="post" action="/settings/emails" class="form">
+          <label class="field">
+            <span class="field__label">Email address</span>
+            <input
+              class="input"
+              name="email"
+              type="email"
+              required
+              placeholder="you@example.com"
+            />
+            <span class="field__hint">
+              {props.mailAvailable
+                ? "A verification link is emailed to the new address. Until it is used, the address cannot become primary and is never mailed notifications."
+                : "This installation has no mail relay, so no verification link can be sent. The address is stored unverified."}
+            </span>
           </label>
-          <div class="board-filter-actions">
+          <div class="form__actions">
             <button class="btn btn--primary" type="submit">
               Add
             </button>
           </div>
         </form>
-        <p class="muted">
-          {props.mailAvailable
-            ? "A verification link is emailed to the new address. Until it is used, the address cannot become primary and is never mailed notifications."
-            : "This installation has no mail relay, so no verification link can be sent. The address is stored unverified."}
-        </p>
-      </section>
+      </SettingsCard>
     </SettingsLayout>
   );
 }
@@ -6734,20 +6685,25 @@ export function SessionsPage(props: {
       active="sessions"
       items={SETTINGS_NAV}
     >
-      <section class="settings-section">
-        <h2>Signed-in browsers</h2>
+      <SettingsCard title="Signed-in browsers">
         {props.sessions.length === 0 ? (
-          <p class="muted">Nothing recorded yet. Signing in again creates a session record.</p>
+          <p class="muted">
+            Nothing recorded yet. Signing in again creates a session record.
+          </p>
         ) : (
-          <ul class="simple-list">
+          <ul class="list">
             {props.sessions.map((session) => (
-              <li>
-                <div>
-                  <strong>{browserName(session.userAgent)}</strong>
-                  {session.current ? <span class="pill">This browser</span> : null}
-                  <div class="muted">
-                    started <RelativeTime value={session.createdAt * 1000} />
-                    {session.ip ? ` · ${session.ip}` : ""}
+              <li class="list__row">
+                <div class="list__main">
+                  <div class="list__title">
+                    {browserName(session.userAgent)}
+                    {session.current ? <span class="pill pill--brand">This browser</span> : null}
+                  </div>
+                  <div class="list__meta">
+                    <span>
+                      started <RelativeTime value={session.createdAt * 1000} />
+                    </span>
+                    {session.ip ? <span>· {session.ip}</span> : null}
                   </div>
                   {session.userAgent ? (
                     <div class="session-agent muted">{session.userAgent}</div>
@@ -6757,17 +6713,19 @@ export function SessionsPage(props: {
             ))}
           </ul>
         )}
+      </SettingsCard>
 
-        <form method="post" action="/settings/sessions/revoke">
-          <button class="btn" type="submit">
-            Sign out everywhere
-          </button>
-        </form>
+      <SettingsCard title="Sign out everywhere">
         <p class="muted">
           Every session for this account is revoked immediately, including this one. Access
           tokens are separate: revoke those under Access tokens.
         </p>
-      </section>
+        <form method="post" action="/settings/sessions/revoke" class="form__actions row-gap">
+          <button class="btn" type="submit">
+            Sign out everywhere
+          </button>
+        </form>
+      </SettingsCard>
     </SettingsLayout>
   );
 }
@@ -6809,7 +6767,6 @@ export function RunsPage(props: {
   const base = `/${props.repo.full_name}`;
   return (
     <>
-      <RepoHeader repo={props.repo} active="runs" />
       <PageHeader
         title="Runs"
         description="Pipelines from .korrekt/ci.yml at the commit being tested."
@@ -6894,7 +6851,6 @@ export function RunPage(props: {
   const base = `/${props.repo.full_name}`;
   return (
     <>
-      <RepoHeader repo={props.repo} active="runs" />
       <PageHeader
         title={`Run #${props.run.number} · ${props.run.status}`}
         description={`${props.run.sha.slice(0, 7)} on ${props.run.ref.replace("refs/heads/", "")} · ${props.run.event}`}
@@ -7323,7 +7279,6 @@ export function ApprovalRulesPage(props: {
 
   return (
     <>
-      <RepoHeader repo={props.repo} active="settings" />
       <SettingsLayout
         title="Settings"
         description="How this repository behaves: what it says about itself, who may push, and what it tells other systems."
@@ -7462,7 +7417,6 @@ export function ProposalSettingsPage(props: {
   const base = `/${props.repo.full_name}`;
   return (
     <>
-      <RepoHeader repo={props.repo} active="settings" />
       <SettingsLayout
         title="Settings"
         description="How this repository behaves: what it says about itself, who may push, and what it tells other systems."

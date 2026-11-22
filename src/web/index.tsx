@@ -31,6 +31,7 @@ import type { OidcService } from "../auth/oidc";
 import { randomUrlSafe } from "../auth/oidc";
 import { createSealedStore } from "../auth/sealed";
 import { mintToken, verifyToken } from "../enroute/hooks/token";
+import { RESERVED_OWNERS, type ChromeRepo, repoContext, repoTabs } from "./chrome";
 import { Layout } from "./layout";
 import { identityFor } from "../identity/registry";
 import { IdentityError } from "../identity/service";
@@ -457,6 +458,11 @@ export function createWeb(deps: WebDeps): Hono {
    * administrator, and its renderer cannot await the policy lookup.
    */
   const accessByRequest = new WeakMap<Request, Access>();
+  /**
+   * The repository the page is inside, if it is inside one. The shell cannot await — it is
+   * a JSX renderer — so the middleware resolves it here and the renderer only reads it.
+   */
+  const repoByRequest = new WeakMap<Request, ChromeRepo>();
 
   function stateCookie(value: string, maxAge: number): string {
     return [
@@ -509,6 +515,7 @@ export function createWeb(deps: WebDeps): Hono {
         // Cached by the middleware, where awaiting is legal: a route with no store behind
         // it must still render a page, so a failed read simply means no avatar.
         const viewerAvatar = props.viewer ? avatarByRequest.get(c.req.raw) : undefined;
+        const repo = repoByRequest.get(c.req.raw);
         return (
           <Layout
             {...props}
@@ -519,6 +526,8 @@ export function createWeb(deps: WebDeps): Hono {
             // door that opens onto a 403.
             admin={isAdminAccess(accessByRequest.get(c.req.raw) ?? NO_ACCESS)}
             current={url.pathname}
+            context={repo ? repoContext(repo) : undefined}
+            tabs={repo ? repoTabs(repo, url.pathname) : undefined}
             cssVersion={assetVersion(cssFile)}
             frameworkVersion={assetVersion(frameworkFile)}
             build={deps.build}
@@ -560,6 +569,31 @@ export function createWeb(deps: WebDeps): Hono {
         } catch {
           // The shell showing the generated face is better than a page that will not render.
         }
+      }
+    }
+    await next();
+  });
+
+  /**
+   * Resolve the repository the page is inside, once, for the shell.
+   *
+   * The header's second row is the place's own tabs, and the place is only known from the
+   * URL. Deciding it here rather than in forty routes means a new repository page cannot
+   * forget to draw its navigation in the black strip, and no page can draw a second copy
+   * of it on paper.
+   */
+  web.use("*", async (c, next) => {
+    const path = new URL(c.req.url).pathname;
+    const match = /^\/([^/]+)\/([^/]+)(?:\/|$)/.exec(path);
+    // `/assets/...` and the like own their first segment; only a two-segment path whose
+    // first segment is not a product route can be a repository.
+    if (match && !RESERVED_OWNERS.has(match[1]!)) {
+      try {
+        const repo = await apiJson<ChromeRepo>(c, `/repos/${match[1]}/${match[2]}`);
+        if (repo) repoByRequest.set(c.req.raw, repo);
+      } catch {
+        // The header must not be the reason a page fails to render; without an answer it
+        // falls back to the section menu.
       }
     }
     await next();

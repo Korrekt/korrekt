@@ -1,4 +1,4 @@
-import { RelativeTime, SETTINGS_NAV, SettingsLayout } from "./pages";
+import { RelativeTime, SETTINGS_NAV, SettingsCard, SettingsLayout, StatusMessage } from "./pages";
 
 export interface PasskeySummary {
   id: string;
@@ -28,19 +28,14 @@ export function SecuritySettingsPage(props: {
       active="security"
       items={SETTINGS_NAV}
     >
-      {props.flash ? (
-        <p class="flash" role="status">
-          {props.flash}
-        </p>
-      ) : null}
+      {props.flash ? <StatusMessage>{props.flash}</StatusMessage> : null}
       {props.error ? (
-        <p class="flash error" role="alert">
-          {props.error}
-        </p>
+        <StatusMessage tone="fail">
+          <span role="alert">{props.error}</span>
+        </StatusMessage>
       ) : null}
 
-      <section class="settings-section">
-        <h2>Passkeys</h2>
+      <SettingsCard title="Passkeys">
         <p class="muted">
           A passkey uses the unlock on this device and is bound to this forge's address, so
           a stolen copy cannot be replayed against another site. Adding one is also the
@@ -49,28 +44,27 @@ export function SecuritySettingsPage(props: {
         {props.passkeys.length === 0 ? (
           <p class="muted">No passkeys yet.</p>
         ) : (
-          <ul class="simple-list">
+          <ul class="list">
             {props.passkeys.map((passkey) => (
-              <li>
-                <div>
-                  <strong>{passkey.name}</strong>
-                  <div class="muted">
+              <li class="list__row">
+                <div class="list__main">
+                  <div class="list__title">{passkey.name}</div>
+                  <div class="list__meta">
                     <span>
                       added <RelativeTime value={passkey.createdAt * 1000} />
                     </span>
                     {passkey.lastUsedAt ? (
                       <span>
-                        {" · last used "}
-                        <RelativeTime value={passkey.lastUsedAt * 1000} />
+                        · last used <RelativeTime value={passkey.lastUsedAt * 1000} />
                       </span>
                     ) : (
-                      <span> · not used yet</span>
+                      <span>· not used yet</span>
                     )}
                   </div>
                 </div>
                 <form method="post" action="/settings/security/passkeys/delete">
                   <input type="hidden" name="id" value={passkey.id} />
-                  <button class="button" type="submit">
+                  <button class="btn btn--sm" type="submit">
                     Remove
                   </button>
                 </form>
@@ -79,11 +73,11 @@ export function SecuritySettingsPage(props: {
           </ul>
         )}
 
-        <div class="button-row">
-          <button class="button primary" type="button" id="passkey-add">
+        <div class="form__actions">
+          <button class="btn btn--primary" type="button" id="passkey-add">
             Add a passkey
           </button>
-          <a class="button" href="/settings/sessions">
+          <a class="btn btn--quiet" href="/settings/sessions">
             Signed-in browsers
           </a>
         </div>
@@ -147,23 +141,22 @@ export function SecuritySettingsPage(props: {
 })();`,
           }}
         />
-      </section>
+      </SettingsCard>
 
-      <section class="settings-section">
-        <h2>Other ways to sign in</h2>
-        <ul class="simple-list">
-          <li>
-            <div>
-              <strong>Emailed code</strong>
-              <div class="muted">
+      <SettingsCard title="Other ways to sign in">
+        <ul class="list">
+          <li class="list__row">
+            <div class="list__main">
+              <div class="list__title">Emailed code</div>
+              <div class="list__meta">
                 A single-use code sent to your primary address, valid for a few minutes.
               </div>
             </div>
           </li>
-          <li>
-            <div>
-              <strong>Identity provider</strong>
-              <div class="muted">
+          <li class="list__row">
+            <div class="list__main">
+              <div class="list__title">Identity provider</div>
+              <div class="list__meta">
                 When this instance offers single sign-on, the provider link on the sign-in
                 page links your account the first time you use it.
               </div>
@@ -174,7 +167,7 @@ export function SecuritySettingsPage(props: {
           Removing your last passkey is allowed: an emailed code still gets you in, and an
           account whose address stopped working is what account recovery exists for.
         </p>
-      </section>
+      </SettingsCard>
     </SettingsLayout>
   );
 }

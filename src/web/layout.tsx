@@ -1,5 +1,6 @@
 import type { Child } from "hono/jsx";
 
+import type { ShellContext, ShellTab } from "./chrome";
 import { Icon, type IconName } from "./icons";
 import { Avatar, SiteFooter, StatusMessage } from "./pages";
 
@@ -184,6 +185,10 @@ export function Layout(props: {
   /** Where the footer's Docs and Contact go, when an operator has their own. */
   docsUrl?: string;
   contactUrl?: string;
+  /** What the place is, named beside the logo (`octocat / widgets`). */
+  context?: ShellContext;
+  /** What that place owns, drawn as the second row instead of the section menu. */
+  tabs?: ShellTab[];
   children?: Child;
 }) {
   const title = props.title ? `${props.title} · Korrekt` : "Korrekt";
@@ -235,6 +240,22 @@ export function Layout(props: {
                   <span class="brand__mark">K</span>
                   <span class="brand__word">Korrekt</span>
                 </a>
+
+                {/* The segment you are in, next to the logo: inside a repository the
+                    header says which one, and the row below is that repository's. */}
+                {props.context ? (
+                  <a class="context" href={props.context.href}>
+                    <Icon name={props.context.icon} size={17} />
+                    <span class="context__name">{props.context.owner}</span>
+                    {props.context.leaf ? (
+                      <>
+                        <span class="context__sep">/</span>
+                        <span class="context__leaf">{props.context.leaf}</span>
+                      </>
+                    ) : null}
+                    <Icon name="chevron-down" size={16} class="context__chev" />
+                  </a>
+                ) : null}
 
                 <form class="search" method="get" action="/search" role="search">
                   <span class="search__icon" aria-hidden="true">
@@ -334,7 +355,27 @@ export function Layout(props: {
                 </div>
               </div>
 
-              {props.viewer ? (
+              {props.tabs ? (
+                // The place owns this row: a repository's own tabs, in the same black
+                // strip as the section menu, rather than a second row on paper below it.
+                <nav class="header__bottom wrap" aria-label="Sections">
+                  <div class="tabs">
+                    {props.tabs.map((tab) => (
+                      <a
+                        class="tab"
+                        href={tab.href}
+                        aria-current={tab.current ? "page" : undefined}
+                      >
+                        <Icon name={tab.icon} size={18} />
+                        <span>{tab.label}</span>
+                        {typeof tab.count === "number" ? (
+                          <span class="tab__count num">{tab.count}</span>
+                        ) : null}
+                      </a>
+                    ))}
+                  </div>
+                </nav>
+              ) : props.viewer ? (
                 <nav class="header__bottom wrap" aria-label="Sections">
                   <div class="tabs">
                     {SECTIONS.map((section) => (
