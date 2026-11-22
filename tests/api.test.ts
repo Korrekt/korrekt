@@ -40,7 +40,12 @@ const PNG_64 = Uint8Array.fromBase64(
 );
 
 function fakeEnroute(
-  options: { truncatedTree?: boolean; calls?: { diffCommit: number } } = {},
+  options: {
+    truncatedTree?: boolean;
+    calls?: { diffCommit: number };
+    /** Head-first history, when a test needs a branch ahead of the fake's only commit. */
+    headCommits?: Array<{ id: string; summary: string; body: string }>;
+  } = {},
 ): EnrouteClient {
   const repositories = new Map<string, EnrouteRepository>();
   repositories.set("acme/widgets", {
@@ -135,7 +140,8 @@ function fakeEnroute(
       };
     },
     async listCommits() {
-      return { commits: [commit], nextPageToken: "" };
+      const ahead = (options.headCommits ?? []).map((ahead) => ({ ...commit, ...ahead }));
+      return { commits: [...ahead, commit], nextPageToken: "" };
     },
     async diffCommit() {
       if (options.calls) options.calls.diffCommit++;
@@ -154,7 +160,7 @@ function fakeEnroute(
   };
 }
 
-async function fixture(options: { truncatedTree?: boolean; calls?: { diffCommit: number } } = {}) {
+async function fixture(options: Parameters<typeof fakeEnroute>[0] = {}) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-api-"));
   dirs.push(dir);
 
@@ -173,10 +179,7 @@ async function fixture(options: { truncatedTree?: boolean; calls?: { diffCommit:
   };
   await store.repositories.put(meta, 0);
 
-  const enroute = fakeEnroute({
-    truncatedTree: options.truncatedTree === true,
-    ...(options.calls ? { calls: options.calls } : {}),
-  });
+  const enroute = fakeEnroute(options);
   const deps: ApiDeps = {
     enroute,
     store,
@@ -455,6 +458,45 @@ describe("REST tier 1", () => {
     expect(additionsOf(listedAfter, 1)).toBe(1);
     expect(additionsOf(listedAfter, 2)).toBe(0); // still unfilled, and still no diff
     expect(calls.diffCommit).toBe(2);
+  });
+
+  test("serves a pull request's commits as commit objects", async () => {
+    const head = "d".repeat(40);
+    const { request, store } = await fixture({
+      headCommits: [{ id: head, summary: "feat: retry a failed hook once", body: "Because." }],
+    });
+
+    await store.repo("acme/widgets").pulls.put(
+      {
+        id: "1",
+        version: 1,
+        number: 1,
+        title: "Change",
+        body: "",
+        state: "open",
+        draft: false,
+        author: { sub: "user-1", login: "octocat" },
+        headRef: "feature",
+        headSha: head,
+        baseRef: "main",
+        baseSha: COMMIT,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    const commits = await json<
+      Array<{ sha: string; commit: { message: string; author: { email: string } } }>
+    >(await request("/api/v3/repos/acme/widgets/pulls/1/commits"));
+
+    // The walk stops at the merge base, so only the commit the base lacks is listed — and it
+    // is a commit: `commitJson` is async, and pushing the promise served a page of `[{}]`.
+    expect(commits).toHaveLength(1);
+    const [only] = commits;
+    expect(only?.sha).toBe(head);
+    expect(only?.commit.message).toBe("feat: retry a failed hook once\n\nBecause.");
+    expect(only?.commit.author.email).toBe("octocat@example.com");
   });
 
   test("the contents listing and the tree API name the same entries", async () => {

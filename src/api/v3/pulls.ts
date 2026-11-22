@@ -1372,7 +1372,8 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const bases = await deps.enroute.findMergeBases(loaded.key, pull.headSha, pull.baseSha);
     const base = bases.baseCommitIds[0] ?? pull.baseSha;
-    const commits = [];
+    // Typed, because an untyped array accepted a promise and served `[{}]`.
+    const commits: Record<string, unknown>[] = [];
     let token = "";
 
     for (let page = 0; page < 3; page++) {
@@ -1382,7 +1383,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       });
       for (const commit of result.commits) {
         if (commit.id === base) break;
-        commits.push(commitJson(deps, loaded.key, commit));
+        commits.push(await commitJson(deps, loaded.key, commit));
       }
       if (result.commits.some((commit) => commit.id === base)) break;
       token = result.nextPageToken;
