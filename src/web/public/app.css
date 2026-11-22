@@ -1676,6 +1676,13 @@ select {
 .requirement.met {
   color: var(--success);
 }
+/* A draw, not a character: the mark is the library's glyph, so it needs the line's own
+   height rather than the baseline of whatever font the platform picks. */
+.requirement__mark {
+  display: inline-flex;
+  flex: none;
+  margin-top: 2px;
+}
 /* The badge sits after the requirement's name, not against it. */
 .requirement .pill {
   margin-left: 0.5rem;

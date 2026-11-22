@@ -2320,7 +2320,7 @@ export function LoginPage(props: {
                 </span>
                 Continue with SSO{" "}
                 <span class="arrow" aria-hidden="true">
-                  →
+                  <Icon name="arrow-right" size={16} />
                 </span>
               </a>
             ) : null}
@@ -2335,7 +2335,7 @@ export function LoginPage(props: {
                   </span>
                   Use a passkey{" "}
                   <span class="arrow" aria-hidden="true">
-                    →
+                    <Icon name="arrow-right" size={16} />
                   </span>
                 </button>
                 <p class="muted" id="passkey-signin-status" role="status"></p>
@@ -4163,7 +4163,9 @@ function RequirementList(props: {
                 ? "optional, not met: "
                 : "not met: "}
           </span>
-          <span aria-hidden="true">{requirement.satisfied ? "✓" : "○"}</span>
+          <span aria-hidden="true" class="requirement__mark">
+            <Icon name={requirement.satisfied ? "check" : "circle-dot"} size={16} />
+          </span>
           <div>
             <div>
               {requirement.label}
@@ -4591,14 +4593,19 @@ export function PullPage(props: {
                 {checkRows.map((row) => (
                   <div class={`check ${row.state}`}>
                     <span class="visually-hidden">{row.state}: </span>
-                    <span aria-hidden="true">
-                      {row.state === "success"
-                        ? "✓"
-                        : row.state === "pending"
-                          ? "○"
-                          : row.state === "neutral"
-                            ? "–"
-                            : "✕"}
+                    <span aria-hidden="true" class="check__mark">
+                      <Icon
+                        name={
+                          row.state === "success"
+                            ? "check"
+                            : row.state === "pending"
+                              ? "circle-dot"
+                              : row.state === "neutral"
+                                ? "minus"
+                                : "x"
+                        }
+                        size={16}
+                      />
                     </span>
                     {row.href ? (
                       <a class="check__name" href={row.href} rel="noopener noreferrer">

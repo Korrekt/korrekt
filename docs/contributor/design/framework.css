@@ -1521,6 +1521,10 @@ svg {
 .check:first-child {
   border-top: 0;
 }
+.check__mark {
+  display: inline-flex;
+  flex: none;
+}
 .check__name {
   font-weight: 600;
 }

@@ -78,7 +78,10 @@ export type IconName =
   | "eye-solid"
   | "pencil"
   | "upload"
-  | "trash";
+  | "trash"
+  | "minus"
+  | "circle-dot"
+  | "arrow-right";
 
 const PATHS: Record<IconName, Child> = {
   plus: (
@@ -425,6 +428,19 @@ const PATHS: Record<IconName, Child> = {
       <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
       <line x1="10" x2="10" y1="11" y2="17" />
       <line x1="14" x2="14" y1="11" y2="17" />
+    </>
+  ),
+  minus: <path d="M5 12h14" />,
+  "circle-dot": (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <circle cx="12" cy="12" r="1" />
+    </>
+  ),
+  "arrow-right": (
+    <>
+      <path d="M5 12h14" />
+      <path d="m12 5 7 7-7 7" />
     </>
   ),
 };
