@@ -1329,6 +1329,22 @@ describe("git objects and permissions", () => {
     expect(reader.repository).toEqual({ viewerPermission: "READ", viewerCanAdminister: false });
   });
 
+  test("the merge flags describe what this forge does", async () => {
+    const context = await fixture();
+    // `gh repo view --json` asks all four. Squash is the only merge this substrate can
+    // produce (0020), and a merge never deletes the head branch, so those are the answers.
+    const answer = await run(
+      `{ ${REPO} { squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed deleteBranchOnMerge } }`,
+      context,
+    );
+    expect(answer.repository).toEqual({
+      squashMergeAllowed: true,
+      mergeCommitAllowed: false,
+      rebaseMergeAllowed: false,
+      deleteBranchOnMerge: false,
+    });
+  });
+
   test("REST and GraphQL agree about who may administer", async () => {
     const context = await fixture();
     const adminClaims = { ...context.claims, groups: ["korrekt:acme:admin"] };

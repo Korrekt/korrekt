@@ -255,6 +255,9 @@ const SDL = /* GraphQL */ `
     mergeCommitAllowed: Boolean!
     rebaseMergeAllowed: Boolean!
     squashMergeAllowed: Boolean!
+    # gh repo view --json asks this; REST answers it too. A merge never deletes the head
+    # branch here — only closing a proposal deletes its branch (0056).
+    deleteBranchOnMerge: Boolean!
     issues(
       first: Int
       after: String
@@ -1361,6 +1364,7 @@ interface RepoObject {
   mergeCommitAllowed: boolean;
   rebaseMergeAllowed: boolean;
   squashMergeAllowed: boolean;
+  deleteBranchOnMerge: boolean;
   __typename: "Repository";
 }
 
@@ -1465,6 +1469,7 @@ async function repoObject(
     mergeCommitAllowed: false,
     rebaseMergeAllowed: false,
     squashMergeAllowed: true,
+    deleteBranchOnMerge: false,
     __typename: "Repository",
   };
 }
