@@ -80,7 +80,7 @@ that has drifted.
 ## Gaps that matter most
 
 1. **Icons** — the product's TypeScript mirror (`src/web/icons.tsx`) is generated from
-   `icons.js`, so its 45 names now draw the library's glyphs. The remaining drift is any
+   `icons.js`, so its 54 names now draw the library's glyphs. The remaining drift is any
    glyph still drawn inline in a page instead of going through `Icon`.
 2. **Visual QA** — every surface now has the framework's shape, but the final pass is a
    visit to each page against its mock in both themes. A mismatch found there is a product
