@@ -54,8 +54,10 @@ import {
   forbidden,
   htmlUrl,
   iso,
+  labelLookup,
   loadRepo,
   metaFor,
+  newJsonCache,
   nameOf,
   nodeId,
   numericId,
@@ -70,6 +72,7 @@ import {
   type ApiDeps,
   type ApiEnv,
   type ApiContext,
+  type JsonCache,
 } from "./helpers";
 
 async function readJson(c: ApiContext): Promise<Record<string, unknown> | undefined> {
@@ -108,6 +111,7 @@ async function pullJson(
   key: string,
   pull: PullRecord,
   repo: RepoStore,
+  cache?: JsonCache,
 ): Promise<Record<string, unknown>> {
   const owner = ownerOf(key);
   const name = nameOf(key);
@@ -122,12 +126,13 @@ async function pullJson(
   // Labels are joined through the repository's label bucket and shaped by the same
   // helper the issue endpoints use, so `gh pr list --json labels` and `gh issue view`
   // see one shape for one label (GitHub gives the two the same semantics).
+  const labelSet = await labelLookup(repo, cache);
   const labels = await Promise.all(
     (pull.labels ?? []).map(async (labelName) =>
       labelJson(
         deps,
         key,
-        (await repo.labels.get(labelName)) ?? {
+        (labelSet ? labelSet.get(labelName) : await repo.labels.get(labelName)) ?? {
           id: labelName,
           name: labelName,
           color: "ededed",
@@ -150,7 +155,7 @@ async function pullJson(
     state: pull.state === "open" ? "open" : "closed",
     locked: false,
     title: pull.title,
-    user: await userJson(deps, pull.author.login),
+    user: await userJson(deps, pull.author.login, undefined, cache),
     body: pull.body,
     created_at: iso(pull.createdAt),
     updated_at: iso(pull.updatedAt),
@@ -158,13 +163,15 @@ async function pullJson(
     merged_at: pull.mergedAt ? iso(pull.mergedAt) : null,
     merge_commit_sha: pull.mergeCommit ?? null,
     assignee: pull.assignees?.[0]
-      ? await userJson(deps, pull.assignees[0])
+      ? await userJson(deps, pull.assignees[0], undefined, cache)
       : null,
     assignees: await Promise.all(
-      (pull.assignees ?? []).map((login) => userJson(deps, login)),
+      (pull.assignees ?? []).map((login) => userJson(deps, login, undefined, cache)),
     ),
     requested_reviewers: await Promise.all(
-      (pull.requestedReviewers ?? []).map((login) => userJson(deps, login)),
+      (pull.requestedReviewers ?? []).map((login) =>
+        userJson(deps, login, undefined, cache),
+      ),
     ),
     requested_teams: (pull.requestedTeams ?? []).map((id) => {
       const slash = id.indexOf("/");
@@ -865,10 +872,15 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const page = pagination(c);
     setLink(c, items.length, page);
+    // One cache for the page: labels and people repeat across rows, and every read is a
+    // strong query the store answers one at a time (JsonCache).
+    const cache = newJsonCache();
     return sendJson(
       c,
       await Promise.all(
-        paginate(items, page).map((pull) => pullJson(deps, loaded.key, pull, repo)),
+        paginate(items, page).map((pull) =>
+          pullJson(deps, loaded.key, pull, repo, cache),
+        ),
       ),
     );
   });

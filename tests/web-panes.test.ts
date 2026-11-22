@@ -187,13 +187,32 @@ describe("a console pane fails on its own", () => {
     expect(page).toContain("the counts could not be read");
   });
 
-  test("a failed record read leaves the list and the rail working", async () => {
+  test("the selected row is the record, so the page does not read it twice", async () => {
+    // The detail endpoint fails, and the page is unaffected: the row the list returned is
+    // the same document, body included. A second read would only cost the store more.
     const { web, signedIn } = fixture({
       fail: (path) => path === "/repos/acme/widgets/issues/1",
     });
     const cookie = await signedIn();
 
     const response = await web.request("/acme/widgets/issues?selected=1", {
+      headers: { cookie },
+    });
+    expect(response.status).toBe(200);
+    const page = await response.text();
+    expect(page).toContain("It broke.");
+    expect(page).not.toContain("The record could not be read.");
+  });
+
+  test("a record the list does not carry is read alone, and its failure stays in the pane", async () => {
+    // The list answered, so its row is the record; asking for a number it did not return
+    // is the case that needs its own read — and that is the read that fails here.
+    const { web, signedIn } = fixture({
+      fail: (path) => path === "/repos/acme/widgets/issues/2",
+    });
+    const cookie = await signedIn();
+
+    const response = await web.request("/acme/widgets/issues?selected=2", {
       headers: { cookie },
     });
     expect(response.status).toBe(200);

@@ -313,6 +313,8 @@ type WebContext = Context;
 interface IssueSummaryJson {
   number: number;
   title: string;
+  /** The list serializer serves the same document as the detail route, body included. */
+  body?: string;
   state: string;
   user?: { login: string } | null;
   labels: Array<{ name: string; color: string }>;
@@ -4448,13 +4450,19 @@ export function createWeb(deps: WebDeps): Hono {
         : undefined;
 
     const canWrite = repo.permissions?.push === true;
-    // Selection names which record the console shows, not how the page is drawn.
+    // Selection names which record the console shows, not how the page is drawn. The row
+    // is the same document the detail route serves — the list serializer includes the
+    // body — so reading the record twice would only cost a second pass over the labels,
+    // comments and people in the store.
     const wanted = Number(c.req.query("selected"));
     const number = Number.isFinite(wanted) && wanted > 0 ? wanted : issues[0]?.number;
     let selected: (IssueSummary & { body?: string }) | null =
       issues.find((issue) => issue.number === number) ?? null;
     let recordFailure: { message?: string } | undefined;
-    if (number) {
+    // The list row is the record, body included, so the common case costs one read. Only
+    // when the list did not yield the row is the record asked for by number — that is
+    // what keeps a failed list from blanking the pane it can still fill.
+    if (!selected && number) {
       const answer = await apiAnswer<IssueSummary & { body: string }>(
         c,
         `/repos/${key}/issues/${number}`,
@@ -4947,14 +4955,18 @@ export function createWeb(deps: WebDeps): Hono {
     let recordFailure: { message?: string } | undefined;
     let filesFailure: { message?: string } | undefined;
     if (number) {
-      const detail = await apiAnswer<PullRow>(c, `/repos/${key}/pulls/${number}`);
+      // The detail and its totals are separate reads with nothing in common; one round
+      // trip instead of two.
+      const [detail, files] = await Promise.all([
+        apiAnswer<PullRow>(c, `/repos/${key}/pulls/${number}`),
+        apiAnswer<Array<{ additions: number; deletions: number }>>(
+          c,
+          `/repos/${key}/pulls/${number}/files`,
+        ),
+      ]);
       if (detail.ok) {
         selected = detail.data;
         // The detail endpoint has no totals; the file list does, so sum it once.
-        const files = await apiAnswer<Array<{ additions: number; deletions: number }>>(
-          c,
-          `/repos/${key}/pulls/${number}/files`,
-        );
         if (files.ok) {
           selected = {
             ...selected,

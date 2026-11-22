@@ -19,7 +19,9 @@ import {
   canWrite,
   htmlUrl,
   iso,
+  labelLookup,
   loadRepo,
+  newJsonCache,
   nodeId,
   numericId,
   paginate,
@@ -31,6 +33,7 @@ import {
   type ApiDeps,
   type ApiEnv,
   type ApiContext,
+  type JsonCache,
 } from "./helpers";
 
 async function readJson(c: ApiContext): Promise<Record<string, unknown> | undefined> {
@@ -122,15 +125,23 @@ interface IssueSubject {
   closedAt?: number;
 }
 
+/** What a page of issues learns once: labels, milestones and comment counts. */
+interface IssueListCache extends JsonCache {
+  comments?: Promise<Map<string, number>>;
+  milestones?: Promise<Map<number, MilestoneRecord>>;
+}
+
 async function issueSubjectJson(
   deps: ApiDeps,
   key: string,
   issue: IssueSubject,
   repo: RepoStore,
+  cache?: IssueListCache,
 ): Promise<Record<string, unknown>> {
+  const labelSet = await labelLookup(repo, cache);
   const labels = await Promise.all(
     issue.labels.map(async (name) => {
-      const stored = await repo.labels.get(name);
+      const stored = labelSet ? labelSet.get(name) : await repo.labels.get(name);
       return stored
         ? labelJson(deps, key, stored)
         : labelJson(deps, key, {
@@ -143,17 +154,36 @@ async function issueSubjectJson(
     }),
   );
 
+  const milestoneSet = await (cache
+    ? (cache.milestones ??= repo.milestones
+        .list()
+        .then((rows) => new Map(rows.map((row) => [row.number, row]))))
+    : undefined);
   const milestone = issue.milestone
-    ? await repo.milestones.get(String(issue.milestone))
+    ? await (milestoneSet
+        ? milestoneSet.get(issue.milestone)
+        : repo.milestones.get(String(issue.milestone)))
     : undefined;
 
   // Scoped by subject kind: the two counters are separate in the store, so an issue and a
   // pull can hold the same number and their comments must not be added together.
-  const comments = (await repo.comments.list()).filter(
-    (comment) =>
-      comment.subjectType === issue.subjectType &&
-      comment.subjectNumber === issue.number,
-  ).length;
+  const commentCounts = await (cache
+    ? (cache.comments ??= repo.comments.list().then((rows) => {
+        const counts = new Map<string, number>();
+        for (const row of rows) {
+          const id = `${row.subjectType}:${row.subjectNumber}`;
+          counts.set(id, (counts.get(id) ?? 0) + 1);
+        }
+        return counts;
+      }))
+    : undefined);
+  const comments = commentCounts
+    ? (commentCounts.get(`${issue.subjectType}:${issue.number}`) ?? 0)
+    : (await repo.comments.list()).filter(
+        (comment) =>
+          comment.subjectType === issue.subjectType &&
+          comment.subjectNumber === issue.number,
+      ).length;
 
   const url = apiUrl(deps, `/repos/${key}/issues/${issue.number}`);
 
@@ -204,8 +234,9 @@ async function issueJson(
   key: string,
   issue: IssueRecord,
   repo: RepoStore,
+  cache?: IssueListCache,
 ): Promise<Record<string, unknown>> {
-  return issueSubjectJson(deps, key, { ...issue, subjectType: "issue" }, repo);
+  return issueSubjectJson(deps, key, { ...issue, subjectType: "issue" }, repo, cache);
 }
 
 /**
@@ -217,6 +248,7 @@ async function pullIssueJson(
   key: string,
   pull: PullRecord,
   repo: RepoStore,
+  cache?: IssueListCache,
 ): Promise<Record<string, unknown>> {
   const pullUrl = apiUrl(deps, `/repos/${key}/pulls/${pull.number}`);
 
@@ -239,6 +271,7 @@ async function pullIssueJson(
         ...(pull.closedAt !== undefined ? { closedAt: pull.closedAt } : {}),
       },
       repo,
+      cache,
     )),
     html_url: htmlUrl(deps, `/${key}/pull/${pull.number}`),
     pull_request: {
@@ -501,10 +534,15 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const page = pagination(c);
     setLink(c, items.length, page);
+    // One cache for the whole page: a hundred rows must not cost a hundred reads of the
+    // same labels, milestones and comment list (see JsonCache).
+    const cache = newJsonCache() as IssueListCache;
     return sendJson(
       c,
       await Promise.all(
-        paginate(items, page).map((issue) => issueJson(deps, loaded.key, issue, repo)),
+        paginate(items, page).map((issue) =>
+          issueJson(deps, loaded.key, issue, repo, cache),
+        ),
       ),
     );
   });
