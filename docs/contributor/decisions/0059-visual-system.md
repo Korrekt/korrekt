@@ -33,6 +33,9 @@ aliases of a library icon.
   current tab uses the yellow underline, where it clears 14:1.
 - A destructive action is a quiet, named row action; solid red is reserved for
   the confirmation, never for a row.
-- Avatars use a desaturated duotone palette, so identity never borrows a state hue.
+- Avatars use a maximum-saturation duotone palette; the silhouette carries identity,
+  not a muted tint.
+- Dark values are not pastel tints of the light values: they are the same strong hue at a
+  lightness that clears contrast on the dark ground.
 - Icons ship with their ISC licence in
   [`docs/contributor/design/LUCIDE-LICENSE.txt`](../design/LUCIDE-LICENSE.txt).
