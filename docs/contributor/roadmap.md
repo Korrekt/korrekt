@@ -5,7 +5,7 @@ _can I use it today?_
 
 ## Status
 
-Implemented and tested (596 tests, 6 opt-in integration skips, `bun check` clean), on
+Implemented and tested (630 tests, 6 opt-in integration skips, `bun check` clean), on
 the rqlite store required by [0007](./decisions/0007-persistence-rqlite.md). The
 application boots against a real cluster, applies migrations 1–5, and serves the
 documentation below.
@@ -24,9 +24,9 @@ documentation below.
 | CI: pipelines, runner, per-job capabilities, OIDC for jobs | implemented; per-repository CI push policy enforced in `pre_receive` |
 | Delivery: webhook queue, email outbox, push mirrors | implemented |
 | Identity: passkeys, email codes, several providers, recovery | implemented |
-| Audit | fail closed on the request; folding the record into the mutation's batch is the remaining half |
+| Audit | fail closed, and the record lands in the same transaction as the mutation for review state and credentials; identity events are ordered before the credential is issued (0038) |
 | Documentation site at `/docs` | implemented |
-| Pages UI for every API surface | approvals, proposals and the merge box are being built; the visual system is real |
+| Pages UI for every API surface | implemented: repositories, issues, pulls, reviews, approvals, proposals, CI, releases, settings, security, admin |
 
 ## Phases
 
@@ -65,7 +65,7 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | Webhooks                                                        | repository and organisation                 |
 | Search                                                          | issues, pulls, repositories; code by scan   |
 | Organisations, teams                                            | yes                                         |
-| SSO (OIDC), passkeys, email codes                               | yes                                         |
+| SSO (OIDC), passkeys, email codes, recovery                     | yes                                         |
 | Custom roles                                                    | no, fixed GitHub roles                      |
 | Wiki, registry, pages, discussions, gists, sponsors, codespaces | no, by decision                             |
 | Mirroring                                                       | pull and push                               |
