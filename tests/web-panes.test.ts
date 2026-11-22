@@ -1,0 +1,323 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { ApiDeps } from "../src/api/v3/helpers";
+import type { EnrouteClient } from "../src/enroute/api/client";
+import { createSessionService } from "../src/auth/session";
+import { createJsonlStore } from "../src/store/store";
+import type { RepositoryMeta } from "../src/store/types";
+import { createWeb, type WebDeps } from "../src/web/index";
+
+/**
+ * The web tier against an API whose answers this test chooses, endpoint by endpoint.
+ *
+ * The point of these tests is "one endpoint answered 5xx, the others answered", so the
+ * answers have to be picked per path. Going through the real API would put every failure
+ * behind whatever the projection does as a whole — a stubbed issue list also breaks the
+ * repository document that counts issues, and then the page legitimately fails.
+ */
+
+const NOW = 1_700_000_000;
+
+const dirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const REPO = {
+  id: 1,
+  name: "widgets",
+  full_name: "acme/widgets",
+  private: false,
+  default_branch: "main",
+  permissions: { admin: true, push: true, pull: true },
+};
+
+const ISSUE = {
+  number: 1,
+  title: "A bug",
+  state: "open",
+  body: "It broke.",
+  user: { login: "octocat" },
+  labels: [],
+  assignees: [],
+  milestone: null,
+  comments: 0,
+  created_at: new Date(NOW * 1000).toISOString(),
+  updated_at: new Date(NOW * 1000).toISOString(),
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8" },
+  });
+}
+
+function fixture(options: { fail?: (path: string) => boolean } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "korrekt-web-panes-"));
+  dirs.push(dir);
+  const store = createJsonlStore({ dataDir: dir, lock: false });
+
+  const meta: RepositoryMeta = {
+    id: "acme/widgets",
+    key: "acme/widgets",
+    description: "",
+    homepage: "",
+    topics: [],
+    private: false,
+    archived: false,
+    defaultBranch: "main",
+    createdAt: NOW,
+    updatedAt: NOW,
+    createdBy: { sub: "user-1", login: "octocat" },
+    version: 1,
+  };
+  store.repositories.put(meta, 0);
+
+  const now = () => NOW;
+  /** The Git backend is not what these tests read: the console's data is the projection. */
+  const enroute = {} as EnrouteClient;
+
+  const deps: ApiDeps = {
+    enroute,
+    store,
+    registry: {
+      ready: () => true,
+      has: (key) => key === "acme/widgets",
+      keys: () => ["acme/widgets"],
+      refresh: async () => {},
+      start: () => {},
+      stop: () => {},
+      noteCreated: () => {},
+      noteDeleted: () => {},
+      lastError: () => undefined,
+    },
+    publicUrl: "http://github.localhost",
+    apiBaseUrl: "http://api.github.localhost",
+    ghesVersion: "3.13.0",
+    tokenSecret: "test-secret",
+    now,
+  };
+
+  const session = createSessionService({
+    secret: "session-secret",
+    publicUrl: "http://github.localhost",
+    isRevoked: (jti) => store.revocations.has(jti),
+  });
+  deps.session = session;
+
+  const api = {
+    fetch: async (request: Request): Promise<Response> => {
+      const url = new URL(request.url);
+      if (options.fail?.(url.pathname)) {
+        return jsonResponse({ message: "the projection could not be read" }, 500);
+      }
+      if (url.pathname === "/repos/acme/widgets") return jsonResponse(REPO);
+      if (url.pathname === "/repos/acme/widgets/issues") return jsonResponse([ISSUE]);
+      if (url.pathname === "/repos/acme/widgets/issues/1") return jsonResponse(ISSUE);
+      if (url.pathname === "/repositories" || url.pathname === "/user/repos") {
+        return jsonResponse([]);
+      }
+      return jsonResponse({ message: "Not Found" }, 404);
+    },
+  } as unknown as WebDeps["api"];
+
+  const web = createWeb({
+    api,
+    deps,
+    session,
+    sessionSecret: "session-secret",
+    devLogin: false,
+    tokenSecret: "test-secret",
+    publicUrl: "http://github.localhost",
+    now,
+  });
+
+  async function signedIn(): Promise<string> {
+    const token = await session.issue(
+      { sub: "user-1", login: "octocat", groups: ["korrekt:acme:write"] },
+      NOW,
+    );
+    if (!token) throw new Error("the session service is not enabled");
+    return `korrekt_session=${token}`;
+  }
+
+  return { web, store, signedIn };
+}
+
+describe("a console pane fails on its own", () => {
+  test("a failed records read leaves the rail, the list's state and the record pane", async () => {
+    const { web, signedIn } = fixture({
+      // The list endpoint answers 500; the record endpoint answers correctly.
+      fail: (path) => path === "/repos/acme/widgets/issues",
+    });
+    const cookie = await signedIn();
+
+    const response = await web.request("/acme/widgets/issues?view=console&selected=1", {
+      headers: { cookie },
+    });
+    // The 5xx is caught at the routed read: it does not become the page's status, and it
+    // never reaches `web.onError`.
+    expect(response.status).toBe(200);
+    const page = await response.text();
+    expect(page).not.toMatch(/<h1[^>]*>\s*(?:<span>)?500(?:<\/span>)?\s*<\/h1>/);
+
+    // The frame survives, and the pane that could be read still says what it knows.
+    expect(page).toContain('class="console-rail"');
+    expect(page).toContain('class="console-side"');
+    expect(page).toContain('class="console-foot"');
+    expect(page).toContain("It broke.");
+
+    // The list and the rail name the failure in their own panes, not as "nothing here".
+    expect(page).toContain("The records could not be read.");
+    expect(page).toContain("The filters could not be counted.");
+    expect(page).not.toContain("No issues match this view.");
+
+    // The API's own sentence is carried, not replaced by a guess at one.
+    expect(page).toContain("the projection could not be read");
+
+    // A retry re-requests the address that failed, filters and selection included.
+    expect(page).toContain('href="/acme/widgets/issues?view=console&amp;selected=1"');
+
+    // The status bar reports the unknown as unknown rather than as zero.
+    expect(page).toContain("the counts could not be read");
+  });
+
+  test("a failed record read leaves the list and the rail working", async () => {
+    const { web, signedIn } = fixture({
+      fail: (path) => path === "/repos/acme/widgets/issues/1",
+    });
+    const cookie = await signedIn();
+
+    const response = await web.request("/acme/widgets/issues?view=console&selected=1", {
+      headers: { cookie },
+    });
+    expect(response.status).toBe(200);
+    const page = await response.text();
+
+    expect(page).toContain("The record could not be read.");
+    // The list was read, so it is still a list — a row, not a state box.
+    expect(page).toContain('class="crow"');
+    expect(page).not.toContain("The records could not be read.");
+    expect(page).not.toContain("The filters could not be counted.");
+    // The status bar still counts, because the count was read.
+    expect(page).toContain("1 open · 0 closed");
+  });
+});
+
+describe("the header's unread dot", () => {
+  test("it appears only when the viewer has unread threads", async () => {
+    const { web, store, signedIn } = fixture();
+    const cookie = await signedIn();
+
+    const quiet = await (await web.request("/", { headers: { cookie } })).text();
+    expect(quiet).toContain('href="/notifications"');
+    expect(quiet).not.toContain("icon-btn__dot");
+
+    // Someone else's unread thread is not the viewer's.
+    await store.notifications.put(
+      {
+        id: "thread-other",
+        login: "someone-else",
+        repo: "acme/widgets",
+        subjectType: "issue",
+        subjectNumber: 1,
+        reason: "mention",
+        title: "A bug",
+        url: "/acme/widgets/issues/1",
+        unread: true,
+        updatedAt: NOW,
+        version: 1,
+      },
+      0,
+    );
+    const before = await (await web.request("/", { headers: { cookie } })).text();
+    expect(before).not.toContain("icon-btn__dot");
+
+    await store.notifications.put(
+      {
+        id: "thread-1",
+        login: "octocat",
+        repo: "acme/widgets",
+        subjectType: "issue",
+        subjectNumber: 1,
+        reason: "mention",
+        title: "A bug",
+        url: "/acme/widgets/issues/1",
+        unread: true,
+        updatedAt: NOW,
+        version: 1,
+      },
+      0,
+    );
+    const loud = await (await web.request("/", { headers: { cookie } })).text();
+    expect(loud).toContain('class="icon-btn__dot"');
+    // The dot is a colour, so the link's name carries the fact too.
+    expect(loud).toContain('aria-label="Notifications, unread"');
+
+    // A read thread clears it.
+    await store.notifications.put(
+      {
+        id: "thread-1",
+        login: "octocat",
+        repo: "acme/widgets",
+        subjectType: "issue",
+        subjectNumber: 1,
+        reason: "mention",
+        title: "A bug",
+        url: "/acme/widgets/issues/1",
+        unread: false,
+        updatedAt: NOW,
+        version: 2,
+      },
+      1,
+    );
+    const read = await (await web.request("/", { headers: { cookie } })).text();
+    expect(read).not.toContain("icon-btn__dot");
+  });
+
+  test("an anonymous header has no dot and makes no notification read", async () => {
+    const { web, store } = fixture();
+    await store.notifications.put(
+      {
+        id: "thread-1",
+        login: "octocat",
+        repo: "acme/widgets",
+        subjectType: "issue",
+        subjectNumber: 1,
+        reason: "mention",
+        title: "A bug",
+        url: "/acme/widgets/issues/1",
+        unread: true,
+        updatedAt: NOW,
+        version: 1,
+      },
+      0,
+    );
+    // A read that throws proves it is not attempted for a visitor: if it were, the page
+    // would still have to render, and a failing header must never be the reason it cannot.
+    store.notifications.list = async () => {
+      throw new Error("the notification projection is unreadable");
+    };
+
+    const response = await web.request("/");
+    expect(response.status).toBe(200);
+    expect(await response.text()).not.toContain("icon-btn__dot");
+  });
+
+  test("a failed notification read is a header without a dot, not a failed page", async () => {
+    const { web, store, signedIn } = fixture();
+    const cookie = await signedIn();
+    store.notifications.list = async () => {
+      throw new Error("the notification projection is unreadable");
+    };
+
+    const response = await web.request("/", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    expect(await response.text()).not.toContain("icon-btn__dot");
+  });
+});

@@ -185,6 +185,8 @@ export function Layout(props: {
   next?: string;
   /** Content hash of the viewer's avatar; absent falls back to the generated tile. */
   viewerAvatar?: string;
+  /** True when the viewer has unread notification threads; draws the header's dot. */
+  viewerUnread?: boolean;
   /** Where the footer's Docs and Contact go, when an operator has their own. */
   docsUrl?: string;
   contactUrl?: string;
@@ -299,8 +301,19 @@ export function Layout(props: {
                     </details>
                   ) : null}
 
-                  <a class="icon-btn" href="/notifications" aria-label="Notifications">
+                  {/* The dot is a colour, so it cannot be the only carrier of the fact
+                      (README, Accessibility): the link's name says what it means. */}
+                  <a
+                    class="icon-btn"
+                    href="/notifications"
+                    aria-label={
+                      props.viewerUnread ? "Notifications, unread" : "Notifications"
+                    }
+                  >
                     <Icon name="bell" size={20} />
+                    {props.viewerUnread ? (
+                      <span class="icon-btn__dot" aria-hidden="true" />
+                    ) : null}
                   </a>
 
                   {/* The palette is the keyboard door to the whole product; the button is

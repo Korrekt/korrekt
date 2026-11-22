@@ -6,9 +6,11 @@ import {
   Empty,
   Markdown,
   RelativeTime,
+  labelStyle,
   type IssueSummary,
   type RepoSummary,
 } from "./pages";
+import { PaneState, type PaneFailure } from "./panes";
 
 /**
  * The console view (D51).
@@ -158,6 +160,12 @@ export function IssueConsolePage(props: {
   assignee?: string;
   selected: (IssueSummary & { body?: string }) | null;
   canWrite?: boolean;
+  /** This page's own address, so a failed pane retries exactly the read that failed. */
+  href: string;
+  /** The list read answered 5xx; its row of the rail and the list itself say so. */
+  recordsFailure?: PaneFailure;
+  /** The selected record's own read answered 5xx. */
+  recordFailure?: PaneFailure;
 }) {
   const base = `/${props.repo.full_name}`;
   const counts = tally(props.issues);
@@ -197,7 +205,7 @@ export function IssueConsolePage(props: {
             >
               <Icon name="open" size={15} />
               Open
-              <span class="n">{counts.open}</span>
+              {props.recordsFailure ? null : <span class="n">{counts.open}</span>}
             </a>
             <a
               class="rail-link"
@@ -206,43 +214,56 @@ export function IssueConsolePage(props: {
             >
               <Icon name="shut" size={15} />
               Closed
-              <span class="n">{counts.closed}</span>
+              {props.recordsFailure ? null : <span class="n">{counts.closed}</span>}
             </a>
           </div>
 
-          {labels.length > 0 ? (
-            <div class="rail-section">
-              <p class="rail-title">Labels</p>
-              {labels.map(([name, entry]) => (
-                <a
-                  class="rail-link"
-                  href={`${base}/issues?view=console&labels=${encodeURIComponent(name)}`}
-                  aria-current={props.label === name ? "page" : undefined}
-                >
-                  <span
-                    class="dot"
-                    style={entry.color ? `background:#${entry.color}` : undefined}
-                    aria-hidden="true"
-                  />
-                  {name}
-                  <span class="n">{entry.count}</span>
-                </a>
-              ))}
-            </div>
-          ) : null}
+          {props.recordsFailure ? (
+            // The counts, labels and reporters all come from the same read as the list.
+            // Without it the pane would print zeroes it cannot stand behind, so it names
+            // the fact; the repository and state links above still navigate.
+            <PaneState
+              what="The filters could not be counted."
+              failure={props.recordsFailure}
+              retry={props.href}
+            />
+          ) : (
+            <>
+              {labels.length > 0 ? (
+                <div class="rail-section">
+                  <p class="rail-title">Labels</p>
+                  {labels.map(([name, entry]) => (
+                    <a
+                      class="rail-link"
+                      href={`${base}/issues?view=console&labels=${encodeURIComponent(name)}`}
+                      aria-current={props.label === name ? "page" : undefined}
+                    >
+                      <span
+                        class="dot"
+                        style={entry.color ? `background:#${entry.color}` : undefined}
+                        aria-hidden="true"
+                      />
+                      {name}
+                      <span class="n">{entry.count}</span>
+                    </a>
+                  ))}
+                </div>
+              ) : null}
 
-          {people.length > 0 ? (
-            <div class="rail-section">
-              <p class="rail-title">Reporter</p>
-              {people.map(([login, count]) => (
-                <a class="rail-link" href={`/users/${login}`}>
-                  <Avatar login={login} size={20} />
-                  {login}
-                  <span class="n">{count}</span>
-                </a>
-              ))}
-            </div>
-          ) : null}
+              {people.length > 0 ? (
+                <div class="rail-section">
+                  <p class="rail-title">Reporter</p>
+                  {people.map(([login, count]) => (
+                    <a class="rail-link" href={`/users/${login}`}>
+                      <Avatar login={login} size={20} />
+                      {login}
+                      <span class="n">{count}</span>
+                    </a>
+                  ))}
+                </div>
+              ) : null}
+            </>
+          )}
         </>
       }
       bar={
@@ -271,7 +292,7 @@ export function IssueConsolePage(props: {
             aria-current={props.state === "open" ? "page" : undefined}
           >
             <Icon name="open" size={14} />
-            Open {counts.open}
+            Open{props.recordsFailure ? null : ` ${counts.open}`}
           </a>
           <a
             class="console-tab"
@@ -279,12 +300,18 @@ export function IssueConsolePage(props: {
             aria-current={props.state === "closed" ? "page" : undefined}
           >
             <Icon name="shut" size={14} />
-            Closed {counts.closed}
+            Closed{props.recordsFailure ? null : ` ${counts.closed}`}
           </a>
         </>
       }
       list={
-        props.issues.length === 0 ? (
+        props.recordsFailure ? (
+          <PaneState
+            what="The records could not be read."
+            failure={props.recordsFailure}
+            retry={props.href}
+          />
+        ) : props.issues.length === 0 ? (
           <Empty>No issues match this view.</Empty>
         ) : (
           props.issues.map((issue) => {
@@ -300,7 +327,7 @@ export function IssueConsolePage(props: {
                   assignee: props.assignee,
                   number: issue.number,
                 })}
-                aria-current={active ? "page" : undefined}
+                aria-current={active ? "true" : undefined}
               >
                 <span class={glyph.class} aria-label={glyph.label}>
                   <Icon name={glyph.name} size={18} />
@@ -309,14 +336,7 @@ export function IssueConsolePage(props: {
                 <span class="crow-title">{issue.title}</span>
                 <span class="crow-meta">
                   {issue.labels.slice(0, 2).map((label) => (
-                    <span
-                      class="lbl"
-                      style={
-                        label.color
-                          ? `background: #${label.color}22; color: #${label.color}`
-                          : undefined
-                      }
-                    >
+                    <span class="lbl" style={labelStyle(label.color)}>
                       {label.name}
                     </span>
                   ))}
@@ -335,7 +355,13 @@ export function IssueConsolePage(props: {
         )
       }
       side={
-        selected ? (
+        props.recordFailure ? (
+          <PaneState
+            what="The record could not be read."
+            failure={props.recordFailure}
+            retry={props.href}
+          />
+        ) : selected ? (
           <>
             <section class="con__sect">
               <h2 class="con__sect-head">
@@ -358,14 +384,7 @@ export function IssueConsolePage(props: {
                 </p>
                 <div class="cluster">
                   {selected.labels.map((label) => (
-                    <span
-                      class="lbl"
-                      style={
-                        label.color
-                          ? `background: #${label.color}22; color: #${label.color}`
-                          : undefined
-                      }
-                    >
+                    <span class="lbl" style={labelStyle(label.color)}>
                       {label.name}
                     </span>
                   ))}
@@ -413,26 +432,37 @@ export function IssueConsolePage(props: {
               </div>
             </section>
           </>
-        ) : null
+        ) : (
+          // An unselected record pane used to be empty, which read the same as a failure.
+          <PaneState what="No record is selected." hint="Pick a row to read it here." />
+        )
       }
       foot={
         <>
           <span>
-            <b>{selected ? `#${selected.number}` : "none"}</b> selected of {props.issues.length}
+            <b>{selected ? `#${selected.number}` : "none"}</b> selected
+            {props.recordsFailure ? null : ` of ${props.issues.length}`}
           </span>
           <span class="sep">|</span>
-          <span>
-            {counts.open} open · {counts.closed} closed
-          </span>
+          {props.recordsFailure ? (
+            // Zero would be a claim about the world; the count was never read.
+            <span>the counts could not be read</span>
+          ) : (
+            <span>
+              {counts.open} open · {counts.closed} closed
+            </span>
+          )}
           <span class="sep">|</span>
           <span>
             {props.repo.full_name}
             {props.label ? ` · label: ${props.label}` : ""}
             {props.assignee ? ` · assignee: ${props.assignee}` : ""}
           </span>
-          <div class="cluster">
-            <span>click a row to preview</span>
-          </div>
+          {props.recordsFailure ? null : (
+            <div class="cluster">
+              <span>click a row to preview</span>
+            </div>
+          )}
         </>
       }
     />
@@ -465,6 +495,14 @@ export function PullConsolePage(props: {
   pulls: PullRow[];
   state: string;
   selected: PullRow | null;
+  /** This page's own address, so a failed pane retries exactly the read that failed. */
+  href: string;
+  /** The list read answered 5xx; the rail's tallies and the list itself say so. */
+  recordsFailure?: PaneFailure;
+  /** The selected pull's own read answered 5xx. */
+  recordFailure?: PaneFailure;
+  /** The pull was read but its changed-file totals were not; the numbers are unknown. */
+  filesFailure?: PaneFailure;
 }) {
   const base = `/${props.repo.full_name}`;
   const counts = tally(props.pulls);
@@ -496,7 +534,7 @@ export function PullConsolePage(props: {
             >
               <Icon name="open" size={15} />
               Open
-              <span class="n">{counts.open}</span>
+              {props.recordsFailure ? null : <span class="n">{counts.open}</span>}
             </a>
             <a
               class="rail-link"
@@ -505,10 +543,18 @@ export function PullConsolePage(props: {
             >
               <Icon name="shut" size={15} />
               Closed
-              <span class="n">{counts.closed}</span>
+              {props.recordsFailure ? null : <span class="n">{counts.closed}</span>}
             </a>
           </div>
-          {authors.length > 0 ? (
+          {props.recordsFailure ? (
+            // The state counts and the author tallies come from the list read. Without it
+            // the pane names the fact; the filter links above still navigate.
+            <PaneState
+              what="The filters could not be counted."
+              failure={props.recordsFailure}
+              retry={props.href}
+            />
+          ) : authors.length > 0 ? (
             <div class="rail-section">
               <p class="rail-title">Author</p>
               {authors.map(([login, count]) => (
@@ -543,7 +589,7 @@ export function PullConsolePage(props: {
             aria-current={props.state === "open" ? "page" : undefined}
           >
             <Icon name="open" size={14} />
-            Open {counts.open}
+            Open{props.recordsFailure ? null : ` ${counts.open}`}
           </a>
           <a
             class="console-tab"
@@ -551,12 +597,18 @@ export function PullConsolePage(props: {
             aria-current={props.state === "closed" ? "page" : undefined}
           >
             <Icon name="shut" size={14} />
-            Closed {counts.closed}
+            Closed{props.recordsFailure ? null : ` ${counts.closed}`}
           </a>
         </>
       }
       list={
-        props.pulls.length === 0 ? (
+        props.recordsFailure ? (
+          <PaneState
+            what="The records could not be read."
+            failure={props.recordsFailure}
+            retry={props.href}
+          />
+        ) : props.pulls.length === 0 ? (
           <Empty>No pull requests match this view.</Empty>
         ) : (
           props.pulls.map((pull) => {
@@ -566,7 +618,7 @@ export function PullConsolePage(props: {
               <a
                 class="crow"
                 href={`${base}/pulls${pullHref(props.state, pull.number)}`}
-                aria-current={active ? "page" : undefined}
+                aria-current={active ? "true" : undefined}
               >
                 <span class={glyph.class} aria-label={pull.draft ? "Draft" : glyph.label}>
                   <Icon name={glyph.name} size={18} />
@@ -587,7 +639,13 @@ export function PullConsolePage(props: {
         )
       }
       side={
-        selected ? (
+        props.recordFailure ? (
+          <PaneState
+            what="The record could not be read."
+            failure={props.recordFailure}
+            retry={props.href}
+          />
+        ) : selected ? (
           <>
             <section class="con__sect">
               <h2 class="con__sect-head">
@@ -608,11 +666,19 @@ export function PullConsolePage(props: {
                     <code>{selected.head.ref}</code> into <code>{selected.base.ref}</code>
                   </span>
                 </p>
-                <p class="side-meta">
-                  <strong>{selected.changed_files ?? 0}</strong> files ·{" "}
-                  <strong style="color: var(--open)">+{selected.additions ?? 0}</strong>{" "}
-                  <strong style="color: var(--fail)">−{selected.deletions ?? 0}</strong>
-                </p>
+                {props.filesFailure ? (
+                  // The pull was read; only its diff totals were not. Saying so beats
+                  // printing `0 files`, which is a fact about the code nobody checked.
+                  <p class="side-meta muted">
+                    The changed-file counts could not be read.
+                  </p>
+                ) : (
+                  <p class="side-meta">
+                    <strong>{selected.changed_files ?? 0}</strong> files ·{" "}
+                    <strong style="color: var(--open)">+{selected.additions ?? 0}</strong>{" "}
+                    <strong style="color: var(--fail)">−{selected.deletions ?? 0}</strong>
+                  </p>
+                )}
               </div>
             </section>
 
@@ -641,22 +707,32 @@ export function PullConsolePage(props: {
               </div>
             </section>
           </>
-        ) : null
+        ) : (
+          <PaneState what="No record is selected." hint="Pick a row to read it here." />
+        )
       }
       foot={
         <>
           <span>
-            <b>{selected ? `#${selected.number}` : "none"}</b> selected of {props.pulls.length}
+            <b>{selected ? `#${selected.number}` : "none"}</b> selected
+            {props.recordsFailure ? null : ` of ${props.pulls.length}`}
           </span>
           <span class="sep">|</span>
-          <span>
-            {counts.open} open · {counts.closed} closed
-          </span>
+          {props.recordsFailure ? (
+            // Zero would be a claim about the world; the count was never read.
+            <span>the counts could not be read</span>
+          ) : (
+            <span>
+              {counts.open} open · {counts.closed} closed
+            </span>
+          )}
           <span class="sep">|</span>
           <span>{props.repo.full_name}</span>
-          <div class="cluster">
-            <span>click a row to preview</span>
-          </div>
+          {props.recordsFailure ? null : (
+            <div class="cluster">
+              <span>click a row to preview</span>
+            </div>
+          )}
         </>
       }
     />
@@ -688,6 +764,12 @@ export function BlobConsolePage(props: {
   text: string;
   entries: Array<{ name: string; path: string; type: "file" | "dir" }>;
   blame: BlameRange[];
+  /** This page's own address, so a failed pane retries exactly the read that failed. */
+  href: string;
+  /** The tree read answered 5xx; the rail says so instead of showing an empty tree. */
+  treeFailure?: PaneFailure;
+  /** The blame read answered 5xx; the record pane says so instead of "no blame". */
+  blameFailure?: PaneFailure;
 }) {
   const base = `/${props.repo.full_name}`;
   const lines = props.text.split("\n");
@@ -738,19 +820,27 @@ export function BlobConsolePage(props: {
                 <span class="mono">{props.ref}</span>
               </span>
             </p>
-            {props.entries.map((entry) => {
-              const active = entry.path === props.path;
-              return (
-                <a
-                  class="rail-link"
-                  href={`${base}/blob/${props.ref}/${entry.path}?view=console`}
-                  aria-current={active ? "page" : undefined}
-                >
-                  <Icon name={entry.type === "dir" ? "folder" : "file"} size={15} />
-                  {entry.name}
-                </a>
-              );
-            })}
+            {props.treeFailure ? (
+              <PaneState
+                what="The tree could not be read."
+                failure={props.treeFailure}
+                retry={props.href}
+              />
+            ) : (
+              props.entries.map((entry) => {
+                const active = entry.path === props.path;
+                return (
+                  <a
+                    class="rail-link"
+                    href={`${base}/blob/${props.ref}/${entry.path}?view=console`}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    <Icon name={entry.type === "dir" ? "folder" : "file"} size={15} />
+                    {entry.name}
+                  </a>
+                );
+              })
+            )}
           </div>
         </>
       }
@@ -827,7 +917,15 @@ export function BlobConsolePage(props: {
               </span>
             </h2>
             <div class="con__sect-body">
-              {commits.length === 0 ? (
+              {props.blameFailure ? (
+                // "No blame available" and "the blame could not be read" are different
+                // sentences, and only one of them is true here.
+                <PaneState
+                  what="The blame could not be read."
+                  failure={props.blameFailure}
+                  retry={props.href}
+                />
+              ) : commits.length === 0 ? (
                 <p class="muted small">No blame available for this path.</p>
               ) : (
                 commits.map((commit) => (
