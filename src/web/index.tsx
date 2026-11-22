@@ -922,6 +922,13 @@ export function createWeb(deps: WebDeps): Hono {
     return `${url.pathname}${url.search}`;
   }
 
+  /** A repeated checkbox field, or no field at all, as the list the API expects. */
+  function formList(value: unknown): string[] {
+    if (Array.isArray(value)) return value.map(String).filter(Boolean);
+    if (typeof value === "string" && value !== "") return [value];
+    return [];
+  }
+
   function renderError(
     c: WebContext,
     status: number,
@@ -4617,11 +4624,33 @@ export function createWeb(deps: WebDeps): Hono {
           user?: { login: string } | null;
         }>
       >(c, `/repos/${key}/issues/${number}/comments?per_page=100`)) ?? [];
+    // The facts rail edits the same records the repository already defines.
+    const labels =
+      (await apiJson<Array<{ name: string; color: string }>>(
+        c,
+        `/repos/${key}/labels?per_page=100`,
+      )) ?? [];
+    const assignees =
+      (await apiJson<Array<{ login: string }>>(
+        c,
+        `/repos/${key}/assignees?per_page=100`,
+      )) ?? [];
 
-    return c.render(<IssuePage repo={repo} issue={issue} comments={comments} viewer={login} />, {
-      title: `#${number} ${issue.title}`,
-      viewer: login ? { login } : null,
-    });
+    return c.render(
+      <IssuePage
+        repo={repo}
+        issue={issue}
+        comments={comments}
+        labels={labels}
+        assignees={assignees}
+        canWrite={repo.permissions?.push === true}
+        viewer={login}
+      />,
+      {
+        title: `#${number} ${issue.title}`,
+        viewer: login ? { login } : null,
+      },
+    );
   });
 
   web.post("/:owner/:repo/issues/:number/comments", async (c) => {
@@ -4716,18 +4745,35 @@ export function createWeb(deps: WebDeps): Hono {
   });
 
   web.post("/:owner/:repo/issues/:number/labels", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const number = c.req.param("number");
-    const form = await c.req.parseBody();
-    const labels = String(form.labels ?? "")
-      .split(",")
-      .map((label) => label.trim())
-      .filter(Boolean);
-    await apiCall(c, `/repos/${key}/issues/${number}/labels`, {
-      method: "POST",
+    const form = await c.req.parseBody({ all: true });
+    // The picker submits the complete set, so an unchecked box removes the label.
+    const response = await apiCall(c, `/repos/${key}/issues/${number}`, {
+      method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ labels }),
+      body: JSON.stringify({ labels: formList(form.labels) }),
     });
+    if (!response.ok) {
+      return c.newResponse("Could not update labels\n", response.status as never);
+    }
+    return c.redirect(`/${key}/issues/${number}`, 303);
+  });
+
+  web.post("/:owner/:repo/issues/:number/assignees", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody({ all: true });
+    const response = await apiCall(c, `/repos/${key}/issues/${number}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ assignees: formList(form.assignees) }),
+    });
+    if (!response.ok) {
+      return c.newResponse("Could not update assignees\n", response.status as never);
+    }
     return c.redirect(`/${key}/issues/${number}`, 303);
   });
 

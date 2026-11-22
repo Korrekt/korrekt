@@ -86,6 +86,7 @@
 
 /* A filter in the page title row, not a masthead field. */
 .dashboard-search { flex: 0 1 22rem; }
+
 /* The shell's menus. The framework has no menu component, so its `.menu` idea is
    attached to a <details>: one bordered surface, 44px rows at 15px, hover on
    `--surface-2`, right-aligned to the summary, and the shadow the framework reserves for
@@ -152,6 +153,77 @@
   min-height: 44px;
   padding: 0 var(--s3);
   font-size: 14px;
+}
+/* The reply card is denser than a page card: its head and body sit closer to the
+   editor, because the editor already has its own bar and inset. */
+.comment-card .card__head {
+  min-height: 48px;
+  padding: var(--s2) var(--s3);
+}
+.comment-card .card__body {
+  padding: var(--s3);
+}
+
+/* Facts-rail pickers: Labels and Assignees open from the heading, not from a text
+   field. The panel is the same bordered overlay the shell's menus use. */
+.facts-picker {
+  position: relative;
+  margin-left: auto;
+}
+.facts-picker > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+.facts-picker > summary::-webkit-details-marker {
+  display: none;
+}
+.facts-picker > summary:hover,
+.facts-picker[open] > summary {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.facts-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  width: 17rem;
+  max-height: 60vh;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.facts-panel__list {
+  display: grid;
+  gap: 2px;
+  padding: var(--s2);
+}
+.facts-panel .check-row {
+  min-height: 32px;
+  gap: var(--s2);
+  padding: 0 var(--s1);
+  font-size: 14px;
+}
+.facts-panel .check-row input {
+  width: 16px;
+  height: 16px;
+  margin-top: 0;
+}
+.facts-panel__actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--s2);
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
 }
 /* A summary in these menus is a button, not a bullet: the browser's marker beside the
    clone button and the account avatar is an arrow nobody asked for. */

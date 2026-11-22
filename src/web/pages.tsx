@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 
 import { renderMarkdown } from "../lib/markdown";
+import { FileIcon } from "./file-icon";
 import { Icon, type IconName } from "./icons";
 import { MarkdownEditor } from "./markdown-editor";
 
@@ -2713,7 +2714,11 @@ export function RepoPage(props: {
                     <span
                       class={entry.type === "dir" ? "list__icon list__icon--dir" : "list__icon"}
                     >
-                      <Icon name={entry.type === "dir" ? "folder" : "file"} size={19} />
+                      {entry.type === "dir" ? (
+                        <Icon name="folder" size={19} />
+                      ) : (
+                        <FileIcon name={entry.name} size={19} />
+                      )}
                     </span>
                     <div class="list__main">
                       <div class="list__title">
@@ -2866,7 +2871,11 @@ export function TreePage(props: {
               <span
                 class={entry.type === "dir" ? "list__icon list__icon--dir" : "list__icon"}
               >
-                <Icon name={entry.type === "dir" ? "folder" : "file"} size={19} />
+                {entry.type === "dir" ? (
+                  <Icon name="folder" size={19} />
+                ) : (
+                  <FileIcon name={entry.name} size={19} />
+                )}
               </span>
               <div class="list__main">
                 <div class="list__title">
@@ -3647,6 +3656,9 @@ export function IssuePage(props: {
     created_at: string;
     user?: { login: string } | null;
   }>;
+  labels?: Array<{ name: string; color: string }>;
+  assignees?: Array<{ login: string }>;
+  canWrite?: boolean;
   viewer: string | null;
 }) {
   const base = `/${props.repo.full_name}`;
@@ -3724,7 +3736,7 @@ export function IssuePage(props: {
 
           {props.viewer ? (
             <form
-              class="card"
+              class="card comment-card"
               method="post"
               action={`${base}/issues/${props.issue.number}/comments`}
             >
@@ -3756,7 +3768,44 @@ export function IssuePage(props: {
 
         <aside class="desk__facts facts">
           <div class="facts__block">
-            <h2 class="facts__title">Labels</h2>
+            <div class="facts__head">
+              <h2 class="facts__title">Labels</h2>
+              {props.canWrite && (props.labels ?? []).length > 0 ? (
+                <details class="facts-picker">
+                  <summary aria-label="Edit labels" title="Edit labels">
+                    <Icon name="gear" size={14} />
+                  </summary>
+                  <form
+                    class="facts-panel"
+                    method="post"
+                    action={`${base}/issues/${props.issue.number}/labels`}
+                  >
+                    <div class="facts-panel__list">
+                      {(props.labels ?? []).map((label) => (
+                        <label class="check-row">
+                          <input
+                            type="checkbox"
+                            name="labels"
+                            value={label.name}
+                            checked={props.issue.labels.some(
+                              (current) => current.name === label.name,
+                            )}
+                          />
+                          <span class="lbl" style={labelStyle(label.color)}>
+                            {label.name}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <div class="facts-panel__actions">
+                      <button class="btn btn--sm btn--primary" type="submit">
+                        Apply
+                      </button>
+                    </div>
+                  </form>
+                </details>
+              ) : null}
+            </div>
             {props.issue.labels.length === 0 ? (
               <p class="small muted">None yet.</p>
             ) : (
@@ -3768,17 +3817,6 @@ export function IssuePage(props: {
                 ))}
               </div>
             )}
-            {props.viewer ? (
-              <form method="post" action={`${base}/issues/${props.issue.number}/labels`} class="stack row-gap">
-                <label class="visually-hidden" for="issue-labels">
-                  Labels to add
-                </label>
-                <input class="input" id="issue-labels" name="labels" placeholder="bug, ui" />
-                <button class="btn btn--sm" type="submit">
-                  Add labels
-                </button>
-              </form>
-            ) : null}
           </div>
 
           <div class="facts__block">
@@ -3789,7 +3827,43 @@ export function IssuePage(props: {
           </div>
 
           <div class="facts__block">
-            <h2 class="facts__title">Assignees</h2>
+            <div class="facts__head">
+              <h2 class="facts__title">Assignees</h2>
+              {props.canWrite && (props.assignees ?? []).length > 0 ? (
+                <details class="facts-picker">
+                  <summary aria-label="Edit assignees" title="Edit assignees">
+                    <Icon name="gear" size={14} />
+                  </summary>
+                  <form
+                    class="facts-panel"
+                    method="post"
+                    action={`${base}/issues/${props.issue.number}/assignees`}
+                  >
+                    <div class="facts-panel__list">
+                      {(props.assignees ?? []).map((user) => (
+                        <label class="check-row">
+                          <input
+                            type="checkbox"
+                            name="assignees"
+                            value={user.login}
+                            checked={props.issue.assignees.some(
+                              (current) => current.login === user.login,
+                            )}
+                          />
+                          <Avatar login={user.login} size={20} />
+                          {user.login}
+                        </label>
+                      ))}
+                    </div>
+                    <div class="facts-panel__actions">
+                      <button class="btn btn--sm btn--primary" type="submit">
+                        Apply
+                      </button>
+                    </div>
+                  </form>
+                </details>
+              ) : null}
+            </div>
             {props.issue.assignees.length === 0 ? (
               <p class="small muted">No one assigned.</p>
             ) : (
@@ -4617,7 +4691,7 @@ export function PullPage(props: {
 
           {props.viewer && open ? (
             <form
-              class="card"
+              class="card comment-card"
               method="post"
               action={`${base}/pull/${props.pull.number}/reviews`}
             >

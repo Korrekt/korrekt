@@ -687,7 +687,7 @@ svg {
 
 .facts {
   display: grid;
-  gap: var(--s5);
+  gap: var(--s4);
 }
 .facts__title {
   font-size: 15px;
@@ -697,9 +697,17 @@ svg {
   align-items: center;
   gap: var(--s2);
 }
+.facts__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+.facts__head .facts__title {
+  margin-bottom: 0;
+}
 .facts__block + .facts__block {
   border-top: 1px solid var(--line);
-  padding-top: var(--s4);
 }
 .facts__link {
   font-size: 15px;
@@ -1013,6 +1021,29 @@ svg {
   color: var(--brand);
 }
 
+/* File-type colour is a scan aid, not a state. The shape carries the kind; the colour
+   separates neighbouring suffixes in a tree without making every row a badge. */
+.file-glyph.file-tone--ts { color: #3178c6; }
+.file-glyph.file-tone--js { color: #d4b106; }
+.file-glyph.file-tone--rust { color: #c2410c; }
+.file-glyph.file-tone--json { color: #b45309; }
+.file-glyph.file-tone--markdown { color: #3b82f6; }
+.file-glyph.file-tone--yaml { color: #dc2626; }
+.file-glyph.file-tone--toml { color: #ea580c; }
+.file-glyph.file-tone--css { color: #0891b2; }
+.file-glyph.file-tone--html { color: #dc2626; }
+.file-glyph.file-tone--shell { color: #16a34a; }
+.file-glyph.file-tone--python { color: #2563eb; }
+.file-glyph.file-tone--go { color: #0284c7; }
+.file-glyph.file-tone--proto { color: #9333ea; }
+.file-glyph.file-tone--sql { color: #b45309; }
+.file-glyph.file-tone--image { color: #9333ea; }
+.file-glyph.file-tone--lock { color: #b45309; }
+.file-glyph.file-tone--docker { color: #2563eb; }
+.file-glyph.file-tone--make { color: #b45309; }
+.file-glyph.file-tone--config { color: #16a34a; }
+.file-glyph.file-tone--default { color: var(--faint); }
+
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -1239,7 +1270,7 @@ svg {
   font-weight: 650;
 }
 .timeline__text {
-  padding: var(--s4);
+  padding: var(--s3);
 }
 
 .notice {
@@ -2511,7 +2542,7 @@ svg {
 .code__line:hover {
   background: var(--surface-2);
 }
-.code__line span {
+.code__line > span {
   color: var(--faint);
   text-align: right;
   padding-right: var(--s3);
@@ -2521,11 +2552,18 @@ svg {
   white-space: pre;
   padding-right: var(--s3);
 }
+.tok-keyword { color: var(--brand); font-weight: 600; }
+.tok-string { color: var(--open); }
+.tok-number { color: var(--warn); }
+.tok-comment { color: var(--muted); font-style: italic; }
+.tok-function { color: var(--info); }
+.tok-key { color: var(--info); }
+.tok-literal { color: var(--merged); }
 .code__line--hit {
   background: var(--primary-wash);
   box-shadow: inset 3px 0 0 var(--select-rule);
 }
-.code__line--hit span {
+.code__line--hit > span {
   color: var(--ink);
   font-weight: 700;
 }

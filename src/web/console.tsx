@@ -1,5 +1,7 @@
 import type { Child } from "hono/jsx";
 
+import { FileIcon } from "./file-icon";
+import { highlightLines, languageFor } from "../lib/highlight";
 import { Icon, type IconName } from "./icons";
 import {
   Avatar,
@@ -772,6 +774,7 @@ export function BlobConsolePage(props: {
 }) {
   const base = `/${props.repo.full_name}`;
   const lines = props.text.split("\n");
+  const highlighted = highlightLines(props.text, languageFor(props.path));
   // Distinct commits, newest first, capped: the pane is a summary, not a history page.
   const commits: Array<{ sha: string; message: string; who: string; date?: string }> = [];
   const seen = new Set<string>();
@@ -834,7 +837,11 @@ export function BlobConsolePage(props: {
                     href={`${base}/blob/${props.ref}/${entry.path}`}
                     aria-current={active ? "page" : undefined}
                   >
-                    <Icon name={entry.type === "dir" ? "folder" : "file"} size={15} />
+                    {entry.type === "dir" ? (
+                      <Icon name="folder" size={15} />
+                    ) : (
+                      <FileIcon name={entry.name} size={15} />
+                    )}
                     {entry.name}
                   </a>
                 );
@@ -882,7 +889,7 @@ export function BlobConsolePage(props: {
           {lines.map((line, index) => (
             <div class="code__line">
               <span>{index + 1}</span>
-              <code>{line === "" ? " " : line}</code>
+              <code dangerouslySetInnerHTML={{ __html: line === "" ? " " : (highlighted[index] ?? " ") }} />
             </div>
           ))}
         </>

@@ -40,7 +40,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Masthead (two rows, context, search, tools)                 | Yes             | **Implemented**: the repository pill beside the logo, and the place's own tabs in the second row                 |
 | Section menu                                                | Yes             | **Implemented** where there is no narrower context (home, issues, pulls, groups, settings, admin)                |
 | Generated avatars                                           | Yes             | **Implemented**; five-family superformula, deterministic, two-colour and bound tests                             |
-| Icons (one Lucide library)                                  | Yes             | **Implemented**: `src/web/icons.tsx` mirrors `icons.js`; 52 names on the 24px grid, 2px stroke                   |
+| Icons (one Lucide library)                                  | Yes             | **Implemented**: `src/web/icons.tsx` mirrors `icons.js`; 54 names on the 24px grid, 2px stroke                   |
 | Command palette                                             | Yes             | **Implemented**; `Ctrl/⌘ K`, `/`, local filter                                                                   |
 | Issues, console view                                        | Yes             | **Implemented**: `.console-rail`, `.crow`, `.con__sect`; both state counts, title count, ten rows then `Load more` |
 | Pull requests, console view                                 | Yes             | **Implemented**: `console--wide`, `.con__sect`, both state counts, title count and the same `Load more` footer   |
@@ -65,7 +65,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Per-pane error states                                       | Yes             | **Implemented**: each console pane names what it could not read and offers a retry                               |
 | Unread dot in the header                                    | Yes             | **Implemented**: one unread read per request beside the avatar hash                                              |
 | Menus (clone, create, account)                              | No              | **Implemented** on tokens: the framework has no menu, so its row rhythm attached to `<details>`                  |
-| Code browser (tree, blob, blame, diff)                      | Yes             | **Implemented**: cards and the framework's code panes                                                            |
+| Code browser (tree, blob, blame, diff)                      | Yes             | **Implemented**: extension-coloured file icons and token colours in the code pane                                   |
 | Creation forms (new issue, repo, pull, release, group, ref) | Yes             | **Implemented**: `FormPage` — page head above, card of `.field`s below                                           |
 | Destructive actions                                         | Yes             | **Implemented**: quiet named row actions; each opens `ConfirmPage` and the POST refuses without `confirm=1`       |
 | Sign-in                                                     | Closed surface  | **Implemented**; the approved original, yellow primary and method glyphs                                         |

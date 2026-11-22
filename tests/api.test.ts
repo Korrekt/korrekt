@@ -466,6 +466,8 @@ describe("repository routes", () => {
     const page = await (await app.request("/acme/widgets", { headers: { cookie } })).text();
     // A second h1 in the README made the content outrank the repository it sits in.
     expect(page.match(/<h1\b/g) ?? []).toHaveLength(1);
+    // The tree names the file's kind; it is not a column of identical generic bytes.
+    expect(page).toContain("file-glyph file-tone--markdown");
     // The name is a crumb — owner / repository — as the framework's page head draws it
     // (0065), so the heading is the whole path and the repository is its leaf.
     expect(page).toMatch(/<h1 class="crumbs crumbs--lg">.*<span>widgets<\/span><\/h1>/);
@@ -669,6 +671,64 @@ describe("repository routes", () => {
     ).text();
     expect(all).toContain("Showing 11 of 11 open issues");
     expect(all).not.toContain("Load more");
+  });
+
+  test("the facts rail sets the complete label and assignee sets", async () => {
+    const { app, request } = await fixture();
+    const base = "/api/v3/repos/acme/widgets";
+
+    for (const name of ["bug", "ui"]) {
+      await request(`${base}/labels`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name, color: "d73a4a" }),
+      });
+    }
+    await request(`${base}/issues`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "A bug" }),
+    });
+
+    const cookie = await signedIn(app);
+    const post = (path: string, body: string) =>
+      app.request(path, {
+        method: "POST",
+        headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+        body,
+        redirect: "manual",
+      });
+
+    const labelsBody = new URLSearchParams();
+    labelsBody.append("labels", "bug");
+    labelsBody.append("labels", "ui");
+    expect((await post("/acme/widgets/issues/1/labels", labelsBody.toString())).status).toBe(303);
+    let issue = await json<{
+      labels: Array<{ name: string }>;
+      assignees: Array<{ login: string }>;
+    }>(await request(`${base}/issues/1`));
+    expect(issue.labels.map((label) => label.name).sort()).toEqual(["bug", "ui"]);
+
+    // Unchecking every box submits no labels field; the route must clear the set.
+    expect((await post("/acme/widgets/issues/1/labels", "")).status).toBe(303);
+    issue = await json<typeof issue>(await request(`${base}/issues/1`));
+    expect(issue.labels).toEqual([]);
+
+    expect(
+      (await post("/acme/widgets/issues/1/assignees", "assignees=octocat")).status,
+    ).toBe(303);
+    issue = await json<typeof issue>(await request(`${base}/issues/1`));
+    expect(issue.assignees.map((assignee) => assignee.login)).toEqual(["octocat"]);
+
+    expect((await post("/acme/widgets/issues/1/assignees", "")).status).toBe(303);
+    issue = await json<typeof issue>(await request(`${base}/issues/1`));
+    expect(issue.assignees).toEqual([]);
+
+    const page = await (
+      await app.request("/acme/widgets/issues/1", { headers: { cookie } })
+    ).text();
+    expect(page).toContain('class="facts-picker"');
+    expect(page).not.toContain('id="issue-labels"');
   });
 
   test("markdown preview uses the comment renderer and sanitizer", async () => {
