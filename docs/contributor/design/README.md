@@ -24,7 +24,7 @@ one icon library, two small scripts, plain HTML mocks, no build step.
 | Destructive action | Quiet, named row action; solid red confirmation                                                            | Red belongs where the consequence is stated, not on every row. See [`mocks/danger.html`](mocks/danger.html).                                                                                                                                               |
 | Icons              | One Lucide library on a 24px grid, 2px stroke; product words are aliases                                   | One grid and one stroke stop the product from growing a second set of silhouettes. ISC licensed.                                                                                                                                                           |
 | Avatars            | One superformula generator, five parameter families chosen by the seed, one or two background carves       | One envelope gave one silhouette; five give a field range. Each family is gated against both discs and spider legs. No core, no ring: the carve is the composition. The palette is maximum-saturation; the silhouette, not a muted tint, carries identity. |
-| Console default    | Console on wide screens for issues and pulls; page view below 75rem                                        | The console is for working; the page is for reading one thing.                                                                                                                                                                                             |
+| Console view       | The only rendering for issues, pull requests and files; no page view or switch                      | One view keeps the filters, the selection and both state counts together, and a route cannot drift from its reference.                                                                                                                                     |
 | Density            | Dense 36px rows by default, Comfortable 44px as a setting                                                  | Console for triage, comfortable for reading.                                                                                                                                                                                                               |
 | Typeface           | System UI stack, no webfont                                                                                | Bundle weight buys nothing on a self-hosted forge.                                                                                                                                                                                                         |
 
@@ -118,14 +118,17 @@ horizontal strip above the records, so the first record is not pushed a screen d
 
 ### Console
 
-The console is a _view_, not a page: the same route, switched in the browser and
-remembered in `localStorage`. It is never a query parameter.
+The console is the only rendering for issues, pull requests and files. There is no
+Page view and no Page/Console switch to keep in step.
 
 - Grid: 244px rail, fluid records, 380px record; 26px status bar across the bottom.
 - Rail 30px rows; records 36px rows; record pane sections headed at 36px.
 - Selection is `?selected=<id>`. The list stays; the URL is the state.
-- Rails drop at 75rem, the whole thing becomes the page view at 54rem.
-- The status bar reports: selection, counts, filter, keyboard hints. It never decorates.
+- The record pane collapses at 1180px and the rail at 860px; the list is always the list.
+- The bar carries the current state's count beside the title (`Issues 11`, `Pull requests 12`).
+- The tabs show both counts; both states are read once so rail and tabs agree.
+- The status bar reports selection, the shown slice (`Showing 10 of 12 open issues`) and a
+  `Load more` link at its right end when more rows exist. It never decorates.
 - Used on issues, pull requests and files. Any page with a stable list can adopt it.
 
 ### Profile
@@ -156,7 +159,6 @@ Every component is demonstrated with its states in [`mocks/components.html`](moc
 | `.check-row`        | 28px row                       | 18px box, label to the right, whole row clickable.                                                                                                                                                                        |
 | `.seg`              | 40px                           | Two to four options on a 2px surface track; current is a strong yellow fill with ink text.                                                                                                                                |
 | `.tab` / `.subtab`  | 48px / 44px                    | Current is ink text with a 2px underline; on the black masthead the underline is yellow.                                                                                                                                  |
-| `.view-switch`      | 32px                           | Page vs Console on the same track; current is a strong yellow fill. Lives in the page bar, never in the masthead.                                                                                                         |
 | `.rail-link`        | 40px (console 30px)            | Icon, label, count right. Current: strong yellow fill, 3px ink left rule.                                                                                                                                                 |
 | `.rail__item`       | 40px                           | Sidebar group link. Current: strong yellow fill, 3px ink left rule, 12px text inset.                                                                                                                                      |
 | `.list__row`        | 56px+                          | State, title, one meta line, trailing count.                                                                                                                                                                              |
@@ -234,8 +236,8 @@ button in a row or a grey tint for a state.
 | `mocks/components.html`                                                                       | Token and component catalogue                                        |
 | `mocks/icons.html`                                                                            | The icon library, its groups, aliases and live filter                |
 | `mocks/login.html`                                                                            | The approved sign-in, reproduced exactly                             |
-| `mocks/repo.html`, `mocks/issues.html`, `mocks/profile.html`, `mocks/settings.html`           | Page layouts                                                         |
-| `mocks/console-issues.html`, `console-pull.html`, `console-code.html`, `console-palette.html` | The console view                                                     |
+| `mocks/repo.html`, `mocks/profile.html`, `mocks/settings.html`                                | Page layouts                                                         |
+| `mocks/console-issues.html`, `console-pulls.html`, `console-pull.html`, `console-code.html`, `console-palette.html` | The console view                                                     |
 | `mocks/danger.html`                                                                           | The destructive-action rule, the rejected options and the audit      |
 | `mocks/confirm.html`                                                                          | The confirmation surface: consequence, red action, quiet way back    |
 | `mocks/switch.html`                                                                           | The open/closed switch treatments, at actual size                    |

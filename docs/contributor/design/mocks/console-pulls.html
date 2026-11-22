@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pull requests · console view — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="repo" data-active="pulls">
+    <div id="site-header"></div>
+
+    <div class="console console--wide">
+      <aside class="console-rail">
+        <div class="rail-section">
+          <p class="rail-title">Repository</p>
+          <a class="rail-link" href="repo.html"
+            ><span data-icon="book" data-icon-size="15"></span>enroute-041</a
+          >
+          <a class="rail-link" href="console-issues.html"
+            ><span data-icon="issue" data-icon-size="15"></span>Issues</a
+          >
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">State</p>
+          <a class="rail-link" href="#" aria-current="page"
+            ><span data-icon="open" data-icon-size="15"></span>Open<span
+              class="n"
+              >12</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="shut" data-icon-size="15"></span>Closed<span
+              class="n"
+              >5</span
+            ></a
+          >
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">Author</p>
+          <a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="anner"></span>anner<span
+              class="n"
+              >3</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="bjorn"></span>bjorn<span
+              class="n"
+              >2</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="greta"></span>greta<span
+              class="n"
+              >2</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="dana"></span>dana<span
+              class="n"
+              >2</span
+            ></a
+          >
+        </div>
+      </aside>
+
+      <section class="console-main">
+        <div class="console-bar">
+          <h1>Pull requests<span class="muted num">12</span></h1>
+          <span class="muted">octocat/enroute-041</span>
+          <div class="cluster">
+            <a class="btn btn--sm btn--primary" href="#">New pull request</a>
+          </div>
+        </div>
+
+        <div class="console-tabs">
+          <a class="console-tab" href="#" aria-current="page"
+            ><span data-icon="open" data-icon-size="14"></span>Open 12</a
+          >
+          <a class="console-tab" href="#"
+            ><span data-icon="shut" data-icon-size="14"></span>Closed 5</a
+          >
+          <a class="console-tab" href="#" style="margin-left: auto"
+            ><span data-icon="search" data-icon-size="14"></span>Search</a
+          >
+        </div>
+
+        <div class="console-list" id="list"></div>
+      </section>
+
+      <aside class="console-side" id="detail">
+        <div class="con__sect">
+          <div class="con__sect-head">
+            <span id="d-num">#42</span>
+            <div class="cluster">
+              <span class="pill pill--open" id="d-state">Open</span>
+            </div>
+          </div>
+          <div class="con__sect-body">
+            <p class="side-title" id="d-title"></p>
+            <div class="side-meta">
+              <span
+                class="avatar avatar--sm"
+                data-user="anner"
+                id="d-avatar"
+              ></span>
+              <span id="d-byline"></span>
+            </div>
+            <p class="side-meta" id="d-files"></p>
+          </div>
+        </div>
+
+        <div class="con__sect">
+          <div class="con__sect-head">Body</div>
+          <div class="con__sect-body prose" style="font-size: 14px">
+            <p id="d-body"></p>
+          </div>
+        </div>
+
+        <div class="con__sect">
+          <div class="con__sect-head">Actions</div>
+          <div class="con__sect-body" style="gap: var(--s2)">
+            <div class="cluster" style="gap: var(--s2)">
+              <a class="btn btn--sm btn--block" href="console-pull.html"
+                >Open thread</a
+              >
+              <a class="btn btn--sm btn--block" href="#">Files changed</a>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <footer class="console-foot">
+        <span><b>#42</b> selected of 12</span>
+        <span class="sep">|</span>
+        <span>Showing <span id="shown">10</span> of 12 open pull requests</span>
+        <span class="sep">|</span>
+        <span>octocat/enroute-041</span>
+        <div class="cluster">
+          <a class="more" href="#" id="more">Load more</a>
+        </div>
+      </footer>
+    </div>
+
+    <script>
+      var PULLS = [
+        {
+          n: 42,
+          title: "Warn when a hook signature fails to verify",
+          who: "anner",
+          when: "3 days ago",
+          draft: false,
+          c: 5,
+          body: "A failed verification currently answers 401 with no reason. Log the refusal and say which check failed.",
+        },
+        {
+          n: 40,
+          title: "The console is the only issue and pull view",
+          who: "bjorn",
+          when: "4 days ago",
+          draft: false,
+          c: 8,
+          body: "Remove the page view and the switch beside it. One route, one rendering, no browser preference to keep in step.",
+        },
+        {
+          n: 39,
+          title: "Show the open and closed counts in the tab",
+          who: "greta",
+          when: "5 days ago",
+          draft: false,
+          c: 3,
+          body: "Both states are read once, so the rail and the tabs can show the totals side by side instead of only the current state.",
+        },
+        {
+          n: 37,
+          title: "Limit the list to ten rows with Load more",
+          who: "anner",
+          when: "last week",
+          draft: false,
+          c: 6,
+          body: "The first ten rows load with the page. The footer says what is shown, and Load more raises the limit in the address.",
+        },
+        {
+          n: 35,
+          title: "Map every refusal reason to one sentence",
+          who: "korrekt",
+          when: "last week",
+          draft: false,
+          c: 2,
+          body: "REASONS is the closed union. REFUSAL_TEXT has one entry per reason and a test that the two lists agree.",
+        },
+        {
+          n: 34,
+          title: "Keep the selected record in the console footer",
+          who: "dana",
+          when: "2 weeks ago",
+          draft: false,
+          c: 1,
+          body: "The footer already reports the shown slice. Add the selected number so the keyboard path says where it is.",
+        },
+        {
+          n: 32,
+          title: "Route file pages through the console",
+          who: "elin",
+          when: "2 weeks ago",
+          draft: false,
+          c: 4,
+          body: "The tree, the file and the blame are three panes of the same view. The blob page and its alternate layout go.",
+        },
+        {
+          n: 31,
+          title: "Remove the Page / Console view switch",
+          who: "bjorn",
+          when: "2 weeks ago",
+          draft: true,
+          c: 7,
+          body: "The switch was a browser preference, not a route. With one rendering, the control and its localStorage entry are dead.",
+        },
+        {
+          n: 30,
+          title: "Count closed pull requests separately from merged",
+          who: "greta",
+          when: "3 weeks ago",
+          draft: false,
+          c: 2,
+          body: "The closed tab includes merged pulls. The count says so, and the row glyph still distinguishes merged from shut.",
+        },
+        {
+          n: 28,
+          title: "Pin Enroute to v0.4.1 in compose",
+          who: "sefaxalma",
+          when: "3 weeks ago",
+          draft: false,
+          c: 3,
+          body: "Never latest. The tag and the vendored protos move together, or the hook contract disagrees with the daemon.",
+        },
+        {
+          n: 26,
+          title: "Add a footer line that says what is shown",
+          who: "anner",
+          when: "4 weeks ago",
+          draft: false,
+          c: 0,
+          body: "Showing ten of twelve is a fact; the selected count alone does not tell a reader that more rows exist.",
+        },
+        {
+          n: 23,
+          title: "Sort labels by use, not by name",
+          who: "dana",
+          when: "4 weeks ago",
+          draft: false,
+          c: 1,
+          body: "The rail should lead with what the repository uses. A label with one issue does not belong above bug.",
+        },
+      ];
+
+      var LABEL = { 42: "Approved", 39: "Changes requested", 31: "Draft" };
+
+      function short(w) {
+        var n = (w.match(/\d+/) || [1])[0];
+        if (/day/.test(w)) return n + "d";
+        if (/week/.test(w)) return n + "w";
+        return w;
+      }
+
+      var list = document.getElementById("list");
+      var PAGE = 10;
+      var limit = PAGE;
+      var current = 0;
+
+      function render() {
+        list.innerHTML = PULLS.slice(0, limit)
+          .map(function (it, i) {
+            var meta = it.draft
+              ? '<span class="pill pill--draft">Draft</span>'
+              : LABEL[it.n]
+                ? '<span class="pill pill--plain">' + LABEL[it.n] + "</span>"
+                : "";
+            return (
+              '<a class="crow" href="#" data-i="' +
+              i +
+              '"' +
+              (i === current ? ' aria-current="true"' : "") +
+              ">" +
+              '<span class="state state--open state__icon" data-icon="pull" data-icon-size="18"></span>' +
+              '<span class="num">#' +
+              it.n +
+              "</span>" +
+              '<span class="crow-title">' +
+              it.title +
+              "</span>" +
+              '<span class="crow-meta">' +
+              meta +
+              "</span>" +
+              '<span class="crow-meta"><span data-icon="comment" data-icon-size="14"></span>' +
+              it.c +
+              " · " +
+              it.who +
+              " · " +
+              short(it.when) +
+              "</span>" +
+              "</a>"
+            );
+          })
+          .join("");
+        window.korrekt.paintIcons(list);
+        document.getElementById("shown").textContent = String(
+          Math.min(limit, PULLS.length),
+        );
+        document.getElementById("more").style.display =
+          limit < PULLS.length ? "" : "none";
+      }
+
+      render();
+      window.korrekt.seedAvatars(document);
+
+      function select(i) {
+        current = i;
+        var it = PULLS[i];
+        document.querySelectorAll(".crow").forEach(function (r) {
+          r.removeAttribute("aria-current");
+          if (Number(r.dataset.i) === i) r.setAttribute("aria-current", "true");
+        });
+        document.getElementById("d-num").textContent = "#" + it.n;
+        document.getElementById("d-title").textContent = it.title;
+        document.getElementById("d-state").textContent = it.draft
+          ? "Draft"
+          : "Open";
+        document.getElementById("d-state").className = it.draft
+          ? "pill pill--draft"
+          : "pill pill--open";
+        document.getElementById("d-byline").textContent =
+          it.who + " wants to merge hook-warn into main";
+        document.getElementById("d-files").innerHTML =
+          "<strong>3</strong> files · " +
+          '<strong style="color: var(--open)">+46</strong> ' +
+          '<strong style="color: var(--fail)">−12</strong>';
+        document.getElementById("d-body").textContent = it.body;
+        document.getElementById("d-avatar").setAttribute("data-user", it.who);
+        document.getElementById("d-avatar").removeAttribute("data-seeded");
+        window.korrekt.seedAvatars(document.getElementById("detail"));
+        document.querySelector(".console-foot b").textContent = "#" + it.n;
+      }
+
+      list.addEventListener("click", function (e) {
+        var row = e.target.closest(".crow");
+        if (!row) return;
+        e.preventDefault();
+        select(Number(row.dataset.i));
+      });
+
+      document.getElementById("more").addEventListener("click", function (e) {
+        e.preventDefault();
+        limit = Math.min(limit + PAGE, PULLS.length);
+        render();
+      });
+
+      document.addEventListener("keydown", function (e) {
+        var cur = document.querySelector('.crow[aria-current="true"]');
+        if (!cur) return;
+        var i = Number(cur.dataset.i);
+        var last = Math.min(limit, PULLS.length) - 1;
+        if (e.key === "ArrowDown" && i < last) {
+          e.preventDefault();
+          select(i + 1);
+        }
+        if (e.key === "ArrowUp" && i > 0) {
+          e.preventDefault();
+          select(i - 1);
+        }
+      });
+
+      select(0);
+    </script>
+  </body>
+</html>

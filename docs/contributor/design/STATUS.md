@@ -18,9 +18,9 @@ typography beyond what `components.html` shows — that last one lives in the pr
 
 1. The primary action is **strong yellow**; identity is the same yellow (the K, the current
    section). Links and focus are **strong blue**, because yellow cannot be text on white.
-2. Issues and pull requests have two renderings of the same route. **Page vs Console is a
-   browser preference in `localStorage`**, not a query parameter; the selection inside the
-   console is still a query parameter so a record can be linked.
+2. Issues, pull requests and files have **one rendering: the console**. There is no Page
+   view and no Page/Console switch, so no browser preference decides how a route looks. The
+   selection inside the console is a query parameter so a record can be linked.
 3. **Dense 36px rows by default**, with a Comfortable 44px setting.
 4. **System UI type stack**; no webfont is bundled.
 5. White ground in light, `#0B0E12` in dark; the masthead is black in both.
@@ -42,13 +42,12 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Generated avatars                                           | Yes             | **Implemented**; five-family superformula, deterministic, two-colour and bound tests                             |
 | Icons (one Lucide library)                                  | Yes             | **Implemented**: `src/web/icons.tsx` mirrors `icons.js`; 45 names on the 24px grid, 2px stroke                   |
 | Command palette                                             | Yes             | **Implemented**; `Ctrl/⌘ K`, `/`, local filter                                                                   |
-| Issues, console view                                        | Yes             | **Implemented**: `.console-rail`, `.crow`, `.con__sect`; selection in the URL                                    |
-| Pull requests, console view                                 | Yes             | **Implemented**: `console--wide`, the record's sections as `.con__sect`                                          |
+| Issues, console view                                        | Yes             | **Implemented**: `.console-rail`, `.crow`, `.con__sect`; both state counts, title count, ten rows then `Load more` |
+| Pull requests, console view                                 | Yes             | **Implemented**: `console--wide`, `.con__sect`, both state counts, title count and the same `Load more` footer   |
 | File browsing, console view                                 | Yes             | **Implemented**; tree, code, blame                                                                               |
 | Row density (dense / comfortable)                           | Yes             | **Implemented**: cookie + `data-density`; 36px rows, 44px when chosen                                            |
 | Repository overview                                         | Yes             | **Implemented**: page head, commit card, tree list, README card, facts rail                                      |
 | Home / repository list                                      | Yes             | **Implemented**: page head, then one card of rows                                                                |
-| Issues / pulls, page view                                   | Yes             | **Implemented**: filter desk, segmented state switch, one card of rows                                           |
 | Issue / pull detail pages                                   | Yes             | **Implemented**: record column with a timeline, facts rail, cards for files and diff                             |
 | Documentation site                                          | Yes             | **Implemented**: rail of groups, article card, prose measure and the table skin                                  |
 | Settings (account)                                          | Yes             | **Implemented**: rail, ruled page head, cards, `.field`/`.input` throughout                                      |

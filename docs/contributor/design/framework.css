@@ -1407,40 +1407,6 @@ svg {
   text-decoration: none;
 }
 
-/* Page vs Console uses the same track at the smaller size. It changes how this page is
-   drawn, not which page you are on, and it never goes in the masthead. */
-.view-switch {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 0;
-  background: var(--surface-2);
-}
-.view-switch a,
-.view-switch button {
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 var(--s3);
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: 600 14px/1 var(--font);
-  cursor: pointer;
-}
-.view-switch a:hover:not([aria-current="page"]),
-.view-switch button:hover:not([aria-current="page"]) {
-  background: var(--surface-3);
-  color: var(--ink);
-  text-decoration: none;
-}
-.view-switch a[aria-current="page"],
-.view-switch button[aria-current="page"] {
-  background: var(--primary);
-  color: var(--primary-ink);
-  font-weight: 700;
-}
-
 .subtabs {
   display: flex;
   align-items: stretch;
@@ -2002,6 +1968,12 @@ svg {
   margin-left: auto;
   gap: var(--s4);
 }
+.console-foot .more {
+  color: var(--ink);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .console-foot b {
   color: var(--ink-2);
   font-weight: 650;
@@ -2070,6 +2042,11 @@ svg {
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
+.console-bar h1 .num {
+  margin-left: var(--s2);
+  font-size: 14px;
+  font-weight: 600;
+}
 .console-bar .muted {
   font-size: 14px;
 }
@@ -2109,6 +2086,9 @@ svg {
 .console-list {
   overflow: auto;
   min-height: 0;
+}
+.console-list:not(.code) {
+  padding-top: var(--s2);
 }
 
 .rail-section {

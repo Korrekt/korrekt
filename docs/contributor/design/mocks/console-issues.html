@@ -118,7 +118,7 @@
 
       <section class="console-main">
         <div class="console-bar">
-          <h1>Issues</h1>
+          <h1>Issues<span class="muted num">12</span></h1>
           <span class="muted">octocat/enroute-041</span>
           <div class="cluster">
             <button class="btn btn--sm">Filter</button>
@@ -235,14 +235,13 @@
       </aside>
 
       <footer class="console-foot">
-        <span><b>1 of 12</b> selected</span>
+        <span><b>#41</b> selected of 12</span>
         <span class="sep">|</span>
-        <span>12 open · 34 closed</span>
+        <span>Showing <span id="shown">10</span> of 12 open issues</span>
         <span class="sep">|</span>
-        <span>filter: <b>enroute-041</b>, open</span>
+        <span>octocat/enroute-041</span>
         <div class="cluster">
-          <span>↑↓ move</span><span>↵ open</span><span>c comment</span
-          ><span>esc clear</span>
+          <a class="more" href="#" id="more">Load more</a>
         </div>
       </footer>
     </div>
@@ -379,49 +378,64 @@
       };
 
       var list = document.getElementById("list");
-      list.innerHTML = ISSUES.map(function (it, i) {
-        var labels = it.labels
-          .map(function (l) {
+      var PAGE = 10;
+      var limit = PAGE;
+      var current = 0;
+
+      function render() {
+        list.innerHTML = ISSUES.slice(0, limit)
+          .map(function (it, i) {
+            var labels = it.labels
+              .map(function (l) {
+                return (
+                  '<span class="lbl ' +
+                  (LABEL_CLASS[l] || "") +
+                  '">' +
+                  l +
+                  "</span>"
+                );
+              })
+              .join("");
             return (
-              '<span class="lbl ' +
-              (LABEL_CLASS[l] || "") +
-              '">' +
-              l +
-              "</span>"
+              '<a class="crow" href="#" data-i="' +
+              i +
+              '"' +
+              (i === current ? ' aria-current="true"' : "") +
+              ">" +
+              '<span class="state state--open state__icon" data-icon="open" data-icon-size="18"></span>' +
+              '<span class="num">#' +
+              it.n +
+              "</span>" +
+              '<span class="crow-title">' +
+              it.title +
+              "</span>" +
+              '<span class="crow-meta">' +
+              labels +
+              "</span>" +
+              '<span class="crow-meta"><span data-icon="comment" data-icon-size="14"></span>' +
+              it.c +
+              " · " +
+              it.who +
+              " · " +
+              short(it.when) +
+              "</span>" +
+              "</a>"
             );
           })
           .join("");
-        return (
-          '<a class="crow" href="#" data-i="' +
-          i +
-          '"' +
-          (i === 0 ? ' aria-current="true"' : "") +
-          ">" +
-          '<span class="state state--open state__icon" data-icon="open" data-icon-size="18"></span>' +
-          '<span class="num">#' +
-          it.n +
-          "</span>" +
-          '<span class="crow-title">' +
-          it.title +
-          "</span>" +
-          '<span class="crow-meta">' +
-          labels +
-          "</span>" +
-          '<span class="crow-meta"><span data-icon="comment" data-icon-size="14"></span>' +
-          it.c +
-          " · " +
-          it.who +
-          " · " +
-          short(it.when) +
-          "</span>" +
-          "</a>"
+        window.korrekt.paintIcons(list);
+        document.getElementById("shown").textContent = String(
+          Math.min(limit, ISSUES.length),
         );
-      }).join("");
+        document.getElementById("more").style.display =
+          limit < ISSUES.length ? "" : "none";
+      }
 
-      window.korrekt.paintIcons(list);
+      render();
       window.korrekt.seedAvatars(document);
 
       function select(i) {
+        current = i;
         var it = ISSUES[i];
         document.querySelectorAll(".crow").forEach(function (r) {
           r.removeAttribute("aria-current");
@@ -447,8 +461,7 @@
             );
           })
           .join("");
-        document.querySelector(".console-foot b").textContent =
-          i + 1 + " of " + ISSUES.length;
+        document.querySelector(".console-foot b").textContent = "#" + it.n;
       }
 
       list.addEventListener("click", function (e) {
@@ -458,12 +471,19 @@
         select(Number(row.dataset.i));
       });
 
-      // keyboard: up/down move the selection without leaving the list
+      document.getElementById("more").addEventListener("click", function (e) {
+        e.preventDefault();
+        limit = Math.min(limit + PAGE, ISSUES.length);
+        render();
+      });
+
+      // keyboard: up/down move the selection without leaving the visible list
       document.addEventListener("keydown", function (e) {
         var cur = document.querySelector('.crow[aria-current="true"]');
         if (!cur) return;
         var i = Number(cur.dataset.i);
-        if (e.key === "ArrowDown" && i < ISSUES.length - 1) {
+        var last = Math.min(limit, ISSUES.length) - 1;
+        if (e.key === "ArrowDown" && i < last) {
           e.preventDefault();
           select(i + 1);
         }
