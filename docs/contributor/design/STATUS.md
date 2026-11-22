@@ -44,7 +44,10 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Settings                                                       | Yes             | **Implemented**: rail, ruled page head, cards; fields and buttons are the framework's |
 | Profile                                                        | Yes             | **Implemented**: one column of cards, preview above the fields it previews           |
 | Admin console                                                  | Yes             | **Implemented**: the framework's `.stats` strip, tables and cards                    |
-| Search, notifications, groups, teams, releases, runs, webhooks | Yes             | **Partially**: page heads, cards, buttons and tables are the framework's; a few lists are still rows of the old shape |
+| Search, notifications                                | Yes             | **Implemented**: three cards of rows each                                             |
+| Groups, teams, releases, runs, webhooks, branches    | Yes             | **Implemented**: page head, card, rows, buttons                                      |
+| Code browser (tree, blob, blame, diff)              | Yes             | **Implemented**: cards and the framework's code panes                                |
+| Forms (new issue, new repo, settings, protection)    | Yes             | **Implemented** in behaviour; fields and buttons are the framework's by adapter      |
 | Sign-in                                                        | Closed surface  | **Implemented**; the approved original                                               |
 
 So: the _system_ is in the app — colour, type, spacing, square geometry, black header,
@@ -54,13 +57,12 @@ does not yet read as the mock gallery as a whole.
 
 ## Gaps that matter most
 
-1. **Issue and pull detail** — the console covers triage; the full record is still old.
-2. **Settings, profile, admin** — structure and spacing; the components already exist, the
-   forms are still the previous generation.
-3. **Search, notifications, groups, teams, releases, runs, webhooks** — page heads and lists.
-4. **Density setting** — the framework specifies dense and comfortable; the app ships dense.
-5. **Resizable rails** — specified, not built. Rails collapse by breakpoint today.
-6. **Per-pane states** — the console has empty states; loading and error are still page-level.
+1. **Density setting** — the framework specifies dense and comfortable; the app ships dense.
+2. **Resizable rails** — specified, not built. Rails collapse by breakpoint today.
+3. **Per-pane states** — the console has empty states; loading and error are still page-level.
+4. **Form markup** — several forms still use `<label>text<input></label>` with the adapter
+   rules rather than `.field`/`.field__label`. They draw correctly; the markup is not the
+   mock's.
 
 ## Next step
 

@@ -2422,3 +2422,16 @@ main h2 {
   letter-spacing: -0.01em;
   color: var(--ink);
 }
+
+/* The framework's tabs are drawn for the black header, so the current one is white there.
+   A repository's tab row sits on paper, where white is invisible: the current tab takes
+   ink, and keeps the yellow marker that says which one it is. */
+.repo-header .tabs .tab {
+  color: var(--muted);
+}
+.repo-header .tabs .tab:hover {
+  color: var(--ink);
+}
+.repo-header .tabs .tab[aria-current="page"] {
+  color: var(--ink);
+}
