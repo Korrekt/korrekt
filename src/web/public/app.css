@@ -409,8 +409,9 @@ form.stack textarea,
   width: 100%;
 }
 /* The lowest specificity a field can have: a component that owns a field — the header
-   search, the palette — must be able to override this without a fight. */
-input,
+   search, the palette — must be able to override this without a fight. A checkbox and a
+   radio are drawn by the engine, so they must not take the text field's border and fill. */
+input:not([type="checkbox"]):not([type="radio"]),
 select,
 textarea {
   min-height: var(--control);
@@ -421,27 +422,67 @@ textarea {
   color: var(--ink);
   font: 500 15px var(--font);
 }
+/* The engine draws an unchecked box as a filled dark tile here — unreadable on paper and
+   wrong in dusk — and the two controls are the only part of a form that ignores the
+   tokens. They are drawn instead, from the same border and brand as everything else. */
 input[type="checkbox"],
 input[type="radio"] {
+  appearance: none;
+  flex: none;
   min-height: 0;
   width: 18px;
   height: 18px;
+  margin: 0;
   padding: 0;
-  accent-color: var(--brand);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  cursor: pointer;
+}
+input[type="radio"] {
+  border-radius: 50%;
+}
+input[type="checkbox"] {
+  border-radius: 2px;
+}
+input[type="radio"]:checked {
+  border: 5px solid var(--brand);
+}
+input[type="checkbox"]:checked {
+  border-color: var(--brand);
+  background: var(--brand)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-6'/%3E%3C/svg%3E")
+    center / 12px no-repeat;
 }
 select {
   padding-right: var(--s6);
 }
 textarea { min-height: 8rem; resize: vertical; }
+/* `.input` gives one control height, which a textarea cannot honour: it grows. */
+textarea.input {
+  height: auto;
+  min-height: 8rem;
+  padding: var(--s3);
+  line-height: 1.5;
+}
+/* A file field is one control with a button inside it; the native look is a second box
+   with a second border. The selector button takes the framework's quiet button shape. */
+input[type="file"].input {
+  height: auto;
+  padding: var(--s1);
+}
+input[type="file"].input::file-selector-button {
+  height: calc(var(--control) - var(--s1) * 2 - 2px);
+  margin-right: var(--s3);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-field);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: 650 15px var(--font);
+  cursor: pointer;
+}
 input::placeholder,
 textarea::placeholder { color: var(--faint); }
-input[type="checkbox"] {
-  width: 1.25rem;
-  min-height: 1.25rem;
-  height: 1.25rem;
-  padding: 0;
-  accent-color: var(--brand);
-}
 select { cursor: pointer; }
 .stack.compact { gap: 0.5rem; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
@@ -1486,14 +1527,11 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .section-heading { margin: 2rem 0 0.75rem; }
 .profile-main > .section-heading:first-child { margin-top: 0; }
 
-.profile-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-items: start; }
-.profile-preview h2 { margin-top: 0; }
+/* The preview is already inside a card, so it carries no box of its own. */
 .profile-card {
   display: grid;
-  gap: 0.25rem;
-  padding: 1rem;
-  border: 2px solid var(--border);
-  background: var(--surface);
+  justify-items: start;
+  gap: var(--s1);
 }
 .profile-card p { margin: 0; color: var(--muted); }
 
@@ -1526,7 +1564,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   .settings-nav ul { display: flex; flex-wrap: wrap; gap: 0.25rem; }
   .settings-link { border-left: 0; border-bottom: 3px solid transparent; }
   .settings-link.active { border-left: 0; border-bottom-color: var(--brand); }
-  .profile-settings { grid-template-columns: 1fr; }
   .profile-layout { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 }
 
@@ -1830,32 +1867,14 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 /* Form polish */
 
 /* The OS file control ignores the theme in some engines, so the avatar uploader was a
-   light rectangle in a black page. Styling both parts fixes it in every engine. */
+   light rectangle in a black page. `input[type="file"]` cannot take the `.input` box on
+   its own: its inner selector button is drawn by the engine. */
 input[type="file"] {
   width: auto;
   max-width: 100%;
-  padding: 0.5rem;
-  border: 2px dashed var(--control);
-  background: var(--surface-2);
   color: var(--muted);
-  font: 0.9375rem/1.3 var(--font-sans);
   cursor: pointer;
 }
-input[type="file"]::file-selector-button {
-  margin-right: 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 2px solid var(--control);
-  background: var(--surface);
-  color: var(--text);
-  font: 700 0.9375rem/1.2 var(--font-sans);
-  cursor: pointer;
-}
-input[type="file"]::file-selector-button:hover {
-  background: var(--brand);
-  border-color: var(--brand-deep);
-  color: var(--on-brand);
-}
-input[type="file"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .avatar-row { align-items: center; }
 .avatar-row .inline-form { flex: 1 1 22rem; align-items: center; gap: 0.5rem; }
 .avatar-row form { margin: 0; }
@@ -2237,6 +2256,21 @@ main.page--console {
   border-bottom: 1px solid var(--line);
 }
 
+/* A radio or checkbox group is a fieldset for the sake of its legend, not for the box the
+   user agent draws around it; `.field` already supplies the rhythm. */
+fieldset.field--group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+fieldset.field--group > .check-row + .check-row {
+  margin-top: var(--s2);
+}
+fieldset.field--group > .field__hint {
+  margin-top: var(--s3);
+}
+
 /* A label above its control, at the framework's label weight. */
 form label {
   display: grid;
@@ -2291,17 +2325,6 @@ form label .muted {
 /* Settings bodies are one column of cards. The preview sits above the fields it previews
    rather than beside them: a second column inside the content column left the rail wide
    and the form 320px. */
-.profile-settings {
-  display: grid;
-  gap: var(--s5);
-}
-.profile-preview {
-  border: 1px solid var(--line);
-  background: var(--surface-2);
-  padding: var(--s4);
-  display: grid;
-  gap: var(--s2);
-}
 
 /* Plain lists of facts (a console's recorded counts, a reviewer roster) read as rows. */
 ul.plain {

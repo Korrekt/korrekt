@@ -278,6 +278,28 @@ export function PageHeader(props: {
 }
 
 /**
+ * One card of settings: a titled head, then the body. Every settings surface is a stack
+ * of these, because a section that is not a card has no boundary and the page turns into
+ * a column of labels.
+ */
+export function SettingsCard(props: {
+  title: string;
+  id?: string;
+  actions?: Child;
+  children: Child;
+}) {
+  return (
+    <section class="card" id={props.id}>
+      <div class="card__head">
+        <h2 class="card__title">{props.title}</h2>
+        {props.actions ? <div class="cluster">{props.actions}</div> : null}
+      </div>
+      <div class="card__body">{props.children}</div>
+    </section>
+  );
+}
+
+/**
  * A confirmation after a redirect. `role="status"` is announced without stealing focus,
  * which is the right behaviour for "saved" and the wrong one for an error the person
  * must act on.
@@ -301,8 +323,13 @@ export function SettingsLayout(props: {
   description?: string;
   active: string;
   items: SettingsNavItem[];
+  heading?: string;
   children: Child;
 }) {
+  // The rail's title names the place ("Settings"); the page names the thing being set
+  // ("Access tokens"). A page whose head repeats the rail's title tells you nothing.
+  const heading =
+    props.heading ?? props.items.find((item) => item.key === props.active)?.label ?? props.title;
   return (
     <>
       <div class="desk desk--filters">
@@ -323,7 +350,7 @@ export function SettingsLayout(props: {
         <div class="desk__main">
           <div class="page__head page__head--rule">
             <div>
-              <h1 class="crumbs">{props.title}</h1>
+              <h1 class="crumbs">{heading}</h1>
               {props.description ? <p class="lede row-gap">{props.description}</p> : null}
             </div>
           </div>
@@ -492,58 +519,78 @@ export function SettingsProfilePage(props: {
     >
       {props.saved ? <StatusMessage>Profile saved.</StatusMessage> : null}
 
-      <section class="settings-section">
-        <h2>Avatar</h2>
-        <div class="avatar-settings">
+      <SettingsCard title="Avatar">
+        <div class="cluster avatar-settings">
           <Avatar login={props.user.login} size={72} version={props.avatar?.version} />
-          <form method="post" action="/settings/avatar" enctype="multipart/form-data" class="stack">
-            <label>
-              New avatar
-              <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" required />
+          <form
+            method="post"
+            action="/settings/avatar"
+            enctype="multipart/form-data"
+            class="stack"
+          >
+            <label class="field">
+              <span class="field__label">New avatar</span>
+              <input
+                class="input"
+                type="file"
+                name="avatar"
+                accept="image/png,image/jpeg,image/webp"
+                required
+              />
+              <span class="field__hint">
+                PNG, JPEG or WebP, up to 1 MiB. The type is read from the bytes, and SVG is
+                refused: an SVG served from this origin can run script.
+              </span>
             </label>
-            <div class="cluster">
+            <div class="form__actions">
               <button class="btn btn--primary" type="submit">
                 Upload avatar
               </button>
             </div>
-            <p class="hint">
-              PNG, JPEG or WebP, up to 1 MiB. The type is read from the bytes, and SVG is
-              refused: an SVG served from this origin can run script.
-            </p>
           </form>
-          {props.avatar ? (
-            <form method="post" action="/settings/avatar/delete">
-              <button class="btn" type="submit">
-                Remove avatar
-              </button>
-            </form>
-          ) : null}
         </div>
-      </section>
+      </SettingsCard>
 
-      <div class="profile-settings">
-        <form method="post" action="/settings/profile" class="stack">
-          <label>
-            Display name
-            <input name="displayName" value={props.user.name ?? ""} maxlength={80} />
+      <SettingsCard title="Profile">
+        <form method="post" action="/settings/profile" class="form">
+          <label class="field">
+            <span class="field__label">Display name</span>
+            <input
+              class="input"
+              name="displayName"
+              value={props.user.name ?? ""}
+              maxlength={80}
+            />
           </label>
-          <label>
-            Bio
-            <textarea name="bio" rows={4} maxlength={2000}>
+          <label class="field">
+            <span class="field__label">Bio</span>
+            <textarea class="input" name="bio" rows={4} maxlength={2000}>
               {props.user.bio ?? ""}
             </textarea>
+            <span class="field__hint">Shown on your profile, under your name.</span>
           </label>
-          <label>
-            Pronouns
-            <input name="pronouns" value={props.user.pronouns ?? ""} maxlength={40} />
-          </label>
-          <label>
-            Location
-            <input name="location" value={props.user.location ?? ""} maxlength={120} />
-          </label>
-          <label>
-            Website
+          <label class="field">
+            <span class="field__label">Pronouns</span>
             <input
+              class="input"
+              name="pronouns"
+              value={props.user.pronouns ?? ""}
+              maxlength={40}
+            />
+          </label>
+          <label class="field">
+            <span class="field__label">Location</span>
+            <input
+              class="input"
+              name="location"
+              value={props.user.location ?? ""}
+              maxlength={120}
+            />
+          </label>
+          <label class="field">
+            <span class="field__label">Website</span>
+            <input
+              class="input"
               name="website"
               type="url"
               value={props.user.blog ?? ""}
@@ -551,21 +598,36 @@ export function SettingsProfilePage(props: {
               maxlength={200}
             />
           </label>
-          <button class="btn btn--primary" type="submit">
-            Save profile
-          </button>
-        </form>
-
-        <aside class="profile-preview">
-          <h2>Preview</h2>
-          <div class="profile-card">
-            <Avatar login={props.user.login} size={64} />
-            <strong>{props.user.name || props.user.login}</strong>
-            <span class="muted">@{props.user.login}</span>
-            {props.user.bio ? <p>{props.user.bio}</p> : null}
+          <div class="form__actions">
+            <button class="btn btn--primary" type="submit">
+              Save profile
+            </button>
           </div>
-        </aside>
-      </div>
+        </form>
+      </SettingsCard>
+
+      <SettingsCard title="Preview">
+        <div class="profile-card">
+          <Avatar login={props.user.login} size={64} />
+          <strong>{props.user.name || props.user.login}</strong>
+          <span class="muted">@{props.user.login}</span>
+          {props.user.bio ? <p>{props.user.bio}</p> : null}
+        </div>
+      </SettingsCard>
+
+      {props.avatar ? (
+        <SettingsCard title="Remove avatar">
+          <p class="muted">
+            Your avatar goes back to the generated mark for your handle. Uploads are stored
+            separately, so removing one keeps your profile fields.
+          </p>
+          <form method="post" action="/settings/avatar/delete" class="form__actions row-gap">
+            <button class="btn" type="submit">
+              Remove avatar
+            </button>
+          </form>
+        </SettingsCard>
+      ) : null}
     </SettingsLayout>
   );
 }
@@ -575,11 +637,10 @@ export function AppearancePage(props: {
   saved: boolean;
 }) {
   const option = (value: "system" | "light" | "dusk", label: string, detail: string) => (
-    <label class="choice">
+    <label class="check-row">
       <input type="radio" name="theme" value={value} checked={props.theme === value} />
       <span>
-        <strong>{label}</strong>
-        <span class="muted">{detail}</span>
+        <b>{label}</b> — {detail}
       </span>
     </label>
   );
@@ -592,21 +653,25 @@ export function AppearancePage(props: {
       items={SETTINGS_NAV}
     >
       {props.saved ? <StatusMessage>Appearance saved.</StatusMessage> : null}
-      <p class="muted">
-        The theme switch in the header flips between light and dark on any page. Use
-        System here when you would rather Korrekt followed your operating system again.
-      </p>
-      <form method="post" action="/settings/appearance" class="stack">
-        <fieldset class="choice-group">
-          <legend>Theme</legend>
-          {option("system", "System", "Follow the operating system setting.")}
-          {option("light", "Light", "White field, black chrome.")}
-          {option("dusk", "Dusk", "The dark field, with the same black chrome.")}
-        </fieldset>
-        <button class="btn btn--primary" type="submit">
-          Save appearance
-        </button>
-      </form>
+      <SettingsCard title="Theme">
+        <form method="post" action="/settings/appearance" class="form">
+          <fieldset class="field field--group">
+            <legend class="visually-hidden">Theme</legend>
+            {option("system", "System", "Follow the operating system setting.")}
+            {option("light", "Light", "White field, black chrome.")}
+            {option("dusk", "Dusk", "The dark field, with the same black chrome.")}
+            <p class="field__hint">
+              The switch in the header flips between light and dusk on any page. Choose
+              System when you would rather Korrekt followed your operating system again.
+            </p>
+          </fieldset>
+          <div class="form__actions">
+            <button class="btn btn--primary" type="submit">
+              Save appearance
+            </button>
+          </div>
+        </form>
+      </SettingsCard>
     </SettingsLayout>
   );
 }
@@ -1916,43 +1981,69 @@ export function TokensPage(props: {
       active="tokens"
       items={SETTINGS_NAV}
     >
-      <h2>Access tokens</h2>
-      <p class="muted">
-        A token is the Git password and the <code>gh</code> token. It is shown once and
-        never stored; revoking it records its identifier.
-      </p>
-
-      {props.flash ? <div class="flash">{props.flash}</div> : null}
+      {props.flash ? <StatusMessage>{props.flash}</StatusMessage> : null}
       {props.token ? (
-        <div class="token-box">
-          <code>{props.token}</code>
-        </div>
+        <SettingsCard title="Your new token">
+          <p class="muted">
+            This is the only time it is shown. Copy it into the client now; revoking it
+            later records its identifier and nothing else.
+          </p>
+          <pre class="token-box">
+            <code>{props.token}</code>
+          </pre>
+        </SettingsCard>
       ) : null}
 
-      <form method="post" action="/settings/tokens" class="stack">
-        <label>
-          Label
-          <input name="label" placeholder="Laptop" />
-        </label>
-        <label>
-          Days
-          <input name="days" type="number" min="1" max="365" value="30" />
-        </label>
-        <button class="btn btn--primary" type="submit">
-          Create token
-        </button>
-      </form>
+      <SettingsCard title="Create a token">
+        <form method="post" action="/settings/tokens" class="form">
+          <div class="notice">
+            <Icon name="lock" size={20} />
+            <div>
+              A token is a password that never expires on its own. Prefer{" "}
+              <code class="mono">gh auth login</code>, which uses the device flow instead.
+            </div>
+          </div>
+          <label class="field">
+            <span class="field__label">Label</span>
+            <input class="input" name="label" placeholder="Laptop" />
+            <span class="field__hint">Something you will recognise in six months.</span>
+          </label>
+          <label class="field">
+            <span class="field__label">Expiry</span>
+            <input
+              class="input input--narrow num"
+              name="days"
+              type="number"
+              min="1"
+              max="365"
+              value="30"
+            />
+            <span class="field__hint">Days from today.</span>
+          </label>
+          <div class="form__actions">
+            <button class="btn btn--primary" type="submit">
+              Create token
+            </button>
+          </div>
+        </form>
+      </SettingsCard>
 
-      <h2>Revoke a token</h2>
-      <form method="post" action="/settings/tokens/revoke" class="stack">
-        <label>
-          Token
-          <input name="token" placeholder="k1.…" required />
-        </label>
-        <button class="btn" type="submit">
-          Revoke
-        </button>
-      </form>
+      <SettingsCard title="Revoke a token">
+        <form method="post" action="/settings/tokens/revoke" class="form">
+          <label class="field">
+            <span class="field__label">Token</span>
+            <input class="input mono" name="token" placeholder="k1.…" required />
+            <span class="field__hint">
+              Revoking is immediate: the next request with this token is refused.
+            </span>
+          </label>
+          <div class="form__actions">
+            <button class="btn" type="submit">
+              Revoke
+            </button>
+          </div>
+        </form>
+      </SettingsCard>
     </SettingsLayout>
   );
 }
@@ -6289,18 +6380,16 @@ export function NotificationSettingsPage(props: {
     >
       {props.saved ? <StatusMessage>Notification settings saved.</StatusMessage> : null}
 
-      <section class="settings-section">
-        <h2>In-app</h2>
+      <SettingsCard title="In-app">
         <p class="muted">
           Notifications always appear in <a href="/notifications">your list</a>. There is
           nothing to configure.
         </p>
-      </section>
+      </SettingsCard>
 
-      <section class="settings-section">
-        <h2>Email</h2>
+      <SettingsCard title="Email">
         {props.available ? (
-          <form method="post" action="/settings/notifications" class="stack">
+          <form method="post" action="/settings/notifications" class="form">
             <p class="muted">
               {props.address
                 ? `Messages go to ${props.address}.`
@@ -6310,8 +6399,8 @@ export function NotificationSettingsPage(props: {
               <input type="checkbox" name="email" value="1" checked={props.email} />
               <span>Email me about the events below</span>
             </label>
-            <fieldset class="choice-group">
-              <legend>Email me when</legend>
+            <fieldset class="field field--group">
+              <legend class="field__label">Email me when</legend>
               {NOTIFICATION_REASONS.map((reason) => (
                 <label class="check-row">
                   <input
@@ -6321,15 +6410,16 @@ export function NotificationSettingsPage(props: {
                     checked={props.events[reason.key] !== false}
                   />
                   <span>
-                    <strong>{reason.label}</strong>
-                    <span class="muted">{reason.detail}</span>
+                    <b>{reason.label}</b> — {reason.detail}
                   </span>
                 </label>
               ))}
             </fieldset>
-            <button class="btn btn--primary" type="submit">
-              Save notification settings
-            </button>
+            <div class="form__actions">
+              <button class="btn btn--primary" type="submit">
+                Save notification settings
+              </button>
+            </div>
           </form>
         ) : (
           <p class="muted">
@@ -6337,7 +6427,7 @@ export function NotificationSettingsPage(props: {
             notifications still work.
           </p>
         )}
-      </section>
+      </SettingsCard>
     </SettingsLayout>
   );
 }
