@@ -2984,7 +2984,7 @@ export function createWeb(deps: WebDeps): Hono {
           ];
 
     const filter = (
-      <form class="search dashboard-search" role="search" method="get" action={`/${kind}`}>
+      <form class="search search--page dashboard-search" role="search" method="get" action={`/${kind}`}>
         <input
           type="search"
           name="q"

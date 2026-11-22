@@ -8056,15 +8056,15 @@ export function DashboardPage(props: {
         actions={props.filter}
       />
 
-      <nav class="tabs" aria-label="Views">
+      <nav class="subtabs" aria-label="Views">
         {props.tabs.map((tab) => (
           <a
-            class="tab"
+            class="subtab"
             href={href(tab.id, props.state)}
             aria-current={tab.id === props.active ? "page" : undefined}
           >
             {tab.label}
-            <span class="tab__count">{tab.count}</span>
+            <span class="pill pill--plain num">{tab.count}</span>
           </a>
         ))}
       </nav>
