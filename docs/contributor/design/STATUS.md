@@ -40,11 +40,11 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Repository overview                                            | Yes             | **Implemented**: page head, commit card, tree list, README card, facts rail          |
 | Home / repository list                                         | Yes             | **Implemented**: page head, then one card of rows                                     |
 | Issues / pulls, page view                                      | Yes             | **Implemented**: filter desk, segmented state switch, one card of rows               |
-| Profile                                                        | Yes             | **Partially**: two-column structure landed, the rest is old                          |
-| Settings                                                       | Yes             | **Partially**: the rail is the framework's; the forms are next                       |
-| Admin console                                                  | Yes             | **Not yet**                                                                          |
-| Issue / pull detail pages                                      | Yes             | **Not yet**                                                                          |
-| Search, notifications, groups, teams, releases, runs, webhooks | Yes             | **Not yet**                                                                          |
+| Issue / pull detail pages                                      | Yes             | **Implemented**: record column with a timeline, facts rail, cards for files and diff |
+| Settings                                                       | Yes             | **Implemented**: rail, ruled page head, cards; fields and buttons are the framework's |
+| Profile                                                        | Yes             | **Implemented**: one column of cards, preview above the fields it previews           |
+| Admin console                                                  | Yes             | **Implemented**: the framework's `.stats` strip, tables and cards                    |
+| Search, notifications, groups, teams, releases, runs, webhooks | Yes             | **Partially**: page heads, cards, buttons and tables are the framework's; a few lists are still rows of the old shape |
 | Sign-in                                                        | Closed surface  | **Implemented**; the approved original                                               |
 
 So: the _system_ is in the app — colour, type, spacing, square geometry, black header,
