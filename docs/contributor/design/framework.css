@@ -2762,6 +2762,12 @@ svg {
   .console--thread {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
+  /* The base console drops the pane here to give the list the whole width. In this layout
+     the pane is the point, so it stays: the rail is what steps aside. Without this the
+     console drew two columns and filled one, from 1180 down to 900. */
+  .console--thread .console-side {
+    display: block;
+  }
   .console--thread .console-rail {
     display: none;
   }
