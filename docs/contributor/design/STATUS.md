@@ -26,7 +26,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 5. White ground in light, `#0B0E12` in dark; the masthead is black in both.
 6. Square geometry; 4px radius on fields only; pills for badges.
 7. Superformula avatars: one generator, five families, one or two carves.
-8. One icon library: Lucide on a 24px grid, with product words as aliases.
+8. Lucide is the interface's one icon library (24px grid, product words as aliases); file and folder types are Material Icon Theme, coloured by the theme.
 9. Destructive actions: a quiet, named row action and a solid red confirmation. Red never
    fills a row.
 10. State colours are saturated: strong green, red, purple and orange, never a grey tint.
@@ -40,7 +40,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Masthead (two rows, context, search, tools)                 | Yes             | **Implemented**: the repository pill beside the logo, and the place's own tabs in the second row                 |
 | Section menu                                                | Yes             | **Implemented** where there is no narrower context (home, issues, pulls, groups, settings, admin)                |
 | Generated avatars                                           | Yes             | **Implemented**; five-family superformula, deterministic, two-colour and bound tests                             |
-| Icons (one Lucide library)                                  | Yes             | **Implemented**: `src/web/icons.tsx` mirrors `icons.js`; 54 names on the 24px grid, 2px stroke                   |
+| Icons (Lucide + Material file types)                        | Yes             | **Implemented**: `src/web/icons.tsx` mirrors `icons.js`; `src/web/file-icons.ts` mirrors `file-icons.js`        |
 | Command palette                                             | Yes             | **Implemented**; `Ctrl/⌘ K`, `/`, local filter                                                                   |
 | Issues, console view                                        | Yes             | **Implemented**: `.console-rail`, `.crow`, `.con__sect`; both state counts, title count, ten rows then `Load more` |
 | Pull requests, console view                                 | Yes             | **Implemented**: `console--wide`, `.con__sect`, both state counts, title count and the same `Load more` footer   |
@@ -79,9 +79,10 @@ that has drifted.
 
 ## Gaps that matter most
 
-1. **Icons** — the product's TypeScript mirror (`src/web/icons.tsx`) is generated from
-   `icons.js`, so its 54 names now draw the library's glyphs. The remaining drift is any
-   glyph still drawn inline in a page instead of going through `Icon`.
+1. **Icons** — the product's TypeScript mirrors (`src/web/icons.tsx` for Lucide and
+   `src/web/file-icons.ts` for file types) are held to the design libraries by test, so a
+   missing or redrawn glyph fails the suite. The remaining drift is any glyph still drawn
+   inline in a page instead of going through `Icon`, `FileIcon` or `FolderIcon`.
 2. **Visual QA** — every surface now has the framework's shape, but the final pass is a
    visit to each page against its mock in both themes. A mismatch found there is a product
    bug unless it needs a new component; a new component lands in the framework first, with

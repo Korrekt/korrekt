@@ -6,6 +6,7 @@
     <title>src · console view — Korrekt</title>
     <link rel="stylesheet" href="../framework.css" />
     <script src="../icons.js"></script>
+    <script src="../file-icons.js"></script>
     <script src="../framework.js"></script>
   </head>
   <body data-ctx="repo" data-active="code">
@@ -35,37 +36,43 @@
         <div class="rail-section">
           <p class="rail-title">Tree</p>
           <a class="rail-link" href="#"
-            ><span data-icon="folder" data-icon-size="15"></span>.github</a
+            ><span data-file-icon="folder-github" data-file-icon-size="15"></span>.github</a
           >
           <a class="rail-link" href="#"
-            ><span data-icon="folder" data-icon-size="15"></span>proto</a
+            ><span data-file-icon="folder-base" data-file-icon-size="15"></span>proto</a
           >
           <a class="rail-link" href="#" aria-current="page"
-            ><span data-icon="folder" data-icon-size="15"></span>src</a
+            ><span data-file-icon="folder-src" data-file-icon-size="15"></span>src</a
           >
           <a class="rail-link" href="#" style="padding-left: calc(var(--s3) + 14px)"
-            ><span data-icon="folder" data-icon-size="15"></span>enroute</a
+            ><span data-file-icon="folder-base" data-file-icon-size="15"></span>enroute</a
           >
           <a class="rail-link" href="#" style="padding-left: calc(var(--s3) + 28px)"
-            ><span data-icon="folder" data-icon-size="15"></span>hooks</a
+            ><span data-file-icon="folder-base" data-file-icon-size="15"></span>hooks</a
+          >
+          <a class="rail-link" href="#" style="padding-left: calc(var(--s3) + 42px)"
+            ><span data-file-icon="typescript" data-file-icon-size="15"></span>verify.ts</a
+          >
+          <a class="rail-link" href="#" style="padding-left: calc(var(--s3) + 42px)"
+            ><span data-file-icon="typescript" data-file-icon-size="15"></span>reasons.ts</a
           >
           <a class="rail-link" href="#" style="padding-left: calc(var(--s3) + 28px)"
-            ><span data-icon="folder" data-icon-size="15"></span>api</a
+            ><span data-file-icon="folder-api" data-file-icon-size="15"></span>api</a
           >
           <a class="rail-link" href="#" style="padding-left: calc(var(--s3) + 28px)"
-            ><span data-icon="folder" data-icon-size="15"></span>grpc</a
+            ><span data-file-icon="folder-base" data-file-icon-size="15"></span>grpc</a
           >
           <a class="rail-link" href="#" style="padding-left: calc(var(--s3) + 14px)"
-            ><span data-icon="file" data-icon-size="15"></span>store</a
+            ><span data-file-icon="folder-base" data-file-icon-size="15"></span>store</a
           >
           <a class="rail-link" href="#"
-            ><span data-icon="folder" data-icon-size="15"></span>tests</a
+            ><span data-file-icon="folder-test" data-file-icon-size="15"></span>tests</a
           >
           <a class="rail-link" href="#"
-            ><span data-icon="file" data-icon-size="15"></span>compose.yaml</a
+            ><span data-file-icon="docker" data-file-icon-size="15"></span>compose.yaml</a
           >
           <a class="rail-link" href="#"
-            ><span data-icon="file" data-icon-size="15"></span>README.md</a
+            ><span data-file-icon="readme" data-file-icon-size="15"></span>README.md</a
           >
         </div>
         <div class="rail-section">
@@ -104,93 +111,57 @@
 
         <div class="console-list">
           <a class="crow crow--file" href="#">
-            <span data-icon="folder" data-icon-size="16"></span>
+            <span data-file-icon="folder-base" data-file-icon-size="16"></span>
             <span class="crow-title">..</span>
             <span class="crow-meta">Parent directory</span>
           </a>
           <a class="crow crow--file" href="#">
-            <span data-icon="folder" data-icon-size="16"></span>
+            <span data-file-icon="folder-base" data-file-icon-size="16"></span>
             <span class="crow-title">enroute/</span>
             <span class="crow-meta">Directory</span>
           </a>
           <a class="crow crow--file" href="#">
-            <span
-              data-icon="file-code"
-              data-icon-size="16"
-              style="color: #3178c6"
-            ></span>
+            <span data-file-icon="typescript" data-file-icon-size="16"></span>
             <span class="crow-title">hooks.ts</span>
             <span class="crow-meta">File</span>
           </a>
           <a class="crow crow--file" href="#">
-            <span
-              data-icon="file-code"
-              data-icon-size="16"
-              style="color: #3178c6"
-            ></span>
+            <span data-file-icon="typescript" data-file-icon-size="16"></span>
             <span class="crow-title">main.ts</span>
             <span class="crow-meta">File</span>
           </a>
           <a class="crow crow--file" href="#">
-            <span
-              data-icon="file-code"
-              data-icon-size="16"
-              style="color: #3178c6"
-            ></span>
+            <span data-file-icon="typescript" data-file-icon-size="16"></span>
             <span class="crow-title">metrics.ts</span>
             <span class="crow-meta">File</span>
           </a>
           <a class="crow crow--file" href="#">
-            <span
-              data-icon="file-code"
-              data-icon-size="16"
-              style="color: #3178c6"
-            ></span>
+            <span data-file-icon="typescript" data-file-icon-size="16"></span>
             <span class="crow-title">protocol.ts</span>
             <span class="crow-meta">File</span>
           </a>
           <a class="crow crow--file" href="#">
-            <span
-              data-icon="file-code"
-              data-icon-size="16"
-              style="color: #3178c6"
-            ></span>
+            <span data-file-icon="typescript" data-file-icon-size="16"></span>
             <span class="crow-title">server.ts</span>
             <span class="crow-meta">File</span>
           </a>
           <a class="crow crow--file" href="#">
-            <span
-              data-icon="file-code"
-              data-icon-size="16"
-              style="color: #3178c6"
-            ></span>
+            <span data-file-icon="typescript" data-file-icon-size="16"></span>
             <span class="crow-title">signature.ts</span>
             <span class="crow-meta">File</span>
           </a>
           <a class="crow crow--file" href="#">
-            <span
-              data-icon="file-code"
-              data-icon-size="16"
-              style="color: #3178c6"
-            ></span>
+            <span data-file-icon="typescript" data-file-icon-size="16"></span>
             <span class="crow-title">storage.ts</span>
             <span class="crow-meta">File</span>
           </a>
           <a class="crow crow--file" href="#">
-            <span
-              data-icon="file-code"
-              data-icon-size="16"
-              style="color: #3178c6"
-            ></span>
+            <span data-file-icon="typescript" data-file-icon-size="16"></span>
             <span class="crow-title">types.ts</span>
             <span class="crow-meta">File</span>
           </a>
           <a class="crow crow--file" href="#">
-            <span
-              data-icon="file-code"
-              data-icon-size="16"
-              style="color: #3178c6"
-            ></span>
+            <span data-file-icon="typescript" data-file-icon-size="16"></span>
             <span class="crow-title">util.ts</span>
             <span class="crow-meta">File</span>
           </a>

@@ -6,9 +6,15 @@
     <title>Icons — Korrekt design framework</title>
     <link rel="stylesheet" href="../framework.css" />
     <script src="../icons.js"></script>
+    <script src="../file-icons.js"></script>
     <script src="../framework.js"></script>
     <style>
       /* Documentation chrome only. Product pages never set layout outside the framework. */
+      /* `hidden` is the filter's only state; the cell grid would otherwise out-rank the
+         user agent's rule and the catalogue would never narrow. */
+      [hidden] {
+        display: none !important;
+      }
       .spec {
         padding: var(--s5) var(--gutter) var(--s8);
         max-width: 1360px;
@@ -110,13 +116,17 @@
     <main class="spec">
       <h1>Icons</h1>
       <p class="spec-lede">
-        One library, not forty drawings. Every glyph is a Lucide icon on the
+        Two sets, each with one job. The interface's own glyphs are Lucide on the
         24&nbsp;px grid with a 2&nbsp;px stroke, round joins and
-        <span class="mono">currentColor</span>. Product words such as
+        <span class="mono">currentColor</span>; product words such as
         <span class="mono">open</span> and <span class="mono">pull</span> are
         aliases of a library icon, so the same concept cannot acquire a second
-        silhouette. The library is ISC licensed; the notice ships in
-        <a href="../LUCIDE-LICENSE.txt">LUCIDE-LICENSE.txt</a>.
+        silhouette. File and folder types are Material Icon Theme, coloured by the
+        theme, because a language's identity is not a stroke. The notices ship in
+        <a href="../LUCIDE-LICENSE.txt">LUCIDE-LICENSE.txt</a> and
+        <a href="../MATERIAL-ICON-THEME-LICENSE.txt"
+          >MATERIAL-ICON-THEME-LICENSE.txt</a
+        >.
       </p>
 
       <label class="icon-search">
@@ -138,6 +148,13 @@
       <div class="alias-row" id="aliases"></div>
 
       <div id="groups"></div>
+
+      <h2>File and folder types</h2>
+      <p class="spec-lede">
+        Chosen by name first, then by extension. The colour belongs to the
+        drawing: a page sizes and aligns these icons and never recolours them.
+      </p>
+      <div id="file-groups"></div>
     </main>
 
     <footer class="foot">
@@ -198,6 +215,30 @@
           groups.appendChild(section);
           return section;
         });
+
+        var files = window.KorrektFileIcons;
+        var fileGroups = document.getElementById("file-groups");
+        var fileSection = document.createElement("section");
+        fileSection.setAttribute("data-group", "file types");
+        fileSection.innerHTML =
+          '<div class="icons-grid">' +
+          files.names
+            .map(function (name) {
+              return (
+                '<div class="icon-cell" data-name="' +
+                name +
+                '">' +
+                files.svg(name, 24) +
+                "<b>" +
+                name +
+                "</b>" +
+                "<span>File type</span></div>"
+              );
+            })
+            .join("") +
+          "</div>";
+        fileGroups.appendChild(fileSection);
+        sections.push(fileSection);
 
         filter.addEventListener("input", function () {
           var q = filter.value.trim().toLowerCase();

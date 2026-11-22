@@ -399,6 +399,16 @@
         Number(nodes[i].getAttribute("data-icon-size")) || 18,
       );
     }
+    // File and folder types are a second library on purpose: their colours name the
+    // language, which a single-stroke glyph cannot do (file-icons.js).
+    var files = (root || document).querySelectorAll("[data-file-icon]");
+    if (!window.KorrektFileIcons) return;
+    for (var j = 0; j < files.length; j++) {
+      files[j].innerHTML = window.KorrektFileIcons.svg(
+        files[j].getAttribute("data-file-icon"),
+        Number(files[j].getAttribute("data-file-icon-size")) || 18,
+      );
+    }
   }
 
   function mount() {

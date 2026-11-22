@@ -1,7 +1,7 @@
 import type { Child } from "hono/jsx";
 
 import { renderMarkdown } from "../lib/markdown";
-import { FileIcon } from "./file-icon";
+import { FileIcon, FolderIcon } from "./file-icon";
 import { Icon, type IconName } from "./icons";
 import { MarkdownEditor } from "./markdown-editor";
 
@@ -2715,7 +2715,7 @@ export function RepoPage(props: {
                       class={entry.type === "dir" ? "list__icon list__icon--dir" : "list__icon"}
                     >
                       {entry.type === "dir" ? (
-                        <Icon name="folder" size={19} />
+                        <FolderIcon name={entry.name} size={19} />
                       ) : (
                         <FileIcon name={entry.name} size={19} />
                       )}

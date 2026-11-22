@@ -467,7 +467,8 @@ describe("repository routes", () => {
     // A second h1 in the README made the content outrank the repository it sits in.
     expect(page.match(/<h1\b/g) ?? []).toHaveLength(1);
     // The tree names the file's kind; it is not a column of identical generic bytes.
-    expect(page).toContain("file-glyph file-tone--markdown");
+    expect(page).toContain('data-file-icon="readme"');
+    expect(page).toContain('data-file-icon="folder-src"');
     // The name is a crumb — owner / repository — as the framework's page head draws it
     // (0065), so the heading is the whole path and the repository is its leaf.
     expect(page).toMatch(/<h1 class="crumbs crumbs--lg">.*<span>widgets<\/span><\/h1>/);

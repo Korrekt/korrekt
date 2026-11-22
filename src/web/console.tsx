@@ -1,6 +1,6 @@
 import type { Child } from "hono/jsx";
 
-import { FileIcon } from "./file-icon";
+import { FileIcon, FolderIcon } from "./file-icon";
 import { highlightLines, languageFor } from "../lib/highlight";
 import { Icon, type IconName } from "./icons";
 import {
@@ -845,7 +845,7 @@ function TreeRail(props: {
           aria-current={entry.path === props.current ? "page" : undefined}
         >
           {entry.type === "dir" ? (
-            <Icon name="folder" size={15} />
+            <FolderIcon name={entry.name} size={15} />
           ) : (
             <FileIcon name={entry.name} size={15} />
           )}
@@ -1141,7 +1141,7 @@ export function DirectoryConsolePage(props: {
                 class="crow crow--file"
                 href={`${base}/tree/${props.ref}${parent ? `/${pathHref(parent)}` : ""}`}
               >
-                <Icon name="folder" size={16} />
+                <FolderIcon size={16} />
                 <span class="crow-title">..</span>
                 <span class="crow-meta">Parent directory</span>
               </a>
@@ -1149,7 +1149,7 @@ export function DirectoryConsolePage(props: {
             {props.entries.map((entry) => (
               <a class="crow crow--file" href={entryHref(base, props.ref, entry)}>
                 {entry.type === "dir" ? (
-                  <Icon name="folder" size={16} />
+                  <FolderIcon name={entry.name} size={16} />
                 ) : (
                   <FileIcon name={entry.name} size={16} />
                 )}

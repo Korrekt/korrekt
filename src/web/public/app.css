@@ -526,7 +526,6 @@ select { cursor: pointer; }
 .file-table td { padding: 0.75rem 1rem; border-bottom: 2px solid var(--border); }
 .file-table tr:last-child td { border-bottom: 0; }
 .file-table tr:hover td { background: var(--surface-2); }
-.file-icon { width: 2rem; color: var(--faint); }
 .file-size { width: 7rem; text-align: right; color: var(--muted); }
 /* The repository landing page is a repository: a ref selector, the head commit, the tree,
    then the README. The bar and the strip are one ruled band, not two cards. */
