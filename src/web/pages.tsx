@@ -1574,17 +1574,6 @@ export function RepoHeader(props: {
 
   return (
     <div class="repo-header">
-      {props.showHeading === false ? null : (
-        <div class="page__head">
-          <h1 class="crumbs crumbs--lg">
-            <a href={`/${props.repo.full_name.split("/")[0]}`}>
-              {props.repo.full_name.split("/")[0]}
-            </a>
-            <span class="crumbs__sep">/</span>
-            <span>{props.repo.name}</span>
-          </h1>
-        </div>
-      )}
       <nav class="tabs" aria-label="Repository">
         {tab("code", base, "Code", "code")}
         {tab("issues", `${base}/issues`, "Issues", "issue")}
@@ -2802,7 +2791,7 @@ export function ComparePage(props: {
 
       {props.commits.length > 0 ? (
         <>
-          <h2>Commits</h2>
+          <h2 class="facts__title">Commits</h2>
           <ul class="commit-list">
             {props.commits.map((commit) => (
               <li>
@@ -3187,57 +3176,103 @@ export function IssuePage(props: {
   return (
     <>
       <RepoHeader repo={props.repo} active="issues" />
-      <div class="issue-heading">
-        <h1>
-          {props.issue.title} <span class="muted">#{props.issue.number}</span>
-        </h1>
-        <div class="issue-heading-actions">
-          <span class={open ? "state-pill open" : "state-pill closed"}>
-            {open ? "Open" : "Closed"}
-          </span>
+      <div class="page__head">
+        <div>
+          <h1 class="crumbs crumbs--lg">
+            <a href={`/${props.repo.full_name}`}>{props.repo.full_name}</a>
+            <span class="crumbs__sep">/</span>
+            <span>#{props.issue.number}</span>
+          </h1>
+          <p class="lede row-gap">{props.issue.title}</p>
+          <div class="cluster row-gap">
+            <span class={open ? "state state--open" : "state state--shut"}>
+              <span class="dot"></span>
+              {open ? "Open" : "Closed"}
+            </span>
+            <span class="muted small">
+              {props.issue.user?.login ?? "unknown"} opened{" "}
+              <RelativeTime value={props.issue.created_at} />
+            </span>
+          </div>
+        </div>
+        <div class="cluster">
           {props.viewer ? (
-            <a class="button" href={`${base}/issues/${props.issue.number}/edit`}>
+            <a class="btn" href={`${base}/issues/${props.issue.number}/edit`}>
               Edit
             </a>
+          ) : null}
+          {props.viewer ? (
+            <form method="post" action={`${base}/issues/${props.issue.number}/state`}>
+              <input type="hidden" name="state" value={open ? "closed" : "open"} />
+              <button class="btn" type="submit">
+                {open ? "Close issue" : "Reopen issue"}
+              </button>
+            </form>
           ) : null}
         </div>
       </div>
 
-      <div class="issue-layout">
-        <div class="issue-main">
-          <article class="comment">
-            <header>
-              <Avatar login={props.issue.user?.login ?? "unknown"} />
-              <strong>{props.issue.user?.login ?? "unknown"}</strong>
-              <span class="muted">opened <RelativeTime value={props.issue.created_at} /></span>
-            </header>
-            <Markdown source={props.issue.body || "_No description provided._"} />
-          </article>
-
-          {props.comments.map((comment) => (
-            <article class="comment">
-              <header>
-                <Avatar login={comment.user?.login ?? "unknown"} />
-                <strong>{comment.user?.login ?? "unknown"}</strong>
-                <span class="muted">commented <RelativeTime value={comment.created_at} /></span>
-              </header>
-              <Markdown source={comment.body} />
+      <div class="desk desk--two">
+        <div class="desk__main">
+          <div class="timeline">
+            <article class="timeline__item">
+              <Avatar login={props.issue.user?.login ?? "unknown"} size={32} />
+              <div class="timeline__body">
+                <div class="timeline__head">
+                  <b>{props.issue.user?.login ?? "unknown"}</b>
+                  opened <RelativeTime value={props.issue.created_at} />
+                </div>
+                <div class="timeline__text prose">
+                  <Markdown source={props.issue.body || "_No description provided._"} />
+                </div>
+              </div>
             </article>
-          ))}
+
+            {props.comments.map((comment) => (
+              <article class="timeline__item">
+                <Avatar login={comment.user?.login ?? "unknown"} size={32} />
+                <div class="timeline__body">
+                  <div class="timeline__head">
+                    <b>{comment.user?.login ?? "unknown"}</b>
+                    commented <RelativeTime value={comment.created_at} />
+                  </div>
+                  <div class="timeline__text prose">
+                    <Markdown source={comment.body} />
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
 
           {props.viewer ? (
-            <form class="comment-form" method="post" action={`${base}/issues/${props.issue.number}/comments`}>
-              <h2>Add a comment</h2>
-              <textarea
-                name="body"
-                rows={6}
-                required
-                placeholder="Leave a comment"
-                aria-label="Comment"
-              />
-              <button class="button primary" type="submit">
-                Comment
-              </button>
+            <form
+              class="form card"
+              method="post"
+              action={`${base}/issues/${props.issue.number}/comments`}
+            >
+              <div class="card__head">
+                <span class="card__title">Add a comment</span>
+              </div>
+              <div class="card__body">
+                <div class="field">
+                  <label class="field__label" for="issue-comment">
+                    Comment
+                  </label>
+                  <textarea
+                    class="input"
+                    id="issue-comment"
+                    name="body"
+                    rows={6}
+                    required
+                    placeholder="Leave a comment"
+                  />
+                </div>
+                <div class="form__actions row-gap">
+                  <button class="btn btn--primary" type="submit">
+                    Comment
+                  </button>
+                </div>
+              </div>
             </form>
           ) : (
             <p class="muted">
@@ -3246,58 +3281,61 @@ export function IssuePage(props: {
           )}
         </div>
 
-        <aside class="issue-sidebar">
-          <h2>Labels</h2>
-          <div class="issue-labels">
-            {props.issue.labels.map((label) => (
-              <span class="label-chip" style={`--label:#${label.color}`}>
-                {label.name}
-              </span>
-            ))}
+        <aside class="desk__facts facts">
+          <div class="facts__block">
+            <h2 class="facts__title">Labels</h2>
+            {props.issue.labels.length === 0 ? (
+              <p class="small muted">None yet.</p>
+            ) : (
+              <div class="cluster row-gap">
+                {props.issue.labels.map((label) => (
+                  <span class="lbl" style={`background: #${label.color}22; color: #${label.color}`}>
+                    {label.name}
+                  </span>
+                ))}
+              </div>
+            )}
+            {props.viewer ? (
+              <form method="post" action={`${base}/issues/${props.issue.number}/labels`} class="stack row-gap">
+                <label class="visually-hidden" for="issue-labels">
+                  Labels to add
+                </label>
+                <input class="input" id="issue-labels" name="labels" placeholder="bug, ui" />
+                <button class="btn btn--sm" type="submit">
+                  Add labels
+                </button>
+              </form>
+            ) : null}
           </div>
-          {props.viewer ? (
-            <form method="post" action={`${base}/issues/${props.issue.number}/labels`} class="stack compact">
-              <input name="labels" placeholder="bug, ui" aria-label="Labels to add" />
-              <button class="button" type="submit">
-                Add labels
-              </button>
-            </form>
-          ) : null}
 
-          <h2>Reporter</h2>
-          <p>
-            <a href={`/users/${props.issue.user?.login ?? "unknown"}`}>
+          <div class="facts__block">
+            <h2 class="facts__title">Reporter</h2>
+            <a class="facts__link" href={`/users/${props.issue.user?.login ?? "unknown"}`}>
               {props.issue.user?.login ?? "unknown"}
             </a>
-          </p>
+          </div>
 
-          <h2>Assignees</h2>
-          {props.issue.assignees.length === 0 ? (
-            <p class="muted">No one assigned.</p>
-          ) : (
-            <ul class="plain">
-              {props.issue.assignees.map((assignee) => (
-                <li>
-                  <Avatar login={assignee.login} /> {assignee.login}
-                </li>
-              ))}
-            </ul>
-          )}
+          <div class="facts__block">
+            <h2 class="facts__title">Assignees</h2>
+            {props.issue.assignees.length === 0 ? (
+              <p class="small muted">No one assigned.</p>
+            ) : (
+              <ul class="stack stack--tight">
+                {props.issue.assignees.map((assignee) => (
+                  <li class="cluster">
+                    <Avatar login={assignee.login} size={20} />
+                    {assignee.login}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
           {props.issue.milestone ? (
-            <>
-              <h2>Milestone</h2>
-              <p>{props.issue.milestone.title}</p>
-            </>
-          ) : null}
-
-          {props.viewer ? (
-            <form method="post" action={`${base}/issues/${props.issue.number}/state`}>
-              <input type="hidden" name="state" value={open ? "closed" : "open"} />
-              <button class="button" type="submit">
-                {open ? "Close issue" : "Reopen issue"}
-              </button>
-            </form>
+            <div class="facts__block">
+              <h2 class="facts__title">Milestone</h2>
+              <p class="small">{props.issue.milestone.title}</p>
+            </div>
           ) : null}
         </aside>
       </div>
@@ -4004,18 +4042,43 @@ export function PullPage(props: {
   return (
     <>
       <RepoHeader repo={props.repo} active="pulls" />
-      <div class="issue-heading">
-        <h1>
-          {props.pull.title} <span class="muted">#{props.pull.number}</span>
-        </h1>
-        {props.pull.draft ? <span class="pill">Draft</span> : null}
-        <span class={merged ? "state-pill merged" : open ? "state-pill open" : "state-pill closed"}>
-          {merged ? "Merged" : open ? "Open" : "Closed"}
-        </span>
+      <div class="page__head">
+        <div>
+          <h1 class="crumbs crumbs--lg">
+            <a href={`/${props.repo.full_name}`}>{props.repo.full_name}</a>
+            <span class="crumbs__sep">/</span>
+            <span>#{props.pull.number}</span>
+          </h1>
+          <p class="lede row-gap">{props.pull.title}</p>
+          <div class="cluster row-gap">
+            <span
+              class={
+                merged
+                  ? "state state--merged"
+                  : open
+                    ? "state state--open"
+                    : "state state--shut"
+              }
+            >
+              <span class="dot"></span>
+              {merged ? "Merged" : open ? "Open" : "Closed"}
+            </span>
+            {props.pull.draft ? <span class="pill">Draft</span> : null}
+            <span class="muted small">
+              {props.pull.user?.login ?? "unknown"} opened{" "}
+              <RelativeTime value={props.pull.created_at} />
+            </span>
+          </div>
+        </div>
+        <div class="cluster">
+          <a class="btn" href={`${base}/pull/${props.pull.number}/files`}>
+            Changed files
+          </a>
+        </div>
       </div>
-      <p class="muted">
-        {props.pull.user?.login ?? "unknown"} wants to merge{" "}
-        <code>{props.pull.head.label ?? props.pull.head.ref}</code> into{" "}
+
+      <p class="lede">
+        Merge <code>{props.pull.head.label ?? props.pull.head.ref}</code> into{" "}
         <code>{props.pull.base.ref}</code>
         {props.pull.head.repo && props.pull.head.repo.full_name !== props.repo.full_name ? (
           // A head in another repository is the fact a reviewer needs before anything else:
@@ -4026,82 +4089,130 @@ export function PullPage(props: {
         ) : null}
       </p>
 
-      <div class="issue-layout">
-        <div class="issue-main">
-          <article class="comment">
-            <header>
-              <Avatar login={props.pull.user?.login ?? "unknown"} />
-              <strong>{props.pull.user?.login ?? "unknown"}</strong>
-              <span class="muted">opened <RelativeTime value={props.pull.created_at} /></span>
-            </header>
-            <Markdown source={props.pull.body || "_No description provided._"} />
-          </article>
-
-          <div class="list-heading">
-            <h2>Changed files</h2>
-            <a class="button" href={`${base}/pull/${props.pull.number}/files`}>
-              View changed files
-            </a>
+      <div class="desk desk--two">
+        <div class="desk__main">
+          <div class="timeline">
+            <article class="timeline__item">
+              <Avatar login={props.pull.user?.login ?? "unknown"} size={32} />
+              <div class="timeline__body">
+                <div class="timeline__head">
+                  <b>{props.pull.user?.login ?? "unknown"}</b>
+                  opened <RelativeTime value={props.pull.created_at} />
+                </div>
+                <div class="timeline__text prose">
+                  <Markdown source={props.pull.body || "_No description provided._"} />
+                </div>
+              </div>
+            </article>
           </div>
-          <ul class="changed-files">
-            {props.files.map((file) => (
-              <li>
-                <span class={`status ${file.status}`}>{file.status}</span>
-                <code>{file.filename}</code>
-                <span class="muted">+{file.additions} −{file.deletions}</span>
-              </li>
-            ))}
-          </ul>
+
+          <section class="card">
+            <div class="card__head">
+              <span class="card__title">Changed files</span>
+              <div class="cluster">
+                <a class="btn btn--sm" href={`${base}/pull/${props.pull.number}/files`}>
+                  View changed files
+                </a>
+              </div>
+            </div>
+            <ul class="list">
+              {props.files.map((file) => (
+                <li class="list__row">
+                  <span class={"list__icon status-" + file.status}>
+                    <Icon name="file" size={19} />
+                  </span>
+                  <div class="list__main">
+                    <div class="list__title">
+                      <code>{file.filename}</code>
+                    </div>
+                  </div>
+                  <div class="list__end">
+                    <span class="muted">
+                      <span class="diff-add">+{file.additions}</span>{" "}
+                      <span class="diff-del">−{file.deletions}</span>
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
 
           {props.diff ? (
-            <>
-              <h2>Diff</h2>
-              <pre class="diff-view">{props.diff}</pre>
-            </>
+            <section class="card">
+              <div class="card__head">
+                <span class="card__title">Diff</span>
+              </div>
+              <div class="diff">
+                <pre class="diff-view">{props.diff}</pre>
+              </div>
+            </section>
           ) : null}
 
-          <h2>Reviews</h2>
-          {props.reviews.length === 0 ? (
-            <p class="muted">No reviews yet.</p>
-          ) : (
-            props.reviews.map((review) => (
-              <article class="comment">
-                <header>
-                  <Avatar login={review.user?.login ?? "unknown"} />
-                  <strong>{review.user?.login ?? "unknown"}</strong>
-                  <span class={`review-state ${review.state.toLowerCase()}`}>{review.state}</span>
-                  <span class="muted"><RelativeTime value={review.submitted_at} /></span>
-                </header>
-                {review.body ? <Markdown source={review.body} /> : null}
+          <div class="timeline">
+            {props.reviews.map((review) => (
+              <article class="timeline__item">
+                <Avatar login={review.user?.login ?? "unknown"} size={32} />
+                <div class="timeline__body">
+                  <div class="timeline__head">
+                    <b>{review.user?.login ?? "unknown"}</b>
+                    <span class={`state ${review.state === "APPROVED" ? "state--open" : review.state === "CHANGES_REQUESTED" ? "state--fail" : "state--shut"}`}>
+                      {review.state.toLowerCase()}
+                    </span>
+                    <RelativeTime value={review.submitted_at} />
+                  </div>
+                  {review.body ? (
+                    <div class="timeline__text prose">
+                      <Markdown source={review.body} />
+                    </div>
+                  ) : null}
+                </div>
               </article>
-            ))
-          )}
+            ))}
+          </div>
+          {props.reviews.length === 0 ? <p class="muted">No reviews yet.</p> : null}
 
           {props.comments.length > 0 ? (
-            <>
-              <h2>Review comments</h2>
+            <div class="timeline">
               {props.comments.map((comment) => (
-                <article class="comment">
-                  <header>
-                    <Avatar login={comment.user?.login ?? "unknown"} />
-                    <strong>{comment.user?.login ?? "unknown"}</strong>
-                    <code>{comment.path}{comment.line ? `:${comment.line}` : ""}</code>
-                  </header>
-                  <Markdown source={comment.body} />
+                <article class="timeline__item">
+                  <Avatar login={comment.user?.login ?? "unknown"} size={32} />
+                  <div class="timeline__body">
+                    <div class="timeline__head">
+                      <b>{comment.user?.login ?? "unknown"}</b>
+                      <code>{comment.path}{comment.line ? `:${comment.line}` : ""}</code>
+                      <RelativeTime value={comment.created_at} />
+                    </div>
+                    <div class="timeline__text prose">
+                      <Markdown source={comment.body} />
+                    </div>
+                  </div>
                 </article>
               ))}
-            </>
+            </div>
           ) : null}
 
           {props.viewer && open ? (
-            <form class="comment-form" method="post" action={`${base}/pull/${props.pull.number}/reviews`}>
-              <h2>Leave a review</h2>
-              <textarea
-                name="body"
-                rows={5}
-                placeholder="Explain your review"
-                aria-label="Review"
-              />
+            <form
+              class="form card"
+              method="post"
+              action={`${base}/pull/${props.pull.number}/reviews`}
+            >
+              <div class="card__head">
+                <span class="card__title">Leave a review</span>
+              </div>
+              <div class="card__body">
+              <div class="field">
+                <label class="field__label" for="review-body">
+                  Review
+                </label>
+                <textarea
+                  class="input"
+                  id="review-body"
+                  name="body"
+                  rows={5}
+                  placeholder="Explain your review"
+                />
+              </div>
               {capacities.length > 0 ? (
                 <>
                   {capacities.length > 1 ? (
@@ -4122,15 +4233,15 @@ export function PullPage(props: {
                   </p>
                 </>
               ) : null}
-              <div class="button-row">
-                <button class="button" name="event" value="COMMENT" type="submit">
+              <div class="form__actions row-gap">
+                <button class="btn" name="event" value="COMMENT" type="submit">
                   Comment
                 </button>
-                <button class="button primary" name="event" value="APPROVE" type="submit">
+                <button class="btn btn--primary" name="event" value="APPROVE" type="submit">
                   Approve
                 </button>
                 <button
-                  class="button danger"
+                  class="btn btn--danger"
                   name="event"
                   value="REQUEST_CHANGES"
                   type="submit"
@@ -4142,14 +4253,15 @@ export function PullPage(props: {
               {props.viewer === props.pull.user?.login ? (
                 <p class="muted">Your own approval counts like anyone else's.</p>
               ) : null}
+              </div>
             </form>
           ) : null}
         </div>
 
-        <aside class="issue-sidebar">
+        <aside class="desk__facts facts">
           {props.proposal ? (
             <section>
-              <h2>Proposal</h2>
+              <h2 class="facts__title">Proposal</h2>
               <ul class="plain reviewer-list">
                 <li>
                   <Avatar login={props.proposal.owner} />
@@ -4181,7 +4293,7 @@ export function PullPage(props: {
             </section>
           ) : null}
 
-          <h2>Reviewers</h2>
+          <h2 class="facts__title">Reviewers</h2>
           {(props.reviewers ?? []).length === 0 && (props.reviewerTeams ?? []).length === 0 ? (
             <p class="muted">No reviews requested yet.</p>
           ) : (
@@ -4230,7 +4342,7 @@ export function PullPage(props: {
 
           {checkRows.length > 0 ? (
             <>
-              <h2>Checks</h2>
+              <h2 class="facts__title">Checks</h2>
               <ul class="check-list">
                 {checkRows.map((row) => (
                   <li class={`check ${row.state}`}>
@@ -4258,7 +4370,7 @@ export function PullPage(props: {
             </>
           ) : null}
 
-          <h2>Merge</h2>
+          <h2 class="facts__title">Merge</h2>
           {merged ? (
             <p class="merged-box">
               Merged as <code>{props.pull.merge_commit_sha?.slice(0, 7)}</code>
@@ -4307,7 +4419,7 @@ export function PullPage(props: {
             <p class="muted"><a href="/login">Sign in</a> to merge.</p>
           )}
 
-          <h2>Commits</h2>
+          <h2 class="facts__title">Commits</h2>
           <p class="muted">{props.pull.head.sha.slice(0, 7)} → {props.pull.base.sha.slice(0, 7)}</p>
         </aside>
       </div>
