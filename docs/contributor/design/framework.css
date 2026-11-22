@@ -706,8 +706,12 @@ svg {
 .facts__head .facts__title {
   margin-bottom: 0;
 }
+/* The rule separates two blocks, so it gets the same air on both sides: the grid's gap
+   above it, and a padding of the same size below it. A border with no inset reads as an
+   underline of the heading beneath it rather than as a divider. */
 .facts__block + .facts__block {
   border-top: 1px solid var(--line);
+  padding-top: var(--s4);
 }
 .facts__link {
   font-size: 15px;
