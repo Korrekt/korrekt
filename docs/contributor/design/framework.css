@@ -2717,16 +2717,17 @@ svg {
 /* ---------- console thread: the record, its conversation and the reply in one pane ---------- */
 
 /*
- * Reading a record is what this pane is for, so it takes the width the list does not need.
- * The list keeps a range: a row is a title and a byline, and it clips rather than grows,
- * while a comment is prose and wants the measure. The rail narrows first, then goes.
+ * The list and the record are peers: one shows where you are, the other what you found.
+ * They split what the rail does not take, evenly — a capped list beside a pane that grew
+ * with the window made the row that was selected the narrowest thing on screen. The rail
+ * narrows first, then goes.
  */
 .console--thread {
-  grid-template-columns: 244px minmax(380px, 500px) minmax(0, 1fr);
+  grid-template-columns: 244px minmax(0, 1fr) minmax(0, 1fr);
 }
 @media (max-width: 1180px) {
   .console--thread {
-    grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
   .console--thread .console-rail {
     display: none;

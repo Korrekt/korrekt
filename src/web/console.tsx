@@ -51,7 +51,8 @@ export interface ConsoleShellProps {
   wide?: boolean;
   /**
    * The record pane is the place the record is read: its conversation, its reply, its
-   * facts. `console--thread` gives that pane the width the list does not need.
+   * facts. `console--thread` splits the width left by the rail evenly between the list and
+   * that pane, so neither is the narrow one.
    */
   thread?: boolean;
   side: Child;
