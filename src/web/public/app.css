@@ -2119,14 +2119,6 @@ input[type="number"] {
   max-width: 8rem;
 }
 
-/* Session list: the user agent is evidence under the row, not the row's title. */
-.session-agent {
-  margin-top: 0.25rem;
-  font-size: var(--fs-small);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
 /* Leaving the sign-in page: a quiet exit under the card, separated from the legal line
    so it reads as an action rather than a footnote. */
 .auth-exit {
