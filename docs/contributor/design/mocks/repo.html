@@ -71,9 +71,7 @@
                 ></span>
                 <div class="list__main">
                   <div class="list__title"><a href="#">.github</a></div>
-                  <div class="list__meta">chore: add the review checklist</div>
                 </div>
-                <div class="list__end">3 days ago</div>
               </li>
               <li class="list__row">
                 <span
@@ -83,9 +81,7 @@
                 ></span>
                 <div class="list__main">
                   <div class="list__title"><a href="#">src</a></div>
-                  <div class="list__meta">feat: hand-rolled HTTP/2 gRPC client</div>
                 </div>
-                <div class="list__end">yesterday</div>
               </li>
               <li class="list__row">
                 <span
@@ -95,33 +91,25 @@
                 ></span>
                 <div class="list__main">
                   <div class="list__title"><a href="#">tests</a></div>
-                  <div class="list__meta">test: verify against the published vector</div>
                 </div>
-                <div class="list__end">4 days ago</div>
               </li>
               <li class="list__row">
                 <span class="list__icon" data-file-icon="docker" data-file-icon-size="19"></span>
                 <div class="list__main">
                   <div class="list__title"><a href="#">compose.yaml</a></div>
-                  <div class="list__meta">chore: pin the image tag</div>
                 </div>
-                <div class="list__end">5 days ago</div>
               </li>
               <li class="list__row">
                 <span class="list__icon" data-file-icon="nodejs" data-file-icon-size="19"></span>
                 <div class="list__main">
                   <div class="list__title"><a href="#">package.json</a></div>
-                  <div class="list__meta">chore: drop the unused dependency</div>
                 </div>
-                <div class="list__end">6 days ago</div>
               </li>
               <li class="list__row">
                 <span class="list__icon" data-file-icon="readme" data-file-icon-size="19"></span>
                 <div class="list__main">
                   <div class="list__title"><a href="#">README.md</a></div>
-                  <div class="list__meta">docs: say what this repository is</div>
                 </div>
-                <div class="list__end">1 week ago</div>
               </li>
             </ul>
           </section>
@@ -196,26 +184,9 @@ git clone http://github.localhost/octocat/enroute-041.git</code></pre>
             </div>
           </div>
 
-          <div class="facts__block">
-            <h2 class="facts__title">Languages</h2>
-            <div class="bar">
-              <span style="width: 74%; background: var(--brand)"></span>
-              <span style="width: 18%; background: var(--warn)"></span>
-              <span style="width: 8%; background: var(--open)"></span>
-            </div>
-            <div class="cluster row-gap" style="gap: var(--s4)">
-              <span class="lang"
-                ><span class="lang__swatch" style="background: var(--brand)"></span>TypeScript
-                74%</span
-              >
-              <span class="lang"
-                ><span class="lang__swatch" style="background: var(--warn)"></span>Shell 18%</span
-              >
-              <span class="lang"
-                ><span class="lang__swatch" style="background: var(--open)"></span>Other 8%</span
-              >
-            </div>
-          </div>
+          <!-- No Languages block: a language mix needs a scan of the tree, and Korrekt does
+               not run one. The tree rows above carry the name only because ListCommits has
+               no path filter, so a per-file last commit cannot be read either. -->
         </aside>
       </div>
     </main>

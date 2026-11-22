@@ -10,6 +10,12 @@ layouts, the console view, the palette, menus, forms, tables, lists, cards, badg
 icons, timelines, diffs, code panes and the empty/error states. Every component is demonstrated with its states in `mocks/components.html`, and the
 icon library has its own catalogue at `mocks/icons.html`.
 
+Two components carry their colour, because it is state: a diff's line numbers use
+`--diff-gutter` (they sit on the add and delete washes, where `--faint` clears only 4.37:1
+and 4.06:1) and a `.bar`'s fill is `--open` — 4.95:1 against its track in light, 9.7:1 in
+dusk. Both are shown in `mocks/components.html`; `mocks/console-pull.html` shows the gutter
+on both washes.
+
 Deliberately not covered: email templates, print styles, native clients, and Markdown
 typography beyond what `components.html` shows — that last one lives in the product's
 `app.css` because it renders user content, not product chrome.
@@ -113,12 +119,30 @@ that has drifted.
      pulls consoles, including the issues console underneath the palette overlay: neither
      list has a search of its own, and issue search scans rather than indexes, so a tab that
      implies an instant filter promises a performance the product cannot keep.
-3. **Visual QA** — the final pass is a visit to each page against its mock in both themes.
+3. **Mocks corrected against the product, and one kept as a debt.** A whole-product audit
+   found three surface mocks drawing what Korrekt cannot answer.
+   - `repo.html` no longer prints a last-commit message and an age on every tree row —
+     `ListCommits` has no path filter, the same reason STATUS removed _Touching this file_ —
+     and its **Languages** block is gone: a language mix needs a scan the product does not
+     run. Topics stay, because they are stored and rendered.
+   - `profile.html` no longer draws **Pinned** or **contribution activity**. A pinned set is
+     a per-person preference and a contribution graph is an aggregate over every actor's
+     history; neither is state the product keeps. The person's fields (bio, location, site,
+     pronouns), the follow action and their open work stay.
+   - `settings.html` **keeps** its Active tokens table and its page-head **Create token**:
+     this one is owed product work, not mock drift. The page ships a create form and a
+     revoke-by-JTI form — no list, no scopes, no page-head action. A token is minted as a
+     signed claim with an expiry, and its creation is audited (`token.create`), so the table
+     is the shape those fields ask for — name, scopes, last used, expires, a per-row revoke
+     and the one primary in the head. It needs a registry the product does not keep yet;
+     until then the mock is the target, not a description of the page.
+4. **Visual QA** — the final pass is a visit to each page against its mock in both themes.
    A mismatch found there is a product bug unless it needs a new component; a new component
    lands in the framework first, with a mock. Verified so far in light and dusk: the
    palette (places, the page's own records group, filtering that hides an emptied group),
    the code pane with find (match wash, current-match rule, the `n of m` count), menus,
-   label chips, the upload zone and the binary/image blob notice.
+   label chips, the upload zone and the binary/image blob notice, the diff gutter on both
+   washes, and a milestone's progress bar.
 
 One thing is deliberately outside the framework and is not drift: the **sign-in**
 (`mocks/login.html` carries its own stylesheet — STATUS calls it a closed surface). The

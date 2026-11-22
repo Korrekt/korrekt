@@ -1035,6 +1035,46 @@
         </div>
       </div>
 
+      <div class="spec-grid">
+        <div class="spec-box">
+          <span class="spec-label">.bar</span>
+          <div
+            class="bar"
+            role="progressbar"
+            aria-valuenow="62"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <span style="width: 62%"></span>
+          </div>
+          <p>
+            10px on <span class="mono">surface-2</span>, filled with
+            <span class="mono">--open</span>: 4.95:1 against the track in light and 9.7:1 in dusk,
+            so the fill is visible without the number beside it. The width is the page's to set. A
+            composition bar — a language mix — sets each span's colour inline, because there the
+            colour names the slice rather than the state.
+          </p>
+        </div>
+
+        <div class="spec-box">
+          <span class="spec-label">.diffline</span>
+          <div class="diff">
+            <div class="diffline diffline--del">
+              <span>9</span><span></span><code>if (covered.size !== 4) return;</code>
+            </div>
+            <div class="diffline diffline--add">
+              <span></span><span>9</span><code>if (!isExact(covered)) return;</code>
+            </div>
+          </div>
+          <p>
+            Line numbers take <span class="mono">--diff-gutter</span>, not
+            <span class="mono">--faint</span>: the gutter sits on the add and delete washes rather
+            than on paper. 5.10:1 on the add wash and 4.74:1 on the delete wash in light, 6.07:1 and
+            6.81:1 in dusk.
+          </p>
+        </div>
+      </div>
+
       <h2>Structure</h2>
       <div class="spec-grid">
         <div class="spec-box" style="padding: 0">

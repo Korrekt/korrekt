@@ -296,9 +296,14 @@ select {
 .stack.compact {
   gap: 0.5rem;
 }
+/* Two fields side by side are two columns of one row, so their labels and controls share
+   a baseline. Without `start` each field stretches to the tallest, and the extra height is
+   shared out among its rows — a field with a hint therefore pushed its input down and the
+   one without a hint pushed it further. */
 .field-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  align-items: start;
   gap: 1rem;
 }
 
@@ -436,8 +441,19 @@ select {
   gap: 0.5rem;
 }
 
-.settings-body > section + section {
-  margin-top: 1.5rem;
+.settings-body {
+  max-width: 44rem;
+  /* One column gap, whichever the child is: two rules and a div used to open 24, 24, 0, 40
+     and 0px down the page. The gap belongs to the column, not to a selector that hopes the
+     next block is a `section` beside this one. */
+  display: grid;
+  gap: var(--s5);
+  align-content: start;
+}
+/* The column owns the gap, so a card beside a card does not also bring its own 24px and
+   open 48. */
+.settings-body > .card + .card {
+  margin-top: 0;
 }
 
 /* Repository header and body */
@@ -537,11 +553,33 @@ select {
   font-size: inherit;
   line-height: inherit;
 }
+/* `/terms` and `/security` are documents, not cards: the page's gutter is the only inset,
+   so the title and the body share one left edge. The element carries both classes, and
+   `.markdown-body` is declared later in this file, so the pair has to be named. */
+.markdown-body.prose-page {
+  padding: 0;
+}
 .markdown-body > :first-child {
   margin-top: 0;
 }
 .markdown-body > :last-child {
   margin-bottom: 0;
+}
+/* User Markdown is a document, so it keeps a document's rhythm. The framework's reset
+   removes the markers and the indent from `ul`/`ol` and zeroes the block margins, and
+   `.prose` restores them only for its own children — a comment body, a release note and
+   the editor's preview are `.markdown-body` without a `.prose` around them. Same values
+   as `.prose`, so the two never disagree. */
+.markdown-body > * + * {
+  margin-top: var(--s3);
+}
+.markdown-body ul,
+.markdown-body ol {
+  padding-left: 1.3em;
+  list-style: revert;
+}
+.markdown-body li + li {
+  margin-top: var(--s1);
 }
 .markdown-body p {
   max-width: 42em;
@@ -967,8 +1005,19 @@ select {
   color: var(--muted);
   font-size: 4.5rem;
 }
+/* A fragment is a preview of a match, not the file. It used to scroll inside a 12rem box,
+   which put a scrollbar in the row and cut the last sentence in half. It now ends on a
+   line boundary with an ellipsis: five wrapped lines, whatever the match length.
+   The clip edge is the content box, not the padding box — a clamp that stops sizing at
+   five lines still leaves the sixth line visible in the 8px of bottom padding. */
 .search-fragment {
-  max-height: 12rem;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: clip;
+  overflow-clip-margin: content-box;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
   margin: 0.5rem 0 0;
   padding: 0.5rem 0.75rem;
   border: 2px solid var(--border);
@@ -976,7 +1025,6 @@ select {
   color: var(--text);
   font-size: 0.875rem;
   line-height: 1.5;
-  overflow: auto;
 }
 
 /* Authentication */
@@ -1791,6 +1839,9 @@ select {
 }
 .inline-form {
   display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s3);
 }
 
 /* Checks on a pull request (D38) */
@@ -1966,9 +2017,6 @@ input[type="file"] {
 }
 .avatar-row form {
   margin: 0;
-}
-.settings-body {
-  max-width: 44rem;
 }
 /* A stretched primary button is a bar, not a button. */
 .stack > button {
@@ -2240,9 +2288,21 @@ main.page--console {
 
 /* ---------- adapters for markup the framework already has a shape for ---------- */
 
-/* A page that is one form reads at a column, not across a 4K window. */
-.form-page {
+/* A page that is one form reads at a column, not across a 4K window. `.form-page` says so
+   on the card; a creation form built as a bare card under the page head says it by holding
+   one `.form`. One measure, named once, so the next creation page cannot miss it. */
+.form-page,
+.page > .card:has(> .card__body > .form) {
   max-width: 44rem;
+}
+
+/* A creation form has one field width: the card's column. `.input--narrow` is for a field
+   dropped into a page head or a two-up row; inside a stacked creation form it made one
+   column alternate 288px and the card's full width. A settings form keeps the cap, because
+   a number of days is short on purpose. */
+.page > .card .form .input--narrow,
+.page > .card .form .select--narrow {
+  max-width: none;
 }
 
 /* A card's body is usually one list or one `.form`. When it is several blocks, the card

@@ -14,6 +14,10 @@
   --ink-2: #26303b;
   --muted: #475467;
   --faint: #667085;
+  /* A diff's line numbers sit on the add and delete washes, not on paper: --faint clears
+     4.5:1 on white (5.80) but only 4.37:1 on --open-wash and 4.06:1 on --fail-wash. The
+     gutter has its own ink so it clears the gate on all three grounds. */
+  --diff-gutter: #5d6674;
   --line: #e4e7ec;
   --line-strong: #7d8795;
 
@@ -97,6 +101,9 @@
   --ink-2: #d7dee8;
   --muted: #aab6c4;
   --faint: #8a97a6;
+  /* The gutter keeps --faint's reach here and gains a little: 6.07:1 on --open-wash and
+     6.81:1 on --fail-wash, against 5.17 and 5.80. */
+  --diff-gutter: #98a4b2;
   --line: #2c3644;
   --line-strong: #66788c;
   /* on a dark page the header needs to go further down, not up, to stay a separate bar */
@@ -1255,15 +1262,21 @@ svg {
   background: var(--line);
   border: 0;
 }
+/* A measure of completion against a track: milestones draw one today. The fill is the
+   open/healthy green, which is what "progress" means here, and it is a direct child so a
+   page that borrows `.bar` as a flex row (the menu catalogue does) keeps its own spans.
+   A composition bar — a language mix — sets each span's colour inline, because there the
+   colour identifies the slice rather than a state. */
 .bar {
   height: 10px;
   display: flex;
   overflow: hidden;
   background: var(--surface-2);
 }
-.bar span {
+.bar > span {
   display: block;
   height: 100%;
+  background: var(--open);
 }
 .lang {
   display: flex;
@@ -2904,7 +2917,7 @@ svg {
 .diffline > span:nth-child(2) {
   text-align: right;
   padding-right: var(--s2);
-  color: var(--faint);
+  color: var(--diff-gutter);
   user-select: none;
 }
 .diffline code {
