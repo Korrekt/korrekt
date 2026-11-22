@@ -241,9 +241,11 @@ button:disabled,
 .button.primary,
 button.primary {
   background: var(--primary);
-  border-color: var(--primary-line);
+  border: 0;
   color: var(--primary-ink);
   font-weight: 700;
+  /* keep the 1px that the removed border used */
+  padding-inline: calc(1rem + 1px);
 }
 .button.primary:hover,
 button.primary:hover { background: var(--primary-hover); }

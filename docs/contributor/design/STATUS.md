@@ -77,7 +77,8 @@ that has drifted.
 
 ## Gaps that matter most
 
-1. **Destructive rows** — the framework now has `.btn--danger`, and the decision is in
+1. **Destructive rows** — the framework now has `.btn--danger` and the confirmation surface
+   in [`mocks/confirm.html`](mocks/confirm.html); the decision is in
    [`mocks/danger.html`](mocks/danger.html). The product's seven call sites have dropped the
    class, so no row is red; the five destructive ones are still ordinary single-click
    buttons. Each needs a quiet, named action that opens the confirmation where the red

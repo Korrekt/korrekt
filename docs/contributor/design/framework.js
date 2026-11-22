@@ -13,18 +13,18 @@
 
   /* ---- avatar: the superformula study, provisional until one is chosen ---- */
   var PALETTES = [
-    ["#0b0f14", "#ffe629"],
-    ["#ffe629", "#0b0f14"],
-    ["#0b4dff", "#dbe7ff"],
-    ["#dbe7ff", "#0b4dff"],
-    ["#067a3a", "#c9f7d9"],
-    ["#c9f7d9", "#067a3a"],
-    ["#c81e1e", "#ffd9dd"],
-    ["#ffd9dd", "#c81e1e"],
-    ["#7c3aed", "#e9ddff"],
-    ["#e9ddff", "#7c3aed"],
-    ["#0369a1", "#c9edff"],
-    ["#c9edff", "#0369a1"],
+    ["#1c2026", "#e6e1d6"],
+    ["#e6e1d6", "#1c2026"],
+    ["#39424c", "#d8dde2"],
+    ["#d8dde2", "#39424c"],
+    ["#41453a", "#ddd8c9"],
+    ["#ddd8c9", "#41453a"],
+    ["#443a40", "#e3dadf"],
+    ["#e3dadf", "#443a40"],
+    ["#35464a", "#d5e0e0"],
+    ["#d5e0e0", "#35464a"],
+    ["#7a7468", "#f1ede4"],
+    ["#f1ede4", "#7a7468"],
   ];
   function seedOf(text) {
     var h = 0x811c9dc5;

@@ -104,12 +104,36 @@
         height: 12px;
         background: var(--brand);
       }
+      /* The docs chrome styles `.spec h2`, which would otherwise turn the component
+         title into an uppercase section eyebrow. */
+      .spec .confirm .confirm__title {
+        margin: 0;
+        padding: 0;
+        border: 0;
+        color: var(--ink);
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        text-transform: none;
+      }
       .do-dont {
         display: grid;
         gap: var(--s4);
         grid-template-columns: 1fr 1fr;
       }
       @media (max-width: 800px) {
+        /* The docs chrome styles `.spec h2`, which would otherwise turn the component
+         title into an uppercase section eyebrow. */
+        .spec .confirm .confirm__title {
+          margin: 0;
+          padding: 0;
+          border: 0;
+          color: var(--ink);
+          font-size: 22px;
+          font-weight: 700;
+          letter-spacing: -0.01em;
+          text-transform: none;
+        }
         .do-dont {
           grid-template-columns: 1fr;
         }
@@ -393,8 +417,9 @@
           <p>
             40px high, 32px for <span class="mono">--sm</span>. Square.
             <span class="mono">--primary</span> is the full-strength yellow with
-            ink text; there is one per view. <span class="mono">--danger</span>
-            is solid red and only for an action that destroys something.
+            ink text and no border; there is one per view.
+            <span class="mono">--danger</span> is solid red and only for an
+            action that destroys something.
           </p>
         </div>
 
@@ -623,7 +648,8 @@
           </div>
           <p>
             7×7 pixel field, two flat colours, seeded by the handle. Square.
-            Never a letter in a box.
+            Never a letter in a box; the palette is desaturated so an avatar
+            cannot read as a state badge.
           </p>
         </div>
       </div>
@@ -702,6 +728,34 @@
           </div>
         </div>
       </div>
+
+      <h2>Confirmation</h2>
+      <p class="spec-note">
+        A destructive action has one second step. The title names the object,
+        the consequence is red, the only filled action is the red button, and
+        the way back is quiet. The full page is at
+        <a href="confirm.html">confirm.html</a>.
+      </p>
+      <section class="confirm">
+        <div class="confirm__head">
+          <span class="pill pill--fail">Permanent</span>
+          <span class="muted small">Member since March · write access</span>
+        </div>
+        <div class="confirm__body">
+          <h2 class="confirm__title">Confirm removal from acme/write</h2>
+          <p class="confirm__consequence">
+            anner loses write access immediately. Their tokens for this group
+            stop working.
+          </p>
+          <div class="confirm__actions">
+            <button class="btn btn--danger" type="button">Remove anner</button>
+            <button class="btn btn--quiet" type="button">Keep anner</button>
+            <span class="confirm__note"
+              >Nothing is removed until you click.</span
+            >
+          </div>
+        </div>
+      </section>
 
       <h2>Console frame</h2>
       <p class="spec-note">

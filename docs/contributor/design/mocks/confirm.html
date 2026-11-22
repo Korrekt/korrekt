@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Remove anner — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="org" data-active="orgsettings">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="wrap page">
+      <div class="page__head page__head--rule">
+        <div>
+          <p
+            class="mono small"
+            style="
+              color: var(--muted);
+              letter-spacing: 0.07em;
+              text-transform: uppercase;
+            "
+          >
+            Group settings · acme/write
+          </p>
+          <h1 class="crumbs crumbs--lg row-gap">Remove anner</h1>
+          <p class="lede row-gap">
+            The row action names the person. This page states the consequence
+            and offers the one action that makes it true.
+          </p>
+        </div>
+        <div class="cluster">
+          <a class="btn btn--quiet" href="danger.html">The rule</a>
+        </div>
+      </div>
+
+      <div class="desk desk--two">
+        <div class="desk__main">
+          <section class="confirm">
+            <div class="confirm__head">
+              <span class="pill pill--fail">Permanent</span>
+              <span class="muted small">Member since March · write access</span>
+            </div>
+            <div class="confirm__body">
+              <h2 class="confirm__title">Confirm removal from acme/write</h2>
+              <p class="confirm__consequence">
+                anner loses write access immediately. Their tokens for this
+                group stop working.
+              </p>
+              <div class="confirm__stays">
+                <h3>What stays</h3>
+                <ul>
+                  <li>
+                    <span data-icon="check" data-icon-size="18"></span>
+                    Their open pull requests and comments.
+                  </li>
+                  <li>
+                    <span data-icon="check" data-icon-size="18"></span>
+                    Every commit they have already pushed.
+                  </li>
+                  <li>
+                    <span data-icon="check" data-icon-size="18"></span>
+                    Their account and access to other groups.
+                  </li>
+                </ul>
+              </div>
+              <div class="confirm__actions">
+                <form method="post" action="#">
+                  <button class="btn btn--danger" type="submit">
+                    Remove anner
+                  </button>
+                </form>
+                <a class="btn btn--quiet" href="#">Keep anner</a>
+                <span class="confirm__note"
+                  >Nothing is removed until you click.</span
+                >
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside class="desk__facts facts">
+          <div class="card">
+            <div class="card__head">
+              <span class="card__title">Why this page</span>
+            </div>
+            <div class="card__body stack--tight">
+              <p class="small">
+                The row carried <span class="mono">Remove anner…</span>. The
+                ellipsis promised a second step; this is it.
+              </p>
+              <p class="small muted">
+                Red is used for the consequence and the confirm button, never
+                for the row.
+              </p>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card__head">
+              <span class="card__title">If you are not sure</span>
+            </div>
+            <div class="card__body stack--tight">
+              <p class="small">
+                Changing their role may be enough. A maintainer keeps access and
+                can still review.
+              </p>
+              <a class="btn btn--sm" href="#">Change anner’s role</a>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <div class="foot__inner">
+        <span>Korrekt design framework</span
+        ><a href="../index.html">All screens</a
+        ><a href="danger.html">Destructive actions</a
+        ><a href="components.html">Components</a>
+      </div>
+    </footer>
+  </body>
+</html>

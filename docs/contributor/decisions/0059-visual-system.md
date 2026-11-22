@@ -26,12 +26,13 @@ aliases of a library icon.
 - Any new value is a change to the framework, reviewed once, visible everywhere.
 - The specification and its reference implementation live in
   [`docs/contributor/design/`](../design/README.md).
-- The one primary action is strong yellow with ink text. Yellow cannot be link
-  text on white (1.26:1), so links and focus use strong blue.
+- The one primary action is strong yellow with ink text and no border. Yellow
+  cannot be link text on white (1.26:1), so links and focus use strong blue.
 - Yellow cannot mark a selected row or tab on paper — it fails contrast — so
   selection uses ink on paper and in both themes. On the black masthead the
   current tab uses the yellow underline, where it clears 14:1.
 - A destructive action is a quiet, named row action; solid red is reserved for
   the confirmation, never for a row.
+- Avatars use a desaturated duotone palette, so identity never borrows a state hue.
 - Icons ship with their ISC licence in
   [`docs/contributor/design/LUCIDE-LICENSE.txt`](../design/LUCIDE-LICENSE.txt).
