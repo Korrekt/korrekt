@@ -66,6 +66,10 @@ async function threadJson(
       url: subjectUrl,
       latest_comment_url: subjectUrl,
       type: subjectType,
+      // GitHub's thread payload names the type but not the record. A client that wants
+      // the page rather than the API cannot build it without the number, and the web
+      // list is such a client.
+      ...(notification.subjectNumber !== undefined ? { number: notification.subjectNumber } : {}),
     },
     reason: notification.reason,
     unread: notification.unread,

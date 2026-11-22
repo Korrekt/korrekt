@@ -110,6 +110,16 @@ function fixture(
     /** The repository's label and assignee sets, which the pane's pickers submit whole. */
     labels?: Array<{ name: string; color: string }>;
     assignees?: Array<{ login: string }>;
+    /** What the notification preferences endpoint answers, and what it is sent. */
+    notificationPrefs?: { email: boolean; events: Record<string, boolean> };
+    prefsPuts?: Array<Record<string, unknown>>;
+    /** A `/user/repos` answer that can name a repository the store does not hold. */
+    userRepos?: Array<{
+      full_name: string;
+      private: boolean;
+      archived?: boolean;
+      permissions?: { push: boolean };
+    }>;
   } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-web-panes-"));
@@ -236,9 +246,20 @@ function fixture(
       if (url.pathname === "/repos/acme/widgets/assignees") {
         return jsonResponse(options.assignees ?? []);
       }
-      if (url.pathname === "/repositories" || url.pathname === "/user/repos") {
-        return jsonResponse([]);
+      if (url.pathname === "/user/notification-preferences") {
+        if (request.method === "PUT") {
+          const body = (await request.json()) as Record<string, unknown>;
+          options.prefsPuts?.push(body);
+        }
+        return jsonResponse({
+          email_available: true,
+          email: options.notificationPrefs?.email ?? false,
+          events: options.notificationPrefs?.events ?? {},
+          address: "octocat@example.com",
+        });
       }
+      if (url.pathname === "/repositories") return jsonResponse([]);
+      if (url.pathname === "/user/repos") return jsonResponse(options.userRepos ?? []);
       return jsonResponse({ message: "Not Found" }, 404);
     },
   } as unknown as WebDeps["api"];
@@ -917,5 +938,58 @@ describe("the palette and the pane offer what the page already holds", () => {
     const listing = await dir.text();
     expect(listing).toContain('class="console-tabs"');
     expect(listing).not.toContain("data-find-in-file");
+  });
+});
+
+describe("settings and creation forms only offer what exists", () => {
+  test("the per-reason boxes follow the stored state, and are disabled while email is off", async () => {
+    const { web, signedIn } = fixture({ notificationPrefs: { email: false, events: {} } });
+    const cookie = await signedIn();
+
+    const page = await (
+      await web.request("/settings/notifications", { headers: { cookie } })
+    ).text();
+    // An account that never chose shows no opted-in reasons; six checked boxes under
+    // an unchecked "Email me" was the contradiction.
+    expect(page).toMatch(/<fieldset[^>]*disabled/);
+    expect(page).not.toMatch(/name="event_[a-z_]+" value="1" checked/);
+    expect(page).toContain("Email me about the events below");
+  });
+
+  test("saving with email off keeps the per-reason choices instead of clearing them", async () => {
+    const puts: Array<Record<string, unknown>> = [];
+    const { web, signedIn } = fixture({
+      notificationPrefs: { email: false, events: { merge: true, mention: false } },
+      prefsPuts: puts,
+    });
+    const cookie = await signedIn();
+
+    const response = await web.request("/settings/notifications", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: "",
+      redirect: "manual",
+    });
+    expect(response.status).toBe(303);
+    expect(puts[0]).toMatchObject({
+      email: false,
+      events: { merge: true, mention: false },
+    });
+  });
+
+  test("the new-issue picker skips a repository the registry lists and the store lacks", async () => {
+    const { web, signedIn } = fixture({
+      userRepos: [
+        { full_name: "acme/widgets", private: false, permissions: { push: true } },
+        { full_name: "hubot/ghost", private: false, permissions: { push: true } },
+      ],
+    });
+    const cookie = await signedIn();
+
+    const page = await (await web.request("/new/issue", { headers: { cookie } })).text();
+    expect(page).toContain("acme/widgets");
+    // The registry can list a key this store has no record of; opening an issue there
+    // is a 404, so it is not offered.
+    expect(page).not.toContain("hubot/ghost");
   });
 });

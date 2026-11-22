@@ -2422,21 +2422,38 @@ export function createWeb(deps: WebDeps): Hono {
   web.post("/settings/notifications", async (c) => {
     if (!(await viewer(c))) return c.redirect("/login", 303);
     const form = await c.req.parseBody();
-    const events: Record<string, boolean> = {};
-    for (const reason of [
-      "assign",
-      "review_requested",
-      "mention",
-      "comment",
-      "state_change",
-      "merge",
-    ]) {
-      events[reason] = form[`event_${reason}`] === "1";
+    const email = form.email === "1";
+    // The per-reason set is disabled while email is off, so a save in that state must
+    // keep the choices instead of reading the absent fields as "nothing opted in". The
+    // API's contract says the same: the master switch leaves the per-reason flags alone.
+    let events: Record<string, boolean> = {};
+    if (email) {
+      for (const reason of [
+        "assign",
+        "review_requested",
+        "mention",
+        "comment",
+        "state_change",
+        "merge",
+      ]) {
+        events[reason] = form[`event_${reason}`] === "1";
+      }
+    } else {
+      const current = await apiJson<{ events: Record<string, boolean> }>(
+        c,
+        "/user/notification-preferences",
+      );
+      // Without the stored set there is nothing to preserve, and writing an empty one
+      // would be a silent reset of a choice the reader did not make.
+      if (!current) {
+        return c.text("Could not read the current notification settings\n", 502);
+      }
+      events = current.events ?? {};
     }
     const response = await apiCall(c, "/user/notification-preferences", {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: form.email === "1", events }),
+      body: JSON.stringify({ email, events }),
     });
     if (!response.ok) {
       return c.newResponse("Could not save notification settings\n", response.status as never);
@@ -2729,10 +2746,13 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     // One listing, two answers: what can be written to, and how many were left out
-    // because an archived repository is read-only.
+    // because an archived repository is read-only. `/user/repos` answers from the
+    // registry, which can list a key this store has no record of; opening an issue
+    // there would 404, so the picker only offers repositories the store holds.
+    const known = new Set((await deps.deps.store.repositories.list()).map((meta) => meta.key));
     const writable =
       (await apiJson<RepoJson[]>(c, "/user/repos?per_page=100"))?.filter(
-        (repo) => repo.permissions?.push,
+        (repo) => repo.permissions?.push && known.has(repo.full_name),
       ) ?? [];
     const repos = writable.filter((repo) => !repo.archived);
     const archived = writable.length - repos.length;
@@ -3101,7 +3121,7 @@ export function createWeb(deps: WebDeps): Hono {
           reason: string;
           updated_at: string;
           repository: { full_name: string };
-          subject: { title: string; type: string; url: string };
+          subject: { title: string; type: string; url: string; number?: number };
         }>
       >(c, "/notifications?all=true&per_page=100")) ?? [];
     return c.render(<NotificationsPage threads={threads} />, {
@@ -3151,18 +3171,28 @@ export function createWeb(deps: WebDeps): Hono {
     );
   });
 
-  web.get("/terms", (c) => c.render(<TermsPage />, { title: "Terms", viewer: null }));
+  // Public pages still know who is reading them: the shell carries the same account menu,
+  // unread dot and section rail for a visitor and for a signed-in person.
+  web.get("/terms", async (c) => {
+    const login = await viewer(c);
+    return c.render(<TermsPage />, {
+      title: "Terms",
+      viewer: login ? { login } : null,
+    });
+  });
 
-  web.get("/security", (c) =>
-    c.render(
+  web.get("/security", async (c) => {
+    const login = await viewer(c);
+    return c.render(
       <SecurityPage
         contactUrl={deps.contactUrl ?? "https://github.com/Korrekt/korrekt/security/advisories/new"}
       />,
-      { title: "Security", viewer: null },
-    ),
-  );
+      { title: "Security", viewer: login ? { login } : null },
+    );
+  });
 
   web.get("/status", async (c) => {
+    const login = await viewer(c);
     const ready = deps.deps.registry.ready();
     const error = deps.deps.registry.lastError?.() ?? null;
     return c.render(
@@ -3173,7 +3203,7 @@ export function createWeb(deps: WebDeps): Hono {
         // business, not a visitor's.
         detail={error ? error.slice(0, 120) : null}
       />,
-      { title: "Status", viewer: null },
+      { title: "Status", viewer: login ? { login } : null },
     );
   });
 
@@ -4490,6 +4520,15 @@ export function createWeb(deps: WebDeps): Hono {
       else if (answer.status >= 500) recordFailure = { message: answer.message };
     }
 
+    // The address named a record and there is none: an unknown number is a 404, not a
+    // console that says "nothing selected" under a URL that claims a selection.
+    if (Number.isFinite(wanted) && wanted > 0 && !selected && !recordFailure) {
+      return fail(c, 404, `Issue #${wanted} does not exist in ${key}.`, {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
+    }
+
     // The conversation belongs to the record the pane already selected, so it is read with
     // that record and never for the whole list: one extra call, and only when there is a
     // record to read it for. A failed read leaves the record readable and says so.
@@ -4987,6 +5026,15 @@ export function createWeb(deps: WebDeps): Hono {
         recordFailure = { message: detail.message };
       }
       // A 4xx from the detail read keeps the row from the list, as it always did.
+    }
+
+    // The address named a pull and there is none: 404 rather than a console whose URL
+    // claims a selection its pane does not show.
+    if (Number.isFinite(wanted) && wanted > 0 && !selected && !recordFailure) {
+      return fail(c, 404, `Pull request #${wanted} does not exist in ${key}.`, {
+        title: "Not found",
+        viewer: login ? { login } : null,
+      });
     }
 
     // A pull's conversation is two reads — the verdicts and the line comments — because
@@ -7859,6 +7907,12 @@ export function createWeb(deps: WebDeps): Hono {
       });
     }
 
+    // The patch, read from the endpoint `gh` already uses (`.diff`), so the compare page
+    // and the commit page cannot disagree about how a change is drawn. A failed read is
+    // an empty patch the page names rather than a page that quietly loses the diff.
+    const diffResponse = await apiCall(c, `/repos/${key}/compare/${spec}.diff`);
+    const diff = diffResponse.ok ? await diffResponse.text() : "";
+
     return c.render(
       <ComparePage
         repo={repo}
@@ -7868,6 +7922,7 @@ export function createWeb(deps: WebDeps): Hono {
         ahead={comparison.ahead_by ?? comparison.total_commits ?? 0}
         commits={comparison.commits ?? []}
         files={comparison.files ?? []}
+        diff={diff}
         canWrite={repo.permissions?.push === true}
       />,
       {
@@ -7877,21 +7932,23 @@ export function createWeb(deps: WebDeps): Hono {
     );
   });
 
-  web.notFound((c) =>
-    fail(c, 404, "Not found.", {
+  web.notFound(async (c) => {
+    const login = await viewer(c);
+    return fail(c, 404, "Not found.", {
       title: "Not found",
-      viewer: null,
-    }),
-  );
+      viewer: login ? { login } : null,
+    });
+  });
 
-  web.onError((error, c) => {
+  web.onError(async (error, c) => {
+    const login = await viewer(c);
     if (error instanceof UpstreamAnswer) {
       // A 5xx is an outage, not a bug in this route: the API was asked and could not
       // answer. It is still the operator's business, so it is still logged.
       log.error("the API could not answer", { status: error.status, error });
       return fail(c, error.status, error.message, {
         title: "Unavailable",
-        viewer: null,
+        viewer: login ? { login } : null,
       });
     }
     log.error("unhandled web error", { error });
@@ -7900,7 +7957,7 @@ export function createWeb(deps: WebDeps): Hono {
       500,
       "Something went wrong on this page. Nothing was changed by this request; try " +
         "again, and tell an operator if it keeps happening.",
-      { title: "Server error", viewer: null },
+      { title: "Server error", viewer: login ? { login } : null },
     );
   });
 

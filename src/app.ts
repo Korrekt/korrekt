@@ -264,6 +264,25 @@ export function createApp(options: AppOptions): Hono {
       ...(options.liveReload ? { liveReload: true } : {}),
     });
     app.route("/", web);
+    /**
+     * `route()` copies a sub-application's routes but not its `notFound` handler. Without
+     * this, an unmatched page — or a route that answers `c.notFound()` — gets Hono's bare
+     * `text/plain` 404 with no shell, no theme and no way home. Page requests are handed
+     * to the web app, whose own `notFound` renders the shell.
+     *
+     * The API keeps its own answer shape: a client asking for `/api/v3/...`, for
+     * `/graphql`, or for anything on the API host is not asking for a page, and an HTML
+     * error would be worse than the bare one it got before.
+     */
+    app.notFound((c) => {
+      const host = (c.req.header("host") ?? "").split(":")[0]?.toLowerCase();
+      const apiHost = options.api?.apiHost.toLowerCase();
+      const path = c.req.path;
+      if (host === apiHost || path.startsWith("/api/") || path === "/graphql") {
+        return c.text("404 Not Found", 404);
+      }
+      return web.fetch(c.req.raw);
+    });
   }
 
   return app;

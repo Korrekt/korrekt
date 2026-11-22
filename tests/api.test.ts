@@ -1220,6 +1220,23 @@ describe("repository routes", () => {
     expect(chosen.headers.get("location")).toBe("/acme/widgets/compare/main...feature");
   });
 
+  test("a compare renders the patch, not only the file count", async () => {
+    const { app } = await fixture({ refs: { "refs/heads/feature": FEATURE } });
+    const cookie = await signedIn(app);
+
+    const response = await app.request("/acme/widgets/compare/main...feature", {
+      headers: { cookie },
+    });
+    expect(response.status).toBe(200);
+    const page = await response.text();
+
+    expect(page).toContain("Files changed");
+    expect(page).toContain("README.md");
+    // The same renderer the commit page uses: a file head and numbered lines.
+    expect(page).toContain('class="diffhead"');
+    expect(page).toContain('class="diffline');
+  });
+
   test("pull requests and issues share one console list design", async () => {
     const { app, store } = await fixture();
     const cookie = await signedIn(app);
@@ -1264,6 +1281,28 @@ describe("repository routes", () => {
     // row carries that an issue row cannot.
     expect(pulls).toContain('href="/acme/widgets/pulls?selected=1"');
     expect(pulls).toContain("<code>feature</code> into <code>main</code>");
+  });
+
+  test("a selection that names no record is a 404, not an empty pane", async () => {
+    const { app } = await fixture();
+    const cookie = await signedIn(app);
+
+    // The list is empty, so there is no record to fall back to either.
+    for (const path of [
+      "/acme/widgets/issues?selected=9999",
+      "/acme/widgets/pulls?selected=9999",
+    ]) {
+      const response = await app.request(path, { headers: { cookie } });
+      expect(response.status).toBe(404);
+      const page = await response.text();
+      expect(page).toContain("does not exist");
+      // The address claimed a selection; the page must not claim it was shown.
+      expect(page).not.toContain("No record is selected");
+    }
+
+    // No selection at all is a fine empty console.
+    const empty = await app.request("/acme/widgets/issues", { headers: { cookie } });
+    expect(empty.status).toBe(200);
   });
 
   test("the console view keeps the list beside the record", async () => {
@@ -2578,17 +2617,42 @@ describe("groups and teams", () => {
     expect(anonymous.status).toBe(200);
     expect(await anonymous.text()).toContain("acme");
   });
+
+  test("an empty group says what to do next, and its deletion is red", async () => {
+    const { app } = await fixture();
+    const cookie = await signIn(app, "octocat", "korrekt:admin");
+    await app.request("/groups", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ key: "empty", name: "Empty" }).toString(),
+      redirect: "manual",
+    });
+
+    const page = await (await app.request("/groups/empty", { headers: { cookie } })).text();
+    expect(page).toContain('class="empty"');
+    expect(page).toContain("This group has no teams yet.");
+    expect(page).toContain('href="/groups/empty/teams"');
+
+    const settings = await (
+      await app.request("/groups/empty/settings", { headers: { cookie } })
+    ).text();
+    expect(settings).toContain("Delete this group");
+    expect(settings).toContain("btn btn--danger");
+  });
 });
 
 describe("profiles and appearance", () => {
-  async function signIn(app: Awaited<ReturnType<typeof fixture>>["app"]) {
+  async function signIn(
+    app: Awaited<ReturnType<typeof fixture>>["app"],
+    groups = "korrekt:acme:write",
+  ) {
     const login = await app.request("/login", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         login: "octocat",
         sub: "user-1",
-        groups: "korrekt:acme:write",
+        groups,
       }).toString(),
       redirect: "manual",
     });
@@ -2639,6 +2703,134 @@ describe("profiles and appearance", () => {
     const page = await app.request("/users/octocat");
     expect(page.status).toBe(200);
     expect(await page.text()).toContain("@octocat");
+  });
+
+  test("an unknown login is a 404, not a generated person", async () => {
+    const { app } = await fixture();
+
+    const api = await app.request("/api/v3/users/nobody-here");
+    expect(api.status).toBe(404);
+
+    for (const path of ["/users/nobody-here", "/nobody-here"]) {
+      const response = await app.request(path);
+      expect(response.status).toBe(404);
+      const page = await response.text();
+      // The shell, not Hono's bare text/plain: a title, a way home, and no invented face.
+      expect(page).toContain("<!DOCTYPE html>");
+      expect(page).toContain('href="/"');
+      expect(page).not.toContain("@nobody-here");
+    }
+  });
+
+  test("a public page still knows who is reading it", async () => {
+    const { app } = await fixture();
+    const cookie = await signIn(app);
+
+    for (const path of ["/terms", "/security"]) {
+      const page = await (await app.request(path, { headers: { cookie } })).text();
+      // The account menu is the shell's own evidence that the viewer was read.
+      expect(page).toContain('aria-label="Create new"');
+    }
+
+    const anonymous = await (await app.request("/terms")).text();
+    expect(anonymous).not.toContain('aria-label="Create new"');
+  });
+
+  test("each repository settings section speaks for itself, and deletion is red", async () => {
+    const { app } = await fixture();
+    const cookie = await signIn(app, "korrekt:acme:admin");
+
+    const general = await (
+      await app.request("/acme/widgets/settings/general", { headers: { cookie } })
+    ).text();
+    expect(general).toContain("What this repository says about itself");
+    expect(general).not.toContain("Which pushes are refused");
+
+    const branches = await (
+      await app.request("/acme/widgets/settings/branches", { headers: { cookie } })
+    ).text();
+    expect(branches).toContain("Which pushes are refused");
+    // The protection form's three approval rows have unique labels.
+    expect(branches).toContain("Approvals for rule 1");
+    expect(branches).toContain("From team for rule 3");
+
+    const danger = await (
+      await app.request("/acme/widgets/settings/danger", { headers: { cookie } })
+    ).text();
+    expect(danger).toContain("Delete this repository");
+    expect(danger).toContain("btn btn--danger");
+    // No borrowed General lede on the Danger zone.
+    expect(danger).not.toContain("what it says about itself");
+  });
+
+  test("the avatar picker is the framework's zone, not the native file control", async () => {
+    const { app } = await fixture();
+    const cookie = await signIn(app);
+    const page = await (await app.request("/settings/profile", { headers: { cookie } })).text();
+    expect(page).toContain('class="upload__zone"');
+    expect(page).toContain('for="avatar-file"');
+    expect(page).toContain('class="upload__input visually-hidden"');
+  });
+
+  test("the email page's empty state says what to do, in the framework's empty box", async () => {
+    const { app } = await fixture();
+    const cookie = await signIn(app);
+    const page = await (await app.request("/settings/emails", { headers: { cookie } })).text();
+    expect(page).toContain('class="empty"');
+    expect(page).toContain("No email address is on this account.");
+    expect(page).toContain("add an address below");
+  });
+
+  test("a session row names the browser and keeps the raw agent as its detail", async () => {
+    const { app } = await fixture();
+    const agent = "Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/120.0";
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "user-agent": agent,
+      },
+      body: new URLSearchParams({ login: "octocat", sub: "user-1", groups: "" }).toString(),
+      redirect: "manual",
+    });
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+    const page = await (await app.request("/settings/sessions", { headers: { cookie } })).text();
+    expect(page).toContain("Firefox on Linux");
+    expect(page).toContain(`title="${agent}"`);
+    // The raw string is a tooltip now, not three grey lines under every row.
+    expect(page).not.toContain('class="session-agent');
+  });
+
+  test("the admin console names the GHES version and keeps each cell on one line", async () => {
+    const { app, deps } = await fixture();
+    const cookie = await signIn(app, "korrekt:admin");
+    await deps.store.users.put(
+      {
+        id: "dana",
+        version: 1,
+        login: "dana",
+        email: "dana@example.com",
+        emails: [
+          {
+            address: "dana@example.com",
+            primary: true,
+            verified: false,
+            visibility: "private",
+            addedAt: NOW,
+          },
+        ],
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    const page = await (await app.request("/admin", { headers: { cookie } })).text();
+    expect(page).toContain("up · GitHub Enterprise 3.13.0");
+    expect(page).toContain('class="col-address"');
+    expect(page).toContain('class="pill pill--warn">not verified');
+    // The verification word is no longer a second line inside the cell.
+    expect(page).not.toContain('<div class="muted">not verified');
   });
 
   test("appearance writes a theme cookie and the page adopts it", async () => {
@@ -4418,8 +4610,11 @@ describe("profile and account depth", () => {
   });
 
   test("follows and unfollows, with real counters", async () => {
-    const { app, request } = await fixture();
+    const { app, deps, request } = await fixture();
     const cookie = await signIn(app, "octocat");
+    // dana needs an account of her own: a profile nobody owns, owns a repository for or
+    // holds a claim on is a 404, and unfollowing her would otherwise make her vanish.
+    await deps.store.users.put({ id: "dana", version: 1, login: "dana", updatedAt: NOW }, 0);
 
     const followed = await app.request("/api/v3/user/following/dana", {
       method: "PUT",
@@ -4550,14 +4745,18 @@ describe("check suites (D38)", () => {
 });
 
 describe("notification repository visibility", () => {
-  function thread(repo: string, id: string) {
+  function thread(
+    repo: string,
+    id: string,
+    subject: { type?: "issue" | "pull" | "release" | "repository"; number?: number } = {},
+  ) {
     return {
       id,
       version: 1,
       login: "octocat",
       repo,
-      subjectType: "issue" as const,
-      subjectNumber: 1,
+      subjectType: subject.type ?? ("issue" as const),
+      ...(subject.number !== undefined ? { subjectNumber: subject.number } : {}),
       reason: "comment" as const,
       title: "Widgets",
       url: `http://github.localhost/${repo}/issues/1`,
@@ -4589,5 +4788,29 @@ describe("notification repository visibility", () => {
 
     const listed = await json(await request("/api/v3/notifications"));
     expect(listed[0].repository.private).toBe(false);
+  });
+
+  test("a thread names its record, and the inbox links to the page not the API", async () => {
+    const { app, request, store, session } = await fixture();
+    await store.notifications.put(thread("acme/widgets", "n-3", { type: "issue", number: 7 }), 0);
+    await store.notifications.put(thread("acme/widgets", "n-4", { type: "pull", number: 12 }), 0);
+
+    const listed = await json(await request("/api/v3/notifications"));
+    const issue = listed.find(
+      (entry: { id: number; subject: { number?: number } }) => entry.subject.number === 7,
+    );
+    expect(issue.subject).toMatchObject({ type: "Issue", number: 7 });
+    expect(issue.subject.url).toBe("http://api.github.localhost/repos/acme/widgets/issues/7");
+
+    const token = await session.issue({ sub: "user-1", login: "octocat", groups: [] }, NOW);
+    const page = await (
+      await app.request("/notifications", {
+        headers: { cookie: `korrekt_session=${token}` },
+      })
+    ).text();
+    expect(page).toContain('href="/acme/widgets/issues/7"');
+    // A notification about a pull opens the pulls console, not the issues one.
+    expect(page).toContain('href="/acme/widgets/pull/12"');
+    expect(page).not.toContain("http://api.github.localhost/repos/acme/widgets/issues/7");
   });
 });

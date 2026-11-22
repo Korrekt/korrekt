@@ -185,7 +185,7 @@ describe("the web tier keeps the status the API gave it", () => {
     // The old copy: a reader was told the repository does not exist during an outage.
     expect(page).not.toContain("Repository not found");
     // A repository that may exist must not be offered a "create it" link.
-    expect(page).not.toContain('href="/new"');
+    expect(page).not.toContain('class="btn btn--primary" href="/new"');
   });
 
   test("a refusal from the API is a 403 that names the permission", async () => {
@@ -210,7 +210,41 @@ describe("the web tier keeps the status the API gave it", () => {
     expect(page).toContain("push");
     expect(page).not.toContain("Repository not found");
     expect(page).not.toContain("could not be reached");
-    expect(page).not.toContain('href="/new"');
+    expect(page).not.toContain('class="btn btn--primary" href="/new"');
+  });
+
+  test("an unmatched address and a route's c.notFound() both render the shell", async () => {
+    const { app, signedIn } = fixture(lookup(async () => REPOSITORY));
+    const cookie = await signedIn(["korrekt:acme:admin"]);
+
+    for (const path of [
+      // No route matches at all.
+      "/zzz/yyy/xxx/qqq",
+      // The route matches and refuses the section with c.notFound().
+      "/acme/widgets/settings/protection",
+    ]) {
+      const response = await app.request(path, { headers: { cookie } });
+      expect(response.status).toBe(404);
+      const page = await response.text();
+      expect(page).toContain("<!DOCTYPE html>");
+      expect(page).toContain('href="/"');
+      // The shell still knows the viewer it was signed in as.
+      expect(page).toContain('aria-label="Create new"');
+      expect(page).not.toBe("404 Not Found\n");
+    }
+
+    // An API caller is not a reader: it keeps the API's plain answer, not the shell.
+    for (const request of [
+      { path: "/api/v3/nope", host: "github.localhost" },
+      { path: "/nope", host: "api.github.localhost" },
+    ]) {
+      const response = await app.request(request.path, {
+        headers: { host: request.host, cookie },
+      });
+      expect(response.status).toBe(404);
+      // Whatever the API's shape is, it is not a page.
+      expect(response.headers.get("content-type")).not.toContain("text/html");
+    }
   });
 
   test("a repository that genuinely does not exist is still 404", async () => {

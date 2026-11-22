@@ -272,6 +272,10 @@ describe("refs in the browser", () => {
     // The list says which ref is the default and which is protected, so a reader knows
     // what deleting would mean before they click.
     expect(page).toContain("Default");
+    // A quiet row action that names its object, not a bordered "Delete" on every row.
+    expect(page).toContain("Delete feature/widgets…");
+    expect(page).toContain("btn btn--sm btn--quiet");
+    expect(page).not.toMatch(/button[^>]*>\s*Delete\s*</);
   });
 
   test("refuses a name git itself would refuse, with the reason", async () => {

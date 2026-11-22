@@ -954,20 +954,26 @@ export function SettingsProfilePage(props: {
         <div class="cluster avatar-settings">
           <Avatar login={props.user.login} size={72} version={props.avatar?.version} />
           <form method="post" action="/settings/avatar" enctype="multipart/form-data" class="stack">
-            <label class="field">
-              <span class="field__label">New avatar</span>
+            {/* The zone is a label for the input, so the browser's own "Choose File / No
+                file chosen" never appears beside a styled button. */}
+            <div class="upload">
               <input
-                class="input"
+                class="upload__input visually-hidden"
+                id="avatar-file"
                 type="file"
                 name="avatar"
                 accept="image/png,image/jpeg,image/webp"
                 required
               />
-              <span class="field__hint">
-                PNG, JPEG or WebP, up to 1 MiB. The type is read from the bytes, and SVG is refused:
-                an SVG served from this origin can run script.
-              </span>
-            </label>
+              <label class="upload__zone" for="avatar-file">
+                <Icon name="upload" size={24} />
+                <span class="upload__lead">Choose an image</span>
+                <span class="upload__hint">
+                  PNG, JPEG or WebP, up to 1 MiB. The type is read from the bytes, and SVG is
+                  refused: an SVG served from this origin can run script.
+                </span>
+              </label>
+            </div>
             <div class="form__actions">
               <button class="btn btn--primary" type="submit">
                 Upload avatar
@@ -1366,7 +1372,18 @@ export function GroupPage(props: {
 
       <h2 class="section-heading">Teams</h2>
       {props.teams.length === 0 ? (
-        <Empty>No teams yet.</Empty>
+        <Empty>
+          <p>This group has no teams yet.</p>
+          <p class="muted">
+            A team is a named set of people inside the group, and the thing a protection rule names
+            when it counts approvals.{" "}
+            {props.canAdmin ? (
+              <a href={`${base}/teams`}>Create the first team</a>
+            ) : (
+              "Ask a group administrator to create one."
+            )}
+          </p>
+        </Empty>
       ) : (
         <section class="card">
           <ul class="list">
@@ -2028,7 +2045,7 @@ export function GroupSettingsPage(props: {
               <span>I understand this cannot be undone</span>
             </label>
             <div class="form__actions">
-              <button class="btn" type="submit">
+              <button class="btn btn--danger" type="submit">
                 Delete {props.group.name || props.group.login}
               </button>
             </div>
@@ -2955,8 +2972,10 @@ export function RefsPage(props: {
           </a>
         ) : null}
         {props.canWrite && !ref.isDefault ? (
-          <a class="btn btn--sm" href={`${base}/${area}/${refPath(ref.name)}/delete`}>
-            Delete
+          // The row's destructive action names its object: "Delete" eighteen times on one
+          // page says nothing, and a bordered button there competes with "New branch".
+          <a class="btn btn--sm btn--quiet" href={`${base}/${area}/${refPath(ref.name)}/delete`}>
+            Delete {ref.name}…
           </a>
         ) : null}
       </div>
@@ -3152,6 +3171,8 @@ export function ComparePage(props: {
     commit: { message: string; author: { name: string; date: string } };
   }>;
   files: Array<{ filename: string; status: string }>;
+  /** The patch, rendered the same way `/commit/:sha` renders one. */
+  diff?: string;
   canWrite: boolean;
   /** Bare `/compare` has no head yet; the ref picker is built from these. */
   branches?: Array<{ name: string }>;
@@ -3337,6 +3358,25 @@ export function ComparePage(props: {
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+
+      {!same && props.ahead > 0 ? (
+        <section class="card row-gap-lg">
+          <div class="card__head">
+            <h2 class="card__title">Changes</h2>
+            <div class="cluster">
+              <span class="muted small">
+                {props.head} against {props.base}
+              </span>
+            </div>
+          </div>
+          <div class="card__body">
+            <DiffView
+              text={props.diff}
+              empty="These refs have no text change to show: nothing changed, or the patch could not be read."
+            />
+          </div>
         </section>
       ) : null}
     </>
@@ -4237,11 +4277,22 @@ export function RepoSettingsPage(props: {
   section: "general" | "branches" | "webhooks" | "danger";
 }) {
   const base = `/${props.repo.full_name}`;
+  // Each section answers its own question. One General lede repeated on every tab told a
+  // reader on the Danger zone what the repository says about itself, which is not the
+  // page they are on.
+  const description =
+    props.section === "general"
+      ? "What this repository says about itself, and who may see it."
+      : props.section === "branches"
+        ? "Which pushes are refused, and what a pull request must satisfy before it merges."
+        : props.section === "webhooks"
+          ? "Where this repository reports what happens to it."
+          : undefined;
 
   return (
     <SettingsLayout
       title="Settings"
-      description="How this repository behaves: what it says about itself, who may push, and what it tells other systems."
+      description={description}
       active={props.section}
       items={repoSettingsItems(base)}
     >
@@ -4428,8 +4479,11 @@ export function RepoSettingsPage(props: {
                   const existing = props.approvalRules[index];
                   return (
                     <div class="field-row">
+                      {/* Three identical "Approvals" / "From team" pairs read as three
+                          unrelated fields to a screen reader. The row number makes each
+                          control's name unique and keeps a count beside its team. */}
                       <label class="field">
-                        <span class="field__label">Approvals</span>
+                        <span class="field__label">Approvals for rule {index + 1}</span>
                         <input
                           class="input input--narrow num"
                           name={`approval_count_${index + 1}`}
@@ -4440,7 +4494,7 @@ export function RepoSettingsPage(props: {
                         />
                       </label>
                       <label class="field">
-                        <span class="field__label">From team</span>
+                        <span class="field__label">From team for rule {index + 1}</span>
                         <select class="select" name={`approval_team_${index + 1}`}>
                           <option value="">—</option>
                           {props.teams.map((team) => (
@@ -4577,7 +4631,7 @@ export function RepoSettingsPage(props: {
               <input class="input mono" name="confirm" required autocomplete="off" />
             </label>
             <div class="form__actions">
-              <button class="btn" type="submit">
+              <button class="btn btn--danger" type="submit">
                 Delete this repository
               </button>
             </div>
@@ -4651,7 +4705,25 @@ export interface NotificationThread {
   reason: string;
   updated_at: string;
   repository: { full_name: string };
-  subject: { title: string; type: string; url: string };
+  subject: { title: string; type: string; url: string; number?: number };
+}
+
+/**
+ * The page a thread is about. `subject.url` is the API's address for the record — a
+ * client asking for it gets JSON — so the inbox links to the console instead: the issue,
+ * the pull's console, the releases page, or the repository itself.
+ */
+export function notificationHref(thread: NotificationThread): string {
+  const base = `/${thread.repository.full_name}`;
+  const number = thread.subject.number;
+  if (thread.subject.type === "PullRequest" && number !== undefined) {
+    return `${base}/pull/${number}`;
+  }
+  if (thread.subject.type === "Issue" && number !== undefined) {
+    return `${base}/issues/${number}`;
+  }
+  if (thread.subject.type === "Release") return `${base}/releases`;
+  return base;
 }
 
 export function NotificationsPage(props: { threads: NotificationThread[] }) {
@@ -4691,7 +4763,7 @@ export function NotificationsPage(props: { threads: NotificationThread[] }) {
                 </span>
                 <div class="list__main">
                   <div class="list__title">
-                    <a href={thread.subject.url}>{thread.subject.title}</a>
+                    <a href={notificationHref(thread)}>{thread.subject.title}</a>
                   </div>
                   <div class="list__meta">
                     {thread.repository.full_name} · {thread.reason} ·{" "}
@@ -5277,7 +5349,9 @@ export function AdminPage(props: {
         <div class="stats">
           <div class="stat">
             <div class="stat__n">{uptimeLabel(overview.application.uptime_seconds)}</div>
-            <div class="stat__k">up · version {overview.version}</div>
+            {/* The version here is the GHES version this deployment presents, not the
+                runtime: the line below already names Bun and its pid. */}
+            <div class="stat__k">up · GitHub Enterprise {overview.version}</div>
           </div>
           <div class="stat">
             <div class="stat__n">{overview.store.corruption ? "yes" : "none"}</div>
@@ -5538,9 +5612,13 @@ export function AdminPage(props: {
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Login</th>
+                  <th scope="col" class="col-actor">
+                    Login
+                  </th>
                   <th scope="col">Name</th>
-                  <th scope="col">Email</th>
+                  <th scope="col" class="col-address">
+                    Email
+                  </th>
                   <th scope="col" class="drop-md">
                     Groups
                   </th>
@@ -5558,17 +5636,22 @@ export function AdminPage(props: {
               <tbody>
                 {props.users.users.map((user) => (
                   <tr>
-                    <td>
+                    <td class="col-actor">
                       <a href={`/users/${encodeURIComponent(user.login)}`}>{user.login}</a>
                     </td>
                     <td>{user.name ?? "—"}</td>
-                    <td>
+                    <td class="col-address">
                       {user.primary_email ?? <span class="muted">no address</span>}
                       {user.primary_email ? (
-                        <div class="muted">
-                          {user.verified ? "verified" : "not verified"}
-                          {user.emails > 1 ? ` · ${grouped(user.emails)} addresses` : ""}
-                        </div>
+                        <>
+                          {" "}
+                          <span class={`pill ${user.verified ? "pill--open" : "pill--warn"}`}>
+                            {user.verified ? "verified" : "not verified"}
+                          </span>
+                          {user.emails > 1 ? (
+                            <span class="muted"> · {grouped(user.emails)} addresses</span>
+                          ) : null}
+                        </>
                       ) : null}
                     </td>
                     <td class="drop-md">{someNames(user.groups)}</td>
@@ -5650,13 +5733,15 @@ export function AdminPage(props: {
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Repository</th>
+                  <th scope="col" class="col-repo">
+                    Repository
+                  </th>
                   <th scope="col">Visibility</th>
                   <th scope="col">In Git</th>
-                  <th scope="col" class="drop-md">
+                  <th scope="col" class="drop-md col-actor">
                     Created by
                   </th>
-                  <th scope="col" class="drop-md">
+                  <th scope="col" class="drop-md col-when">
                     Updated
                   </th>
                 </tr>
@@ -5664,11 +5749,12 @@ export function AdminPage(props: {
               <tbody>
                 {props.repositories.map((repository) => (
                   <tr>
-                    <td>
-                      <a href={`/${repository.key}`}>{repository.key}</a>
-                      {repository.description ? (
-                        <div class="muted">{repository.description}</div>
-                      ) : null}
+                    <td class="col-repo">
+                      {/* The description is the tooltip, not a second line: a row that
+                          grows for it makes every row a different height. */}
+                      <a href={`/${repository.key}`} title={repository.description}>
+                        {repository.key}
+                      </a>
                     </td>
                     <td>
                       <span class={`pill ${repository.private ? "pill--draft" : "pill--open"}`}>
@@ -5685,15 +5771,15 @@ export function AdminPage(props: {
                         <span class="console-alert">missing from Git</span>
                       )}
                       {repository.store_present ? null : (
-                        <div class="console-alert">no store record</div>
+                        <span class="console-alert">no store record</span>
                       )}
                     </td>
-                    <td class="drop-md">
+                    <td class="drop-md col-actor">
                       <a href={`/users/${encodeURIComponent(repository.created_by)}`}>
                         {repository.created_by}
                       </a>
                     </td>
-                    <td class="drop-md">
+                    <td class="drop-md col-when">
                       <RelativeTime value={stampValue(repository.updated_at)} />
                     </td>
                   </tr>
@@ -6030,7 +6116,14 @@ export function NotificationSettingsPage(props: {
               <input type="checkbox" name="email" value="1" checked={props.email} />
               <span>Email me about the events below</span>
             </label>
-            <fieldset class="field field--group">
+            {/*
+              The per-reason boxes show what is stored, not what would happen if the
+              master switch were on: an account that never chose shows none, rather than
+              six checked boxes under an unchecked "Email me". With email off the set is
+              shown but disabled — it is configuration the reader can see and not
+              currently reach.
+            */}
+            <fieldset class="field field--group" disabled={!props.email}>
               <legend class="field__label">Email me when</legend>
               {NOTIFICATION_REASONS.map((reason) => (
                 <label class="check-row">
@@ -6038,7 +6131,7 @@ export function NotificationSettingsPage(props: {
                     type="checkbox"
                     name={`event_${reason.key}`}
                     value="1"
-                    checked={props.events[reason.key] !== false}
+                    checked={props.events[reason.key] === true}
                   />
                   <span>
                     <b>{reason.label}</b> — {reason.detail}
@@ -6291,7 +6384,12 @@ export function EmailSettingsPage(props: {
     >
       <SettingsCard title="Addresses">
         {props.emails.length === 0 ? (
-          <p class="muted">No address yet. Sign in through an identity provider that sends one.</p>
+          <Empty>
+            <p>No email address is on this account.</p>
+            <p class="muted">
+              Sign in through an identity provider that sends one, or add an address below.
+            </p>
+          </Empty>
         ) : (
           <ul class="list">
             {props.emails.map((entry) => (
@@ -6411,7 +6509,7 @@ export function SessionsPage(props: {
             {props.sessions.map((session) => (
               <li class="list__row">
                 <div class="list__main">
-                  <div class="list__title">
+                  <div class="list__title" title={session.userAgent}>
                     {browserName(session.userAgent)}
                     {session.current ? <span class="pill pill--brand">This browser</span> : null}
                   </div>
@@ -6421,9 +6519,6 @@ export function SessionsPage(props: {
                     </span>
                     {session.ip ? <span>· {session.ip}</span> : null}
                   </div>
-                  {session.userAgent ? (
-                    <div class="session-agent muted">{session.userAgent}</div>
-                  ) : null}
                 </div>
               </li>
             ))}
@@ -7089,7 +7184,7 @@ export function ApprovalRulesPage(props: {
         />
         <span class="hint">
           Comma separated. A login with no slash is a person; <code>group/team</code> names a team.
-          Any user or team may approve, with or without write access (0029).
+          Any user or team may approve, with or without write access.
         </span>
       </label>
       <label class="check">
@@ -7103,7 +7198,7 @@ export function ApprovalRulesPage(props: {
     <>
       <SettingsLayout
         title="Settings"
-        description="How this repository behaves: what it says about itself, who may push, and what it tells other systems."
+        description="What every pull request must satisfy before it merges: a floor, and path rules on top of it."
         active="approvals"
         items={repoSettingsItems(base)}
       >
@@ -7119,8 +7214,8 @@ export function ApprovalRulesPage(props: {
           ) : null}
           {props.saved ? <StatusMessage>Approval rules saved.</StatusMessage> : null}
           <p class="muted">
-            One rule set governs every protected branch (0033). Rules stack from broad to specific,
-            and a rule marked exclusive stops broader rules for the paths it claims. Every write is
+            One rule set governs every protected branch. Rules stack from broad to specific, and a
+            rule marked exclusive stops broader rules for the paths it claims. Every write is
             validated and audited; a rule that could never be satisfied cannot be saved.
           </p>
 
@@ -7133,7 +7228,7 @@ export function ApprovalRulesPage(props: {
               <input name="floor" type="number" min="0" max="10" value={props.floor} />
               <span class="hint">
                 Counts distinct people across the pull request. An approval that satisfies a path
-                rule counts here too, so the floor is not an extra pool (0036).
+                rule counts here too, so the floor is not an extra pool.
               </span>
             </label>
             <div class="cluster">
@@ -7238,7 +7333,7 @@ export function ProposalSettingsPage(props: {
     <>
       <SettingsLayout
         title="Settings"
-        description="How this repository behaves: what it says about itself, who may push, and what it tells other systems."
+        description="Whether readers without write access may open changes for review, and what happens to the branches they already have."
         active="proposals"
         items={repoSettingsItems(base)}
       >
@@ -7246,8 +7341,8 @@ export function ProposalSettingsPage(props: {
           {props.saved ? <StatusMessage>Proposal settings saved.</StatusMessage> : null}
           <p class="muted">
             A proposal is a branch under <code>pr/&lt;account&gt;/…</code> belonging to one pull
-            request (0050). This switch decides whether people who can read this repository but hold
-            no write access may create one.
+            request. This switch decides whether people who can read this repository but hold no
+            write access may create one.
           </p>
           <form
             method="post"
@@ -7264,9 +7359,9 @@ export function ProposalSettingsPage(props: {
               Accept proposals from readers without write access
             </label>
             <p class="hint">
-              On by default (0052). Turning it off does not delete existing proposal branches; it
-              stops new ones. A private repository's readers are the people it was granted to, so
-              "on" is not an invitation to strangers there.
+              On by default. Turning it off does not delete existing proposal branches; it stops new
+              ones. A private repository's readers are the people it was granted to, so "on" is not
+              an invitation to strangers there.
             </p>
             <div class="cluster">
               <button class="btn btn--primary" type="submit">

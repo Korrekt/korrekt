@@ -8,6 +8,7 @@ import {
   apiError,
   apiUrl,
   iso,
+  ownerOf,
   sendJson,
   userJson,
   viewerJson,
@@ -45,6 +46,62 @@ function emailList(
   }
 
   return entries;
+}
+
+/**
+ * Whether a login names somebody this deployment knows.
+ *
+ * `userJson` can describe any handle, which is right for an author row inside a record
+ * but wrong for `/users/:login`: synthesising a profile for every typed string turned a
+ * typo into a person with a face and "0 repositories". A login is known when it has an
+ * account record, owns or created a repository, appears in a group or team roster, has a
+ * session, or is the caller. Nothing here decides access — the policy does that (D5);
+ * this only answers "is there a person at this address".
+ */
+async function knownAccount(
+  deps: ApiDeps,
+  login: string,
+  caller: string | undefined,
+): Promise<boolean> {
+  const wanted = login.toLowerCase();
+  if (caller && caller.toLowerCase() === wanted) return true;
+  if (await deps.store.users.get(login)) return true;
+
+  for (const meta of await deps.store.repositories.list()) {
+    if (
+      ownerOf(meta.key).toLowerCase() === wanted ||
+      meta.createdBy.login.toLowerCase() === wanted
+    ) {
+      return true;
+    }
+  }
+  for (const group of await deps.store.groups.list()) {
+    if (
+      group.key.toLowerCase() === wanted ||
+      (group.members ?? []).some((member) => member.toLowerCase() === wanted) ||
+      (group.admins ?? []).some((admin) => admin.toLowerCase() === wanted)
+    ) {
+      return true;
+    }
+  }
+  for (const team of await deps.store.teams.list()) {
+    if (
+      team.group.toLowerCase() === wanted ||
+      team.members.some((member) => member.toLowerCase() === wanted) ||
+      team.maintainers.some((maintainer) => maintainer.toLowerCase() === wanted)
+    ) {
+      return true;
+    }
+  }
+  for (const session of await deps.store.sessions.list()) {
+    if (session.login.toLowerCase() === wanted) return true;
+  }
+  for (const edge of await deps.store.follows.list()) {
+    if (edge.follower.toLowerCase() === wanted || edge.followee.toLowerCase() === wanted) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
@@ -284,7 +341,13 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return c.body(null, 204);
   });
 
-  api.get("/users/:login", async (c) => sendJson(c, await userJson(deps, c.req.param("login"))));
+  api.get("/users/:login", async (c) => {
+    const login = c.req.param("login");
+    if (!(await knownAccount(deps, login, c.get("claims").login))) {
+      return apiError(c, 404, "Not Found");
+    }
+    return sendJson(c, await userJson(deps, login));
+  });
 
   /**
    * `gh status` loads the caller's activity feed before it composes its sections, and a 404
