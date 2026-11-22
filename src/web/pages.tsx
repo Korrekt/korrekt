@@ -2971,183 +2971,196 @@ export function IssueListPage(props: {
     const search = params.toString();
     return `${base}/issues${search ? `?${search}` : ""}`;
   };
+  const filtered = Boolean(
+    filters.label || filters.assignee || filters.creator || filters.milestone,
+  );
+  // The rail says what the list can be narrowed by, so the page never offers a filter the
+  // API cannot answer. Counts are what this view holds, not a second query.
+  const authors = [...new Set(props.issues.map((issue) => issue.user?.login).filter(Boolean))];
 
   return (
     <>
       <RepoHeader repo={props.repo} active="issues" />
-      <IssueNav base={base} active="issues" />
-      <PageHeader
-        title="Issues"
-        description="Everything open in this repository, with who reported it and who owns it."
-        actions={
-          <>
-            {/* The console is a view of the same list, so the switch belongs here and not
-                in the masthead: it changes this page, not where you are. */}
-            <a class="button" href={`${base}/issues?view=console`}>
-              Console view
-            </a>
-            {props.canWrite ? (
-              <a class="button primary" href={`${base}/issues/new`}>
-                New issue
-              </a>
-            ) : null}
-          </>
-        }
-      />
-
-      <form class="board-filters" method="get" action={`${base}/issues`}>
-        <input type="hidden" name="state" value={props.state} />
-        <label>
-          Reporter
-          <input name="creator" value={filters.creator ?? ""} placeholder="anyone" />
-        </label>
-        <label>
-          Assignee
-          <input
-            name="assignee"
-            value={filters.assignee ?? ""}
-            placeholder="anyone, or none"
-          />
-        </label>
-        <label>
-          Label
-          <select name="labels">
-            <option value="">any label</option>
-            {(props.labels ?? []).map((label) => (
-              <option value={label.name} selected={filters.label === label.name}>
-                {label.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Milestone
-          <select name="milestone">
-            <option value="">any milestone</option>
-            <option value="none" selected={filters.milestone === "none"}>
-              no milestone
-            </option>
-            {(props.milestones ?? []).map((milestone) => (
-              <option
-                value={String(milestone.number)}
-                selected={filters.milestone === String(milestone.number)}
-              >
-                {milestone.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Sort
-          <select name="sort">
-            <option value="created" selected={!filters.sort || filters.sort === "created"}>
-              Newest
-            </option>
-            <option value="updated" selected={filters.sort === "updated"}>
-              Recently updated
-            </option>
-            <option value="comments" selected={filters.sort === "comments"}>
-              Most comments
-            </option>
-          </select>
-        </label>
-        <div class="board-filter-actions">
-          <button class="button" type="submit">
-            Apply
-          </button>
-          <a class="button" href={`${base}/issues`}>
-            Clear
-          </a>
+      <div class="page__head">
+        <div>
+          <h1 class="crumbs crumbs--lg">
+            <span>Issues</span>
+          </h1>
+          <p class="lede row-gap">
+            Everything {props.state === "closed" ? "closed" : "open"} in this repository, with
+            who reported it and who owns it.
+          </p>
         </div>
-      </form>
-
-      <div class="state-tabs">
-        <a
-          class={props.state === "open" ? "state-tab active" : "state-tab"}
-          href={href("open")}
-          aria-current={props.state === "open" ? "page" : undefined}
-        >
-          Open
-        </a>
-        <a
-          class={props.state === "closed" ? "state-tab active" : "state-tab"}
-          href={href("closed")}
-          aria-current={props.state === "closed" ? "page" : undefined}
-        >
-          Closed
-        </a>
+        <div class="cluster">
+          {/* The console is a view of the same list, so the switch belongs here and not in
+              the masthead: it changes this page, not where you are. */}
+          <a class="btn" href={`${base}/issues?view=console`}>
+            Console view
+          </a>
+          {props.canWrite ? (
+            <a class="btn btn--primary" href={`${base}/issues/new`}>
+              New issue
+            </a>
+          ) : null}
+        </div>
       </div>
 
-      {props.issues.length === 0 ? (
-        <Empty>No issues match this view.</Empty>
-      ) : (
-        <RepoBoard
-          caption={`${props.state === "open" ? "Open" : "Closed"} issues in ${props.repo.full_name}`}
-          head={
-            <tr>
-              <th scope="col">
-                <span class="visually-hidden">State</span>
-              </th>
-              <th scope="col">Issue</th>
-              <th scope="col" class="col-reporter">Reporter</th>
-              <th scope="col" class="col-assignee">Assignee</th>
-              <th scope="col" class="col-milestone">Milestone</th>
-              <th scope="col" class="col-comments">Comments</th>
-              <th scope="col" class="col-updated">Updated</th>
-            </tr>
-          }
-        >
-          {props.issues.map((issue) => (
-            <tr>
-              <td class="col-state">
-                <span class={`issue-state ${issue.state}`}>
-                  <span aria-hidden="true">{issue.state === "open" ? "◉" : "✓"}</span>
-                  <span class="visually-hidden">{issue.state}</span>
-                </span>
-              </td>
-              <td class="col-issue">
-                <a class="issue-title" href={`${base}/issues/${issue.number}`}>
-                  {issue.title}
+      <div class="desk desk--filters">
+        <aside class="rail">
+          <div class="rail__group">
+            <h2 class="rail__title">State</h2>
+            <a class="rail__item" href={href("open")} aria-current={props.state === "open" ? "page" : undefined}>
+              Open
+            </a>
+            <a class="rail__item" href={href("closed")} aria-current={props.state === "closed" ? "page" : undefined}>
+              Closed
+            </a>
+          </div>
+
+          {authors.length > 0 ? (
+            <div class="rail__group">
+              <h2 class="rail__title">Reporter</h2>
+              {authors.map((author) => (
+                <a
+                  class="rail__item"
+                  href={`${base}/issues?creator=${encodeURIComponent(author as string)}`}
+                  aria-current={filters.creator === author ? "page" : undefined}
+                >
+                  <Avatar login={author as string} size={20} />
+                  {author}
                 </a>
-                <span class="issue-number muted">#{issue.number}</span>
-                <div class="issue-labels">
-                  {issue.labels.map((label) => (
-                    <span class="label-chip" style={`--label:#${label.color}`}>
-                      {label.name}
+              ))}
+            </div>
+          ) : null}
+
+          {(props.labels ?? []).length > 0 ? (
+            <div class="rail__group">
+              <h2 class="rail__title">Labels</h2>
+              {(props.labels ?? []).slice(0, 8).map((label) => (
+                <a
+                  class="rail__item"
+                  href={`${base}/issues?labels=${encodeURIComponent(label.name)}`}
+                  aria-current={filters.label === label.name ? "page" : undefined}
+                >
+                  {label.name}
+                </a>
+              ))}
+            </div>
+          ) : null}
+
+          {(props.milestones ?? []).length > 0 ? (
+            <div class="rail__group">
+              <h2 class="rail__title">Milestone</h2>
+              {(props.milestones ?? []).map((milestone) => (
+                <a
+                  class="rail__item"
+                  href={`${base}/issues?milestone=${milestone.number}`}
+                  aria-current={filters.milestone === String(milestone.number) ? "page" : undefined}
+                >
+                  {milestone.title}
+                </a>
+              ))}
+            </div>
+          ) : null}
+
+          {filtered ? (
+            <div class="rail__group">
+              <a class="rail__item" href={href(props.state)}>
+                Clear all filters
+              </a>
+            </div>
+          ) : null}
+        </aside>
+
+        <div class="desk__main">
+          <div class="cluster filters-bar">
+            <div class="seg" role="group" aria-label="Filter by state">
+              <a href={href("open")} aria-current={props.state === "open" ? "true" : undefined}>
+                Open
+              </a>
+              <a href={href("closed")} aria-current={props.state === "closed" ? "true" : undefined}>
+                Closed
+              </a>
+            </div>
+
+            <form method="get" action={`${base}/issues`} class="cluster sort-form">
+              <input type="hidden" name="state" value={props.state} />
+              {filters.label ? <input type="hidden" name="labels" value={filters.label} /> : null}
+              {filters.assignee ? (
+                <input type="hidden" name="assignee" value={filters.assignee} />
+              ) : null}
+              {filters.creator ? <input type="hidden" name="creator" value={filters.creator} /> : null}
+              {filters.milestone ? (
+                <input type="hidden" name="milestone" value={filters.milestone} />
+              ) : null}
+              <label class="visually-hidden" for="issue-sort">
+                Sort
+              </label>
+              <select class="select" id="issue-sort" name="sort">
+                <option value="created" selected={!filters.sort || filters.sort === "created"}>
+                  Newest first
+                </option>
+                <option value="updated" selected={filters.sort === "updated"}>
+                  Recently updated
+                </option>
+                <option value="comments" selected={filters.sort === "comments"}>
+                  Most comments
+                </option>
+              </select>
+              <button class="btn btn--sm" type="submit">
+                Sort
+              </button>
+            </form>
+          </div>
+
+          {props.issues.length === 0 ? (
+            <section class="card">
+              <div class="card__body">
+                <Empty>No issues match this view.</Empty>
+              </div>
+            </section>
+          ) : (
+            <section class="card">
+              <ul class="list">
+                {props.issues.map((issue) => (
+                  <li class="list__row">
+                    <span
+                      class={
+                        issue.state === "open"
+                          ? "state state--open state__icon"
+                          : "state state--shut state__icon"
+                      }
+                      aria-label={issue.state === "open" ? "Open" : "Closed"}
+                    >
+                      <Icon name={issue.state === "open" ? "open" : "shut"} size={24} />
                     </span>
-                  ))}
-                </div>
-                <div class="board-mobile-meta muted">
-                  {issue.user?.login ?? "unknown"} ·{" "}
-                  {(issue.assignees ?? []).length > 0
-                    ? issue.assignees!.map((assignee) => assignee.login).join(", ")
-                    : "unassigned"}{" "}
-                  · <RelativeTime value={issue.updated_at} />
-                </div>
-              </td>
-              <td class="col-reporter">
-                <a href={`/users/${issue.user?.login ?? "unknown"}`}>
-                  {issue.user?.login ?? "unknown"}
-                </a>
-              </td>
-              <td class="col-assignee">
-                {(issue.assignees ?? []).length > 0 ? (
-                  issue.assignees!.map((assignee) => assignee.login).join(", ")
-                ) : (
-                  <span class="muted">unassigned</span>
-                )}
-              </td>
-              <td class="col-milestone">
-                {issue.milestone ? issue.milestone.title : <span class="muted">—</span>}
-              </td>
-              <td class="col-comments">{issue.comments}</td>
-              <td class="col-updated">
-                <RelativeTime value={issue.updated_at} />
-              </td>
-            </tr>
-          ))}
-        </RepoBoard>
-      )}
+                    <div class="list__main">
+                      <div class="list__title">
+                        <a href={`${base}/issues/${issue.number}`}>{issue.title}</a>
+                      </div>
+                      <div class="list__meta">
+                        {issue.labels.map((label) => (
+                          <span class="lbl" style={`background: #${label.color}22; color: #${label.color}`}>
+                            {label.name}
+                          </span>
+                        ))}
+                        <span>
+                          #{issue.number} updated <RelativeTime value={issue.updated_at} /> by{" "}
+                          {issue.user?.login ?? "unknown"}
+                        </span>
+                      </div>
+                    </div>
+                    <div class="list__end">
+                      <Icon name="comment" size={18} />
+                      <span class="num">{issue.comments}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </div>
     </>
   );
 }
@@ -3651,124 +3664,100 @@ export function PullListPage(props: {
   state: string;
 }) {
   const base = `/${props.repo.full_name}`;
+  const href = (state: string) => `${base}/pulls${state === "open" ? "" : "?state=closed"}`;
+
   return (
     <>
       <RepoHeader repo={props.repo} active="pulls" />
-      <PageHeader
-        title="Pull requests"
-        description="Proposals waiting on review, and the ones that already landed."
-        actions={
-          <>
-            <a class="button" href={`${base}/pulls?view=console`}>
-              Console view
-            </a>
-            <a class="button" href={`${base}/merge-queue`}>
-              Merge queue
-            </a>
-            <a class="button primary" href={`${base}/pulls/new`}>
-              New pull request
-            </a>
-          </>
-        }
-      />
-      <div class="state-tabs">
-        <a
-          class={props.state === "open" ? "state-tab active" : "state-tab"}
-          href={`${base}/pulls`}
-          aria-current={props.state === "open" ? "page" : undefined}
-        >
-          Open
-        </a>
-        <a
-          class={props.state === "closed" ? "state-tab active" : "state-tab"}
-          href={`${base}/pulls?state=closed`}
-          aria-current={props.state === "closed" ? "page" : undefined}
-        >
-          Closed
-        </a>
+      <div class="page__head">
+        <div>
+          <h1 class="crumbs crumbs--lg">
+            <span>Pull requests</span>
+          </h1>
+          <p class="lede row-gap">
+            Proposals waiting on review, and the ones that already landed.
+          </p>
+        </div>
+        <div class="cluster">
+          <a class="btn" href={`${base}/pulls?view=console`}>
+            Console view
+          </a>
+          <a class="btn" href={`${base}/merge-queue`}>
+            Merge queue
+          </a>
+          <a class="btn btn--primary" href={`${base}/pulls/new`}>
+            New pull request
+          </a>
+        </div>
       </div>
+
+      <div class="cluster filters-bar">
+        <div class="seg" role="group" aria-label="Filter by state">
+          <a href={href("open")} aria-current={props.state === "open" ? "true" : undefined}>
+            Open
+          </a>
+          <a href={href("closed")} aria-current={props.state === "closed" ? "true" : undefined}>
+            Closed
+          </a>
+        </div>
+      </div>
+
       {props.pulls.length === 0 ? (
-        <Empty>No pull requests match this view.</Empty>
+        <section class="card">
+          <div class="card__body">
+            <Empty>No pull requests match this view.</Empty>
+          </div>
+        </section>
       ) : (
-        <RepoBoard
-          caption={`${props.state === "open" ? "Open" : "Closed"} pull requests in ${props.repo.full_name}`}
-          head={
-            <tr>
-              <th scope="col">
-                <span class="visually-hidden">State</span>
-              </th>
-              <th scope="col">Pull request</th>
-              <th scope="col" class="col-reporter">Author</th>
-              <th scope="col" class="col-assignee">Assignee</th>
-              <th scope="col" class="col-milestone">Branches</th>
-              <th scope="col" class="col-comments">Reviews</th>
-              <th scope="col" class="col-updated">Updated</th>
-            </tr>
-          }
-        >
-          {props.pulls.map((pull) => {
-            const merged = pull.merged_at != null || pull.state === "merged";
-            const author = pull.user?.login ?? "unknown";
-            const reviewers = pull.requested_reviewers ?? [];
-            return (
-              <tr>
-                <td class="col-state">
-                  <span class={`issue-state ${merged ? "closed" : pull.state}`}>
-                    <span aria-hidden="true">
-                      {merged ? "⇥" : pull.state === "open" ? "◉" : "✓"}
-                    </span>
-                    <span class="visually-hidden">
-                      {merged ? "merged" : pull.state}
-                    </span>
+        <section class="card">
+          <ul class="list">
+            {props.pulls.map((pull) => {
+              const merged = pull.merged_at != null || pull.state === "merged";
+              const author = pull.user?.login ?? "unknown";
+              const reviewers = pull.requested_reviewers ?? [];
+              return (
+                <li class="list__row">
+                  <span
+                    class={
+                      merged
+                        ? "state state--merged state__icon"
+                        : pull.state === "open"
+                          ? "state state--open state__icon"
+                          : "state state--shut state__icon"
+                    }
+                    aria-label={merged ? "Merged" : pull.state}
+                  >
+                    <Icon name={merged ? "merged" : pull.state === "open" ? "open" : "shut"} size={24} />
                   </span>
-                </td>
-                <td class="col-issue">
-                  <a class="issue-title" href={`${base}/pull/${pull.number}`}>
-                    {pull.title}
-                  </a>
-                  <span class="issue-number muted">#{pull.number}</span>
-                  {pull.draft ? <span class="pill">draft</span> : null}
-                  {pull.labels && pull.labels.length > 0 ? (
-                    <div class="issue-labels">
-                      {pull.labels.map((label) => (
+                  <div class="list__main">
+                    <div class="list__title">
+                      <a href={`${base}/pull/${pull.number}`}>{pull.title}</a>
+                      {pull.draft ? <span class="lbl">draft</span> : null}
+                    </div>
+                    <div class="list__meta">
+                      {(pull.labels ?? []).map((label) => (
                         <span
-                          class="label-chip"
-                          style={label.color ? `--label:#${label.color}` : undefined}
+                          class="lbl"
+                          style={label.color ? `background: #${label.color}22; color: #${label.color}` : undefined}
                         >
                           {label.name}
                         </span>
                       ))}
+                      <span>
+                        #{pull.number} <code>{pull.head.ref}</code> into <code>{pull.base.ref}</code>,
+                        updated <RelativeTime value={pull.updated_at} /> by {author}
+                      </span>
                     </div>
-                  ) : null}
-                  <div class="board-mobile-meta muted">
-                    {author} ·{" "}
-                    {reviewers.length > 0
-                      ? reviewers.map((reviewer) => reviewer.login).join(", ")
-                      : "no review requested"}{" "}
-                    · <RelativeTime value={pull.updated_at} />
                   </div>
-                </td>
-                <td class="col-reporter">
-                  <a href={`/users/${author}`}>{author}</a>
-                </td>
-                <td class="col-assignee">
-                  {(pull.assignees ?? []).length > 0 ? (
-                    pull.assignees!.map((assignee) => assignee.login).join(", ")
-                  ) : (
-                    <span class="muted">unassigned</span>
-                  )}
-                </td>
-                <td class="col-milestone">
-                  <code>{pull.head.ref}</code> → <code>{pull.base.ref}</code>
-                </td>
-                <td class="col-comments">{reviewers.length}</td>
-                <td class="col-updated">
-                  <RelativeTime value={pull.updated_at} />
-                </td>
-              </tr>
-            );
-          })}
-        </RepoBoard>
+                  <div class="list__end">
+                    <Icon name="comment" size={18} />
+                    <span class="num">{reviewers.length}</span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
     </>
   );

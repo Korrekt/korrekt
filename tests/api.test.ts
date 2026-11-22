@@ -521,7 +521,7 @@ describe("repository routes", () => {
     expect(chosen.headers.get("location")).toBe("/acme/widgets/compare/main...feature");
   });
 
-  test("pull requests use the issue board's table, not a second list design", async () => {
+  test("pull requests and issues share one list design, not two", async () => {
     const { app, store } = await fixture();
     const cookie = await signedIn(app);
 
@@ -556,13 +556,16 @@ describe("repository routes", () => {
       await app.request("/acme/widgets/issues", { headers: { cookie } })
     ).text();
 
-    expect(pulls).toContain('<table class="issue-board">');
-    expect(issues).toContain('<table class="issue-board">');
+    // Both lists are the framework's card of rows (0065): one list design, not two.
+    expect(pulls).toContain('class="list__row"');
+    expect(issues).toContain('class="list__row"');
+    expect(pulls).not.toContain('class="issue-board"');
+    expect(issues).not.toContain('class="issue-board"');
     expect(pulls).not.toContain('class="issue-list"');
-    // The frame and the column classes are shared, so both drop columns at the same widths.
-    expect(pulls).toContain('class="col-reporter"');
-    expect(pulls).toContain('class="board-mobile-meta muted"');
+    // Both link the record, and both name the branch pair, which is the one thing a pull
+    // row carries that an issue row cannot.
     expect(pulls).toContain('href="/acme/widgets/pull/1"');
+    expect(pulls).toContain("<code>feature</code> into <code>main</code>");
   });
 
   test("the console view keeps the list beside the record", async () => {
