@@ -2340,3 +2340,34 @@ form label .muted {
   display: grid;
   gap: var(--s2);
 }
+
+/* Plain lists of facts (a console's recorded counts, a reviewer roster) read as rows. */
+ul.plain {
+  display: grid;
+  gap: var(--s2);
+}
+ul.plain li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: 15px;
+}
+
+/* The code panes keep their own layout — a gutter, a rule, a monospace grid — but take
+   the framework's type and colours. */
+.code-view,
+.diff-view {
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  background: var(--surface);
+}
+.code-view .line-number {
+  color: var(--faint);
+  background: var(--surface-2);
+  border-right: 1px solid var(--line);
+  padding-right: var(--s2);
+  user-select: none;
+  text-align: right;
+}

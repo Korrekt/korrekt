@@ -2227,7 +2227,7 @@ export function TreePage(props: {
           : null}
       </div>
       <div class="table-scroll">
-        <table class="file-table">
+        <table class="table file-table">
           <tbody>
             {props.entries.map((entry) => (
               <tr>
@@ -2932,7 +2932,7 @@ export interface IssueFilters {
 function RepoBoard(props: { caption: string; head: Child; children: Child }) {
   return (
     <div class="table-scroll">
-        <table class="issue-board">
+        <table class="table issue-board">
           <caption class="visually-hidden">{props.caption}</caption>
           <thead>{props.head}</thead>
           <tbody>{props.children}</tbody>
@@ -5580,40 +5580,22 @@ export function AdminPage(props: {
 
       <section class="settings-section">
         <h2>Overview</h2>
-        <div class="stat-grid">
-          <div class="stat">
-            <strong>{uptimeLabel(overview.application.uptime_seconds)}</strong>
-            <span>up · version {overview.version}</span>
-          </div>
-          <div class="stat">
-            <strong>{overview.store.corruption ? "yes" : "none"}</strong>
-            <span>store corruption</span>
-          </div>
-          <div class="stat">
-            <strong>{overview.registry.ready ? "yes" : "no"}</strong>
-            <span>registry ready</span>
-          </div>
-          <div class="stat">
-            <strong>{overview.enroute.reachable ? "yes" : "no"}</strong>
-            <span>
+        <div class="stats">
+          <div class="stat"><div class="stat__n">{uptimeLabel(overview.application.uptime_seconds)}</div><div class="stat__k">up · version {overview.version}</div></div>
+          <div class="stat"><div class="stat__n">{overview.store.corruption ? "yes" : "none"}</div><div class="stat__k">store corruption</div></div>
+          <div class="stat"><div class="stat__n">{overview.registry.ready ? "yes" : "no"}</div><div class="stat__k">registry ready</div></div>
+          <div class="stat"><div class="stat__n">{overview.enroute.reachable ? "yes" : "no"}</div><div class="stat__k">
               Enroute reachable
               {overview.enroute.reachable && overview.enroute.latency_ms !== null
                 ? ` · ${overview.enroute.latency_ms} ms`
                 : ""}
-            </span>
-          </div>
-          <div class="stat">
-            <strong>{grouped(counts.repositories)}</strong>
-            <span>
+            </div></div>
+          <div class="stat"><div class="stat__n">{grouped(counts.repositories)}</div><div class="stat__k">
               repositories · {grouped(overview.registry.repositories)} in the registry
-            </span>
-          </div>
-          <div class="stat">
-            <strong>{grouped(queue.queued)}</strong>
-            <span>
+            </div></div>
+          <div class="stat"><div class="stat__n">{grouped(queue.queued)}</div><div class="stat__k">
               queued · {grouped(queue.running)} running · {grouped(queue.stalled)} stalled
-            </span>
-          </div>
+            </div></div>
         </div>
 
         <p class="muted">
@@ -5791,23 +5773,11 @@ export function AdminPage(props: {
 
       <section class="settings-section">
         <h2>Queue and runs</h2>
-        <div class="stat-grid">
-          <div class="stat">
-            <strong>{grouped(queue.queued)}</strong>
-            <span>jobs queued</span>
-          </div>
-          <div class="stat">
-            <strong>{grouped(queue.running)}</strong>
-            <span>jobs running</span>
-          </div>
-          <div class="stat">
-            <strong>{grouped(counts.runs.failed)}</strong>
-            <span>runs failed</span>
-          </div>
-          <div class="stat">
-            <strong>{grouped(queue.stalled)}</strong>
-            <span>stalled</span>
-          </div>
+        <div class="stats">
+          <div class="stat"><div class="stat__n">{grouped(queue.queued)}</div><div class="stat__k">jobs queued</div></div>
+          <div class="stat"><div class="stat__n">{grouped(queue.running)}</div><div class="stat__k">jobs running</div></div>
+          <div class="stat"><div class="stat__n">{grouped(counts.runs.failed)}</div><div class="stat__k">runs failed</div></div>
+          <div class="stat"><div class="stat__n">{grouped(queue.stalled)}</div><div class="stat__k">stalled</div></div>
         </div>
         <p class="muted">
           {grouped(counts.runs.total)} runs and {grouped(counts.jobs.total)} jobs recorded;{" "}
