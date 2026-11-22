@@ -2427,6 +2427,44 @@ svg {
   color: var(--ink);
   text-decoration: none;
 }
+/* Find is a state of the pane it sits above, not another place: it is a field at the
+   end of the tab strip, because a tab would navigate away from the lines being read. */
+.console-find {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-left: auto;
+  padding: 0 var(--s3);
+  color: var(--faint);
+}
+/* The field is script's, not the server's: hidden until console.js can answer it. */
+.console-find[hidden] {
+  display: none;
+}
+.console-find input {
+  width: 132px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font: 13.5px var(--font);
+}
+.console-find input::placeholder {
+  color: var(--muted);
+}
+/* The field is borderless, so focus has to be drawn inside the strip rather than
+   around a box that is not there. */
+.console-find input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.console-find__count {
+  min-width: 54px;
+  font: 500 12px var(--mono);
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
 
 .console-list {
   overflow: auto;
@@ -2713,6 +2751,16 @@ svg {
   color: var(--faint);
   flex: none;
 }
+/* The filter hides items with the boolean `hidden` attribute; `.palette__item` sets a
+   display, so the attribute needs a rule of its own to win. */
+.palette__item[hidden] {
+  display: none;
+}
+/* A record's state glyph keeps its colour here too: the item's grey is for icons that
+   name a command, not for the one that says open or merged. */
+.palette__item .state svg {
+  color: currentColor;
+}
 .palette__item[aria-selected="true"] {
   background: var(--primary-wash);
   color: var(--ink);
@@ -2932,6 +2980,18 @@ svg {
 .code__line--hit > span {
   color: var(--ink);
   font-weight: 700;
+}
+/* Find marks the lines that match and leaves the rest where they are: a line without
+   its neighbours is not the file. The current match carries the selection rule. */
+.code__line--match {
+  background: var(--primary-wash);
+}
+.code__line--match > span {
+  color: var(--ink);
+  font-weight: 700;
+}
+.code__line--match-current {
+  box-shadow: inset 3px 0 0 var(--select-rule);
 }
 /* Blame is the code pane with one more gutter: the commit that last touched the line.
    It is the same row, so the pane keeps its rhythm instead of becoming a table. */

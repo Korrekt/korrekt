@@ -1,10 +1,11 @@
 /* Progressive enhancement for the console, plain script, no build step.
-   Two jobs, each useless without the markup it finds:
+   Three jobs, each useless without the markup it finds:
 
    - the upload zone: a label for the native file input, so the picker and the form
      work with this file absent. With it, a drop is accepted and the selection is
      listed, because `input.files` is still what the form submits.
    - the editor's default commit message: a rename is a rename in words too.
+   - find in file: a filter over the lines already on screen.
 
    Nothing here posts anything. A `<form>` submits `input.files`, and a fetch would
    carry a copy instead of the input. */
@@ -206,6 +207,78 @@
       if (edited) return;
       var next = path.value.trim();
       message.value = next && next !== from ? "Rename " + from + " to " + next : original;
+    });
+  });
+
+  /* Find in file. The code is every line in the document, so the field marks the rows
+     that match and never hides the ones that do not: a line without its neighbours is
+     not the file. Enter walks the matches; Escape puts the pane back. Without this
+     script the field is inert and the code renders exactly as it did before. */
+  var finds = document.querySelectorAll("[data-find-in-file]");
+  Array.prototype.forEach.call(finds, function (root) {
+    var field = root.querySelector("[data-find-input]");
+    var count = root.querySelector("[data-find-count]");
+    var pane = document.querySelector(".console-list.code");
+    if (!field || !pane) return;
+    // Without this script the field could not filter anything, so the server hides it
+    // and only a pane that can answer reveals it.
+    root.hidden = false;
+
+    var lines = Array.prototype.slice.call(pane.querySelectorAll(".code__line"));
+    var hits = [];
+    var at = -1;
+
+    function say() {
+      if (!count) return;
+      if (!hits.length) {
+        count.textContent = field.value.trim() ? "No matches" : "";
+        return;
+      }
+      count.textContent = at + 1 + " of " + hits.length;
+    }
+
+    function draw() {
+      hits.forEach(function (line) {
+        line.classList.remove("code__line--match", "code__line--match-current");
+      });
+      hits = [];
+      at = -1;
+      var term = field.value.trim().toLowerCase();
+      if (term) {
+        hits = lines.filter(function (line) {
+          var code = line.querySelector("code");
+          return code && code.textContent.toLowerCase().indexOf(term) !== -1;
+        });
+        hits.forEach(function (line) {
+          line.classList.add("code__line--match");
+        });
+        if (hits.length) {
+          at = 0;
+          hits[0].classList.add("code__line--match-current");
+        }
+      }
+      say();
+    }
+
+    function jump(step) {
+      if (!hits.length) return;
+      hits[at].classList.remove("code__line--match-current");
+      at = (at + step + hits.length) % hits.length;
+      hits[at].classList.add("code__line--match-current");
+      hits[at].scrollIntoView({ block: "center" });
+      say();
+    }
+
+    field.addEventListener("input", draw);
+    field.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        jump(event.shiftKey ? -1 : 1);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        field.value = "";
+        draw();
+      }
     });
   });
 })();

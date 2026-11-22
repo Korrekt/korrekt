@@ -68,15 +68,31 @@ const THEME_SCRIPT = `
 
 /**
  * The command palette. One overlay, one keystroke, every page. It is deliberately a
- * static list of places and actions rendered by the server: the filtering is local, so it
- * opens instantly and works on a page whose data never left the server. A menu that has to
- * fetch before it can show anything is a menu nobody uses.
+ * static list of places, actions and — on a console — the page's own records, all
+ * rendered by the server: the filtering is local, so it opens instantly and works on a
+ * page whose data never left the server. A menu that has to fetch before it can show
+ * anything is a menu nobody uses.
  */
 const PALETTE_SCRIPT = `
 (function () {
   var dialog = document.getElementById("command-palette");
   if (!dialog || typeof dialog.showModal !== "function") return;
   var field = dialog.querySelector("input");
+  // A console page draws its own rows into a hidden group. Moving it into the panel
+  // before the items are collected gives the palette a group of records without a
+  // second filter or a read: the script only ever sees links the page already held.
+  var source = document.querySelector("[data-palette-records]");
+  var panel = dialog.querySelector(".palette__panel");
+  if (source && panel) {
+    var group = source.querySelector(".palette__group");
+    var anchor = panel.querySelector(".palette__group");
+    if (group && group.querySelector("[data-palette-item]")) {
+      // The mock puts the records between the places and the commands.
+      if (anchor) anchor.parentNode.insertBefore(group, anchor.nextSibling);
+      else panel.insertBefore(group, dialog.querySelector(".palette__foot"));
+    }
+    source.remove();
+  }
   var items = Array.prototype.slice.call(dialog.querySelectorAll("[data-palette-item]"));
   var selected = 0;
 
@@ -96,6 +112,11 @@ const PALETTE_SCRIPT = `
     items.forEach(function (item) {
       var text = (item.getAttribute("data-label") || item.textContent || "").toLowerCase();
       item.hidden = term !== "" && text.indexOf(term) === -1;
+    });
+    // A heading with nothing under it is noise, so an emptied group goes too. The
+    // records group never exists on a page with no rows, so this is its other edge.
+    dialog.querySelectorAll(".palette__group").forEach(function (group) {
+      group.hidden = !group.querySelector("[data-palette-item]:not([hidden])");
     });
     selected = 0;
     draw();

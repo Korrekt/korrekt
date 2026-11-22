@@ -28,6 +28,16 @@ import { PaneState, type PaneFailure } from "./panes";
  * so the product cannot drift from its own reference one class at a time.
  */
 
+/** One row the palette can jump to, copied from the list the page already drew. */
+export interface PaletteRecord {
+  href: string;
+  number: number;
+  title: string;
+  /** The word in the mock's right-hand hint: open, closed, merged or draft. */
+  hint: string;
+  glyph: { class: string; name: IconName; label: string };
+}
+
 export interface ConsoleShellProps {
   rail: Child;
   bar: Child;
@@ -39,6 +49,13 @@ export interface ConsoleShellProps {
   wide?: boolean;
   side: Child;
   foot: Child;
+  /**
+   * The page's own rows, offered to the palette as a group of their own. They are the
+   * same rows the list draws, so the palette filters what is on screen and never reads
+   * anything. The title is the page's own name: the mock says "Issues" on the issues
+   * console, and the pulls console says "Pull requests" because that is what its rows are.
+   */
+  records?: { title: string; rows: PaletteRecord[] };
 }
 
 export function ConsoleShell(props: ConsoleShellProps) {
@@ -65,6 +82,29 @@ export function ConsoleShell(props: ConsoleShellProps) {
       <footer class="console-foot" role="status">
         {props.foot}
       </footer>
+      {/* Hidden until the palette's script moves the group into the dialog. No rows, no
+          group: the palette draws what this page holds, never an empty heading. */}
+      {props.records && props.records.rows.length > 0 ? (
+        <div hidden data-palette-records>
+          <div class="palette__group">
+            <p class="palette__group-title">{props.records.title}</p>
+            {props.records.rows.map((row) => (
+              <a
+                class="palette__item"
+                href={row.href}
+                data-palette-item
+                data-label={`#${row.number} ${row.title} ${row.hint}`}
+              >
+                <span class={row.glyph.class} aria-label={row.glyph.label}>
+                  <Icon name={row.glyph.name} size={16} />
+                </span>
+                #{row.number} {row.title}
+                <span class="hint">{row.hint}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <script
         dangerouslySetInnerHTML={{
           // The file tree is as tall as the repository; the row the reader is on can be
@@ -136,6 +176,24 @@ function stateGlyph(state: string): { class: string; name: IconName; label: stri
     return { class: "state state--shut state__icon", name: "shut", label: "Closed" };
   }
   return { class: "state state--open state__icon", name: "open", label: "Open" };
+}
+
+/** A list row as the palette needs it: the record's own link, number, title and state. */
+function paletteRecord(props: {
+  href: string;
+  number: number;
+  title: string;
+  state: string;
+  draft?: boolean;
+}): PaletteRecord {
+  const glyph = stateGlyph(props.state);
+  return {
+    href: props.href,
+    number: props.number,
+    title: props.title,
+    hint: props.draft ? "draft" : props.state,
+    glyph: props.draft ? { ...glyph, label: "Draft" } : glyph,
+  };
 }
 
 /** One row per issue. The href is the same list with a different selection. */
@@ -425,6 +483,27 @@ export function IssueConsolePage(props: {
           <PaneState what="No record is selected." hint="Pick a row to read it here." />
         )
       }
+      records={
+        props.recordsFailure || visible.length === 0
+          ? undefined
+          : {
+              title: "Issues",
+              rows: visible.map((issue) =>
+                paletteRecord({
+                  href: issueHref({
+                    base,
+                    state: props.state,
+                    label: props.label,
+                    assignee: props.assignee,
+                    number: issue.number,
+                  }),
+                  number: issue.number,
+                  title: issue.title,
+                  state: issue.state,
+                }),
+              ),
+            }
+      }
       foot={
         <>
           <span>
@@ -703,6 +782,22 @@ export function PullConsolePage(props: {
         ) : (
           <PaneState what="No record is selected." hint="Pick a row to read it here." />
         )
+      }
+      records={
+        props.recordsFailure || visible.length === 0
+          ? undefined
+          : {
+              title: "Pull requests",
+              rows: visible.map((pull) =>
+                paletteRecord({
+                  href: `${base}/pulls${pullHref(props.state, pull.number)}`,
+                  number: pull.number,
+                  title: pull.title,
+                  state: pull.state,
+                  draft: pull.draft,
+                }),
+              ),
+            }
       }
       foot={
         <>
@@ -1084,6 +1179,23 @@ export function BlobConsolePage(props: {
             <Icon name="clock" size={14} />
             History
           </a>
+          {/* Find is a state of this pane, not a place: a tab would navigate away from
+              the lines it is meant to search. The mock puts it at the right end of the
+              strip, where the eye lands after reading the file. console.js walks the
+              lines already rendered; without it the field is inert and the code is
+              unchanged. */}
+          {binary ? null : (
+            <label class="console-find" data-find-in-file hidden>
+              <Icon name="search" size={14} />
+              <input
+                type="search"
+                placeholder="Find in file"
+                aria-label="Find in file"
+                data-find-input
+              />
+              <output class="console-find__count" data-find-count aria-live="polite" />
+            </label>
+          )}
         </>
       }
       listClass={binary ? undefined : "code"}
