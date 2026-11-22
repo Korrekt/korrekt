@@ -105,6 +105,31 @@
         height: 12px;
         background: var(--brand);
       }
+      /* A menu's panel floats in the product; the catalogue shows it in place, so one
+         component does not cover the next. mocks/menu.html shows the float. */
+      .menu-grid {
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      }
+      .menu-stage {
+        align-content: start;
+      }
+      .menu-stage > .menu {
+        justify-self: end;
+      }
+      .menu-stage .menu[open] > .menu__panel {
+        position: static;
+        margin-top: var(--s2);
+      }
+      .menu-stage--header {
+        background: var(--header-bg);
+        padding: var(--s4);
+      }
+      /* The catalogue's stage is a header without the header's layout, so the open
+         trigger's header fill is restated here; framework.css scopes it to `.header`. */
+      .menu-stage--header .menu[open] > .menu__trigger {
+        background: var(--header-hover);
+        border-color: transparent;
+      }
       /* The docs chrome styles `.spec h2`, which would otherwise turn the component
          title into an uppercase section eyebrow. */
       .spec .confirm .confirm__title {
@@ -588,6 +613,113 @@
             the picker and submits without script. Drag acceptance and the file list are progressive
             enhancement over <span class="mono">input.files</span>. The drag target is brand blue; a
             selection over 32 MiB turns the zone and the warning red, never grey.
+          </p>
+        </div>
+      </div>
+
+      <h2>Menus</h2>
+      <p class="spec-note">
+        A menu is a <span class="mono">&lt;details&gt;</span> and its trigger is the
+        <span class="mono">&lt;summary&gt;</span>, so it opens with no script; script only closes it
+        on an outside click or <span class="mono">Esc</span> and puts focus back on the trigger. The
+        panel is paper (<span class="mono">--surface</span>), not the header's black: it floats over
+        the page, and the clone menu has no header to borrow from. Every state is at
+        <a href="menu.html">menu.html</a>.
+      </p>
+      <div class="spec-grid menu-grid">
+        <div class="spec-box menu-stage menu-stage--header">
+          <span class="spec-label">Closed — .menu / .menu__trigger</span>
+          <details class="menu">
+            <summary class="menu__trigger icon-btn" aria-label="Create new">
+              <span data-icon="plus" data-icon-size="20"></span>
+            </summary>
+            <div class="menu__panel">
+              <a class="menu__item" href="#">
+                <span data-icon="repo" data-icon-size="18"></span>
+                <span>New repository</span>
+              </a>
+            </div>
+          </details>
+          <p>
+            The trigger is the summary and keeps its own control shape: square in the header, 40px.
+            Nothing of the panel is in the layout until it opens.
+          </p>
+        </div>
+
+        <div class="spec-box menu-stage menu-stage--header">
+          <span class="spec-label">Open — .menu[open] / .menu__item</span>
+          <details class="menu" open>
+            <summary class="menu__trigger icon-btn" aria-label="Create new">
+              <span data-icon="plus" data-icon-size="20"></span>
+            </summary>
+            <div class="menu__panel">
+              <a class="menu__item" href="#">
+                <span data-icon="repo" data-icon-size="18"></span>
+                <span>New repository</span>
+              </a>
+              <a class="menu__item" href="#" aria-current="page">
+                <span data-icon="issue" data-icon-size="18"></span>
+                <span>New issue</span>
+              </a>
+              <a class="menu__item" href="#">
+                <span data-icon="org" data-icon-size="18"></span>
+                <span>New group</span>
+              </a>
+            </div>
+          </details>
+          <p>
+            One panel, 44px rows in both densities. The current row is the framework's ink rule,
+            never a tint. The panel is paper inside a black header.
+          </p>
+        </div>
+
+        <div class="spec-box menu-stage">
+          <span class="spec-label">.menu__group / .menu__label</span>
+          <details class="menu" open>
+            <summary class="menu__trigger me avatar-btn" aria-label="Your account">
+              <span class="avatar" data-user="sefaxalma"></span>
+            </summary>
+            <div class="menu__panel">
+              <div class="menu__group">
+                <p class="menu__label">sefaxalma</p>
+                <a class="menu__item" href="#">Your profile</a>
+                <a class="menu__item" href="#">Your repositories</a>
+                <a class="menu__item" href="#" aria-current="page">Settings</a>
+                <a class="menu__item" href="#">Access tokens</a>
+              </div>
+              <div class="menu__group">
+                <form method="post" action="#">
+                  <button class="menu__item" type="submit">
+                    Dense rows — switch to comfortable
+                  </button>
+                </form>
+                <form method="post" action="#">
+                  <button class="menu__item" type="submit">Sign out</button>
+                </form>
+              </div>
+            </div>
+          </details>
+          <p>
+            A label names the group, a second group holds the form posts with the page's own
+            hairline between them. Signing out is quiet: it ends a session, it does not destroy
+            anything.
+          </p>
+        </div>
+
+        <div class="spec-box menu-stage">
+          <span class="spec-label">Clone — .menu on paper</span>
+          <details class="menu" open>
+            <summary class="menu__trigger btn">
+              <span data-icon="code" data-icon-size="16"></span>
+              Clone
+            </summary>
+            <div class="menu__panel">
+              <code class="menu__item">git clone https://example.test/acme/widgets.git</code>
+            </div>
+          </details>
+          <p>
+            The same component outside the header: a bordered <span class="mono">.btn</span>
+            trigger, one mono row. It does not look for header tokens it cannot have.
           </p>
         </div>
       </div>

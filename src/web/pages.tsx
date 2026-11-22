@@ -2663,13 +2663,13 @@ export function RepoPage(props: {
             </>
           ) : null}
           {props.repo.clone_url ? (
-            <details class="clone-menu">
-              <summary class="btn">
+            <details class="menu">
+              <summary class="menu__trigger btn">
                 <Icon name="code" size={16} />
                 Clone
               </summary>
-              <div class="clone-panel">
-                <code class="clone-url">git clone {props.repo.clone_url}</code>
+              <div class="menu__panel">
+                <code class="menu__item">git clone {props.repo.clone_url}</code>
               </div>
             </details>
           ) : null}

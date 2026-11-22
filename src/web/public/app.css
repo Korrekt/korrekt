@@ -2,7 +2,7 @@
    ---------------------------------------------------------------------------------------
    The design framework (0065) owns the tokens, the shell, the page scaffolding, the
    console and the components. This file carries what the product adds — Markdown prose,
-   code and diff panes, the palette's native dialog, and the disclosure/menu utilities the
+   code and diff panes, the palette's native dialog, and the disclosure utilities the
    framework does not name — and maps the remaining product-only names onto framework
    tokens, so no page draws a second colour or type scale. */
 
@@ -91,81 +91,6 @@
   flex: 0 1 22rem;
 }
 
-/* The shell's menus. The framework has no menu component, so its `.menu` idea is
-   attached to a <details>: one bordered surface, 44px rows at 15px, hover on
-   `--surface-2`, right-aligned to the summary, and the shadow the framework reserves for
-   overlays. The surface is square and the border is one hairline, like every other card.
-   A menu is read one line at a time and is not scanned across, so its rows keep the
-   comfortable height in both densities. */
-.create-menu,
-.account-menu,
-.clone-menu {
-  position: relative;
-}
-.create-panel,
-.account-panel,
-.clone-panel {
-  position: absolute;
-  right: 0;
-  top: calc(100% + var(--s2));
-  z-index: 60;
-  min-width: 15rem;
-  padding: 0;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  display: grid;
-}
-.account-panel {
-  min-width: 13rem;
-}
-.create-panel a,
-.account-panel a,
-.account-panel .link-button {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--s2);
-  width: 100%;
-  min-height: 44px;
-  padding: 0 var(--s3);
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 500;
-  text-align: left;
-}
-.account-panel form {
-  margin: 0;
-}
-.create-panel a:hover,
-.account-panel a:hover,
-.account-panel .link-button:hover {
-  background: var(--surface-2);
-  text-decoration: none;
-}
-.create-panel .icon {
-  color: var(--muted);
-}
-.account-name {
-  margin: 0;
-  padding: var(--s2) var(--s3);
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-.clone-panel {
-  padding: var(--s1);
-}
-.clone-panel .clone-url {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--s3);
-  font-size: 14px;
-}
 /* The reply card is denser than a page card: its head and body sit closer to the
    editor, because the editor already has its own bar and inset. */
 .comment-card .card__head {
@@ -236,19 +161,6 @@
   padding: var(--s2);
   border-top: 1px solid var(--line);
   background: var(--surface-2);
-}
-/* A summary in these menus is a button, not a bullet: the browser's marker beside the
-   clone button and the account avatar is an arrow nobody asked for. */
-.create-menu > summary,
-.account-menu > summary,
-.clone-menu > summary {
-  list-style: none;
-  cursor: pointer;
-}
-.create-menu > summary::-webkit-details-marker,
-.account-menu > summary::-webkit-details-marker,
-.clone-menu > summary::-webkit-details-marker {
-  display: none;
 }
 /* The icon names the action, so it follows the theme the page is rendered in. Scoped to
    the switch so the generic `.icon { display }` rule cannot un-hide both at once. */
@@ -799,12 +711,6 @@ select {
   font: 700 var(--fs-micro)/1.2 var(--font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-}
-.clone-url {
-  display: block;
-  padding: 0.5rem 0.75rem;
-  font-size: var(--fs-micro);
-  overflow-wrap: anywhere;
 }
 .ref-menu a[aria-current="true"] {
   background: var(--brand);

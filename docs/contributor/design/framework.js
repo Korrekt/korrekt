@@ -182,6 +182,35 @@
     }
   }
 
+  /* ---- menus: a <details> needs no script; these are the only two habits it adds ----
+     A panel that floats over the page should close when the reader clicks somewhere else,
+     and Escape should close it and put focus back on the trigger so the next Tab resumes
+     where the reader left off. Nothing here opens a menu: the summary already does. */
+  function seedMenus(root) {
+    var menus = Array.prototype.slice.call((root || document).querySelectorAll("details.menu"));
+    if (!menus.length) return;
+
+    function close(menu, restore) {
+      if (!menu.open) return;
+      menu.open = false;
+      if (!restore) return;
+      var trigger = menu.querySelector("summary");
+      if (trigger) trigger.focus();
+    }
+
+    document.addEventListener("click", function (event) {
+      menus.forEach(function (menu) {
+        if (menu.open && !menu.contains(event.target)) close(menu, false);
+      });
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape") return;
+      menus.forEach(function (menu) {
+        if (menu.open) close(menu, true);
+      });
+    });
+  }
+
   /* ---- contexts: the second row is whatever belongs to where you are ---- */
   var CONTEXTS = {
     repo: {
@@ -403,6 +432,7 @@
     }
     paintIcons(document);
     seedAvatars(document);
+    seedMenus(document);
   }
   function paint(btn) {
     var dusk = document.documentElement.getAttribute("data-theme") === "dusk";

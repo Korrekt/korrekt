@@ -151,6 +151,39 @@ const PALETTE_SCRIPT = `
 `;
 
 /**
+ * The header's menus are `<details>`, so they open and close with no script. This adds
+ * only what a floating panel owes the reader: a click anywhere else closes it, and Escape
+ * closes it and returns focus to the trigger. The shape is the palette's: one listener on
+ * the document, not one per menu.
+ */
+const MENU_SCRIPT = `
+(function () {
+  var menus = Array.prototype.slice.call(document.querySelectorAll("details.menu"));
+  if (!menus.length) return;
+
+  function close(menu, restore) {
+    if (!menu.open) return;
+    menu.open = false;
+    if (!restore) return;
+    var trigger = menu.querySelector("summary");
+    if (trigger) trigger.focus();
+  }
+
+  document.addEventListener("click", function (event) {
+    menus.forEach(function (menu) {
+      if (menu.open && !menu.contains(event.target)) close(menu, false);
+    });
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    menus.forEach(function (menu) {
+      if (menu.open) close(menu, true);
+    });
+  });
+})();
+`;
+
+/**
  * Markdown writing, GitHub-shaped: a formatting bar, Write/Preview tabs, and an
  * ordinary textarea that still submits Markdown. The preview is rendered by the
  * same server function that renders comments, so the two cannot disagree.
@@ -444,20 +477,32 @@ export function Layout(props: {
                   {props.viewer ? (
                     // "New" is a menu, not a link: the thing you want to create is not
                     // always a repository.
-                    <details class="create-menu">
-                      <summary class="icon-btn" aria-label="Create new">
+                    <details class="menu">
+                      <summary class="menu__trigger icon-btn" aria-label="Create new">
                         <Icon name="plus" size={20} />
                       </summary>
-                      <div class="create-panel">
-                        <a href="/new">
+                      <div class="menu__panel">
+                        <a
+                          class="menu__item"
+                          href="/new"
+                          aria-current={props.current === "/new" ? "page" : undefined}
+                        >
                           <Icon name="repo" />
                           <span>New repository</span>
                         </a>
-                        <a href="/new/issue">
+                        <a
+                          class="menu__item"
+                          href="/new/issue"
+                          aria-current={props.current === "/new/issue" ? "page" : undefined}
+                        >
                           <Icon name="issue" />
                           <span>New issue</span>
                         </a>
-                        <a href="/groups/new">
+                        <a
+                          class="menu__item"
+                          href="/groups/new"
+                          aria-current={props.current === "/groups/new" ? "page" : undefined}
+                        >
                           <Icon name="group" />
                           <span>New group</span>
                         </a>
@@ -498,33 +543,71 @@ export function Layout(props: {
                   </form>
 
                   {props.viewer ? (
-                    <details class="account-menu">
-                      <summary class="me avatar-btn" aria-label="Your account">
+                    <details class="menu">
+                      <summary class="menu__trigger me avatar-btn" aria-label="Your account">
                         <Avatar login={props.viewer.login} size={34} version={props.viewerAvatar} />
                       </summary>
-                      <div class="account-panel">
-                        <p class="account-name">{props.viewer.login}</p>
-                        <a href={`/users/${props.viewer.login}`}>Your profile</a>
-                        <a href="/">Your repositories</a>
-                        <a href="/groups">Your groups</a>
-                        <a href="/settings/profile">Settings</a>
-                        <a href="/settings/tokens">Access tokens</a>
-                        {/* Density is a display preference like the theme, so it is set
-                            with a form post: no script decides how tall a row is. The
-                            button names the choice in force and the one it submits. */}
-                        <form method="post" action="/settings/density">
-                          <input type="hidden" name="next" value={props.next ?? "/"} />
-                          <input type="hidden" name="density" value={otherDensity(density)} />
-                          <button class="link-button" type="submit">
-                            {density === "comfortable" ? "Comfortable" : "Dense"} rows — switch to{" "}
-                            {otherDensity(density)}
-                          </button>
-                        </form>
-                        <form method="post" action="/logout">
-                          <button class="link-button" type="submit">
-                            Sign out
-                          </button>
-                        </form>
+                      <div class="menu__panel">
+                        <div class="menu__group">
+                          <p class="menu__label">{props.viewer.login}</p>
+                          <a
+                            class="menu__item"
+                            href={`/users/${props.viewer.login}`}
+                            aria-current={
+                              props.current === `/users/${props.viewer.login}` ? "page" : undefined
+                            }
+                          >
+                            Your profile
+                          </a>
+                          <a
+                            class="menu__item"
+                            href="/"
+                            aria-current={props.current === "/" ? "page" : undefined}
+                          >
+                            Your repositories
+                          </a>
+                          <a
+                            class="menu__item"
+                            href="/groups"
+                            aria-current={props.current === "/groups" ? "page" : undefined}
+                          >
+                            Your groups
+                          </a>
+                          <a
+                            class="menu__item"
+                            href="/settings/profile"
+                            aria-current={
+                              props.current === "/settings/profile" ? "page" : undefined
+                            }
+                          >
+                            Settings
+                          </a>
+                          <a
+                            class="menu__item"
+                            href="/settings/tokens"
+                            aria-current={props.current === "/settings/tokens" ? "page" : undefined}
+                          >
+                            Access tokens
+                          </a>
+                        </div>
+                        <div class="menu__group">
+                          {/* Density is a display preference like the theme, so it is set
+                              with a form post: no script decides how tall a row is. The
+                              button names the choice in force and the one it submits. */}
+                          <form method="post" action="/settings/density">
+                            <input type="hidden" name="next" value={props.next ?? "/"} />
+                            <input type="hidden" name="density" value={otherDensity(density)} />
+                            <button class="menu__item" type="submit">
+                              {density === "comfortable" ? "Comfortable" : "Dense"} rows — switch to{" "}
+                              {otherDensity(density)}
+                            </button>
+                          </form>
+                          <form method="post" action="/logout">
+                            <button class="menu__item" type="submit">
+                              Sign out
+                            </button>
+                          </form>
+                        </div>
                       </div>
                     </details>
                   ) : (
@@ -741,6 +824,7 @@ export function Layout(props: {
           <>
             <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
             <script dangerouslySetInnerHTML={{ __html: PALETTE_SCRIPT }} />
+            <script dangerouslySetInnerHTML={{ __html: MENU_SCRIPT }} />
             <script dangerouslySetInnerHTML={{ __html: MARKDOWN_SCRIPT }} />
           </>
         )}

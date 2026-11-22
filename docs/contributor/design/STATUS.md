@@ -5,9 +5,9 @@ Written for the question "does the app look like the framework, and if not, wher
 ## The framework
 
 **Complete for every surface the product has today.** `framework.css`, `icons.js` and
-`framework.js` cover the shell, page layouts, the console view, the palette, forms, tables,
-lists, cards, badges, avatars, icons, timelines, diffs, code panes and the empty/error
-states. Every component is demonstrated with its states in `mocks/components.html`, and the
+`framework.js` cover the shell, page layouts, the console view, the palette, menus, forms,
+tables, lists, cards, badges, avatars, icons, timelines, diffs, code panes and the
+empty/error states. Every component is demonstrated with its states in `mocks/components.html`, and the
 icon library has its own catalogue at `mocks/icons.html`.
 
 Deliberately not covered: email templates, print styles, native clients, and Markdown
@@ -66,7 +66,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Diffs (commit, pull request, changed files)                 | Yes             | **Implemented**: `parseUnifiedDiff` → `.diffhead` + `.diffline` per line                                             |
 | Per-pane error states                                       | Yes             | **Implemented**: each console pane names what it could not read and offers a retry                                   |
 | Unread dot in the header                                    | Yes             | **Implemented**: one unread read per request beside the avatar hash                                                  |
-| Menus (clone, create, account)                              | No              | **Implemented** on tokens: the framework has no menu, so its row rhythm attached to `<details>`                      |
+| Menus (clone, create, account)                              | Yes             | **Implemented**: one `.menu` `<details>`; the same trigger, panel, 44px items and active row in all three places     |
 | Code browser (tree, blob, blame, diff)                      | Yes             | **Implemented**: extension-coloured file icons and token colours in the code pane                                    |
 | Creation forms (new issue, repo, pull, release, group, ref) | Yes             | **Implemented**: `FormPage` — page head above, card of `.field`s below; file upload adds the `.upload` zone and list |
 | Destructive actions                                         | Yes             | **Implemented**: quiet named row actions; each opens `ConfirmPage` and the POST refuses without `confirm=1`          |
@@ -114,10 +114,10 @@ that has drifted.
    A mismatch found there is a product bug unless it needs a new component; a new component
    lands in the framework first, with a mock.
 
-Two things are deliberately outside the framework and are not drift: the **sign-in**
-(`mocks/login.html` carries its own stylesheet — STATUS calls it a closed surface) and the
-**header menus** (`create-menu`, `account-menu`), which are `<details>` panels on the
-framework's row rhythm because the framework has no menu component.
+One thing is deliberately outside the framework and is not drift: the **sign-in**
+(`mocks/login.html` carries its own stylesheet — STATUS calls it a closed surface). The
+header and clone menus are now the framework's `.menu`, demonstrated in
+`mocks/components.html` and `mocks/menu.html`.
 
 ## Next step
 

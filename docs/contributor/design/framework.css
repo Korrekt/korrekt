@@ -70,6 +70,8 @@
   --header-soft: #d2d9e2;
   --header-muted: #a9b3be;
   --header-pill: #1b2027;
+  /* A border that reads on the black bar without becoming a line: the avatar's edge. */
+  --header-edge: #4a5563;
   --header-field: #171c22;
   --header-hover: rgba(255, 255, 255, 0.1);
   /* square by default; only inputs, selects and badges get a radius */
@@ -288,7 +290,7 @@ svg {
 }
 .context:hover {
   background: #1d232b;
-  border-color: #4a5563;
+  border-color: var(--header-edge);
   text-decoration: none;
 }
 .context__sep {
@@ -417,7 +419,7 @@ svg {
   margin-left: var(--s1);
 }
 .avatar-btn:hover {
-  border-color: #4a5563;
+  border-color: var(--header-edge);
 }
 .me {
   display: flex;
@@ -2679,6 +2681,139 @@ svg {
   font: 600 11.5px var(--mono);
   color: var(--ink-2);
   background: var(--surface);
+}
+
+/* ---------- menus: one disclosure, three uses ----------
+
+   A menu is a <details> and its trigger is the <summary>, so it opens, closes and works
+   with no script at all. Script may only add the two habits a floating panel needs:
+   closing on an outside click, and closing on Escape with focus returned to the trigger.
+   The product adds nothing else; a menu that needs script to open is a dialog.
+
+   The panel is deliberately *not* part of the header's surface. The header is black in
+   both themes (--header-*), but the panel floats over the page, so it takes the page's
+   paper: --surface, --ink, --line and --shadow. In the light theme that is a white panel
+   over white content; in dusk it is the dark page's surface. Using --header-bg here would
+   make a black rectangle fall out of the black bar onto the page, and the same component
+   on paper (the clone menu) would have no header to borrow from at all.
+
+   Geometry: the trigger carries its own control shape (square .btn / .icon-btn); the
+   panel is the one floating field, so it takes the 4px --radius-field and the overlay
+   shadow. Items are square and 44px in both densities: a menu is read one line at a time,
+   never scanned across, so it does not follow the dense-row setting. No weak tints: the
+   active row is the framework's ink rule, and danger is the red ink, not a red wash. */
+
+.menu {
+  position: relative;
+}
+.menu__trigger {
+  list-style: none;
+  cursor: pointer;
+}
+.menu__trigger::-webkit-details-marker {
+  display: none;
+}
+.menu__panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--s2));
+  z-index: 60;
+  width: max-content;
+  min-width: 15rem;
+  max-width: min(22rem, calc(100vw - var(--s4)));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+/* The panel's display belongs to the open state: the browser hides a closed details'
+   content in its own stylesheet, and an author `display` here would outrank it and leave
+   the panel showing while the menu says it is closed. */
+.menu[open] > .menu__panel {
+  display: grid;
+}
+/* While open the trigger still anchors the panel; it borrows the fill it already has on
+   hover. The header's controls are on black, so they take the header's hover, not paper. */
+.menu[open] > .menu__trigger {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+.header .menu[open] > .menu__trigger {
+  background: var(--header-hover);
+  border-color: transparent;
+}
+.header .menu[open] > .menu__trigger.avatar-btn {
+  border-color: var(--header-edge);
+}
+/* The panel is paper inside a black header, so the header's yellow focus ring (3:1 on
+   black) does not carry over to it; the page's blue ring does. The ring is drawn inside
+   the row because the panel clips to its 4px corners. */
+.menu__panel :focus-visible {
+  outline-color: var(--focus);
+  outline-offset: -2px;
+}
+.menu__group {
+  display: grid;
+}
+.menu__group + .menu__group {
+  border-top: 1px solid var(--line);
+}
+.menu__label {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--s2);
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 var(--s3);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+.menu__item:is(a, button) {
+  cursor: pointer;
+  font: 500 15px/1.3 var(--font);
+}
+.menu__item:is(a, button):hover {
+  background: var(--surface-2);
+  text-decoration: none;
+}
+.menu__item svg {
+  flex: none;
+  color: var(--faint);
+}
+.menu__item[aria-current="page"] {
+  font-weight: 650;
+  box-shadow: inset 3px 0 0 var(--select-rule);
+}
+.menu__item--danger,
+.menu__item--danger svg {
+  color: var(--fail);
+}
+/* Red names the action; it never fills the row, even on hover. */
+.menu__item--danger:hover {
+  background: var(--surface-2);
+}
+.menu__panel code {
+  font: 14px/1.3 var(--mono);
+}
+.menu__panel form {
+  margin: 0;
 }
 
 /* ---------- code pane inside the console ---------- */

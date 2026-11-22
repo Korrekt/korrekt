@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Menus — Korrekt design framework</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* Documentation chrome only. Product pages never set layout outside the framework. */
+      .spec {
+        padding: var(--s5) var(--gutter) var(--s8);
+        max-width: 1180px;
+        margin: 0 auto;
+      }
+      .spec h1 {
+        font-size: 32px;
+        letter-spacing: -0.02em;
+        margin: 0 0 var(--s2);
+      }
+      .spec-lede {
+        color: var(--muted);
+        max-width: 76ch;
+        margin: 0 0 var(--s6);
+      }
+      .spec h2 {
+        font-size: 15px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: var(--s7) 0 var(--s3);
+        padding-bottom: var(--s2);
+        border-bottom: 1px solid var(--line);
+      }
+      .spec-note {
+        font-size: 14px;
+        color: var(--muted);
+        margin: 0 0 var(--s3);
+        max-width: 80ch;
+      }
+      .spec-grid {
+        display: grid;
+        gap: var(--s4);
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      }
+      .spec-box {
+        border: 1px solid var(--line);
+        background: var(--surface);
+        padding: var(--s4);
+        display: grid;
+        gap: var(--s3);
+        align-content: start;
+      }
+      .spec-box > p {
+        font-size: 13.5px;
+        color: var(--muted);
+        margin: 0;
+      }
+      .spec-label {
+        font: 600 12.5px var(--mono);
+        color: var(--muted);
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: var(--s2);
+        background: var(--header-bg);
+        border: 1px solid var(--header-line);
+        padding: var(--s3) var(--s4);
+      }
+      /* A menu floats: the stage is page content, the panel is drawn over it. */
+      .stage {
+        position: relative;
+        min-height: 430px;
+        padding: var(--s4);
+        border: 1px solid var(--line);
+        background: var(--surface-2);
+      }
+      .stage--header {
+        background: var(--header-bg);
+        border-color: var(--header-line);
+      }
+      /* The stage is a header without the header's layout, so the open trigger's header
+         fill is restated here; framework.css scopes it to `.header`. */
+      .stage--header .menu[open] > .menu__trigger {
+        background: var(--header-hover);
+        border-color: transparent;
+      }
+      .stage > .menu {
+        position: absolute;
+        top: var(--s4);
+        right: var(--s4);
+      }
+      .stage-note {
+        max-width: 34ch;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      .stage--header .stage-note {
+        color: var(--header-muted);
+      }
+      .stage-note b {
+        color: var(--ink);
+      }
+      .stage--header .stage-note b {
+        color: var(--header-ink);
+      }
+      .states {
+        display: grid;
+        gap: 0;
+        width: max-content;
+        min-width: 15rem;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-field);
+        background: var(--surface);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+      }
+      .states .menu__group {
+        display: grid;
+      }
+      .states .menu__group + .menu__group {
+        border-top: 1px solid var(--line);
+      }
+      .swatches {
+        display: grid;
+        gap: var(--s2);
+        max-width: 80ch;
+      }
+      .swatches code {
+        font: 600 12.5px var(--mono);
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="spec">
+      <h1>Menus</h1>
+      <p class="spec-lede">
+        One disclosure, three uses: the header's create and account menus and the repository's clone
+        menu. A menu is a <code>&lt;details&gt;</code>; its trigger is the
+        <code>&lt;summary&gt;</code>, so it opens, closes and keeps its place in the tab order with
+        no script. Script may only close it on an outside click or <code>Esc</code>, and return
+        focus to the trigger. The catalogue entry is in
+        <a href="components.html">components.html</a>.
+      </p>
+
+      <h2>Closed</h2>
+      <p class="spec-note">
+        The trigger keeps the control shape of its place: an icon button in the header, the avatar
+        button, or a bordered button on paper. The panel is not in the layout until the menu opens.
+      </p>
+      <div class="bar">
+        <details class="menu">
+          <summary class="menu__trigger icon-btn" aria-label="Create new">
+            <span data-icon="plus" data-icon-size="20"></span>
+          </summary>
+          <div class="menu__panel">
+            <a class="menu__item" href="#"><span>New repository</span></a>
+          </div>
+        </details>
+        <details class="menu">
+          <summary class="menu__trigger me avatar-btn" aria-label="Your account">
+            <span class="avatar" data-user="sefaxalma"></span>
+          </summary>
+          <div class="menu__panel">
+            <a class="menu__item" href="#"><span>Your profile</span></a>
+          </div>
+        </details>
+        <span class="spacer" style="flex: 1"></span>
+        <details class="menu">
+          <summary class="menu__trigger btn">
+            <span data-icon="code" data-icon-size="16"></span>
+            Clone
+          </summary>
+          <div class="menu__panel">
+            <code class="menu__item">git clone https://example.test/acme/widgets.git</code>
+          </div>
+        </details>
+      </div>
+
+      <h2>Open, over the page</h2>
+      <p class="spec-note">
+        The panel is a floating surface: one hairline, the 4px field radius, the overlay shadow and
+        the page's <code>--surface</code>. It is <b>not</b> the header's black: a panel that
+        borrowed <code>--header-bg</code> would read as a piece of the bar fallen onto the page, and
+        the clone menu has no bar to borrow from.
+      </p>
+      <div class="spec-grid">
+        <div class="spec-box">
+          <span class="spec-label">Create — .menu in the header</span>
+          <div class="stage stage--header">
+            <p class="stage-note">
+              <b>Page content behind the panel.</b> The panel covers it because it floats, not
+              because the page makes room for it.
+            </p>
+            <details class="menu" open>
+              <summary class="menu__trigger icon-btn" aria-label="Create new">
+                <span data-icon="plus" data-icon-size="20"></span>
+              </summary>
+              <div class="menu__panel">
+                <a class="menu__item" href="#">
+                  <span data-icon="repo" data-icon-size="18"></span>
+                  <span>New repository</span>
+                </a>
+                <a class="menu__item" href="#" aria-current="page">
+                  <span data-icon="issue" data-icon-size="18"></span>
+                  <span>New issue</span>
+                </a>
+                <a class="menu__item" href="#">
+                  <span data-icon="org" data-icon-size="18"></span>
+                  <span>New group</span>
+                </a>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="spec-box">
+          <span class="spec-label">Account — groups, label, forms</span>
+          <div class="stage">
+            <p class="stage-note">
+              <b>Page content behind the panel.</b> A second group is ruled off, not tinted.
+            </p>
+            <details class="menu" open>
+              <summary class="menu__trigger me avatar-btn" aria-label="Your account">
+                <span class="avatar" data-user="sefaxalma"></span>
+              </summary>
+              <div class="menu__panel">
+                <div class="menu__group">
+                  <p class="menu__label">sefaxalma</p>
+                  <a class="menu__item" href="#">Your profile</a>
+                  <a class="menu__item" href="#">Your repositories</a>
+                  <a class="menu__item" href="#">Your groups</a>
+                  <a class="menu__item" href="#" aria-current="page">Settings</a>
+                  <a class="menu__item" href="#">Access tokens</a>
+                </div>
+                <div class="menu__group">
+                  <form method="post" action="#">
+                    <button class="menu__item" type="submit">
+                      Dense rows — switch to comfortable
+                    </button>
+                  </form>
+                  <form method="post" action="#">
+                    <button class="menu__item" type="submit">Sign out</button>
+                  </form>
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="spec-box">
+          <span class="spec-label">Clone — .menu on paper</span>
+          <div class="stage">
+            <p class="stage-note"><b>Page content behind the panel.</b> One mono row.</p>
+            <details class="menu" open>
+              <summary class="menu__trigger btn">
+                <span data-icon="code" data-icon-size="16"></span>
+                Clone
+              </summary>
+              <div class="menu__panel">
+                <code class="menu__item">git clone https://example.test/acme/widgets.git</code>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <h2>Item states</h2>
+      <p class="spec-note">
+        A row is one line, 44px, square. Icons are faint so the words carry the row. The current row
+        is the framework's ink rule and weight, not a wash. Danger is red ink; red never fills the
+        row.
+      </p>
+      <div class="states">
+        <div class="menu__group">
+          <p class="menu__label">Rows</p>
+          <a class="menu__item" href="#">
+            <span data-icon="repo" data-icon-size="18"></span>
+            <span>Item with an icon</span>
+          </a>
+          <a class="menu__item" href="#" aria-current="page">Current row</a>
+          <code class="menu__item">git clone https://example.test/acme/widgets.git</code>
+          <a class="menu__item menu__item--danger" href="#">Delete this group</a>
+        </div>
+      </div>
+      <div class="swatches" style="margin-top: var(--s3)">
+        <code>.menu__item</code>
+        <code>.menu__item:hover — --surface-2</code>
+        <code>[aria-current="page"] — inset 3px --select-rule, 650</code>
+        <code>.menu__item--danger — --fail ink, --surface-2 on hover</code>
+      </div>
+
+      <h2>Behaviour</h2>
+      <div class="spec-grid">
+        <div class="spec-box">
+          <span class="spec-label">No script</span>
+          <p>
+            The summary toggles the panel. A form in the panel submits like any other form; the
+            links navigate. Nothing here needs JavaScript to open or close.
+          </p>
+        </div>
+        <div class="spec-box">
+          <span class="spec-label">Script, and only this</span>
+          <p>
+            A click outside the open menu closes it. <code>Esc</code> closes it and returns focus to
+            the trigger, so the next <code>Tab</code> starts from where the reader left. Click one
+            of the open menus above and try both.
+          </p>
+        </div>
+        <div class="spec-box">
+          <span class="spec-label">Focus</span>
+          <p>
+            The 2px ring is drawn inside the panel's rows, because the panel clips to its 4px
+            corner. On paper it is <code>--focus</code>; the header's yellow ring stops at the panel
+            edge, where the background is no longer black.
+          </p>
+        </div>
+      </div>
+
+      <div class="spec-grid" style="margin-top: var(--s5)">
+        <div class="spec-box">
+          <span class="spec-label">Do</span>
+          <p>
+            Use a summary that already names the action. Keep the panel to one line per row. Mark
+            the row that is where the reader is with <code>aria-current="page"</code>.
+          </p>
+        </div>
+        <div class="spec-box">
+          <span class="spec-label">Do not</span>
+          <p>
+            Do not make a menu the only way to reach a page. Do not tint the panel with a state
+            colour, round a row, or use the confirmation's solid red inside a menu.
+          </p>
+        </div>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <div class="foot__inner">
+        <span>Korrekt design framework</span><a href="../index.html">All screens</a
+        ><a href="components.html">Components</a>
+      </div>
+    </footer>
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        window.korrekt.paintIcons(document);
+      });
+    </script>
+  </body>
+</html>

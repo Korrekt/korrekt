@@ -731,8 +731,8 @@ describe("repository routes", () => {
     const page = await (await app.request("/acme/widgets", { headers: { cookie } })).text();
     expect(page).toContain('class="desk desk--two row-gap-lg"');
     expect(page).toContain('class="desk__facts facts"');
-    expect(page).toContain('class="clone-menu"');
-    expect(page).toContain('<summary class="btn">');
+    expect(page).toContain('class="menu"');
+    expect(page).toContain('<summary class="menu__trigger btn">');
     expect(page).toContain("Clone");
   });
 
@@ -2311,7 +2311,7 @@ describe("header and creation entry points", () => {
     const cookie = await signIn(app);
     const markup = await (await app.request("/", { headers: { cookie } })).text();
 
-    expect(markup).toContain('class="create-menu"');
+    expect(markup).toContain('class="menu"');
     expect(markup).toContain('href="/new"');
     expect(markup).toContain('href="/new/issue"');
     expect(markup).toContain('href="/groups/new"');
