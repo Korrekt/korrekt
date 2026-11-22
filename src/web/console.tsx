@@ -792,6 +792,11 @@ export interface TreeLevel {
 }
 
 /** A path is segments of data: a space or a `#` in a file name is not a fragment. */
+/** "1 line", not "1 lines": a one-line file is the common case in a new file. */
+function countedLines(count: number): string {
+  return count === 1 ? "1 line" : `${count} lines`;
+}
+
 export function pathHref(path: string): string {
   return path.split("/").map(encodeURIComponent).join("/");
 }
@@ -1075,10 +1080,10 @@ export function BlobConsolePage(props: {
           <span class="mono">{props.path}</span>
           <span class="sep">|</span>
           <span>
-            {lines.length} lines · {props.ref}
+            {countedLines(lines.length)} · {props.ref}
           </span>
           <div class="cluster">
-            <span>read-only console</span>
+            <span>{props.canWrite ? "changes commit here" : "read-only console"}</span>
           </div>
         </>
       }
@@ -1249,7 +1254,7 @@ export function DirectoryConsolePage(props: {
             {files === 1 ? "file" : "files"} · {props.ref}
           </span>
           <div class="cluster">
-            <span>read-only console</span>
+            <span>{props.canWrite ? "changes commit here" : "read-only console"}</span>
           </div>
         </>
       }
@@ -1421,7 +1426,7 @@ export function BlameConsolePage(props: {
           <span class="mono">{props.path}</span>
           <span class="sep">|</span>
           <span>
-            {props.lines.length} lines · {props.ref}
+            {countedLines(props.lines.length)} · {props.ref}
           </span>
           <div class="cluster">
             <span>read-only console</span>
@@ -1867,7 +1872,8 @@ export function EditFileConsolePage(props: {
             <h2 class="con__sect-head">File</h2>
             <div class="con__sect-body">
               <p class="side-meta">
-                <strong>{lines}</strong> lines · {props.text.length} bytes
+                <strong>{lines}</strong> {lines === 1 ? "line" : "lines"} ·{" "}
+                {props.text.length} bytes
               </p>
               <p class="side-meta">
                 <strong>Ref</strong> <code>{props.ref}</code>
@@ -1921,7 +1927,7 @@ export function EditFileConsolePage(props: {
           <span class="mono">{props.path}</span>
           <span class="sep">|</span>
           <span>
-            {lines} lines · editing {props.ref}
+            {countedLines(lines)} · editing {props.ref}
           </span>
           <div class="cluster">
             <span>one commit, no local changes</span>

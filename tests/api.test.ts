@@ -1167,6 +1167,49 @@ describe("repository routes", () => {
     expect(deleted.headers.get("location")).toBe("/acme/widgets/tree/main");
   });
 
+  test("a protected branch proposes the deletion instead of refusing it", async () => {
+    const { app, store } = await fixture();
+    const cookie = await signedIn(app);
+    await store.repo("acme/widgets").protections.put(
+      {
+        id: "refs/heads/main",
+        pattern: "refs/heads/main",
+        allowDirectPush: false,
+        blockForce: true,
+        blockDelete: true,
+        requiredApprovals: 0,
+        dismissStale: false,
+        requireUpToDate: false,
+        version: 1,
+      },
+      0,
+    );
+
+    const page = await app.request("/acme/widgets/delete/main/README.md", {
+      headers: { cookie },
+    });
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain("Propose deletion");
+    expect(html).toContain("protected branch");
+
+    const proposed = await app.request("/acme/widgets/delete/main/README.md", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        confirm: "1",
+        message: "docs: drop the readme",
+        sha: README,
+        propose: "1",
+      }).toString(),
+      redirect: "manual",
+    });
+    expect(proposed.status).toBe(303);
+    expect(proposed.headers.get("location")).toBe(
+      "/acme/widgets/compare/main...delete/octocat-1",
+    );
+  });
+
   test("the uploader commits every chosen file in one commit", async () => {
     const { app } = await fixture();
     const cookie = await signedIn(app);

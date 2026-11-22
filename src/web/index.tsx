@@ -6509,6 +6509,43 @@ export function createWeb(deps: WebDeps): Hono {
   const treeHref = (key: string, ref: string, dir: string) =>
     `/${key}/tree/${refPath(ref)}${dir ? `/${pathHref(dir)}` : ""}`;
 
+  /**
+   * A proposal is a real branch: created at the tip of the branch that refused the direct
+   * commit, written to, then offered as a pull request. Naming it after the person who
+   * made it keeps two proposals from colliding without a lock.
+   */
+  const proposeBranch = async (
+    c: WebContext,
+    input: { key: string; ref: string; login: string; prefix: string },
+  ): Promise<{ branch?: string; message?: string }> => {
+    const tip = await apiJson<{ commit: { sha: string } }>(
+      c,
+      `/repos/${input.key}/branches/${refPath(input.ref)}`,
+    );
+    if (!tip) return { message: `The tip of ${input.ref} could not be read.` };
+    const branches =
+      (await apiJson<RefJson[]>(
+        c,
+        `/repos/${input.key}/branches?per_page=100`,
+      )) ?? [];
+    const taken = new Set(branches.map((entry) => entry.name));
+    let name = "";
+    for (let attempt = 1; attempt <= 50 && name === ""; attempt += 1) {
+      const candidate = `${input.prefix}/${input.login}-${attempt}`;
+      if (!taken.has(candidate)) name = candidate;
+    }
+    if (name === "") name = `${input.prefix}/${input.login}-${Date.now().toString(36)}`;
+    const created = await apiAnswer<unknown>(c, `/repos/${input.key}/git/refs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ref: `refs/heads/${name}`, sha: tip.commit.sha }),
+    });
+    if (!created.ok) {
+      return { message: created.message ?? "The new branch could not be created." };
+    }
+    return { branch: name };
+  };
+
   const showEditor = async (c: WebContext, mode: "edit" | "new") => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
@@ -6716,42 +6753,12 @@ export function createWeb(deps: WebDeps): Hono {
       });
     }
 
-    // A proposal is a real branch: created at the tip the editor read, written to, then
-    // offered as a pull request against the branch that refused the direct commit.
     let branch = ref;
     let refused = "";
     if (propose) {
-      const tip = await apiJson<{ commit: { sha: string } }>(
-        c,
-        `/repos/${key}/branches/${refPath(ref)}`,
-      );
-      if (!tip) {
-        refused = `The tip of ${ref} could not be read.`;
-      } else {
-        const branches =
-          (await apiJson<RefJson[]>(
-            c,
-            `/repos/${key}/branches?per_page=100`,
-          )) ?? [];
-        const taken = new Set(branches.map((entry) => entry.name));
-        let name = "";
-        for (let attempt = 1; attempt <= 50 && name === ""; attempt += 1) {
-          const candidate = `edit/${login}-${attempt}`;
-          if (!taken.has(candidate)) name = candidate;
-        }
-        if (name === "") name = `edit/${login}-${Date.now().toString(36)}`;
-        const created = await apiAnswer<unknown>(c, `/repos/${key}/git/refs`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            ref: `refs/heads/${name}`,
-            sha: tip.commit.sha,
-          }),
-        });
-        if (created.ok) branch = name;
-        else
-          refused = created.message ?? "The new branch could not be created.";
-      }
+      const proposed = await proposeBranch(c, { key, ref, login, prefix: "edit" });
+      if (proposed.branch) branch = proposed.branch;
+      else refused = proposed.message ?? "The new branch could not be created.";
     }
 
     const answer = refused
@@ -6820,15 +6827,10 @@ export function createWeb(deps: WebDeps): Hono {
         viewer: { login },
       });
     }
+    // The same rule the editor follows: a protected branch does not refuse the work, it
+    // moves the commit to a branch and opens a pull request.
     const rule = await editRefusal(c, key, ref);
-    if (rule && !rule.allowDirectPush) {
-      return fail(
-        c,
-        409,
-        `${ref} is protected: deleting on it directly is not allowed. Open a pull request instead.`,
-        { title: "Protected branch", viewer: { login } },
-      );
-    }
+    const propose = rule ? !rule.allowDirectPush : false;
     const contents = await apiJson<{ type: string; path: string; sha: string }>(
       c,
       `/repos/${key}/contents/${path}?ref=${encodeURIComponent(ref)}`,
@@ -6844,12 +6846,24 @@ export function createWeb(deps: WebDeps): Hono {
     return c.render(
       <ConfirmPage
         title={`Delete ${path}`}
-        description={`This removes the file from ${ref} in one commit.`}
+        description={
+          propose
+            ? `This proposes a commit that removes the file from ${ref}.`
+            : `This removes the file from ${ref} in one commit.`
+        }
         consequence={
-          <>
-            <code>{path}</code> is removed from {ref}. Anyone using this branch
-            loses the file at its tip.
-          </>
+          propose ? (
+            <>
+              <code>{path}</code> is removed on a new branch, and a pull request
+              against {ref} opens with that change. {ref} keeps the file until
+              the pull request merges.
+            </>
+          ) : (
+            <>
+              <code>{path}</code> is removed from {ref}. Anyone using this
+              branch loses the file at its tip.
+            </>
+          )
         }
         stays={
           <p>
@@ -6857,15 +6871,16 @@ export function createWeb(deps: WebDeps): Hono {
           </p>
         }
         action={`/${key}/delete/${refPath(ref)}/${pathHref(path)}`}
-        submit="Delete file"
+        submit={propose ? "Propose deletion" : "Delete file"}
         cancelHref={blob}
         cancelLabel="Keep the file"
         fields={[
           ["confirm", "1"],
           ["sha", contents.sha],
           ["message", `Delete ${path}`],
+          ["propose", propose ? "1" : "0"],
         ]}
-        note={`${contents.sha.slice(0, 7)} on ${ref}`}
+        note={`${contents.sha.slice(0, 7)} on ${ref}${propose ? " · protected branch" : ""}`}
       />,
       { title: `Delete ${path}`, viewer: { login } },
     );
@@ -6884,19 +6899,35 @@ export function createWeb(deps: WebDeps): Hono {
       });
     }
 
-    const answer = await apiAnswer<unknown>(
-      c,
-      `/repos/${key}/contents/${pathHref(path)}`,
-      {
-        method: "DELETE",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          message: String(form.message ?? `Delete ${path}`),
-          sha: String(form.sha ?? ""),
-          branch: ref,
-        }),
-      },
-    );
+    const propose = String(form.propose ?? "") === "1";
+    let branch = ref;
+    let refused = "";
+    if (propose) {
+      const proposed = await proposeBranch(c, {
+        key,
+        ref,
+        login,
+        prefix: "delete",
+      });
+      if (proposed.branch) branch = proposed.branch;
+      else refused = proposed.message ?? "The new branch could not be created.";
+    }
+
+    const answer = refused
+      ? { ok: false as const, status: 422, message: refused }
+      : await apiAnswer<unknown>(
+          c,
+          `/repos/${key}/contents/${pathHref(path)}`,
+          {
+            method: "DELETE",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              message: String(form.message ?? `Delete ${path}`),
+              sha: String(form.sha ?? ""),
+              branch,
+            }),
+          },
+        );
     if (!answer.ok) {
       return fail(
         c,
@@ -6906,6 +6937,12 @@ export function createWeb(deps: WebDeps): Hono {
           title: "Delete file",
           viewer: { login },
         },
+      );
+    }
+    if (propose) {
+      return c.redirect(
+        `/${key}/compare/${refPath(ref)}...${refPath(branch)}`,
+        303,
       );
     }
     const parent = path.split("/").slice(0, -1).join("/");
