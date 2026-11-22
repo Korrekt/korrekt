@@ -163,6 +163,18 @@ describe("the documentation site", () => {
     }
   });
 
+  test("the index's own links point at the pages they name", async () => {
+    const body = await (await page("/docs")).text();
+    // The nav links were fine, which hid the bug: the article's links were resolved
+    // against the index's filename as if it were an area, so every one of them was
+    // `/docs`. Scoping to the article is the difference between testing the nav and
+    // testing the page.
+    const article = /<article[^>]*>([\s\S]*?)<\/article>/.exec(body)?.[1] ?? "";
+    expect(article).toContain('href="/docs/user/repositories"');
+    expect(article).toContain('href="/docs/admin/operations"');
+    expect(article).not.toContain('href="/docs"');
+  });
+
   test("every published page in the index resolves", async () => {
     const index = await page("/docs");
     const body = await index.text();

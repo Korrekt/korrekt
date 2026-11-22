@@ -103,7 +103,10 @@ export function renderDoc(relative: string): RenderedDoc | undefined {
   const source = readDoc(relative);
   if (source === undefined) return undefined;
   const title = /^#\s+(.+)$/m.exec(source)?.[1]?.trim() ?? "Documentation";
-  const area = relative.split("/")[0] ?? "";
+  // The index lives at the root: it has no area, and treating its filename as one sent
+  // every link in it to `/docs` instead of the page it named.
+  const segments = relative.split("/");
+  const area = segments.length > 1 ? (segments[0] ?? "") : "";
   return { title, html: rewriteLinks(renderMarkdown(source), area) };
 }
 
