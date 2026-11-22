@@ -62,12 +62,12 @@ export function SecuritySettingsPage(props: {
                     )}
                   </div>
                 </div>
-                <form method="post" action="/settings/security/passkeys/delete">
-                  <input type="hidden" name="id" value={passkey.id} />
-                  <button class="btn btn--sm" type="submit">
-                    Remove
-                  </button>
-                </form>
+                <a
+                  class="btn btn--sm btn--quiet"
+                  href={`/settings/security/passkeys/delete?id=${encodeURIComponent(passkey.id)}`}
+                >
+                  Remove {passkey.name}
+                </a>
               </li>
             ))}
           </ul>

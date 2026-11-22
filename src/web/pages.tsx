@@ -596,6 +596,61 @@ export function StatusMessage(props: { tone?: "brand" | "fail"; children: Child 
   );
 }
 
+/**
+ * The one page that may use red as a fill. A destructive row stays quiet and names what
+ * it removes; this page states the consequence, what survives, and the single action that
+ * makes it true. The POST is the only route that mutates.
+ */
+export function ConfirmPage(props: {
+  title: string;
+  description?: string;
+  /** A short fact beside the permanent badge, e.g. "Member since March". */
+  meta?: string;
+  consequence: Child;
+  /** The things the action does not destroy. Rendered as check-marked rows. */
+  stays?: Child;
+  action: string;
+  submit: string;
+  cancelHref: string;
+  cancelLabel: string;
+  fields?: Array<[string, string]>;
+  note?: string;
+}) {
+  return (
+    <>
+      <PageHeader title={props.title} description={props.description} />
+      <section class="confirm">
+        <div class="confirm__head">
+          <span class="pill pill--fail">Permanent</span>
+          {props.meta ? <span class="muted small">{props.meta}</span> : null}
+        </div>
+        <div class="confirm__body">
+          <h2 class="confirm__title">{props.title}</h2>
+          <p class="confirm__consequence">{props.consequence}</p>
+          {props.stays ? (
+            <div class="confirm__stays">
+              <h3>What stays</h3>
+              {props.stays}
+            </div>
+          ) : null}
+          <form method="post" action={props.action} class="confirm__actions">
+            {(props.fields ?? []).map(([name, value]) => (
+              <input type="hidden" name={name} value={value} />
+            ))}
+            <button class="btn btn--danger" type="submit">
+              {props.submit}
+            </button>
+            <a class="btn btn--quiet" href={props.cancelHref}>
+              {props.cancelLabel}
+            </a>
+            {props.note ? <span class="confirm__note">{props.note}</span> : null}
+          </form>
+        </div>
+      </section>
+    </>
+  );
+}
+
 export interface SettingsNavItem {
   label: string;
   href: string;
@@ -953,11 +1008,11 @@ export function SettingsProfilePage(props: {
             Your avatar goes back to the generated mark for your handle. Uploads are stored
             separately, so removing one keeps your profile fields.
           </p>
-          <form method="post" action="/settings/avatar/delete" class="form__actions row-gap">
-            <button class="btn" type="submit">
+          <div class="form__actions row-gap">
+            <a class="btn" href="/settings/avatar/delete">
               Remove avatar
-            </button>
-          </form>
+            </a>
+          </div>
         </SettingsCard>
       ) : null}
     </SettingsLayout>
@@ -1168,6 +1223,8 @@ export interface TeamSummary {
   description: string;
   members: string[];
   maintainers: string[];
+  /** Present on the API's team document; the team page passes grants separately. */
+  repositories?: Array<{ repo: string; permission: string }>;
 }
 
 export function GroupsPage(props: { groups: GroupSummary[]; canCreate: boolean }) {
@@ -1474,13 +1531,9 @@ export function TeamPage(props: {
                     <span class="pill">maintainer</span>
                   ) : null}
                   {props.canManage ? (
-                    <form method="post" action={`${base}/members`}>
-                      <input type="hidden" name="login" value={login} />
-                      <input type="hidden" name="action" value="remove" />
-                      <button class="btn btn--sm" type="submit">
-                        Remove
-                      </button>
-                    </form>
+                    <a class="btn btn--sm btn--quiet" href={`${base}/members/${login}/remove`}>
+                      Remove {login}
+                    </a>
                   ) : null}
                 </div>
               </li>
@@ -1512,13 +1565,12 @@ export function TeamPage(props: {
                 </div>
                 {props.canManage ? (
                   <div class="list__end">
-                    <form method="post" action={`${base}/repositories`}>
-                      <input type="hidden" name="repo" value={grant.repo} />
-                      <input type="hidden" name="action" value="remove" />
-                      <button class="btn btn--sm" type="submit">
-                        Remove
-                      </button>
-                    </form>
+                    <a
+                      class="btn btn--sm btn--quiet"
+                      href={`${base}/repositories/remove?repo=${encodeURIComponent(grant.repo)}`}
+                    >
+                      Remove access
+                    </a>
                   </div>
                 ) : null}
               </li>
@@ -1756,17 +1808,12 @@ export function GroupSettingsPage(props: {
                   </div>
                   {props.canAdmin ? (
                     <div class="list__end">
-                      <form
-                        method="post"
-                        action={`/groups/${props.group.login}/members`}
-                        class="inline-form"
+                      <a
+                        class="btn btn--sm btn--quiet"
+                        href={`/groups/${props.group.login}/members/${login}/remove`}
                       >
-                        <input type="hidden" name="login" value={login} />
-                        <input type="hidden" name="action" value="remove" />
-                        <button class="btn btn--sm" type="submit">
-                          Remove
-                        </button>
-                      </form>
+                        Remove {login}
+                      </a>
                     </div>
                   ) : null}
                 </li>
@@ -1845,14 +1892,12 @@ export function GroupSettingsPage(props: {
                           Send a ping
                         </button>
                       </form>
-                      <form
-                        method="post"
-                        action={`/groups/${props.group.login}/settings/hooks/${hook.id}/delete`}
+                      <a
+                        class="btn btn--sm btn--quiet"
+                        href={`/groups/${props.group.login}/settings/hooks/${hook.id}/delete`}
                       >
-                        <button class="btn btn--sm" type="submit">
-                          Delete
-                        </button>
-                      </form>
+                        Delete webhook
+                      </a>
                     </div>
                   </li>
                 ))}
@@ -4223,12 +4268,12 @@ export function LabelsPage(props: {
                         </div>
                       </form>
                     </details>
-                    <form method="post" action={`${base}/labels/delete`}>
-                      <input type="hidden" name="name" value={label.name} />
-                      <button class="btn btn--sm" type="submit">
-                        Delete
-                      </button>
-                    </form>
+                    <a
+                      class="btn btn--sm btn--quiet"
+                      href={`${base}/labels/delete?name=${encodeURIComponent(label.name)}`}
+                    >
+                      Delete {label.name}
+                    </a>
                   </div>
                 ) : null}
               </li>
@@ -5428,11 +5473,9 @@ export function MirrorCard(props: { repository: string; mirror?: MirrorSummary |
                   Fetch now
                 </button>
               </form>
-              <form method="post" action={`${base}/settings/mirror/delete`}>
-                <button class="btn" type="submit">
-                  Stop mirroring
-                </button>
-              </form>
+              <a class="btn" href={`${base}/settings/mirror/delete`}>
+                Stop mirroring
+              </a>
             </div>
           </>
         ) : (
@@ -5648,15 +5691,12 @@ export function RepoSettingsPage(props: {
                       </div>
                     </div>
                     <div class="list__end">
-                      <form
-                        method="post"
-                        action={`/${props.repo.full_name}/settings/protection/delete`}
+                      <a
+                        class="btn btn--sm btn--quiet"
+                        href={`/${props.repo.full_name}/settings/protection/delete?pattern=${encodeURIComponent(rule.pattern)}`}
                       >
-                        <input type="hidden" name="pattern" value={rule.pattern} />
-                        <button class="btn btn--sm" type="submit">
-                          Remove
-                        </button>
-                      </form>
+                        Remove rule
+                      </a>
                     </div>
                   </li>
                 ))}
@@ -5797,14 +5837,12 @@ export function RepoSettingsPage(props: {
                           Ping
                         </button>
                       </form>
-                      <form
-                        method="post"
-                        action={`/${props.repo.full_name}/settings/hooks/${hook.id}/delete`}
+                      <a
+                        class="btn btn--sm btn--quiet"
+                        href={`/${props.repo.full_name}/settings/hooks/${hook.id}/delete`}
                       >
-                        <button class="btn btn--sm" type="submit">
-                          Delete
-                        </button>
-                      </form>
+                        Delete webhook
+                      </a>
                     </div>
                   </li>
                 ))}
@@ -7507,12 +7545,12 @@ export function EmailSettingsPage(props: {
                     </form>
                   ) : null}
                   {!entry.primary ? (
-                    <form method="post" action="/settings/emails/delete">
-                      <input type="hidden" name="email" value={entry.email} />
-                      <button class="btn btn--sm" type="submit">
-                        Remove
-                      </button>
-                    </form>
+                    <a
+                      class="btn btn--sm btn--quiet"
+                      href={`/settings/emails/delete?email=${encodeURIComponent(entry.email)}`}
+                    >
+                      Remove {entry.email}
+                    </a>
                   ) : null}
                 </div>
               </li>
@@ -7635,11 +7673,11 @@ export function SessionsPage(props: {
           Every session for this account is revoked immediately, including this one. Access
           tokens are separate: revoke those under Access tokens.
         </p>
-        <form method="post" action="/settings/sessions/revoke" class="form__actions row-gap">
-          <button class="btn" type="submit">
+        <div class="form__actions row-gap">
+          <a class="btn" href="/settings/sessions/revoke">
             Sign out everywhere
-          </button>
-        </form>
+          </a>
+        </div>
       </SettingsCard>
     </SettingsLayout>
   );
@@ -8169,7 +8207,7 @@ function approverText(approvers: ApprovalRuleRecord["approvers"]): string {
  * Every other rule travels with a form as values, because the API replaces the whole set
  * in one write (0032): editing one rule means re-stating the rest, including the floor.
  */
-function carriedRules(rules: ApprovalRuleRecord[], excludeId?: string): string {
+export function carriedRules(rules: ApprovalRuleRecord[], excludeId?: string): string {
   return JSON.stringify(
     rules
       .filter((rule) => rule.id !== excludeId)
@@ -8380,15 +8418,12 @@ export function ApprovalRulesPage(props: {
                           <button class="btn btn--primary" type="submit" name="intent" value="save">
                             Save rule
                           </button>
-                          <button
-                            class="btn"
-                            type="submit"
-                            name="intent"
-                            value="delete"
-                            formnovalidate
+                          <a
+                            class="btn btn--quiet"
+                            href={`${action}/delete?id=${encodeURIComponent(rule.id)}`}
                           >
                             Delete rule
-                          </button>
+                          </a>
                         </div>
                       </form>
                     </div>

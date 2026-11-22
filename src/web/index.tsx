@@ -33,6 +33,7 @@ import { createSealedStore } from "../auth/sealed";
 import { mintToken, verifyToken } from "../enroute/hooks/token";
 import { RESERVED_OWNERS, type ChromeRepo, repoContext, repoTabs } from "./chrome";
 import { DENSITY_COOKIE, parseDensity } from "./density";
+import { Icon } from "./icons";
 import { Layout } from "./layout";
 import { identityFor } from "../identity/registry";
 import { IdentityError } from "../identity/service";
@@ -73,6 +74,7 @@ import {
   GroupTeamsPage,
   HomePage,
   TeamPage,
+  type TeamSummary,
   HookDeliveriesPage,
   IssueEditPage,
   IssueListPage,
@@ -89,6 +91,7 @@ import {
   NewReleasePage,
   NewRepoPage,
   ComparePage,
+  ConfirmPage,
   DeleteRefPage,
   RefsPage,
   NotificationsPage,
@@ -100,6 +103,7 @@ import {
   RepoPage,
   RepoSettingsPage,
   ApprovalRulesPage,
+  carriedRules,
   ProposalSettingsPage,
   type ApprovalRuleDraftInput,
   type ApprovalRuleRecord,
@@ -1759,9 +1763,44 @@ export function createWeb(deps: WebDeps): Hono {
    * refills it from the provider (0061), which is why it is not labelled "remove
    * permanently".
    */
+  web.get("/settings/avatar/delete", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    return c.render(
+      <ConfirmPage
+        title="Remove your avatar"
+        description="Profile · avatar"
+        consequence="Your profile goes back to the generated mark for your handle. The uploaded image is deleted."
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              Your name, bio and profile links.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              Your account and every repository you can reach.
+            </li>
+          </ul>
+        }
+        action="/settings/avatar/delete"
+        fields={[["confirm", "1"]]}
+        submit="Remove avatar"
+        cancelHref="/settings/profile"
+        cancelLabel="Keep avatar"
+        note="Nothing is removed until you click."
+      />,
+      { title: "Remove your avatar", viewer: { login } },
+    );
+  });
+
   web.post("/settings/avatar/delete", async (c) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    if (String(form.confirm ?? "") !== "1") {
+      return c.text("Confirm the removal first. Nothing was changed.\n", 422);
+    }
     const existing = await deps.deps.store.avatars.get(login);
     if (existing) {
       await deps.deps.store.avatars.delete(login, existing.version);
@@ -1834,14 +1873,6 @@ export function createWeb(deps: WebDeps): Hono {
       detail: { avatar: stored.contentType, bytes: stored.bytes },
     });
     return c.redirect(`/groups/${group}/settings?status=saved`, 303);
-  });
-
-  web.post("/settings/avatar/delete", async (c) => {
-    const login = await viewer(c);
-    if (!login) return c.redirect("/login", 303);
-    const existing = await deps.deps.store.avatars.get(login);
-    if (existing) await deps.deps.store.avatars.delete(existing.id, existing.version);
-    return c.redirect("/settings/profile?status=saved", 303);
   });
 
   web.get("/settings/appearance", async (c) => {
@@ -2133,9 +2164,44 @@ export function createWeb(deps: WebDeps): Hono {
    * tokens use (D24), then clears this browser's cookie. Nothing else has to change: the
    * session verifier already refuses a revoked `jti`.
    */
+  web.get("/settings/sessions/revoke", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+    return c.render(
+      <ConfirmPage
+        title="Sign out everywhere"
+        description="Settings · sessions"
+        consequence="Every session for this account, including this one, is revoked. You will have to sign in again on every device."
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              Your access tokens; they are separate and still work.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              Your account, profile and repositories.
+            </li>
+          </ul>
+        }
+        action="/settings/sessions/revoke"
+        fields={[["confirm", "1"]]}
+        submit="Sign out everywhere"
+        cancelHref="/settings/sessions"
+        cancelLabel="Keep sessions"
+        note="Nothing changes until you click."
+      />,
+      { title: "Sign out everywhere", viewer: { login: claims.login } },
+    );
+  });
+
   web.post("/settings/sessions/revoke", async (c) => {
     const claims = await sessionClaims(c);
     if (!claims) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    if (String(form.confirm ?? "") !== "1") {
+      return c.text("Confirm that every session should end. Nothing was changed.\n", 422);
+    }
 
     for (const record of await deps.deps.store.sessions.list()) {
       if (record.login !== claims.login || record.endedAt !== undefined) continue;
@@ -2237,9 +2303,48 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect("/settings/emails", 303);
   });
 
+  web.get("/settings/emails/delete", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const email = (c.req.query("email") ?? "").trim();
+    if (!email) return c.notFound();
+    return c.render(
+      <ConfirmPage
+        title={`Remove ${email}`}
+        description="Settings · emails"
+        consequence="This address stops being able to receive sign-in codes for this account. If it is your only verified address, you will need another way in."
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              Your other email addresses.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              Your account, tokens and passkeys.
+            </li>
+          </ul>
+        }
+        action="/settings/emails/delete"
+        fields={[
+          ["email", email],
+          ["confirm", "1"],
+        ]}
+        submit={`Remove ${email}`}
+        cancelHref="/settings/emails"
+        cancelLabel="Keep address"
+        note="Nothing is removed until you click."
+      />,
+      { title: `Remove ${email}`, viewer: { login } },
+    );
+  });
+
   web.post("/settings/emails/delete", async (c) => {
     if (!(await viewer(c))) return c.redirect("/login", 303);
     const form = await c.req.parseBody();
+    if (String(form.confirm ?? "") !== "1") {
+      return c.text("Confirm the removal first. Nothing was changed.\n", 422);
+    }
     await apiCall(c, `/user/emails?email=${encodeURIComponent(String(form.email ?? ""))}`, {
       method: "DELETE",
     });
@@ -2392,10 +2497,53 @@ export function createWeb(deps: WebDeps): Hono {
     return c.json(answer.data ?? {}, 201);
   });
 
+  web.get("/settings/security/passkeys/delete", async (c) => {
+    // The row action names the passkey; this page states what removing it costs.
+
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+    const id = (c.req.query("id") ?? "").trim();
+    const listed = await apiJson<{ passkeys: PasskeySummary[] }>(c, "/user/passkeys");
+    const passkey = listed?.passkeys.find((entry) => entry.id === id);
+    if (!passkey) return c.notFound();
+    return c.render(
+      <ConfirmPage
+        title={`Remove ${passkey.name}`}
+        description="Settings · security"
+        consequence="This device can no longer sign in with that passkey. If it was your only way back in, use another passkey or an emailed code."
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              Your account and every other passkey.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              Your access tokens and email addresses.
+            </li>
+          </ul>
+        }
+        action="/settings/security/passkeys/delete"
+        fields={[
+          ["id", passkey.id],
+          ["confirm", "1"],
+        ]}
+        submit={`Remove ${passkey.name}`}
+        cancelHref="/settings/security"
+        cancelLabel="Keep passkey"
+        note="Nothing is removed until you click."
+      />,
+      { title: `Remove ${passkey.name}`, viewer: { login: claims.login } },
+    );
+  });
+
   web.post("/settings/security/passkeys/delete", async (c) => {
     const claims = await sessionClaims(c);
     if (!claims) return c.redirect("/login", 303);
     const form = await c.req.parseBody();
+    if (String(form.confirm ?? "") !== "1") {
+      return c.text("Confirm the removal first. Nothing was changed.\n", 422);
+    }
     const id = String(form.id ?? "").trim();
     if (!id) return c.redirect("/settings/security", 303);
 
@@ -3178,10 +3326,54 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect("/admin/identity?status=added", 303);
   });
 
+  web.get("/admin/identity/providers/delete", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const id = (c.req.query("id") ?? "").trim();
+    const providers =
+      (await apiJson<{ providers: AdminProvider[] }>(c, "/admin/identity/providers"))
+        ?.providers ?? [];
+    const provider = providers.find((entry) => entry.id === id);
+    if (!provider) return c.notFound();
+    return c.render(
+      <ConfirmPage
+        title={`Remove ${provider.name}`}
+        description="Admin · identity"
+        meta={provider.issuer}
+        consequence="This provider stops offering sign-in. Accounts it created keep working with an emailed code or a passkey."
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              Every account and its links to other providers.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              Recovery codes already issued.
+            </li>
+          </ul>
+        }
+        action="/admin/identity/providers/delete"
+        fields={[
+          ["id", provider.id],
+          ["confirm", "1"],
+        ]}
+        submit={`Remove ${provider.name}`}
+        cancelHref="/admin/identity"
+        cancelLabel="Keep provider"
+        note="Nothing is removed until you click."
+      />,
+      { title: `Remove ${provider.name}`, viewer: { login } },
+    );
+  });
+
   web.post("/admin/identity/providers/delete", async (c) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const form = await c.req.parseBody();
+    if (String(form.confirm ?? "") !== "1") {
+      return c.text("Confirm the removal first. Nothing was changed.\n", 422);
+    }
     const id = String(form.id ?? "").trim();
     if (!id) return c.redirect("/admin/identity", 303);
 
@@ -3509,6 +3701,79 @@ export function createWeb(deps: WebDeps): Hono {
     );
   });
 
+  web.get("/groups/:group/teams/:team/members/:login/remove", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const slug = c.req.param("team") ?? "";
+    const handle = c.req.param("login") ?? "";
+    const org = await loadGroup(c, group);
+    const team = await apiJson<TeamSummary>(c, `/orgs/${group}/teams/${slug}`);
+    if (!org || !team || !team.members.includes(handle)) return c.notFound();
+    return c.render(
+      <ConfirmPage
+        title={`Remove ${handle}`}
+        description={`@${group}/${slug}`}
+        meta={team.maintainers.includes(handle) ? "Team maintainer" : "Team member"}
+        consequence={`${handle} loses access through this team immediately. Their account and membership of other teams are unchanged.`}
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              Their open pull requests and comments.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              Every commit they have already pushed.
+            </li>
+          </ul>
+        }
+        action={`/groups/${group}/teams/${slug}/members`}
+        fields={[
+          ["login", handle],
+          ["action", "remove"],
+          ["confirm", "1"],
+        ]}
+        submit={`Remove ${handle}`}
+        cancelHref={`/groups/${group}/teams/${slug}`}
+        cancelLabel={`Keep ${handle}`}
+        note="Nothing is removed until you click."
+      />,
+      { title: `Remove ${handle}`, viewer: { login } },
+    );
+  });
+
+  web.get("/groups/:group/teams/:team/repositories/remove", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const slug = c.req.param("team") ?? "";
+    const repo = (c.req.query("repo") ?? "").trim();
+    const org = await loadGroup(c, group);
+    const team = await apiJson<TeamSummary>(c, `/orgs/${group}/teams/${slug}`);
+    const grant = team?.repositories?.find((entry) => entry.repo === repo);
+    if (!org || !team || !grant) return c.notFound();
+    return c.render(
+      <ConfirmPage
+        title={`Remove ${repo} access`}
+        description={`@${group}/${slug}`}
+        meta={`${grant.permission} permission`}
+        consequence={`Every member of ${team.name} loses their access through this team. Access granted by another team or directly is unchanged.`}
+        action={`/groups/${group}/teams/${slug}/repositories`}
+        fields={[
+          ["repo", repo],
+          ["action", "remove"],
+          ["confirm", "1"],
+        ]}
+        submit="Remove access"
+        cancelHref={`/groups/${group}/teams/${slug}`}
+        cancelLabel="Keep access"
+        note="The repository and its history are untouched."
+      />,
+      { title: `Remove ${repo} access`, viewer: { login } },
+    );
+  });
+
   web.post("/groups/:group/teams/:team/repositories", async (c) => {
     if (!(await viewer(c))) return c.redirect("/login", 303);
     const group = (c.req.param("group") ?? "").toLowerCase();
@@ -3516,6 +3781,9 @@ export function createWeb(deps: WebDeps): Hono {
     const form = await c.req.parseBody();
     const repo = String(form.repo ?? "").trim();
     const adding = String(form.action ?? "") === "add";
+    if (!adding && String(form.confirm ?? "") !== "1") {
+      return c.text("Confirm the removal first. Nothing was changed.\n", 422);
+    }
     const permission = String(form.permission ?? "read");
 
     const response = await apiCall(c, `/orgs/${group}/teams/${slug}/repos/${repo}`, {
@@ -3541,6 +3809,9 @@ export function createWeb(deps: WebDeps): Hono {
     const form = await c.req.parseBody();
     const handle = String(form.login ?? "").trim();
     const adding = String(form.action ?? "") === "add";
+    if (!adding && String(form.confirm ?? "") !== "1") {
+      return c.text("Confirm the removal first. Nothing was changed.\n", 422);
+    }
     const role = form.maintainer === "1" ? "?role=maintainer" : "";
     const response = await apiCall(
       c,
@@ -3667,12 +3938,54 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/groups/${group}/settings?status=saved`, 303);
   });
 
+  web.get("/groups/:group/members/:login/remove", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const handle = c.req.param("login") ?? "";
+    const org = await loadGroup(c, group);
+    if (!org) return c.notFound();
+    return c.render(
+      <ConfirmPage
+        title={`Remove ${handle}`}
+        description={`@${group}`}
+        consequence={`${handle} loses access to every repository this group owns. Their account and access through other groups are unchanged.`}
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              Their open pull requests and comments.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              Every commit they have already pushed.
+            </li>
+          </ul>
+        }
+        action={`/groups/${group}/members`}
+        fields={[
+          ["login", handle],
+          ["action", "remove"],
+          ["confirm", "1"],
+        ]}
+        submit={`Remove ${handle}`}
+        cancelHref={`/groups/${group}/settings`}
+        cancelLabel={`Keep ${handle}`}
+        note="Nothing is removed until you click."
+      />,
+      { title: `Remove ${handle}`, viewer: { login } },
+    );
+  });
+
   web.post("/groups/:group/members", async (c) => {
     if (!(await viewer(c))) return c.redirect("/login", 303);
     const group = (c.req.param("group") ?? "").toLowerCase();
     const form = await c.req.parseBody();
     const handle = String(form.login ?? "").trim();
     const action = String(form.action ?? "add");
+    if (action === "remove" && String(form.confirm ?? "") !== "1") {
+      return c.text("Confirm the removal first. Nothing was changed.\n", 422);
+    }
     const role = form.role === "admin" ? "admin" : "member";
     const response = await apiCall(
       c,
@@ -3723,9 +4036,54 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/groups/${group}/settings#webhooks`, 303);
   });
 
+  web.get("/groups/:group/settings/hooks/:id/delete", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    const id = c.req.param("id") ?? "";
+    const org = await loadGroup(c, group);
+    const hooks = await apiJson<Array<{ id: number; config: { url: string } }>>(
+      c,
+      `/orgs/${group}/hooks`,
+    );
+    const hook = hooks?.find((entry) => String(entry.id) === id);
+    if (!org || !hook) return c.notFound();
+    return c.render(
+      <ConfirmPage
+        title="Delete webhook"
+        description={`@${group}`}
+        meta={hook.config.url}
+        consequence="The group stops sending deliveries to this address. Requests already delivered cannot be recalled."
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              The delivery log already recorded.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              Every repository and member in the group.
+            </li>
+          </ul>
+        }
+        action={`/groups/${group}/settings/hooks/${id}/delete`}
+        fields={[["confirm", "1"]]}
+        submit="Delete webhook"
+        cancelHref={`/groups/${group}/settings#webhooks`}
+        cancelLabel="Keep webhook"
+        note="Nothing is deleted until you click."
+      />,
+      { title: "Delete webhook", viewer: { login } },
+    );
+  });
+
   web.post("/groups/:group/settings/hooks/:id/delete", async (c) => {
     if (!(await viewer(c))) return c.redirect("/login", 303);
     const group = (c.req.param("group") ?? "").toLowerCase();
+    const form = await c.req.parseBody();
+    if (String(form.confirm ?? "") !== "1") {
+      return c.text("Confirm the deletion first. Nothing was deleted.\n", 422);
+    }
     const response = await apiCall(c, `/orgs/${group}/hooks/${c.req.param("id")}`, {
       method: "DELETE",
     });
@@ -4312,6 +4670,52 @@ export function createWeb(deps: WebDeps): Hono {
     );
   });
 
+  web.get("/:owner/:repo/labels/delete", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const name = (c.req.query("name") ?? "").trim();
+    const repo = await issueRepo(c, key);
+    if (!repo) return c.notFound();
+    const labels =
+      (await apiJson<Array<{ name: string; color: string }>>(
+        c,
+        `/repos/${key}/labels?per_page=100`,
+      )) ?? [];
+    const label = labels.find((entry) => entry.name === name);
+    if (!label) return c.notFound();
+    return c.render(
+      <ConfirmPage
+        title={`Delete label "${label.name}"`}
+        description={`${key} · labels`}
+        meta={`#${label.color}`}
+        consequence="The label is removed from every issue and pull request that carries it. The words in those issues are unchanged."
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              Every issue and pull request the label was on.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              The label's description in this page until you confirm.
+            </li>
+          </ul>
+        }
+        action={`/${key}/labels/delete`}
+        fields={[
+          ["name", label.name],
+          ["confirm", "1"],
+        ]}
+        submit={`Delete ${label.name}`}
+        cancelHref={`/${key}/labels`}
+        cancelLabel="Keep label"
+        note="Nothing is deleted until you click."
+      />,
+      { title: `Delete ${label.name}`, viewer: { login } },
+    );
+  });
+
   web.post("/:owner/:repo/labels", async (c) => {
     if (!(await viewer(c))) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
@@ -4361,6 +4765,9 @@ export function createWeb(deps: WebDeps): Hono {
     if (!(await viewer(c))) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const form = await c.req.parseBody();
+    if (String(form.confirm ?? "") !== "1") {
+      return c.text("Confirm the deletion first. Nothing was deleted.\n", 422);
+    }
     const name = String(form.name ?? "");
     const response = await apiCall(
       c,
@@ -4994,7 +5401,10 @@ export function createWeb(deps: WebDeps): Hono {
       const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
 
       const form: Record<string, unknown> | undefined =
-        method === "PUT" ? await c.req.parseBody() : undefined;
+        method === "PUT" || method === "DELETE" ? await c.req.parseBody() : undefined;
+      if (method === "DELETE" && String(form?.confirm ?? "") !== "1") {
+        return c.text("Confirm that mirroring should stop. Nothing was changed.\n", 422);
+      }
       const prefixes = String(form?.prefixes ?? "")
         .split(",")
         .map((prefix) => prefix.trim())
@@ -5029,6 +5439,40 @@ export function createWeb(deps: WebDeps): Hono {
       }
       return c.redirect(`/${key}/settings/general`, 303);
     };
+
+  web.get("/:owner/:repo/settings/mirror/delete", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+    return c.render(
+      <ConfirmPage
+        title="Stop mirroring"
+        description={`${key} · mirror`}
+        consequence="The mirror stops fetching from its upstream. The repository and everything already fetched stay where they are."
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              Every commit and ref already mirrored.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              The repository's own branches and settings.
+            </li>
+          </ul>
+        }
+        action={`/${key}/settings/mirror/delete`}
+        fields={[["confirm", "1"]]}
+        submit="Stop mirroring"
+        cancelHref={`/${key}/settings/general`}
+        cancelLabel="Keep mirroring"
+        note="Nothing changes until you click."
+      />,
+      { title: "Stop mirroring", viewer: { login } },
+    );
+  });
 
   web.post("/:owner/:repo/settings/mirror", mirrorAction("PUT", ""));
   web.post("/:owner/:repo/settings/mirror/delete", mirrorAction("DELETE", ""));
@@ -5248,12 +5692,62 @@ export function createWeb(deps: WebDeps): Hono {
     );
   }
 
+  web.get("/:owner/:repo/approval-rules/delete", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const id = (c.req.query("id") ?? "").trim();
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    const rules = (await apiJson<ApprovalRulesJson>(
+      c,
+      `/repos/${key}/approval-rules`,
+    )) ?? { floor: 0, rules: [] };
+    const rule = rules.rules.find((entry) => entry.id === id);
+    if (!repo || !rule) return c.notFound();
+    return c.render(
+      <ConfirmPage
+        title="Delete approval rule"
+        description={`${key} · approvals`}
+        meta={rule.pattern}
+        consequence="The rule is removed from this repository. Pull requests that match its pattern stop requiring its approvals immediately."
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              Every other approval rule and the floor.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              Reviews and approvals already recorded.
+            </li>
+          </ul>
+        }
+        action={`/repos/${key}/approval-rules`}
+        fields={[
+          ["intent", "delete"],
+          ["id", rule.id],
+          ["floor", String(rules.floor)],
+          ["carried", carriedRules(rules.rules, rule.id)],
+          ["confirm", "1"],
+        ]}
+        submit="Delete rule"
+        cancelHref={`/${key}/settings/approvals`}
+        cancelLabel="Keep rule"
+        note="Nothing changes until you click."
+      />,
+      { title: "Delete approval rule", viewer: { login } },
+    );
+  });
+
   web.post("/repos/:owner/:repo/approval-rules", async (c) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const form = await c.req.parseBody();
     const intent = String(form.intent ?? "add");
+    if (intent === "delete" && String(form.confirm ?? "") !== "1") {
+      return c.text("Confirm the deletion first. Nothing was changed.\n", 422);
+    }
     const floor = Number(form.floor ?? 0) || 0;
     const carried = parseCarriedRules(form.carried);
     const editedId = String(form.id ?? "");
@@ -5414,9 +5908,51 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/${key}/settings/branches`, 303);
   });
 
+  web.get("/:owner/:repo/settings/protection/delete", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const pattern = (c.req.query("pattern") ?? "").trim();
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo || !pattern) return c.notFound();
+    return c.render(
+      <ConfirmPage
+        title="Remove protection rule"
+        description={`${key} · branch protection`}
+        meta={pattern}
+        consequence="The rule stops applying immediately. Branches it covered no longer require its approvals, and its restrictions on force-pushes and deletions no longer apply."
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              The branches and their commits.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              Reviews and approvals already recorded.
+            </li>
+          </ul>
+        }
+        action={`/${key}/settings/protection/delete`}
+        fields={[
+          ["pattern", pattern],
+          ["confirm", "1"],
+        ]}
+        submit="Remove rule"
+        cancelHref={`/${key}/settings/branches`}
+        cancelLabel="Keep rule"
+        note="Nothing changes until you click."
+      />,
+      { title: "Remove protection rule", viewer: { login } },
+    );
+  });
+
   web.post("/:owner/:repo/settings/protection/delete", async (c) => {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const form = await c.req.parseBody();
+    if (String(form.confirm ?? "") !== "1") {
+      return c.text("Confirm the removal first. Nothing was changed.\n", 422);
+    }
     const pattern = String(form.pattern ?? "");
     const branch = pattern.replace(/^refs\/heads\//, "");
     await apiCall(
@@ -5822,8 +6358,53 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/${key}/settings/webhooks`, 303);
   });
 
+  web.get("/:owner/:repo/settings/hooks/:id/delete", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const id = c.req.param("id") ?? "";
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    const hooks = await apiJson<Array<{ id: number; config: { url: string } }>>(
+      c,
+      `/repos/${key}/hooks`,
+    );
+    const hook = hooks?.find((entry) => String(entry.id) === id);
+    if (!repo || !hook) return c.notFound();
+    return c.render(
+      <ConfirmPage
+        title="Delete webhook"
+        description={`${key} · webhooks`}
+        meta={hook.config.url}
+        consequence="The repository stops sending deliveries to this address. Requests already delivered cannot be recalled."
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              The delivery log already recorded.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              The repository, its branches and every collaborator.
+            </li>
+          </ul>
+        }
+        action={`/${key}/settings/hooks/${id}/delete`}
+        fields={[["confirm", "1"]]}
+        submit="Delete webhook"
+        cancelHref={`/${key}/settings/webhooks`}
+        cancelLabel="Keep webhook"
+        note="Nothing is deleted until you click."
+      />,
+      { title: "Delete webhook", viewer: { login } },
+    );
+  });
+
   web.post("/:owner/:repo/settings/hooks/:id/delete", async (c) => {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    if (String(form.confirm ?? "") !== "1") {
+      return c.text("Confirm the deletion first. Nothing was deleted.\n", 422);
+    }
     await apiCall(c, `/repos/${key}/hooks/${c.req.param("id")}`, { method: "DELETE" });
     return c.redirect(`/${key}/settings/webhooks`, 303);
   });

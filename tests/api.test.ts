@@ -1199,6 +1199,39 @@ describe("groups and teams", () => {
     expect(teamMarkup).toContain("hubot");
     expect(teamMarkup).toContain("Add member");
 
+    const confirm = await app.request(
+      "/groups/acme/teams/security/members/hubot/remove",
+      { headers: { cookie } },
+    );
+    expect(confirm.status).toBe(200);
+    const confirmMarkup = await confirm.text();
+    expect(confirmMarkup).toContain("Remove hubot");
+    expect(confirmMarkup).toContain("btn btn--danger");
+    expect(confirmMarkup).toContain('name="confirm" value="1"');
+
+    const refused = await app.request("/groups/acme/teams/security/members", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ login: "hubot", action: "remove" }).toString(),
+      redirect: "manual",
+    });
+    expect(refused.status).toBe(422);
+
+    const removed = await app.request("/groups/acme/teams/security/members", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        login: "hubot",
+        action: "remove",
+        confirm: "1",
+      }).toString(),
+      redirect: "manual",
+    });
+    expect(removed.status).toBe(303);
+    expect(
+      await (await app.request("/groups/acme/teams/security", { headers: { cookie } })).text(),
+    ).not.toContain("hubot");
+
     const apiTeams = await json(
       await app.request("/api/v3/orgs/acme/teams", { headers: { cookie } }),
     );
@@ -1659,7 +1692,7 @@ describe("labels and issue editing in the browser", () => {
     const removed = await app.request("/acme/widgets/labels/delete", {
       method: "POST",
       headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "triage" }).toString(),
+      body: new URLSearchParams({ name: "triage", confirm: "1" }).toString(),
       redirect: "manual",
     });
     expect(removed.status).toBe(303);
@@ -3079,7 +3112,8 @@ describe("profile and account depth", () => {
 
     await app.request("/settings/sessions/revoke", {
       method: "POST",
-      headers: { cookie: second },
+      headers: { cookie: second, "content-type": "application/x-www-form-urlencoded" },
+      body: "confirm=1",
       redirect: "manual",
     });
 

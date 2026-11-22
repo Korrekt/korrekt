@@ -77,12 +77,12 @@ export function AdminIdentityPage(props: {
                   </div>
                 </div>
                 <div class="list__end">
-                  <form method="post" action="/admin/identity/providers/delete">
-                    <input type="hidden" name="id" value={provider.id} />
-                    <button class="btn btn--sm" type="submit">
-                      Remove
-                    </button>
-                  </form>
+                  <a
+                    class="btn btn--sm btn--quiet"
+                    href={`/admin/identity/providers/delete?id=${encodeURIComponent(provider.id)}`}
+                  >
+                    Remove {provider.name}
+                  </a>
                 </div>
               </li>
             ))}

@@ -142,8 +142,7 @@ describe("the security settings page", () => {
 
     const page = await response.text();
     expect(page).toContain("Laptop");
-    expect(page).toContain('action="/settings/security/passkeys/delete"');
-    expect(page).toContain('value="cred-1"');
+    expect(page).toContain('href="/settings/security/passkeys/delete?id=cred-1"');
     // The browser ceremony is the only way to add one, so the page must carry it.
     expect(page).toContain("parseCreationOptionsFromJSON");
   });
@@ -154,13 +153,38 @@ describe("the security settings page", () => {
     expect(page).toContain("No passkeys yet.");
   });
 
-  test("removing a passkey deletes it and returns to the list", async () => {
+  test("a passkey removal is confirmed on its own page", async () => {
+    const { app, cookie } = await fixture([{ id: "cred-1", name: "Laptop" }]);
+
+    const response = await app.request("/settings/security/passkeys/delete?id=cred-1", {
+      headers: { cookie },
+    });
+    expect(response.status).toBe(200);
+    const page = await response.text();
+    expect(page).toContain("Remove Laptop");
+    expect(page).toContain("btn btn--danger");
+    expect(page).toContain('name="confirm" value="1"');
+  });
+
+  test("a passkey removal without confirmation changes nothing", async () => {
     const { app, cookie, identityStore } = await fixture([{ id: "cred-1", name: "Laptop" }]);
 
     const response = await app.request("/settings/security/passkeys/delete", {
       method: "POST",
       headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
       body: "id=cred-1",
+    });
+    expect(response.status).toBe(422);
+    expect(await identityStore.listPasskeys("octocat")).toHaveLength(1);
+  });
+
+  test("removing a passkey deletes it and returns to the list", async () => {
+    const { app, cookie, identityStore } = await fixture([{ id: "cred-1", name: "Laptop" }]);
+
+    const response = await app.request("/settings/security/passkeys/delete", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: "id=cred-1&confirm=1",
     });
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("/settings/security?status=removed");
@@ -175,7 +199,7 @@ describe("the security settings page", () => {
       headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
       // An id that is not this account's: the API refuses, and the page must not claim
       // success just because that id is absent from the list afterwards.
-      body: "id=cred-other",
+      body: "id=cred-other&confirm=1",
     });
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("/settings/security?status=refused");
