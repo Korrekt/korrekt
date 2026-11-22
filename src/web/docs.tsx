@@ -112,29 +112,32 @@ export function renderDoc(relative: string): RenderedDoc | undefined {
 
 function DocsNav(props: { sections: NavSection[]; current?: string }) {
   return (
-    <nav class="docs-nav" aria-label="Documentation">
+    <nav class="rail" aria-label="Documentation">
+      <div class="rail__group">
+        <h2 class="rail__title">Documentation</h2>
+        <a
+          class="rail__item"
+          href="/docs"
+          aria-current={props.current === "/docs" ? "page" : undefined}
+        >
+          Overview
+        </a>
+      </div>
       {props.sections.map((section) => (
-        <div class="docs-nav-section">
-          <h2>{section.title}</h2>
-          <ul>
-            {section.entries.map((entry) => {
-              const href = `/docs/${entry.area}/${entry.slug}`;
-              return (
-                <li>
-                  <a
-                    class={
-                      props.current === href
-                        ? "docs-nav-link current"
-                        : "docs-nav-link"
-                    }
-                    href={href}
-                  >
-                    {entry.title}
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
+        <div class="rail__group">
+          <h2 class="rail__title">{section.title}</h2>
+          {section.entries.map((entry) => {
+            const href = `/docs/${entry.area}/${entry.slug}`;
+            return (
+              <a
+                class="rail__item"
+                href={href}
+                aria-current={props.current === href ? "page" : undefined}
+              >
+                {entry.title}
+              </a>
+            );
+          })}
         </div>
       ))}
     </nav>
@@ -148,19 +151,21 @@ export function DocsPage(props: {
   children?: Child;
 }) {
   return (
-    <div class="docs-shell">
-      <aside class="docs-sidebar">
-        <a class="docs-home" href="/docs">
-          Documentation
-        </a>
-        <DocsNav sections={props.sections} current={props.current} />
-      </aside>
-      <article
-        class="markdown-body docs-body"
-        // Escape-first rendering of files we ship (src/lib/markdown.ts); no user input
-        // reaches this string.
-        dangerouslySetInnerHTML={{ __html: props.html }}
-      />
+    <div class="desk desk--filters">
+      <DocsNav sections={props.sections} current={props.current} />
+      <div class="desk__main">
+        <article class="card docs-article">
+          <div class="card__body">
+            <div
+              class="prose"
+              // Escape-first rendering of files we ship (src/lib/markdown.ts); no user
+              // input reaches this string.
+              dangerouslySetInnerHTML={{ __html: props.html }}
+            />
+          </div>
+        </article>
+        {props.children}
+      </div>
     </div>
   );
 }

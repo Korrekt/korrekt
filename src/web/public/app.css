@@ -2160,78 +2160,40 @@ main.page--console {
 .console-code .line-code { padding: 0 0.75rem; font: var(--fs-small)/1.7 var(--font-mono); white-space: pre; }
 .console-code .line-code code { color: var(--text); }
 
-/* Documentation site (0063): a quiet index beside the page. */
-.docs-shell {
-  display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
-  gap: var(--space-6);
-  max-width: 72rem;
-  margin: 0 auto;
-  padding: var(--space-5) var(--space-4) var(--space-8);
+/* Documentation site (0063): the framework's rail and card, held to a reading measure.
+   The framework only skins tables as `.table`, which Markdown cannot emit, so prose
+   carries the same skin here. */
+.docs-article .prose {
+  max-width: 72ch;
 }
 
-.docs-sidebar {
-  position: sticky;
-  top: var(--space-5);
-  align-self: start;
-  max-height: calc(100vh - var(--space-7));
-  overflow-y: auto;
-}
-
-.docs-home {
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  /* Markdown offers no wrapper to scroll, and a wide table would otherwise stretch the
+     card and the grid column with it. */
   display: block;
-  font-weight: 600;
-  margin-bottom: var(--space-3);
-  color: var(--ink);
-  text-decoration: none;
+  overflow-x: auto;
 }
 
-.docs-nav-section h2 {
-  font-size: var(--fs-micro);
-  text-transform: uppercase;
+.prose th {
+  text-align: left;
+  font-size: 13px;
   letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--muted);
-  margin: var(--space-3) 0 var(--space-2);
+  font-weight: 700;
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  white-space: nowrap;
 }
 
-.docs-nav-section ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.docs-nav-link {
-  display: block;
-  padding: 0.25rem 0.5rem;
-  border-left: 2px solid transparent;
-  color: var(--muted);
-  text-decoration: none;
-  font-size: var(--fs-small);
-}
-
-.docs-nav-link:hover {
-  color: var(--ink);
-}
-
-.docs-nav-link.current {
-  border-left-color: var(--ink);
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.docs-body {
-  min-width: 0;
-}
-
-@media (max-width: 54rem) {
-  .docs-shell {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .docs-sidebar {
-    position: static;
-    max-height: none;
-  }
+.prose td {
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
 }
 
 /* ---------- the palette is a native dialog around the framework's overlay ---------- */
