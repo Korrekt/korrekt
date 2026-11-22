@@ -48,6 +48,9 @@ does not turn back into a separate page view.
 
 - One rendering serves every record, so the page and console cannot disagree.
 - The selection is a URL, so a triage session is linkable and restorable.
+- A ref may contain slashes (`edit/octocat-1`) and so may the path after it, so the file
+  routes resolve the split from the repository's refs, longest candidate first. Without
+  that, the branch a proposed edit lands on is unreachable from the console that made it.
 - Pagination is a link, not a client-side illusion: the address names the rows shown.
 - The design reference has only console mocks for issues, pulls, files, history, commits, editing and uploading.
 - A directory listing uses the console's own dense row (`.crow--file`): glyph, name, kind.

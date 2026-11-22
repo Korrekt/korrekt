@@ -1247,6 +1247,35 @@ describe("repository routes", () => {
     expect(await none.text()).toContain("Choose at least one file.");
   });
 
+  test("a branch whose name contains a slash can be browsed and edited", async () => {
+    const { app } = await fixture();
+    const cookie = await signedIn(app);
+    const created = await app.request("/api/v3/repos/acme/widgets/git/refs", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ ref: "refs/heads/edit/octocat-1", sha: COMMIT }),
+    });
+    expect(created.status).toBe(201);
+
+    // The ref and the path are both slash-separated, so the split has to come from the
+    // repository's own refs rather than from the shape of the URL.
+    const blob = await app.request("/acme/widgets/blob/edit/octocat-1/README.md");
+    expect(blob.status).toBe(200);
+    expect(await blob.text()).toContain("README.md");
+
+    const tree = await app.request("/acme/widgets/tree/edit/octocat-1/src");
+    expect(tree.status).toBe(200);
+
+    const raw = await app.request("/acme/widgets/raw/edit/octocat-1/README.md");
+    expect(raw.status).toBe(200);
+
+    const editor = await app.request("/acme/widgets/edit/edit/octocat-1/README.md", {
+      headers: { cookie },
+    });
+    expect(editor.status).toBe(200);
+    expect(await editor.text()).toContain('value="README.md"');
+  });
+
   test("blame stays in the console instead of becoming a page", async () => {
     const { app } = await fixture();
     const page = await app.request("/acme/widgets/blame/main/README.md");

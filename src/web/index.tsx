@@ -6373,19 +6373,47 @@ export function createWeb(deps: WebDeps): Hono {
     return { levels, treeFailure, partialTree };
   };
 
+  /**
+   * A ref may contain slashes (`edit/octocat-1`) and so may the path after it, so the URL
+   * alone cannot say where one ends: the longest prefix of the remainder that names a ref
+   * wins. Without this, a branch someone proposed an edit to is unreachable from the
+   * console that produced it.
+   */
+  const refAndPath = async (
+    c: WebContext,
+    key: string,
+    mode: string,
+  ): Promise<{ ref: string; path: string }> => {
+    const owner = c.req.param("owner") ?? "";
+    const name = c.req.param("repo") ?? "";
+    const marker = `/${owner}/${name}/${mode}/`;
+    const at = c.req.path.indexOf(marker);
+    const rest = at === -1 ? "" : c.req.path.slice(at + marker.length);
+    const segments = rest.split("/").filter(Boolean).map((part) => decodeURIComponent(part));
+    if (segments.length === 0) return { ref: "main", path: "" };
+    const first = { ref: segments[0]!, path: segments.slice(1).join("/") };
+    if (segments.length === 1) return first;
+
+    const refs = await apiJson<Array<{ ref: string }>>(c, `/repos/${key}/git/refs`);
+    if (!refs) return first;
+    const names = new Set(
+      refs.map((entry) => entry.ref.replace(/^refs\/(?:heads|tags)\//, "")),
+    );
+    for (let count = segments.length; count >= 1; count -= 1) {
+      const candidate = segments.slice(0, count).join("/");
+      if (names.has(candidate)) {
+        return { ref: candidate, path: segments.slice(count).join("/") };
+      }
+    }
+    return first;
+  };
+
   const fileRoute = async (c: WebContext, mode: "tree" | "blob") => {
     const login = await viewer(c);
     const owner = c.req.param("owner") ?? "";
     const name = c.req.param("repo") ?? "";
-    const ref = c.req.param("ref") ?? "main";
     const key = `${owner}/${name}`;
-
-    const marker = `/${mode}/${ref}`;
-    const index = c.req.path.indexOf(marker);
-    const path =
-      index === -1
-        ? ""
-        : decodeURIComponent(c.req.path.slice(index + marker.length).replace(/^\/+/, ""));
+    const { ref, path } = await refAndPath(c, key, mode);
 
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) {
@@ -6482,19 +6510,9 @@ export function createWeb(deps: WebDeps): Hono {
    * never by a Git push, so the policy a push would meet is applied here and in the API
    * before `CreateCommit`: write access, and no direct push on a protected branch.
    */
-  /** The path a file action names, after `/edit|new|delete|upload/<ref>`. */
-  const fileActionTarget = (c: WebContext, action: string) => {
-    const ref = c.req.param("ref") ?? "main";
-    const marker = `/${action}/${ref}`;
-    const index = c.req.path.indexOf(marker);
-    const path =
-      index === -1
-        ? ""
-        : decodeURIComponent(
-            c.req.path.slice(index + marker.length).replace(/^\/+/, ""),
-          );
-    return { ref, path };
-  };
+  /** The ref and path a file action names, after `/edit|new|delete|upload/<action>`. */
+  const fileActionTarget = (c: WebContext, key: string, action: string) =>
+    refAndPath(c, key, action);
 
   const editRefusal = async (c: WebContext, key: string, ref: string) => {
     const protections = await deps.deps.store.repo(key).protections.list();
@@ -6550,7 +6568,7 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-    const { ref, path } = fileActionTarget(c, mode);
+    const { ref, path } = await fileActionTarget(c, key, mode);
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) return c.notFound();
     if (repo.permissions?.push !== true) {
@@ -6704,7 +6722,7 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-    const { ref, path: original } = fileActionTarget(c, mode);
+    const { ref, path: original } = await fileActionTarget(c, key, mode);
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) return c.notFound();
 
@@ -6818,7 +6836,7 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-    const { ref, path } = fileActionTarget(c, "delete");
+    const { ref, path } = await fileActionTarget(c, key, "delete");
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) return c.notFound();
     if (repo.permissions?.push !== true) {
@@ -6890,7 +6908,7 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-    const { ref, path } = fileActionTarget(c, "delete");
+    const { ref, path } = await fileActionTarget(c, key, "delete");
     const form = await c.req.parseBody();
     if (String(form.confirm ?? "") !== "1") {
       return fail(c, 422, "Confirm the deletion first. Nothing was deleted.", {
@@ -6960,7 +6978,7 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-    const { ref, path: dir } = fileActionTarget(c, "upload");
+    const { ref, path: dir } = await fileActionTarget(c, key, "upload");
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) return c.notFound();
     if (repo.permissions?.push !== true) {
@@ -7023,7 +7041,7 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-    const { ref, path: dir } = fileActionTarget(c, "upload");
+    const { ref, path: dir } = await fileActionTarget(c, key, "upload");
 
     const form = await c.req.parseBody({ all: true });
     const raw = form.files;
@@ -7078,14 +7096,8 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     const owner = c.req.param("owner") ?? "";
     const name = c.req.param("repo") ?? "";
-    const ref = c.req.param("ref") ?? "main";
-    const marker = `/blame/${ref}`;
-    const index = c.req.path.indexOf(marker);
-    const path =
-      index === -1
-        ? ""
-        : decodeURIComponent(c.req.path.slice(index + marker.length).replace(/^\/+/, ""));
     const key = `${owner}/${name}`;
+    const { ref, path } = await refAndPath(c, key, "blame");
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     const blame = await apiJson<{
       lines: Array<{
@@ -7115,13 +7127,7 @@ export function createWeb(deps: WebDeps): Hono {
   web.get("/:owner/:repo/raw/:ref/*", async (c) => {
     const owner = c.req.param("owner") ?? "";
     const name = c.req.param("repo") ?? "";
-    const ref = c.req.param("ref") ?? "main";
-    const marker = `/raw/${ref}`;
-    const index = c.req.path.indexOf(marker);
-    const path =
-      index === -1
-        ? ""
-        : decodeURIComponent(c.req.path.slice(index + marker.length).replace(/^\/+/, ""));
+    const { ref, path } = await refAndPath(c, `${owner}/${name}`, "raw");
 
     const response = await apiCall(
       c,
