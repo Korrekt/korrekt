@@ -1095,23 +1095,10 @@ export function SettingsProfilePage(props: {
   );
 }
 
-export function AppearancePage(props: {
-  theme: "system" | "light" | "dusk";
-  saved: boolean;
-  density?: "dense" | "comfortable";
-}) {
-  const density = props.density ?? "dense";
+export function AppearancePage(props: { theme: "system" | "light" | "dusk"; saved: boolean }) {
   const option = (value: "system" | "light" | "dusk", label: string, detail: string) => (
     <label class="check-row">
       <input type="radio" name="theme" value={value} checked={props.theme === value} />
-      <span>
-        <b>{label}</b> — {detail}
-      </span>
-    </label>
-  );
-  const densityOption = (value: "dense" | "comfortable", label: string, detail: string) => (
-    <label class="check-row">
-      <input type="radio" name="density" value={value} checked={density === value} />
       <span>
         <b>{label}</b> — {detail}
       </span>
@@ -1141,28 +1128,6 @@ export function AppearancePage(props: {
           <div class="form__actions">
             <button class="btn btn--primary" type="submit">
               Save appearance
-            </button>
-          </div>
-        </form>
-      </SettingsCard>
-
-      {/* Density is its own preference and its own cookie (0033), so it is its own card:
-          two forms with two actions inside one card read as one form. */}
-      <SettingsCard title="Row density">
-        <form method="post" action="/settings/density" class="form">
-          <fieldset class="field field--group">
-            <legend class="visually-hidden">Row density</legend>
-            {densityOption("dense", "Dense", "36px rows, for scanning")}
-            {densityOption("comfortable", "Comfortable", "44px rows, for reading")}
-            <p class="field__hint">
-              Dense fits more on the screen; comfortable is easier to read. The console view keeps
-              dense rows either way.
-            </p>
-          </fieldset>
-          <input type="hidden" name="next" value="/settings/appearance" />
-          <div class="form__actions">
-            <button class="btn btn--primary" type="submit">
-              Save density
             </button>
           </div>
         </form>

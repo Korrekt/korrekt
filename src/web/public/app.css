@@ -66,20 +66,6 @@
   color: var(--fail);
 }
 
-/* Density. The framework specifies the setting — dense 36px rows by default, comfortable
-   44px on request (README, "Decisions locked") — and the product implements it here,
-   because only the product knows which of its rows are dense. Heights are the framework's
-   own numbers: no token is redefined, and controls stay at `--control` (40px). */
-[data-density="comfortable"] .crow,
-[data-density="comfortable"] .rail__item {
-  height: 44px;
-}
-[data-density="comfortable"] .list__row,
-[data-density="comfortable"] .check,
-[data-density="comfortable"] .table td {
-  padding-top: var(--s4);
-  padding-bottom: var(--s4);
-}
 /* Chrome */
 
 /* The shell itself — the two-row black header, the tabs, the search field, the theme

@@ -27,7 +27,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 2. Issues, pull requests and files have **one rendering: the console**. There is no Page
    view and no Page/Console switch, so no browser preference decides how a route looks. The
    selection inside the console is a query parameter so a record can be linked.
-3. **Dense 36px rows by default**, with a Comfortable 44px setting.
+3. **Dense 36px rows**, always: there is no comfortable setting to switch on.
 4. **System UI type stack**; no webfont is bundled.
 5. White ground in light, `#0B0E12` in dark; the masthead is black in both.
 6. Square geometry; 4px radius on fields only; pills for badges.
@@ -56,7 +56,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Issues, console view                                        | Yes             | **Implemented**: `.console-rail`, `.crow`, `.con__sect`; both state counts, title count, ten rows then `Load more`                                                                                 |
 | Pull requests, console view                                 | Yes             | **Implemented**: `console--wide`, `.con__sect`, both state counts, title count and the same `Load more` footer                                                                                     |
 | File browsing, console view                                 | Yes             | **Implemented**: listing, code, blame or editor in the middle; new file, upload, rename and delete in that view                                                                                    |
-| Row density (dense / comfortable)                           | Yes             | **Implemented**: cookie + `data-density`; 36px rows, 44px when chosen                                                                                                                              |
+| Row density                                                 | Dense only      | **Removed**: the switch, its cookie and the `data-density` rules are gone; the framework's 36px rows are the only height                                                                           |
 | Repository overview                                         | Yes             | **Implemented**: page head, commit card, tree list, README card, facts rail                                                                                                                        |
 | Home / repository list                                      | Yes             | **Implemented**: page head, then one card of rows                                                                                                                                                  |
 | Issue / pull detail                                         | Yes             | **Implemented** in the console pane — the record, its thread, the reply, its facts and commands. `/issues/:n` and `/pull/:n` are 303s to `?selected=n`: there is no second rendering left to drift |

@@ -2,7 +2,6 @@ import type { Child } from "hono/jsx";
 
 import type { ScopeChoice, ShellContext, ShellTab } from "./chrome";
 import { LIVE_RELOAD_SCRIPT } from "./reload";
-import { type Density, otherDensity } from "./density";
 import { Icon, type IconName } from "./icons";
 import { Avatar, SiteFooter, StatusMessage } from "./pages";
 
@@ -395,8 +394,6 @@ export function Layout(props: {
   liveReload?: boolean;
   /** `undefined` means "follow the operating system". */
   theme?: "light" | "dusk";
-  /** Row density; absent is dense, the framework's default (README, Decisions locked). */
-  density?: Density;
   /** Where the header toggle sends you back to. */
   next?: string;
   /** Content hash of the viewer's avatar; absent falls back to the generated tile. */
@@ -418,10 +415,9 @@ export function Layout(props: {
   // With System as the choice the server cannot know what the toggle should point at;
   // this is the answer without JavaScript, and the script corrects it on load.
   const nextTheme = props.theme === "dusk" ? "light" : "dusk";
-  const density = props.density ?? "dense";
 
   return (
-    <html lang="en" data-theme={props.theme} data-density={density}>
+    <html lang="en" data-theme={props.theme}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -648,17 +644,6 @@ export function Layout(props: {
                           </a>
                         </div>
                         <div class="menu__group">
-                          {/* Density is a display preference like the theme, so it is set
-                              with a form post: no script decides how tall a row is. The
-                              button names the choice in force and the one it submits. */}
-                          <form method="post" action="/settings/density">
-                            <input type="hidden" name="next" value={props.next ?? "/"} />
-                            <input type="hidden" name="density" value={otherDensity(density)} />
-                            <button class="menu__item" type="submit">
-                              {density === "comfortable" ? "Comfortable" : "Dense"} rows — switch to{" "}
-                              {otherDensity(density)}
-                            </button>
-                          </form>
                           <form method="post" action="/logout">
                             <button class="menu__item" type="submit">
                               Sign out

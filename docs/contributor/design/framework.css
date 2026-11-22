@@ -3120,8 +3120,8 @@ svg {
 
    Geometry: the trigger carries its own control shape (square .btn / .icon-btn); the
    panel is the one floating field, so it takes the 4px --radius-field and the overlay
-   shadow. Items are square and 44px in both densities: a menu is read one line at a time,
-   never scanned across, so it does not follow the dense-row setting. No weak tints: the
+   shadow. Items are square and 44px, taller than a console row: a menu is read one line
+   at a time, never scanned across. No weak tints: the
    active row is the framework's ink rule, and danger is the red ink, not a red wash. */
 
 .menu {
