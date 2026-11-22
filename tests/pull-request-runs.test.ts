@@ -350,7 +350,11 @@ describe("pull request runs", () => {
 
     // Synchronize: the record says the head moved, so the diff and the rollup read the
     // commit that is actually being reviewed.
-    expect((await repo().pulls.get("1"))?.headSha).toBe(HEAD2);
+    const moved = await repo().pulls.get("1");
+    expect(moved?.headSha).toBe(HEAD2);
+    // And the size describes the new head. Written with the move, because a stored size
+    // that still names the old commit reads as "not measured" to every list.
+    expect(moved?.stats).toMatchObject({ headSha: HEAD2, baseSha: BASE });
 
     const runs = (await repo().runs.list()).sort((left, right) => left.number - right.number);
     expect(runs).toHaveLength(2);

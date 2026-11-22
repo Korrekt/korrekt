@@ -12,10 +12,10 @@
  * otherwise skip (D38).
  */
 
-import type { ApiDeps } from "../api/v3/helpers";
+import { computePullStats, type ApiDeps } from "../api/v3/helpers";
 import { dismissOnPush } from "../policy/approval-rules";
 import { log } from "../lib/logger";
-import type { RepoStore, RunRecord } from "../store/types";
+import type { PullStats, RepoStore, RunRecord } from "../store/types";
 import { BUILD_TARGETS } from "./config";
 import { cancelRun, createRun } from "./queue";
 import { loadPipelineAt } from "./source";
@@ -193,13 +193,24 @@ async function moveHead(
   pullId: string,
   headSha: string,
   now: number,
+  stats?: PullStats,
 ): Promise<void> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const current = await store.pulls.get(pullId);
     if (!current || current.headSha === headSha) return;
     try {
+      // The size is written with the head: a push that moved it leaves the stored totals
+      // describing the commit the branch just left, and a reader would answer null for
+      // work it can see. Absent when the head is another repository's, which no diff here
+      // can read.
       await store.pulls.put(
-        { ...current, headSha, updatedAt: now, version: current.version + 1 },
+        {
+          ...current,
+          headSha,
+          updatedAt: now,
+          version: current.version + 1,
+          ...(stats ? { stats } : {}),
+        },
         current.version,
       );
       return;
@@ -252,7 +263,15 @@ export function createPushTrigger(deps: ApiDeps): (input: PushTriggerInput) => P
       // not counted for the current one.
       if (pull) {
         const previous = pull.headSha;
-        await moveHead(store, pull.id, input.after, deps.now());
+        // Measured before the head moves, and off the hook's path: `onPush` is fired and
+        // forgotten, so the push is never waiting on this diff.
+        const stats = await computePullStats(deps.enroute, input.repoKey, {
+          number: pull.number,
+          headSha: input.after,
+          baseSha: pull.baseSha,
+          ...(pull.headRepo !== undefined ? { headRepo: pull.headRepo } : {}),
+        });
+        await moveHead(store, pull.id, input.after, deps.now(), stats);
         await dismissOnPush(deps, input.repoKey, pull, previous, input.after).catch((error) => {
           log.warn("could not dismiss stale approvals", {
             repo: input.repoKey,
