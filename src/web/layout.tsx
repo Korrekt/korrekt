@@ -19,6 +19,8 @@ declare module "hono" {
         console?: boolean;
         /** Content hash of app.css, so a change is a new URL and never a stale cache. */
         cssVersion?: string;
+        /** Content hash of the console's progressive enhancement. */
+        scriptVersion?: string;
       },
     ): Response | Promise<Response>;
   }
@@ -331,6 +333,8 @@ export function Layout(props: {
   cssVersion?: string;
   /** Content hash of the design framework, which loads before app.css. */
   frameworkVersion?: string;
+  /** Content hash of the console's progressive enhancement; absent omits the script. */
+  scriptVersion?: string;
   /** The code the server was started from, so a stale page can be told from a stale build. */
   build?: string;
   /** Development only: reload this tab when the server's build stamp moves. */
@@ -378,6 +382,11 @@ export function Layout(props: {
           <link rel="stylesheet" href={`/assets/framework.css?v=${props.frameworkVersion}`} />
         ) : null}
         <link rel="stylesheet" href={`/assets/app.css?v=${props.cssVersion ?? "0"}`} />
+        {/* Progressive enhancement only: without it the upload zone is still a label for
+            the native picker, and the editor is still a form with its server-drawn message. */}
+        {props.scriptVersion ? (
+          <script src={`/assets/console.js?v=${props.scriptVersion}`} defer></script>
+        ) : null}
         {/* Printed, not shown: a reader who thinks a page is old can compare this with the
             server's `/healthz` and see which of the two is behind. */}
         {props.build ? <meta name="korrekt-build" content={props.build} /> : null}

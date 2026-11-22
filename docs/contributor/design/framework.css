@@ -1635,6 +1635,106 @@ svg {
   gap: 0;
 }
 
+/* ---------- uploading: the zone is the picker, the list is the selection ----------
+   The zone is a label, so it opens the native picker with no script at all. Script adds
+   drag acceptance, the list and the limit warning; it never replaces the input, because
+   a form submits `input.files` and nothing else. */
+
+.upload {
+  display: grid;
+  gap: var(--s3);
+}
+.upload [hidden] {
+  display: none;
+}
+.upload__zone {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  padding: var(--s6) var(--s4);
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--radius-field);
+  background: var(--surface-2);
+  color: var(--ink);
+  text-align: center;
+  cursor: pointer;
+}
+.upload__zone:hover {
+  border-color: var(--brand);
+  background: var(--brand-wash);
+}
+.upload__zone--over {
+  border-color: var(--brand);
+  border-style: solid;
+  background: var(--brand-wash);
+}
+.upload__zone--too-big {
+  border-color: var(--fail);
+  border-style: solid;
+  background: var(--fail-wash);
+}
+.upload__input:focus-visible + .upload__zone {
+  border-color: var(--focus);
+  border-style: solid;
+  box-shadow: 0 0 0 3px var(--focus-wash);
+}
+.upload__input:focus-visible + .upload__zone--too-big {
+  border-color: var(--fail);
+  box-shadow: 0 0 0 3px var(--fail-wash);
+}
+.upload__lead {
+  font-size: 15.5px;
+  font-weight: 650;
+}
+.upload__browse {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.upload__hint {
+  max-width: 56ch;
+  font-size: 14px;
+  color: var(--muted);
+}
+.upload__status {
+  font-size: 14px;
+  color: var(--muted);
+}
+.upload__list {
+  display: grid;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.upload__item {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+  padding: var(--s1) var(--s3);
+  border-top: 1px solid var(--line);
+}
+.upload__item:first-child {
+  border-top: 0;
+}
+.upload__name {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.upload__size {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.upload__remove {
+  flex: none;
+}
+
 /* ---------- Markdown editor: a toolbar, Write/Preview, and a plain textarea ---------- */
 
 .md-editor {

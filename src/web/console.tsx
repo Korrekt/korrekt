@@ -1755,7 +1755,15 @@ export function EditFileConsolePage(props: {
       }
       listClass="editor"
       list={
-        <form class="editor__form" method="post">
+        // The path the page was opened for: the commit message starts as "Update <path>",
+        // and a changed name is turned into "Rename <old> to <new>" by console.js. A new
+        // file has no old name to rename from. An error page has already replaced the
+        // default with the submitted path, so it has no safe original to name.
+        <form
+          class="editor__form"
+          method="post"
+          data-rename-from={props.newFile || props.error ? undefined : props.path}
+        >
           {props.propose ? <input type="hidden" name="mode" value="propose" /> : null}
           {props.error ? (
             <p class="notice notice--fail editor__error" role="alert">

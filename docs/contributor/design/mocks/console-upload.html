@@ -25,14 +25,38 @@
 
       <section class="card form-page">
         <div class="card__body">
-          <div class="form">
+          <form class="form" method="post" enctype="multipart/form-data">
             <div class="field">
-              <label class="field__label" for="up-files">Files</label>
-              <input class="input" id="up-files" type="file" multiple />
-              <p class="field__hint">
-                One commit for the whole selection, up to 32 MiB. A file with an existing name is
-                replaced.
-              </p>
+              <span class="field__label" id="up-files-label">Files</span>
+              <div class="upload" data-upload data-upload-limit="33554432">
+                <input
+                  class="upload__input visually-hidden"
+                  id="up-files"
+                  type="file"
+                  name="files"
+                  multiple
+                  required
+                  data-upload-input
+                  aria-labelledby="up-files-label"
+                  aria-describedby="up-files-hint"
+                />
+                <label class="upload__zone" for="up-files" data-upload-zone>
+                  <span data-icon="upload" data-icon-size="24"></span>
+                  <span class="upload__lead"
+                    >Drop files here, or <span class="upload__browse">choose files</span></span
+                  >
+                  <span class="upload__hint" id="up-files-hint"
+                    >One commit for the whole selection, up to 32 MiB. A file with an existing name
+                    is replaced.</span
+                  >
+                </label>
+                <p class="upload__status" data-upload-status aria-live="polite">No files chosen.</p>
+                <ul class="upload__list" data-upload-list hidden></ul>
+                <p class="notice notice--fail" data-upload-alert role="alert" hidden>
+                  <span data-icon="circle-x" data-icon-size="20"></span>
+                  <span data-upload-alert-text></span>
+                </p>
+              </div>
             </div>
 
             <div class="field">
@@ -41,11 +65,119 @@
             </div>
 
             <div class="form__actions">
-              <button class="btn btn--primary" type="submit">
+              <button class="btn btn--primary" type="submit" data-upload-submit>
                 <span data-icon="upload" data-icon-size="16"></span>Commit files
               </button>
               <a class="btn btn--quiet" href="console-files.html">Cancel</a>
             </div>
+          </form>
+        </div>
+      </section>
+
+      <h2 class="field__label" style="margin-top: var(--s6)">With two files chosen</h2>
+      <section class="card form-page">
+        <div class="card__body">
+          <div class="upload">
+            <input
+              class="upload__input visually-hidden"
+              id="up-files-filled"
+              type="file"
+              name="files"
+              multiple
+            />
+            <label class="upload__zone" for="up-files-filled">
+              <span data-icon="upload" data-icon-size="24"></span>
+              <span class="upload__lead"
+                >Drop files here, or <span class="upload__browse">choose files</span></span
+              >
+              <span class="upload__hint"
+                >One commit for the whole selection, up to 32 MiB. A file with an existing name is
+                replaced.</span
+              >
+            </label>
+            <p class="upload__status" aria-live="polite">2 files chosen, 3.4 MiB.</p>
+            <ul class="upload__list">
+              <li class="upload__item">
+                <span class="upload__name">compose.yaml</span>
+                <span class="upload__size">1.2 KiB</span>
+                <button
+                  class="btn btn--sm btn--quiet upload__remove"
+                  type="button"
+                  aria-label="Remove compose.yaml"
+                >
+                  Remove
+                </button>
+              </li>
+              <li class="upload__item">
+                <span class="upload__name">seed.tar.gz</span>
+                <span class="upload__size">3.4 MiB</span>
+                <button
+                  class="btn btn--sm btn--quiet upload__remove"
+                  type="button"
+                  aria-label="Remove seed.tar.gz"
+                >
+                  Remove
+                </button>
+              </li>
+            </ul>
+            <p class="notice notice--fail upload__alert" role="alert" hidden></p>
+          </div>
+        </div>
+      </section>
+
+      <h2 class="field__label" style="margin-top: var(--s6)">When the selection is too large</h2>
+      <section class="card form-page">
+        <div class="card__body">
+          <div class="upload">
+            <input
+              class="upload__input visually-hidden"
+              id="up-files-large"
+              type="file"
+              name="files"
+              multiple
+            />
+            <label class="upload__zone upload__zone--too-big" for="up-files-large">
+              <span data-icon="upload" data-icon-size="24"></span>
+              <span class="upload__lead"
+                >Drop files here, or <span class="upload__browse">choose files</span></span
+              >
+              <span class="upload__hint"
+                >One commit for the whole selection, up to 32 MiB. A file with an existing name is
+                replaced.</span
+              >
+            </label>
+            <p class="upload__status" aria-live="polite">2 files chosen, 41.6 MiB.</p>
+            <ul class="upload__list">
+              <li class="upload__item">
+                <span class="upload__name">dataset.tar.gz</span>
+                <span class="upload__size">38.2 MiB</span>
+                <button
+                  class="btn btn--sm btn--quiet upload__remove"
+                  type="button"
+                  aria-label="Remove dataset.tar.gz"
+                >
+                  Remove
+                </button>
+              </li>
+              <li class="upload__item">
+                <span class="upload__name">seed.tar.gz</span>
+                <span class="upload__size">3.4 MiB</span>
+                <button
+                  class="btn btn--sm btn--quiet upload__remove"
+                  type="button"
+                  aria-label="Remove seed.tar.gz"
+                >
+                  Remove
+                </button>
+              </li>
+            </ul>
+            <p class="notice notice--fail upload__alert" role="alert">
+              <span data-icon="circle-x" data-icon-size="20"></span>
+              <span
+                >The selection is 41.6 MiB, over the 32 MiB commit limit. Remove files until it
+                fits.</span
+              >
+            </p>
           </div>
         </div>
       </section>

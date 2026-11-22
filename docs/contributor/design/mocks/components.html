@@ -459,6 +459,137 @@
           </div>
           <p>Underline is ink, never yellow: 1.26:1 is not an indicator.</p>
         </div>
+
+        <div class="spec-box" style="grid-column: 1 / -1">
+          <span class="spec-label">.upload</span>
+          <div class="spec-grid">
+            <div>
+              <p class="spec-label" style="margin-bottom: var(--s2)">Empty</p>
+              <div class="upload">
+                <input
+                  class="upload__input visually-hidden"
+                  id="spec-up-empty"
+                  type="file"
+                  multiple
+                />
+                <label class="upload__zone" for="spec-up-empty">
+                  <span data-icon="upload" data-icon-size="24"></span>
+                  <span class="upload__lead"
+                    >Drop files here, or <span class="upload__browse">choose files</span></span
+                  >
+                  <span class="upload__hint"
+                    >One commit for the whole selection, up to 32 MiB.</span
+                  >
+                </label>
+                <p class="upload__status" aria-live="polite">No files chosen.</p>
+                <ul class="upload__list" hidden></ul>
+              </div>
+            </div>
+            <div>
+              <p class="spec-label" style="margin-bottom: var(--s2)">Two files chosen</p>
+              <div class="upload">
+                <input
+                  class="upload__input visually-hidden"
+                  id="spec-up-filled"
+                  type="file"
+                  multiple
+                />
+                <label class="upload__zone" for="spec-up-filled">
+                  <span data-icon="upload" data-icon-size="24"></span>
+                  <span class="upload__lead"
+                    >Drop files here, or <span class="upload__browse">choose files</span></span
+                  >
+                  <span class="upload__hint"
+                    >One commit for the whole selection, up to 32 MiB.</span
+                  >
+                </label>
+                <p class="upload__status" aria-live="polite">2 files chosen, 3.4 MiB.</p>
+                <ul class="upload__list">
+                  <li class="upload__item">
+                    <span class="upload__name">compose.yaml</span>
+                    <span class="upload__size">1.2 KiB</span>
+                    <button
+                      class="btn btn--sm btn--quiet upload__remove"
+                      type="button"
+                      aria-label="Remove compose.yaml"
+                    >
+                      Remove
+                    </button>
+                  </li>
+                  <li class="upload__item">
+                    <span class="upload__name">seed.tar.gz</span>
+                    <span class="upload__size">3.4 MiB</span>
+                    <button
+                      class="btn btn--sm btn--quiet upload__remove"
+                      type="button"
+                      aria-label="Remove seed.tar.gz"
+                    >
+                      Remove
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <div>
+              <p class="spec-label" style="margin-bottom: var(--s2)">Over the limit</p>
+              <div class="upload">
+                <input
+                  class="upload__input visually-hidden"
+                  id="spec-up-large"
+                  type="file"
+                  multiple
+                />
+                <label class="upload__zone upload__zone--too-big" for="spec-up-large">
+                  <span data-icon="upload" data-icon-size="24"></span>
+                  <span class="upload__lead"
+                    >Drop files here, or <span class="upload__browse">choose files</span></span
+                  >
+                  <span class="upload__hint"
+                    >One commit for the whole selection, up to 32 MiB.</span
+                  >
+                </label>
+                <p class="upload__status" aria-live="polite">2 files chosen, 41.6 MiB.</p>
+                <ul class="upload__list">
+                  <li class="upload__item">
+                    <span class="upload__name">dataset.tar.gz</span>
+                    <span class="upload__size">38.2 MiB</span>
+                    <button
+                      class="btn btn--sm btn--quiet upload__remove"
+                      type="button"
+                      aria-label="Remove dataset.tar.gz"
+                    >
+                      Remove
+                    </button>
+                  </li>
+                  <li class="upload__item">
+                    <span class="upload__name">seed.tar.gz</span>
+                    <span class="upload__size">3.4 MiB</span>
+                    <button
+                      class="btn btn--sm btn--quiet upload__remove"
+                      type="button"
+                      aria-label="Remove seed.tar.gz"
+                    >
+                      Remove
+                    </button>
+                  </li>
+                </ul>
+                <p class="notice notice--fail upload__alert" role="alert">
+                  <span data-icon="circle-x" data-icon-size="20"></span>
+                  <span
+                    >The selection is 41.6 MiB, over the 32 MiB commit limit. Remove files until it
+                    fits.</span
+                  >
+                </p>
+              </div>
+            </div>
+          </div>
+          <p>
+            The zone is a <span class="mono">label for</span> the hidden native input, so it opens
+            the picker and submits without script. Drag acceptance and the file list are progressive
+            enhancement over <span class="mono">input.files</span>. The drag target is brand blue; a
+            selection over 32 MiB turns the zone and the warning red, never grey.
+          </p>
+        </div>
       </div>
 
       <h2>Icons</h2>

@@ -35,42 +35,42 @@ typography beyond what `components.html` shows — that last one lives in the pr
 
 ## Product implementation
 
-| Surface                                                     | Framework shape | Where it stands                                                                                                    |
-| ----------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------ |
-| The stylesheet itself                                       | Yes             | **Adopted**: the product serves `framework.css` and loads it first; `app.css` carries only what the product adds   |
-| Design tokens, light/dark, squares, black masthead          | Yes             | **Implemented**: tokens come from the framework, and the theme is its `dusk`                                       |
-| Masthead (two rows, context, search, tools)                 | Yes             | **Implemented**: the repository pill beside the logo, and the place's own tabs in the second row                   |
-| Section menu                                                | Yes             | **Implemented** where there is no narrower context (home, issues, pulls, groups, settings, admin)                  |
-| Generated avatars                                           | Yes             | **Implemented**; five-family superformula, deterministic, two-colour and bound tests                               |
-| Icons (Lucide + Material file types)                        | Yes             | **Implemented**: `src/web/icons.tsx` mirrors `icons.js`; `src/web/file-icons.ts` mirrors `file-icons.js`           |
-| Command palette                                             | Yes             | **Implemented**; `Ctrl/⌘ K`, `/`, local filter                                                                     |
-| Issues, console view                                        | Yes             | **Implemented**: `.console-rail`, `.crow`, `.con__sect`; both state counts, title count, ten rows then `Load more` |
-| Pull requests, console view                                 | Yes             | **Implemented**: `console--wide`, `.con__sect`, both state counts, title count and the same `Load more` footer     |
-| File browsing, console view                                 | Yes             | **Implemented**: listing, code, blame or editor in the middle; new file, upload, rename and delete in that view    |
-| Row density (dense / comfortable)                           | Yes             | **Implemented**: cookie + `data-density`; 36px rows, 44px when chosen                                              |
-| Repository overview                                         | Yes             | **Implemented**: page head, commit card, tree list, README card, facts rail                                        |
-| Home / repository list                                      | Yes             | **Implemented**: page head, then one card of rows                                                                  |
-| Issue / pull detail pages                                   | Yes             | **Implemented**: record column with a timeline, facts rail, cards for files and diff                               |
-| Markdown writing                                            | Yes             | **Implemented**: `.md-editor` toolbar + Write/Preview; preview uses the stored-comment renderer                    |
-| Documentation site                                          | Yes             | **Implemented**: rail of groups, article card, prose measure and the table skin                                    |
-| Settings (account)                                          | Yes             | **Implemented**: rail, ruled page head, cards, `.field`/`.input` throughout                                        |
-| Settings (repository)                                       | Yes             | **Implemented**: details, record, mirror, protection, webhooks and deletion as cards                               |
-| Settings (group)                                            | Yes             | **Implemented**: profile, avatar, membership, hooks and deletion as cards                                          |
-| Approval rules, proposals                                   | Yes             | **Implemented**: cards; the rule editors use the framework's field rhythm                                          |
-| Profile                                                     | Yes             | **Implemented**: `.profile` — the person as a column, the work in `profile__main`                                  |
-| Admin console                                               | Yes             | **Implemented**: the framework's `.stats` strip, tables and cards                                                  |
-| Admin identity                                              | Yes             | **Implemented**: providers and recovery as cards                                                                   |
-| Search, notifications                                       | Yes             | **Implemented**: three cards of rows each                                                                          |
-| Groups, teams, releases, runs, webhooks, branches           | Yes             | **Implemented**: page head, card, rows, buttons                                                                    |
-| Board tables (audit, runs, admin, group issues, dashboard)  | Yes             | **Implemented**: `.table` in a card; `col-*`/`drop-*` markers now hang off `.table`                                |
-| Diffs (commit, pull request, changed files)                 | Yes             | **Implemented**: `parseUnifiedDiff` → `.diffhead` + `.diffline` per line                                           |
-| Per-pane error states                                       | Yes             | **Implemented**: each console pane names what it could not read and offers a retry                                 |
-| Unread dot in the header                                    | Yes             | **Implemented**: one unread read per request beside the avatar hash                                                |
-| Menus (clone, create, account)                              | No              | **Implemented** on tokens: the framework has no menu, so its row rhythm attached to `<details>`                    |
-| Code browser (tree, blob, blame, diff)                      | Yes             | **Implemented**: extension-coloured file icons and token colours in the code pane                                  |
-| Creation forms (new issue, repo, pull, release, group, ref) | Yes             | **Implemented**: `FormPage` — page head above, card of `.field`s below; file upload uses the same form             |
-| Destructive actions                                         | Yes             | **Implemented**: quiet named row actions; each opens `ConfirmPage` and the POST refuses without `confirm=1`        |
-| Sign-in                                                     | Closed surface  | **Implemented**; the approved original, yellow primary and method glyphs                                           |
+| Surface                                                     | Framework shape | Where it stands                                                                                                      |
+| ----------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------- |
+| The stylesheet itself                                       | Yes             | **Adopted**: the product serves `framework.css` and loads it first; `app.css` carries only what the product adds     |
+| Design tokens, light/dark, squares, black masthead          | Yes             | **Implemented**: tokens come from the framework, and the theme is its `dusk`                                         |
+| Masthead (two rows, context, search, tools)                 | Yes             | **Implemented**: the repository pill beside the logo, and the place's own tabs in the second row                     |
+| Section menu                                                | Yes             | **Implemented** where there is no narrower context (home, issues, pulls, groups, settings, admin)                    |
+| Generated avatars                                           | Yes             | **Implemented**; five-family superformula, deterministic, two-colour and bound tests                                 |
+| Icons (Lucide + Material file types)                        | Yes             | **Implemented**: `src/web/icons.tsx` mirrors `icons.js`; `src/web/file-icons.ts` mirrors `file-icons.js`             |
+| Command palette                                             | Yes             | **Implemented**; `Ctrl/⌘ K`, `/`, local filter                                                                       |
+| Issues, console view                                        | Yes             | **Implemented**: `.console-rail`, `.crow`, `.con__sect`; both state counts, title count, ten rows then `Load more`   |
+| Pull requests, console view                                 | Yes             | **Implemented**: `console--wide`, `.con__sect`, both state counts, title count and the same `Load more` footer       |
+| File browsing, console view                                 | Yes             | **Implemented**: listing, code, blame or editor in the middle; new file, upload, rename and delete in that view      |
+| Row density (dense / comfortable)                           | Yes             | **Implemented**: cookie + `data-density`; 36px rows, 44px when chosen                                                |
+| Repository overview                                         | Yes             | **Implemented**: page head, commit card, tree list, README card, facts rail                                          |
+| Home / repository list                                      | Yes             | **Implemented**: page head, then one card of rows                                                                    |
+| Issue / pull detail pages                                   | Yes             | **Implemented**: record column with a timeline, facts rail, cards for files and diff                                 |
+| Markdown writing                                            | Yes             | **Implemented**: `.md-editor` toolbar + Write/Preview; preview uses the stored-comment renderer                      |
+| Documentation site                                          | Yes             | **Implemented**: rail of groups, article card, prose measure and the table skin                                      |
+| Settings (account)                                          | Yes             | **Implemented**: rail, ruled page head, cards, `.field`/`.input` throughout                                          |
+| Settings (repository)                                       | Yes             | **Implemented**: details, record, mirror, protection, webhooks and deletion as cards                                 |
+| Settings (group)                                            | Yes             | **Implemented**: profile, avatar, membership, hooks and deletion as cards                                            |
+| Approval rules, proposals                                   | Yes             | **Implemented**: cards; the rule editors use the framework's field rhythm                                            |
+| Profile                                                     | Yes             | **Implemented**: `.profile` — the person as a column, the work in `profile__main`                                    |
+| Admin console                                               | Yes             | **Implemented**: the framework's `.stats` strip, tables and cards                                                    |
+| Admin identity                                              | Yes             | **Implemented**: providers and recovery as cards                                                                     |
+| Search, notifications                                       | Yes             | **Implemented**: three cards of rows each                                                                            |
+| Groups, teams, releases, runs, webhooks, branches           | Yes             | **Implemented**: page head, card, rows, buttons                                                                      |
+| Board tables (audit, runs, admin, group issues, dashboard)  | Yes             | **Implemented**: `.table` in a card; `col-*`/`drop-*` markers now hang off `.table`                                  |
+| Diffs (commit, pull request, changed files)                 | Yes             | **Implemented**: `parseUnifiedDiff` → `.diffhead` + `.diffline` per line                                             |
+| Per-pane error states                                       | Yes             | **Implemented**: each console pane names what it could not read and offers a retry                                   |
+| Unread dot in the header                                    | Yes             | **Implemented**: one unread read per request beside the avatar hash                                                  |
+| Menus (clone, create, account)                              | No              | **Implemented** on tokens: the framework has no menu, so its row rhythm attached to `<details>`                      |
+| Code browser (tree, blob, blame, diff)                      | Yes             | **Implemented**: extension-coloured file icons and token colours in the code pane                                    |
+| Creation forms (new issue, repo, pull, release, group, ref) | Yes             | **Implemented**: `FormPage` — page head above, card of `.field`s below; file upload adds the `.upload` zone and list |
+| Destructive actions                                         | Yes             | **Implemented**: quiet named row actions; each opens `ConfirmPage` and the POST refuses without `confirm=1`          |
+| Sign-in                                                     | Closed surface  | **Implemented**; the approved original, yellow primary and method glyphs                                             |
 
 So: the system _and_ the page layouts are in the app. Every surface listed above is built
 from the framework's own components — the shell with a context's tabs in the black strip,

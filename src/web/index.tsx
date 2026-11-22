@@ -505,6 +505,7 @@ export function createWeb(deps: WebDeps): Hono {
   // page ends up rendering with yesterday's rules and no way to tell.
   const cssFile = new URL("./public/app.css", import.meta.url);
   const frameworkFile = new URL("../../docs/contributor/design/framework.css", import.meta.url);
+  const consoleScriptFile = new URL("./public/console.js", import.meta.url);
 
   /** `mtime:size` of the file, hashed: cheap, and it moves on every edit. */
   function assetVersion(file: URL): string | undefined {
@@ -559,6 +560,7 @@ export function createWeb(deps: WebDeps): Hono {
             tabs={repo ? repoTabs(repo, url.pathname) : undefined}
             cssVersion={assetVersion(cssFile)}
             frameworkVersion={assetVersion(frameworkFile)}
+            scriptVersion={assetVersion(consoleScriptFile)}
             build={deps.build?.()}
             liveReload={deps.liveReload}
             docsUrl={deps.docsUrl}
@@ -2661,6 +2663,20 @@ export function createWeb(deps: WebDeps): Hono {
         // is here for the pathological case of a request without one.
         "cache-control": "public, max-age=31536000, immutable",
         etag: `"${assetVersion(cssFile)}"`,
+      },
+    });
+  });
+
+  // Plain script, one file: the console's progressive enhancement. Same rule as the
+  // stylesheets — the query carries the hash, so an edited script is a new URL.
+  web.get("/assets/console.js", async () => {
+    const script = readAsset(consoleScriptFile);
+    if (!script) return new Response("/* the script is missing */", { status: 404 });
+    return new Response(script, {
+      headers: {
+        "content-type": "text/javascript; charset=utf-8",
+        "cache-control": "public, max-age=31536000, immutable",
+        etag: `"${assetVersion(consoleScriptFile)}"`,
       },
     });
   });
@@ -6887,6 +6903,13 @@ export function createWeb(deps: WebDeps): Hono {
   web.get("/:owner/:repo/delete/:ref/*", showDeleteFile);
   web.post("/:owner/:repo/delete/:ref/*", deleteFile);
 
+  /**
+   * Enroute's `CreateCommit` accepts 32 MiB per request, so the console states the same
+   * number the API enforces. The zone says it before a file is chosen; the check below
+   * makes it true.
+   */
+  const UPLOAD_LIMIT = 32 * 1024 * 1024;
+
   /** Uploading files: one form, one commit, all files in it. */
   const showUpload = async (c: WebContext, input: { error?: string; status?: number } = {}) => {
     const login = await viewer(c);
@@ -6927,14 +6950,43 @@ export function createWeb(deps: WebDeps): Hono {
         ) : null}
         <form method="post" action={selfUrl(c)} enctype="multipart/form-data" class="form">
           <div class="field">
-            <label class="field__label" for="upload-files">
+            <span class="field__label" id="upload-files-label">
               Files
-            </label>
-            <input class="input" id="upload-files" type="file" name="files" multiple required />
-            <p class="field__hint">
-              One commit for the whole selection, up to 32 MiB. A file with an existing name is
-              replaced.
-            </p>
+            </span>
+            {/* The zone is a label for the input, not a second control: with the script
+                absent it still opens the picker, and the form still submits `input.files`. */}
+            <div class="upload" data-upload data-upload-limit={UPLOAD_LIMIT}>
+              <input
+                class="upload__input visually-hidden"
+                id="upload-files"
+                type="file"
+                name="files"
+                multiple
+                required
+                data-upload-input
+                aria-labelledby="upload-files-label"
+                aria-describedby="upload-files-hint"
+              />
+              <label class="upload__zone" for="upload-files" data-upload-zone>
+                <Icon name="upload" size={24} />
+                <span class="upload__lead">
+                  Drop files here, or <span class="upload__browse">choose files</span>
+                </span>
+                <span class="upload__hint" id="upload-files-hint">
+                  One commit for the whole selection, up to 32 MiB. A file with an existing name is
+                  replaced.
+                </span>
+              </label>
+              {/* Empty on the server: without script there is no count to state, and a
+                  count left saying "none" after a native picker choice would be a lie.
+                  The script fills this on load and after every change. */}
+              <p class="upload__status" data-upload-status aria-live="polite"></p>
+              <ul class="upload__list" data-upload-list hidden></ul>
+              <p class="notice notice--fail upload__alert" data-upload-alert role="alert" hidden>
+                <Icon name="x" size={20} />
+                <span data-upload-alert-text></span>
+              </p>
+            </div>
           </div>
           <div class="field">
             <label class="field__label" for="upload-message">
@@ -6950,7 +7002,7 @@ export function createWeb(deps: WebDeps): Hono {
           </div>
           <div class="form__actions">
             <input type="hidden" name="propose" value={propose ? "1" : "0"} />
-            <button class="btn btn--primary" type="submit">
+            <button class="btn btn--primary" type="submit" data-upload-submit>
               {propose ? "Propose files" : "Commit files"}
             </button>
           </div>
@@ -6983,7 +7035,7 @@ export function createWeb(deps: WebDeps): Hono {
     const files: Array<{ path: string; content: string }> = [];
     for (const file of chosen) {
       total += file.size;
-      if (total > 32 * 1024 * 1024) {
+      if (total > UPLOAD_LIMIT) {
         return showUpload(c, {
           error: "The selection is larger than the 32 MiB commit limit.",
           status: 413,
