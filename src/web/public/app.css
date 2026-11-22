@@ -1668,15 +1668,25 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 
 .pill.archived { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 
+/* Key and value, at the framework's type: the key names the fact, the value is the fact. */
 .fact-list {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 0.5rem 1rem;
-  margin: 1.25rem 0;
+  gap: var(--s2) var(--s4);
+  margin: 0;
 }
-.fact-list dt { font-weight: 700; }
-.fact-list dd { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
-.danger-zone { border-color: var(--danger); }
+.fact-list dt {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.fact-list dd {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.danger-zone { border-color: var(--fail); }
 
 /* Reviewers */
 
@@ -2242,6 +2252,13 @@ main.page--console {
 }
 
 /* ---------- adapters for markup the framework already has a shape for ---------- */
+
+/* A card's body is usually one list or one `.form`. When it is several blocks, the card
+   owns the space between them, so a page never sets its own margins (rule 4). */
+.card__body > * + * {
+  margin-top: var(--s4);
+}
+
 /* These map the product's older class names onto the framework's components, so a page
    that has not been rewritten still draws the same box, label rhythm and button as one
    that has. They are not a second design: every value comes from a framework token. */

@@ -4644,120 +4644,143 @@ export function MirrorCard(props: { repository: string; mirror?: MirrorSummary |
   const defaults = ["refs/heads/", "refs/tags/"];
 
   return (
-    <section class="settings-section" aria-labelledby="mirror-heading">
-      <h2 id="mirror-heading">Mirror</h2>
-      <p class="muted">
-        A pull mirror copies an upstream repository into this one on a timer, and runs no
-        hooks: the fetch is Korrekt acting as an administrator, not a client pushing. While a
-        mirror is set this repository is read-only for clients — a push is refused and names
-        the upstream, rather than being accepted and then rewound by the next fetch.
-      </p>
+    <>
+      <SettingsCard title="Mirror">
+        <p class="muted">
+          A pull mirror copies an upstream repository into this one on a timer, and runs no
+          hooks: the fetch is Korrekt acting as an administrator, not a client pushing.
+          While a mirror is set this repository is read-only for clients — a push is refused
+          and names the upstream, rather than being accepted and then rewound by the next
+          fetch.
+        </p>
 
-      {mirror ? (
-        <>
-          <dl class="fact-list">
-            <dt>Upstream</dt>
-            <dd>
-              <code>{mirror.upstream}</code>
-            </dd>
-            <dt>Prefixes</dt>
-            <dd>
-              <code>{mirror.prefixes.join(" ")}</code>
-            </dd>
-            <dt>Every</dt>
-            <dd>{Math.round(mirror.interval_seconds / 60)} minutes</dd>
-            <dt>Credentials</dt>
-            <dd>{mirror.has_credentials ? "configured, never shown again" : "none — anonymous fetch"}</dd>
-            <dt>Last fetch</dt>
-            <dd>
-              {run === null ? (
-                "never — the next tick fetches"
-              ) : run.error ? (
-                <>
-                  Failed <RelativeTime value={new Date(run.finished_at * 1000).toISOString()} />
-                  {mirror.consecutive_failures > 1
-                    ? ` (${mirror.consecutive_failures} attempts in a row)`
-                    : ""}
-                  : {run.error}
-                </>
-              ) : (
-                <>
-                  <RelativeTime value={new Date(run.finished_at * 1000).toISOString()} /> ·{" "}
-                  {run.changes.length} ref(s) changed · {run.rejected.length} rejected
-                </>
-              )}
-            </dd>
-          </dl>
+        {mirror ? (
+          <>
+            <dl class="fact-list">
+              <dt>Upstream</dt>
+              <dd>
+                <code>{mirror.upstream}</code>
+              </dd>
+              <dt>Prefixes</dt>
+              <dd>
+                <code>{mirror.prefixes.join(" ")}</code>
+              </dd>
+              <dt>Every</dt>
+              <dd>{Math.round(mirror.interval_seconds / 60)} minutes</dd>
+              <dt>Credentials</dt>
+              <dd>
+                {mirror.has_credentials ? "configured, never shown again" : "none — anonymous fetch"}
+              </dd>
+              <dt>Last fetch</dt>
+              <dd>
+                {run === null ? (
+                  "never — the next tick fetches"
+                ) : run.error ? (
+                  <>
+                    Failed <RelativeTime value={new Date(run.finished_at * 1000).toISOString()} />
+                    {mirror.consecutive_failures > 1
+                      ? ` (${mirror.consecutive_failures} attempts in a row)`
+                      : ""}
+                    : {run.error}
+                  </>
+                ) : (
+                  <>
+                    <RelativeTime value={new Date(run.finished_at * 1000).toISOString()} /> ·{" "}
+                    {run.changes.length} ref(s) changed · {run.rejected.length} rejected
+                  </>
+                )}
+              </dd>
+            </dl>
 
-          {run && run.rejected.length > 0 ? (
-            <ul class="simple-list">
-              {run.rejected.map((rejection) => (
-                <li>
-                  <div>
-                    <code>{rejection.ref}</code>
-                    <div class="muted">{rejection.message}</div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+            {run && run.rejected.length > 0 ? (
+              <ul class="list">
+                {run.rejected.map((rejection) => (
+                  <li class="list__row">
+                    <div class="list__main">
+                      <div class="list__title">
+                        <code>{rejection.ref}</code>
+                      </div>
+                      <div class="list__meta">{rejection.message}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
 
-          <div class="row-actions">
-            <form method="post" action={`${base}/settings/mirror/fetch`}>
-              <button class="btn btn--primary" type="submit">Fetch now</button>
-            </form>
-            <form method="post" action={`${base}/settings/mirror/delete`}>
-              <button class="btn btn--danger" type="submit">Stop mirroring</button>
-            </form>
+            <div class="form__actions">
+              <form method="post" action={`${base}/settings/mirror/fetch`}>
+                <button class="btn btn--primary" type="submit">
+                  Fetch now
+                </button>
+              </form>
+              <form method="post" action={`${base}/settings/mirror/delete`}>
+                <button class="btn" type="submit">
+                  Stop mirroring
+                </button>
+              </form>
+            </div>
+          </>
+        ) : (
+          <p class="muted">This repository is not mirrored.</p>
+        )}
+      </SettingsCard>
+
+      <SettingsCard title={mirror ? "Change the mirror" : "Start mirroring"}>
+        <form method="post" action={`${base}/settings/mirror`} class="form">
+          <label class="field">
+            <span class="field__label">Upstream URL</span>
+            <input
+              class="input"
+              name="upstream"
+              type="url"
+              required
+              value={mirror?.upstream ?? ""}
+              placeholder="https://github.com/acme/widgets.git"
+            />
+          </label>
+          <label class="field">
+            <span class="field__label">Prefixes</span>
+            <input class="input" name="prefixes" value={(mirror?.prefixes ?? defaults).join(", ")} />
+            <span class="field__hint">Which refs the fetch may write.</span>
+          </label>
+          <label class="field">
+            <span class="field__label">Interval (seconds)</span>
+            <input
+              class="input input--narrow num"
+              name="interval_seconds"
+              type="number"
+              min="60"
+              value={mirror?.interval_seconds ?? 900}
+            />
+          </label>
+          <label class="field">
+            <span class="field__label">Username</span>
+            <input class="input" name="username" autocomplete="off" placeholder="any, for a token" />
+          </label>
+          <label class="field">
+            <span class="field__label">Password or token</span>
+            <input
+              class="input"
+              name="password"
+              type="password"
+              autocomplete="new-password"
+              aria-describedby="mirror-credentials-hint"
+            />
+            <span class="field__hint" id="mirror-credentials-hint">
+              {mirror?.has_credentials
+                ? "Leave both empty to keep the stored credentials."
+                : "Optional: a public upstream needs none."}{" "}
+              Stored on the data volume and never returned by the API.
+            </span>
+          </label>
+          <div class="form__actions">
+            <button class="btn btn--primary" type="submit">
+              {mirror ? "Save mirror" : "Start mirroring"}
+            </button>
           </div>
-        </>
-      ) : (
-        <p class="muted">This repository is not mirrored.</p>
-      )}
-
-      <form method="post" action={`${base}/settings/mirror`} class="stack">
-        <label>
-          Upstream URL
-          <input
-            name="upstream"
-            type="url"
-            required
-            value={mirror?.upstream ?? ""}
-            placeholder="https://github.com/acme/widgets.git"
-          />
-        </label>
-        <label>
-          Prefixes
-          <input name="prefixes" value={(mirror?.prefixes ?? defaults).join(", ")} />
-        </label>
-        <label>
-          Interval (seconds)
-          <input
-            name="interval_seconds"
-            type="number"
-            min="60"
-            value={mirror?.interval_seconds ?? 900}
-          />
-        </label>
-        <label>
-          Username
-          <input name="username" autocomplete="off" placeholder="any, for a token" />
-        </label>
-        <label>
-          Password or token
-          <input name="password" type="password" autocomplete="new-password" aria-describedby="mirror-credentials-hint" />
-        </label>
-        <span class="hint" id="mirror-credentials-hint">
-          {mirror?.has_credentials
-            ? "Leave both empty to keep the stored credentials."
-            : "Optional: a public upstream needs none."}{" "}
-          Stored on the data volume and never returned by the API.
-        </span>
-        <button class="btn btn--primary" type="submit">
-          {mirror ? "Save mirror" : "Start mirroring"}
-        </button>
-      </form>
-    </section>
+        </form>
+      </SettingsCard>
+    </>
   );
 }
 
@@ -4782,260 +4805,361 @@ export function RepoSettingsPage(props: {
   const base = `/${props.repo.full_name}`;
 
   return (
-    <>
-      <SettingsLayout
-        title="Settings"
-        description="How this repository behaves: what it says about itself, who may push, and what it tells other systems."
-        active={props.section}
-        items={repoSettingsItems(base)}
-      >
-        {props.section === "general" ? (
-
-      <section class="settings-section">
-        <h2>General</h2>
-        <form method="post" action={`/${props.repo.full_name}/settings`} class="stack">
-          <label>
-            Description
-            <input name="description" value={props.repo.description ?? ""} />
-          </label>
-          <label>
-            Website
-            <input name="homepage" type="url" value={props.repo.homepage ?? ""} placeholder="https://" />
-          </label>
-          <label for="repo-topics">Topics</label>
-          <input
-            id="repo-topics"
-            name="topics"
-            value={(props.repo.topics ?? []).join(", ")}
-            placeholder="forge, self-hosted"
-            aria-describedby="repo-topics-hint"
-          />
-          <span class="hint" id="repo-topics-hint">
-            Comma separated, up to 20. Lowercase letters, numbers and dashes.
-          </span>
-          <label class="check">
-            <input type="checkbox" name="private" value="1" checked={props.repo.private} />
-            Private
-          </label>
-          <label class="check">
-            <input type="checkbox" name="archived" value="1" checked={props.repo.archived} />
-            Archived — read-only, and the reason is shown on every page
-          </label>
-          <button class="btn btn--primary" type="submit">Save</button>
-        </form>
-
-        <dl class="fact-list">
-          <dt>Default branch</dt>
-          <dd>
-            <code>{props.repo.default_branch}</code>
-          </dd>
-          <dt>Clone</dt>
-          <dd>
-            <code>{props.repo.clone_url ?? `/${props.repo.full_name}.git`}</code>
-          </dd>
-          {props.repo.created_at ? (
-            <>
-              <dt>Created</dt>
-              <dd>{props.repo.created_at.slice(0, 10)}</dd>
-            </>
-          ) : null}
-        </dl>
-        <p class="muted">
-          Renaming is not supported: Enroute keys a repository by its path, and moving a key
-          would break every clone URL. Create a new repository and push to it if the name
-          mattered.
-        </p>
-
-        <MirrorCard repository={props.repo.full_name} mirror={props.mirror ?? null} />
-      </section>
-
-        ) : null}
-        {props.section === "branches" ? (
-      <section class="settings-section">
-        <h2>Branch protection</h2>
-        {props.protections.length === 0 ? (
-          <p class="muted">No protection rules.</p>
-        ) : (
-          <ul class="simple-list">
-            {props.protections.map((rule) => (
-              <li>
-                <div>
-                  <code>{rule.pattern}</code>
-                  <div class="muted">
-                    {rule.required_approvals > 0
-                      ? `${rule.required_approvals} approval(s)`
-                      : "no approvals required"}
-                    {rule.allow_direct_push ? " · direct pushes allowed" : " · pull request only"}
-                    {rule.block_force ? " · no force-push" : ""}
-                    {rule.block_delete ? " · no delete" : ""}
-                    {(rule.approval_rules ?? []).length > 0
-                      ? ` · ${(rule.approval_rules ?? [])
-                          .map(
-                            (approval) =>
-                              `${approval.min_approvals} from ${approval.teams.map((team) => `@${team}`).join(" or ")}`,
-                          )
-                          .join(" and ")}`
-                      : ""}
-                  </div>
-                </div>
-                <form method="post" action={`/${props.repo.full_name}/settings/protection/delete`}>
-                  <input type="hidden" name="pattern" value={rule.pattern} />
-                  <button class="btn" type="submit">Remove</button>
-                </form>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <form method="post" action={`/${props.repo.full_name}/settings/protection`} class="stack">
-          <label>
-            Branch
-            <input name="branch" value={props.repo.default_branch} required />
-          </label>
-          <label>
-            Required approvals
-            <input name="required_approvals" type="number" min="0" max="10" value="1" />
-          </label>
-          <label class="check">
-            <input type="checkbox" name="block_force" value="1" checked /> Refuse force-pushes
-          </label>
-          <label class="check">
-            <input type="checkbox" name="block_delete" value="1" checked /> Refuse deletion
-          </label>
-          <label class="check">
-            <input type="checkbox" name="allow_direct_push" value="1" /> Allow direct pushes
-          </label>
-          <label class="check">
-            <input type="checkbox" name="dismiss_stale" value="1" checked /> Dismiss stale approvals
-          </label>
-          <fieldset class="choice-group">
-            <legend>Team approvals</legend>
-            <p class="muted">
-              Every row must be satisfied on top of the count above. A team is one of this
-              group's teams, and its members are the people the rule counts.
-            </p>
-            {[0, 1, 2].map((index) => {
-              const existing = props.approvalRules[index];
-              return (
-                <div class="approval-row">
-                  <label>
-                    Approvals
-                    <input
-                      name={`approval_count_${index + 1}`}
-                      type="number"
-                      min="0"
-                      max="10"
-                      value={existing?.min_approvals ?? 0}
-                    />
-                  </label>
-                  <label>
-                    From team
-                    <select name={`approval_team_${index + 1}`}>
-                      <option value="">—</option>
-                      {props.teams.map((team) => (
-                        <option
-                          value={team.id}
-                          selected={existing?.teams.includes(team.id)}
-                        >
-                          {team.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              );
-            })}
-            {props.teams.length === 0 ? (
-              <p class="muted">
-                This group has no teams yet. Create one under Groups to require a team's
-                approval.
-              </p>
-            ) : null}
-          </fieldset>
-          <button class="btn btn--primary" type="submit">Save protection</button>
-        </form>
-      </section>
-
-        ) : null}
-        {props.section === "webhooks" ? (
-      <section class="settings-section">
-        <h2>Webhooks</h2>
-        {props.webhooks.length === 0 ? (
-          <p class="muted">No webhooks.</p>
-        ) : (
-          <ul class="simple-list">
-            {props.webhooks.map((hook) => (
-              <li>
-                <div>
-                  <code>{hook.config.url}</code>
-                  <div class="muted">
-                    {hook.events.join(", ")} · {hook.active ? "active" : "disabled"}
-                    {hook.last_response?.code
-                      ? ` · last response ${hook.last_response.code}`
-                      : ""}
-                  </div>
-                </div>
-                <div class="row-actions">
-                  <a class="btn" href={`/${props.repo.full_name}/settings/hooks/${hook.id}`}>
-                    Deliveries
-                  </a>
-                  <form method="post" action={`/${props.repo.full_name}/settings/hooks/${hook.id}/ping`}>
-                    <button class="btn" type="submit">Ping</button>
-                  </form>
-                  <form method="post" action={`/${props.repo.full_name}/settings/hooks/${hook.id}/delete`}>
-                    <button class="btn" type="submit">Delete</button>
-                  </form>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <form method="post" action={`/${props.repo.full_name}/settings/hooks`} class="stack">
-          <label>
-            Payload URL
-            <input name="url" type="url" required placeholder="https://example.com/hook" />
-          </label>
-          <label>
-            Events
-            <input name="events" value="push" placeholder="push, issues, pull_request" />
-          </label>
-          <label>
-            Secret
-            <input name="secret" type="password" autocomplete="new-password" />
-          </label>
-          <label class="check">
-            <input type="checkbox" name="active" value="1" checked /> Active
-          </label>
-          <button class="btn btn--primary" type="submit">Add webhook</button>
-        </form>
-        <p class="muted">
-          Deliveries are signed with <code>X-Hub-Signature-256</code> when a secret is set.
-        </p>
-      </section>
-        ) : null}
-        {props.section === "danger" ? (
-          <section class="settings-section danger-zone">
-            <h2>Danger zone</h2>
-            <p class="muted">
-              Deleting removes Korrekt's review state and asks Enroute to drop the
-              repository and its objects. It cannot be undone.
-            </p>
-            <form method="post" action={`${base}/settings/delete`} class="stack">
-              <label>
-                <span>
-                  Type <code>{props.repo.full_name}</code> to confirm
-                </span>
-                <input name="confirm" required autocomplete="off" />
+    <SettingsLayout
+      title="Settings"
+      description="How this repository behaves: what it says about itself, who may push, and what it tells other systems."
+      active={props.section}
+      items={repoSettingsItems(base)}
+    >
+      {props.section === "general" ? (
+        <>
+          <SettingsCard title="Repository details">
+            <form method="post" action={`${base}/settings`} class="form">
+              <label class="field">
+                <span class="field__label">Description</span>
+                <input
+                  class="input"
+                  name="description"
+                  value={props.repo.description ?? ""}
+                />
               </label>
-              <button class="btn btn--danger" type="submit">
+              <label class="field">
+                <span class="field__label">Website</span>
+                <input
+                  class="input"
+                  name="homepage"
+                  type="url"
+                  value={props.repo.homepage ?? ""}
+                  placeholder="https://"
+                />
+              </label>
+              <label class="field">
+                <span class="field__label">Topics</span>
+                <input
+                  class="input"
+                  name="topics"
+                  value={(props.repo.topics ?? []).join(", ")}
+                  placeholder="forge, self-hosted"
+                  aria-describedby="repo-topics-hint"
+                />
+                <span class="field__hint" id="repo-topics-hint">
+                  Comma separated, up to 20. Lowercase letters, numbers and dashes.
+                </span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" name="private" value="1" checked={props.repo.private} />
+                <span>Private</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" name="archived" value="1" checked={props.repo.archived} />
+                <span>Archived — read-only, and the reason is shown on every page</span>
+              </label>
+              <div class="form__actions">
+                <button class="btn btn--primary" type="submit">
+                  Save
+                </button>
+              </div>
+            </form>
+          </SettingsCard>
+
+          <SettingsCard title="This record">
+            <dl class="fact-list">
+              <dt>Default branch</dt>
+              <dd>
+                <code>{props.repo.default_branch}</code>
+              </dd>
+              <dt>Clone</dt>
+              <dd>
+                <code>{props.repo.clone_url ?? `/${props.repo.full_name}.git`}</code>
+              </dd>
+              {props.repo.created_at ? (
+                <>
+                  <dt>Created</dt>
+                  <dd>{props.repo.created_at.slice(0, 10)}</dd>
+                </>
+              ) : null}
+            </dl>
+            <p class="muted">
+              Renaming is not supported: Enroute keys a repository by its path, and moving a
+              key would break every clone URL. Create a new repository and push to it if the
+              name mattered.
+            </p>
+          </SettingsCard>
+
+          <MirrorCard repository={props.repo.full_name} mirror={props.mirror ?? null} />
+        </>
+      ) : null}
+
+      {props.section === "branches" ? (
+        <>
+          <SettingsCard title="Protection rules">
+            {props.protections.length === 0 ? (
+              <p class="muted">No protection rules.</p>
+            ) : (
+              <ul class="list">
+                {props.protections.map((rule) => (
+                  <li class="list__row">
+                    <div class="list__main">
+                      <div class="list__title">
+                        <code>{rule.pattern}</code>
+                      </div>
+                      <div class="list__meta">
+                        <span>
+                          {rule.required_approvals > 0
+                            ? `${rule.required_approvals} approval(s)`
+                            : "no approvals required"}
+                        </span>
+                        <span>
+                          ·{" "}
+                          {rule.allow_direct_push
+                            ? "direct pushes allowed"
+                            : "pull request only"}
+                        </span>
+                        {rule.block_force ? <span>· no force-push</span> : null}
+                        {rule.block_delete ? <span>· no delete</span> : null}
+                        {(rule.approval_rules ?? []).length > 0 ? (
+                          <span>
+                            ·{" "}
+                            {(rule.approval_rules ?? [])
+                              .map(
+                                (approval) =>
+                                  `${approval.min_approvals} from ${approval.teams
+                                    .map((team) => `@${team}`)
+                                    .join(" or ")}`,
+                              )
+                              .join(" and ")}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div class="list__end">
+                      <form
+                        method="post"
+                        action={`/${props.repo.full_name}/settings/protection/delete`}
+                      >
+                        <input type="hidden" name="pattern" value={rule.pattern} />
+                        <button class="btn btn--sm" type="submit">
+                          Remove
+                        </button>
+                      </form>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </SettingsCard>
+
+          <SettingsCard title="Add a rule">
+            <form
+              method="post"
+              action={`/${props.repo.full_name}/settings/protection`}
+              class="form"
+            >
+              <label class="field">
+                <span class="field__label">Branch</span>
+                <input
+                  class="input input--narrow mono"
+                  name="branch"
+                  value={props.repo.default_branch}
+                  required
+                />
+                <span class="field__hint">
+                  An exact name, or a pattern such as <code>release/*</code>.
+                </span>
+              </label>
+              <label class="field">
+                <span class="field__label">Required approvals</span>
+                <input
+                  class="input input--narrow num"
+                  name="required_approvals"
+                  type="number"
+                  min="0"
+                  max="10"
+                  value="1"
+                />
+              </label>
+              <label class="check-row">
+                <input type="checkbox" name="block_force" value="1" checked />{" "}
+                <span>Refuse force-pushes</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" name="block_delete" value="1" checked />{" "}
+                <span>Refuse deletion</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" name="allow_direct_push" value="1" />{" "}
+                <span>Allow direct pushes</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" name="dismiss_stale" value="1" checked />{" "}
+                <span>Dismiss stale approvals</span>
+              </label>
+              <fieldset class="field field--group">
+                <legend class="field__label">Team approvals</legend>
+                <p class="field__hint">
+                  Every row must be satisfied on top of the count above. A team is one of
+                  this group's teams, and its members are the people the rule counts.
+                </p>
+                {[0, 1, 2].map((index) => {
+                  const existing = props.approvalRules[index];
+                  return (
+                    <div class="field-row">
+                      <label class="field">
+                        <span class="field__label">Approvals</span>
+                        <input
+                          class="input input--narrow num"
+                          name={`approval_count_${index + 1}`}
+                          type="number"
+                          min="0"
+                          max="10"
+                          value={existing?.min_approvals ?? 0}
+                        />
+                      </label>
+                      <label class="field">
+                        <span class="field__label">From team</span>
+                        <select class="select" name={`approval_team_${index + 1}`}>
+                          <option value="">—</option>
+                          {props.teams.map((team) => (
+                            <option value={team.id} selected={existing?.teams.includes(team.id)}>
+                              {team.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  );
+                })}
+                {props.teams.length === 0 ? (
+                  <p class="muted">
+                    This group has no teams yet. Create one under Groups to require a team's
+                    approval.
+                  </p>
+                ) : null}
+              </fieldset>
+              <div class="form__actions">
+                <button class="btn btn--primary" type="submit">
+                  Save protection
+                </button>
+              </div>
+            </form>
+          </SettingsCard>
+        </>
+      ) : null}
+
+      {props.section === "webhooks" ? (
+        <>
+          <SettingsCard title="Webhooks">
+            {props.webhooks.length === 0 ? (
+              <p class="muted">No webhooks.</p>
+            ) : (
+              <ul class="list">
+                {props.webhooks.map((hook) => (
+                  <li class="list__row">
+                    <div class="list__main">
+                      <div class="list__title">
+                        <code>{hook.config.url}</code>
+                      </div>
+                      <div class="list__meta">
+                        <span>{hook.events.join(", ")}</span>
+                        <span>· {hook.active ? "active" : "disabled"}</span>
+                        {hook.last_response?.code ? (
+                          <span>· last response {hook.last_response.code}</span>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div class="list__end">
+                      <a
+                        class="btn btn--sm"
+                        href={`/${props.repo.full_name}/settings/hooks/${hook.id}`}
+                      >
+                        Deliveries
+                      </a>
+                      <form
+                        method="post"
+                        action={`/${props.repo.full_name}/settings/hooks/${hook.id}/ping`}
+                      >
+                        <button class="btn btn--sm" type="submit">
+                          Ping
+                        </button>
+                      </form>
+                      <form
+                        method="post"
+                        action={`/${props.repo.full_name}/settings/hooks/${hook.id}/delete`}
+                      >
+                        <button class="btn btn--sm" type="submit">
+                          Delete
+                        </button>
+                      </form>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </SettingsCard>
+
+          <SettingsCard title="Add a webhook">
+            <form
+              method="post"
+              action={`${base}/settings/hooks`}
+              class="form"
+            >
+              <label class="field">
+                <span class="field__label">Payload URL</span>
+                <input
+                  class="input"
+                  name="url"
+                  type="url"
+                  required
+                  placeholder="https://example.com/hook"
+                />
+              </label>
+              <label class="field">
+                <span class="field__label">Events</span>
+                <input class="input" name="events" value="push" placeholder="push, issues, pull_request" />
+                <span class="field__hint">Comma separated. Deliveries are signed with a secret.</span>
+              </label>
+              <label class="field">
+                <span class="field__label">Secret</span>
+                <input class="input" name="secret" type="password" autocomplete="new-password" />
+                <span class="field__hint">
+                  Deliveries carry <code>X-Hub-Signature-256</code> when a secret is set.
+                </span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" name="active" value="1" checked /> <span>Active</span>
+              </label>
+              <div class="form__actions">
+                <button class="btn btn--primary" type="submit">
+                  Add webhook
+                </button>
+              </div>
+            </form>
+          </SettingsCard>
+        </>
+      ) : null}
+
+      {props.section === "danger" ? (
+        <SettingsCard title="Delete this repository">
+          <p class="muted">
+            Deleting removes Korrekt's review state and asks Enroute to drop the repository
+            and its objects. It cannot be undone.
+          </p>
+          <form method="post" action={`${base}/settings/delete`} class="form">
+            <label class="field">
+              <span class="field__label">
+                Type <code>{props.repo.full_name}</code> to confirm
+              </span>
+              <input class="input mono" name="confirm" required autocomplete="off" />
+            </label>
+            <div class="form__actions">
+              <button class="btn" type="submit">
                 Delete this repository
               </button>
-            </form>
-          </section>
-        ) : null}
-      </SettingsLayout>
-    </>
+            </div>
+          </form>
+        </SettingsCard>
+      ) : null}
+    </SettingsLayout>
   );
 }
 
