@@ -20,9 +20,9 @@ run, and no window in which the browser shows older code than the working tree.
 `docker compose up -d --build` is only needed when a dependency changes, because
 the image still provides the Bun runtime and `node_modules`.
 
-Every service publishes on loopback only: the proxy on port 80, the mail sink’s
-viewer on 8025, the IdP on 8899. Enroute publishes nothing at all (D2), and its
-`8080` and `50051` stay inside the compose network.
+Every service publishes on loopback only: the proxy on ports 80 and 443, the
+mail sink’s viewer on 8025, the IdP on 8899. Enroute publishes nothing at all
+(D2), and its `8080` and `50051` stay inside the compose network.
 
 To check what is actually live, compare two numbers:
 
@@ -35,6 +35,94 @@ The same value means the page in front of you is the code in front of you. A
 page whose `<meta name="korrekt-build">` differs from `/healthz` is a page the
 browser is holding; a `/healthz` that differs from the shell means the container
 started before the edit.
+
+## Talking to the stack from `gh`
+
+Both hostnames answer over HTTPS as well as HTTP. Caddy terminates TLS at the
+edge with its own CA (`tls internal`), and forwards plain HTTP to the app, which
+still speaks only HTTP upstream (D2). Plain HTTP keeps working rather than
+redirecting, because `KORREKT_PUBLIC_URL` and every link the app renders are
+`http://`.
+
+`gh` does not need the certificate on this hostname: it treats `*.localhost` as
+a development host and sends REST and GraphQL to `http://api.github.localhost/`.
+Everything else that insists on TLS does need it — a browser, `curl`, a Go
+client pointed at `https://github.localhost`, and a `git clone` from that URL —
+and so will `gh` the day it stops special-casing the name.
+
+### Trusting the CA
+
+The root CA lives on the `caddy-data` volume, so it survives the proxy
+container being recreated; only `docker compose down -v` rotates it. Export it:
+
+```sh
+docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt data/caddy-root.crt
+```
+
+`data/` is gitignored, so the copy stays out of the tree. Command-line clients
+that use Go’s TLS stack (`gh`, most cloud CLIs) read:
+
+```sh
+export SSL_CERT_FILE=$PWD/data/caddy-root.crt
+```
+
+Git has its own variable:
+
+```sh
+export GIT_SSL_CAINFO=$PWD/data/caddy-root.crt
+```
+
+A browser imports the same file into the trust store it actually consults.
+Chrome, Chromium and `curl` on Debian/Ubuntu read the system store:
+
+```sh
+sudo cp data/caddy-root.crt /usr/local/share/ca-certificates/korrekt-caddy.crt
+sudo update-ca-certificates
+```
+
+Firefox keeps its own store and still warns unless
+`security.enterprise_roots.enabled` is set; accepting the warning once for
+`https://github.localhost` is the cheaper answer.
+
+Verify without a browser:
+
+```sh
+curl --cacert data/caddy-root.crt https://github.localhost/healthz
+curl --cacert data/caddy-root.crt https://api.github.localhost/healthz
+```
+
+### Getting a token
+
+`bun scripts/mint-token.ts` signs a token with the same secret the app was
+given, so it must run with that secret. Read it from the container rather than
+sourcing `.env`: not every value there is quoted, so `. ./.env` tries to execute
+part of `ENROUTE_HOOKS_FLAGS`.
+
+```sh
+export KORREKT_TOKEN_SECRET="$(docker compose exec -T app printenv KORREKT_TOKEN_SECRET)"
+bun scripts/mint-token.ts --sub user-1 --login octocat --groups korrekt:octocat:admin
+```
+
+`--sub` is required and is the identity; `--login` defaults to it. `--groups`
+decides what the token may do — `korrekt:<org>:<role>`, for example
+`korrekt:acme:write` — and `--days` defaults to 30. `--name` and `--email` are
+optional.
+
+Then log `gh` in, in a config directory of its own so real `github.com`
+credentials are never read or written:
+
+```sh
+export GH_CONFIG_DIR=$PWD/.scratch/gh
+gh auth login --hostname github.localhost --with-token < token
+gh auth status     # must list github.localhost and no other host
+export SSL_CERT_FILE=$PWD/data/caddy-root.crt
+GH_HOST=github.localhost gh repo view octocat/enroute-041
+```
+
+Name the host on every command (`--hostname`, `GH_HOST`, or `-R` for a
+repository) and `gh` cannot reach `github.com`. The demo repositories
+(`octocat/enroute-041`, `octocat/widgets`) and their issues, pull requests and
+check runs come with the `korrekt-data` volume; `gh repo list` shows them.
 
 ## Toolchain
 

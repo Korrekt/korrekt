@@ -1,8 +1,17 @@
-# Development routing for `gh`'s plain-HTTP paths.
+# Development routing for `gh`.
 #
 # `gh` derives these prefixes itself: for hostname `github.localhost` it talks
-# to http://api.github.localhost/ (REST) and http://api.github.localhost/graphql
-# (GraphQL), and to http://github.localhost/ for the web/Git host.
+# to https://api.github.localhost/ (REST and GraphQL) and to
+# https://github.localhost/ for the web/Git host. It also refuses a host that
+# does not answer over TLS, so both hostnames are served over HTTPS as well as
+# HTTP. The app keeps speaking plain HTTP to its upstream (D2): TLS terminates
+# here, at the edge, and nowhere else.
+#
+# The certificate comes from Caddy's own CA (`tls internal`), because
+# `*.localhost` cannot be validated by a public CA and ACME cannot reach it.
+# Trust it as described in docs/contributor/development.md; the CA lives in the
+# `caddy-data` volume, so it survives this container being recreated and only
+# `docker compose down -v` rotates it.
 #
 # Two hostnames, two services, so Host-based routing is required here.
 # Git paths are passed through unstripped: the Enroute repository key must stay
@@ -20,7 +29,9 @@
 	}
 }
 
-http://github.localhost {
+# Routing for the web/Git host, shared by both schemes so that what HTTP serves
+# and what HTTPS serves cannot drift apart.
+(web) {
 	# Hooks live under /api/ because a repository may be named "enroute".
 	handle /api/* {
 		import app
@@ -40,6 +51,26 @@ http://github.localhost {
 	}
 }
 
+# Plain HTTP keeps working exactly as before; it is deliberately not redirected
+# to HTTPS. `KORREKT_PUBLIC_URL` and every link the app renders are `http://`,
+# and the browser flow has only ever been exercised over HTTP.
+http://github.localhost {
+	import web
+}
+
+# `gh` refuses a non-TLS host, so this is the address it is pointed at.
+https://github.localhost {
+	tls internal
+	import web
+}
+
+# `gh` on `github.localhost` uses `api.github.localhost` as its API base; the
+# app delegates non-`/api/` paths on that host to the REST router.
 http://api.github.localhost {
+	import app
+}
+
+https://api.github.localhost {
+	tls internal
 	import app
 }

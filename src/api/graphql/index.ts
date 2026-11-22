@@ -41,7 +41,7 @@ export function createGraphQLRouter(deps: ApiDeps): Hono<ApiEnv> {
     if (refused) return refused;
     await next();
     c.header("X-GitHub-Api-Version", "2022-11-28");
-    c.header("X-OAuth-Scopes", "repo, read:user, user:email");
+    c.header("X-OAuth-Scopes", "repo, read:org, read:user, user:email");
     c.header("X-GitHub-Request-Id", crypto.randomUUID());
   });
 

@@ -91,11 +91,13 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
     await next();
   });
 
-  // Headers every client may read. `gh auth status` reads the scopes.
+  // Headers every client may read. `gh auth login` refuses a token whose scopes do
+  // not include `read:org`, and `gh auth status` prints them; org and team reads are
+  // served (`/user/orgs`, `/orgs/:org/teams`), so the claim is true.
   api.use("*", async (c, next) => {
     await next();
     c.header("X-GitHub-Api-Version", "2022-11-28");
-    c.header("X-OAuth-Scopes", "repo, read:user, user:email");
+    c.header("X-OAuth-Scopes", "repo, read:org, read:user, user:email");
     c.header("X-Accepted-OAuth-Scopes", "");
     c.header("X-RateLimit-Limit", "5000");
     c.header("X-RateLimit-Remaining", "4999");

@@ -251,6 +251,24 @@ describe("REST tier 1", () => {
     expect(response.headers.get("x-oauth-scopes")).toContain("repo");
   });
 
+  test("advertises the scopes `gh auth login` demands", async () => {
+    const { app, token } = await fixture();
+
+    // `gh auth login --with-token` issues exactly this request — a GET of the API
+    // base — and refuses the token unless `X-OAuth-Scopes` lists both `repo` and
+    // `read:org`. `read:org` is not decoration: `/user/orgs` and
+    // `/orgs/:org/teams` are served, so a token really can read them.
+    const response = await app.request("/", {
+      headers: { host: "api.github.localhost", authorization: `Bearer ${token}` },
+    });
+    expect(response.status).toBe(200);
+    const scopes = (response.headers.get("x-oauth-scopes") ?? "")
+      .split(",")
+      .map((scope) => scope.trim());
+    expect(scopes).toContain("repo");
+    expect(scopes).toContain("read:org");
+  });
+
   test("serves the viewer, meta and rate limit", async () => {
     const { request } = await fixture();
 

@@ -763,7 +763,7 @@ export function upstreamUnavailable(
 
 export function unauthorized(c: ApiContext): Response {
   c.header("WWW-Authenticate", 'Bearer realm="korrekt"');
-  c.header("X-OAuth-Scopes", "repo, read:user, user:email");
+  c.header("X-OAuth-Scopes", "repo, read:org, read:user, user:email");
   return apiError(c, 401, "Requires authentication");
 }
 

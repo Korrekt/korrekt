@@ -113,8 +113,17 @@ services:
       # relying on a client's IPv4 fallback is a latent failure.
       - "127.0.0.1:80:80"
       - "[::1]:80:80"
+      # `gh` requires TLS and cannot be told to trust a host it has not seen
+      # before, so the same two hostnames answer on 443 with a certificate from
+      # Caddy's internal CA (see docs/contributor/development.md).
+      - "127.0.0.1:443:443"
+      - "[::1]:443:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Caddy's internal CA and its leaf certificates. Persistent so that the
+      # root CA a developer trusted does not change every time this container is
+      # recreated; only `docker compose down -v` rotates it.
+      - caddy-data:/data
     depends_on:
       - app
       - enroute
@@ -204,3 +213,4 @@ volumes:
   korrekt-data:
   korrekt-mail:
   rqlite-data:
+  caddy-data:
