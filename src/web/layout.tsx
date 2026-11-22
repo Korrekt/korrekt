@@ -460,13 +460,12 @@ export function Layout(props: {
             )}
 
             <dialog class="palette-dialog" id="command-palette" aria-label="Command palette">
-              <div class="palette">
-                <div class="palette__panel">
+              <div class="palette__panel">
               <form method="dialog" class="palette__field">
                 <Icon name="search" />
                 <input type="text" placeholder="Go to, or run a command" aria-label="Command palette" />
                 <button type="submit" class="link-button" data-palette-close aria-label="Close">
-                  <kbd class="palette-key">esc</kbd>
+                  <kbd class="key">esc</kbd>
                 </button>
               </form>
               <div class="palette__group">
@@ -516,15 +515,14 @@ export function Layout(props: {
                 ) : null}
               </div>
               <div class="palette__foot">
-                <span class="palette-key">↑</span>
-                <span class="palette-key">↓</span>
+                <span class="key">↑</span>
+                <span class="key">↓</span>
                 <span>move</span>
-                <span class="palette-key">↵</span>
+                <span class="key">↵</span>
                 <span>open</span>
                 <span class="spacer" />
-                <span><span class="palette-key">/</span> or <span class="palette-key">Ctrl K</span> anywhere</span>
+                <span><span class="key">/</span> or <span class="key">Ctrl K</span> anywhere</span>
               </div>
-                </div>
               </div>
             </dialog>
 

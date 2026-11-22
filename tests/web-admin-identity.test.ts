@@ -177,7 +177,7 @@ describe("the admin identity page", () => {
       form(cookie, { name: "Broken", issuer: "", clientId: "korrekt" }),
     );
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('class="flash error"');
+    expect(await response.text()).toContain('notice notice--fail');
   });
 
   test("a recovery code is shown once, in the redirect that carries it", async () => {

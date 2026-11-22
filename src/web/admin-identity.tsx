@@ -38,12 +38,12 @@ export function AdminIdentityPage(props: {
       </p>
 
       {props.flash ? (
-        <p class="flash" role="status">
+        <p class="notice notice--brand" role="status">
           {props.flash}
         </p>
       ) : null}
       {props.error ? (
-        <p class="flash error" role="alert">
+        <p class="notice notice--fail" role="alert">
           {props.error}
         </p>
       ) : null}

@@ -588,7 +588,7 @@ export function FormPage(props: {
 export function StatusMessage(props: { tone?: "brand" | "fail"; children: Child }) {
   return (
     <div
-      class={props.tone === "fail" ? "status-message status-message--fail" : "status-message"}
+      class={props.tone === "fail" ? "notice notice--fail" : "notice notice--brand"}
       role="status"
     >
       {props.children}
@@ -2018,7 +2018,7 @@ export function DevicePage(props: {
               </p>
             </fieldset>
             {props.error ? (
-              <p class="flash error" role="alert">
+              <p class="notice notice--fail" role="alert">
                 {props.error}
               </p>
             ) : null}
@@ -3603,7 +3603,7 @@ export function IssueNav(props: {
     const active = props.active === key;
     return (
       <a
-        class={active ? "subnav-link active" : "subnav-link"}
+        class="subtab"
         href={href}
         aria-current={active ? "page" : undefined}
       >
@@ -3613,7 +3613,7 @@ export function IssueNav(props: {
   };
 
   return (
-    <nav class="subnav" aria-label="Issues">
+    <nav class="subtabs" aria-label="Issues">
       {link("issues", "Issues", `${props.base}/issues`)}
       {link("labels", "Labels", `${props.base}/labels`)}
       {link("milestones", "Milestones", `${props.base}/milestones`)}
@@ -4259,8 +4259,8 @@ export function MilestonesPage(props: {
   const base = `/${props.repo.full_name}`;
   const tab = (state: string, label: string) => (
     <a
-      class={props.state === state ? "state-tab active" : "state-tab"}
       href={`${base}/milestones?state=${state}`}
+      aria-current={props.state === state ? "true" : undefined}
     >
       {label}
     </a>
@@ -4338,7 +4338,7 @@ export function MilestonesPage(props: {
                       </span>
                     </div>
                     <div
-                      class="progress"
+                      class="bar"
                       role="progressbar"
                       aria-valuenow={percent}
                       aria-valuemin={0}
@@ -5069,7 +5069,7 @@ export function PullPage(props: {
             <form
               method="post"
               action={`${base}/pull/${props.pull.number}/reviewers`}
-              class="stack compact"
+              class="stack stack--tight"
             >
               <label>
                 People
@@ -6519,7 +6519,7 @@ export function AdminPage(props: {
   const queuedRunLabel = runRepo && runNumber ? `${runRepo} #${runNumber}` : queue.oldest_queued_run;
 
   const unavailable = (what: string) => (
-    <p class="status-message">
+    <p class="notice notice--warn">
       Unavailable — the admin API did not answer for {what}. Every other panel still shows
       what it could read.
     </p>
@@ -6607,7 +6607,7 @@ export function AdminPage(props: {
         </p>
 
         {props.maintenance ? (
-          <div class="flash">
+          <div class="notice notice--brand">
             Maintenance pass: {grouped(props.maintenance.runs)} runs, {grouped(props.maintenance.jobs)}{" "}
             jobs, {grouped(props.maintenance.artifacts)} artifacts and{" "}
             {grouped(props.maintenance.notifications)} notifications pruned;{" "}
@@ -6627,10 +6627,10 @@ export function AdminPage(props: {
         </form>
 
         {overview.store.corruption ? (
-          <div class="flash error">Store corruption: {overview.store.corruption}</div>
+          <div class="notice notice--fail">Store corruption: {overview.store.corruption}</div>
         ) : null}
         {overview.registry.error ? (
-          <div class="flash error">Registry: {overview.registry.error}</div>
+          <div class="notice notice--fail">Registry: {overview.registry.error}</div>
         ) : null}
 
         <h3>Recorded</h3>
@@ -6906,10 +6906,10 @@ export function AdminPage(props: {
                       ) : null}
                     </td>
                     <td>
-                      <span class={`pill ${repository.private ? "private" : "public"}`}>
+                      <span class={`pill ${repository.private ? "pill--draft" : "pill--open"}`}>
                         {repository.private ? "Private" : "Public"}
                       </span>{" "}
-                      {repository.archived ? <span class="pill archived">Archived</span> : null}
+                      {repository.archived ? <span class="pill pill--draft">Archived</span> : null}
                     </td>
                     <td>
                       {repository.git_present ? (
@@ -7423,10 +7423,10 @@ export function GroupIssuesPage(props: {
                         </span>
                       </td>
                       <td class="col-issue">
-                        <a class="issue-title" href={`/${issue.repo}/issues/${issue.number}`}>
+                        <a class="list__title" href={`/${issue.repo}/issues/${issue.number}`}>
                           {issue.title}
                         </a>
-                        <span class="issue-number muted">#{issue.number}</span>
+                        <span class="num muted">#{issue.number}</span>
                         <div class="issue-labels">
                           {issue.labels.map((label) => (
                             <span class="lbl" style={labelStyle(label.color)}>
@@ -7755,7 +7755,7 @@ export function RunsPage(props: {
                         <span class="visually-hidden">{run.status}</span>
                       </td>
                       <td>
-                        <a class="issue-title" href={`${base}/runs/${run.number}`}>
+                        <a class="list__title" href={`${base}/runs/${run.number}`}>
                           #{run.number}
                         </a>
                         <div class="muted">
@@ -8090,12 +8090,12 @@ export function DashboardPage(props: {
                       </td>
                       <td class="col-issue">
                         <a
-                          class="issue-title"
+                          class="list__title"
                           href={`/${item.repo}/${item.kind === "issue" ? "issues" : "pull"}/${item.number}`}
                         >
                           {item.title}
                         </a>
-                        <span class="issue-number muted">#{item.number}</span>
+                        <span class="num muted">#{item.number}</span>
                         <div class="issue-labels">
                           {item.labels.map((label) => (
                             <span class="lbl" style={labelStyle(label.color)}>
@@ -8224,7 +8224,7 @@ export function ApprovalRulesPage(props: {
   const target = props.errorTarget ?? (props.error ? "add" : undefined);
   const errorFor = (key: string) =>
     props.error && target === key ? (
-      <p class="flash error" role="alert">
+      <p class="notice notice--fail" role="alert">
         {props.error}
       </p>
     ) : null;
@@ -8323,7 +8323,7 @@ export function ApprovalRulesPage(props: {
           </p>
 
           <h3>Floor</h3>
-          <form method="post" action={action} class="stack compact rule-editor">
+          <form method="post" action={action} class="stack stack--tight rule-editor">
             <input type="hidden" name="carried" value={carriedRules(props.rules)} />
             {errorFor("floor")}
             <label>
@@ -8354,7 +8354,7 @@ export function ApprovalRulesPage(props: {
                 return (
                   <li class="list__row">
                     <div class="list__main">
-                      <form method="post" action={action} class="stack compact rule-editor">
+                      <form method="post" action={action} class="stack stack--tight rule-editor">
                         <input
                           type="hidden"
                           name="carried"
@@ -8399,7 +8399,7 @@ export function ApprovalRulesPage(props: {
           )}
 
           <h3>Add a rule</h3>
-          <form method="post" action={action} class="stack compact rule-editor">
+          <form method="post" action={action} class="stack stack--tight rule-editor">
             <input type="hidden" name="carried" value={carriedRules(props.rules)} />
             <input type="hidden" name="floor" value={props.floor} />
             {errorFor("add")}
