@@ -109,13 +109,20 @@ export function StatusPage(props: {
   detail: string | null;
 }) {
   const row = (label: string, ok: boolean, note?: string | null) => (
-    <li>
-      <span class={`status-mark ${ok ? "ok" : "down"}`} aria-hidden="true">
-        {ok ? "●" : "○"}
+    <li class="list__row">
+      <span
+        class={`state ${ok ? "state--open" : "state--fail"} state__icon`}
+        aria-hidden="true"
+      >
+        <Icon name={ok ? "open" : "x"} size={20} />
       </span>
-      <strong>{label}</strong>
-      <span class="muted">{ok ? "Operational" : "Degraded"}</span>
-      {note ? <span class="status-note muted">{note}</span> : null}
+      <div class="list__main">
+        <div class="list__title">{label}</div>
+        <div class="list__meta">
+          <span>{ok ? "Operational" : "Degraded"}</span>
+          {note ? <span class="mono">{note}</span> : null}
+        </div>
+      </div>
     </li>
   );
 
@@ -125,11 +132,13 @@ export function StatusPage(props: {
         title="Status"
         description="Whether this instance can serve pages and reach the Git storage."
       />
-      <ul class="status-list">
-        {row("Web application", true)}
-        {row("Git storage", props.gitReady, props.detail)}
-      </ul>
-      <p class="muted">
+      <section class="card">
+        <ul class="list">
+          {row("Web application", true)}
+          {row("Git storage", props.gitReady, props.detail)}
+        </ul>
+      </section>
+      <p class="muted row-gap">
         {props.ready
           ? "Everything this instance depends on answers."
           : "Something this instance depends on is not answering; an operator should look at /readyz."}
@@ -164,9 +173,13 @@ export interface RepoSummary {
  */
 export function Avatar(props: { login: string; size?: number; version?: string }) {
   const size = props.size ?? 24;
+  // The framework names the four sizes; the inline pair stays because callers pass any
+  // height, and the class lets a rule target the named size without measuring the style.
+  const named =
+    size === 24 ? " avatar--sm" : size === 56 ? " avatar--lg" : size === 220 ? " avatar--xl" : "";
   return (
     <img
-      class="avatar"
+      class={`avatar${named}`}
       src={`/avatars/${encodeURIComponent(props.login)}${props.version ? `?v=${props.version}` : ""}`}
       alt=""
       width={size}
@@ -423,107 +436,155 @@ export function ProfilePage(props: {
   const name = props.user.name || props.user.login;
 
   return (
-    <div class="profile-layout">
+    <div class="profile">
       {/* Who this is stays in a column of its own, so what they have done keeps two
           thirds of the width and the identity stays in view while it is read. */}
-      <aside class="profile-aside">
-        <Avatar login={props.user.login} size={160} />
-        <div class="profile-identity">
-          <PageHeader
-            title={name}
-            description={`@${props.user.login}${props.user.pronouns ? ` · ${props.user.pronouns}` : ""}`}
-            actions={
-              isSelf ? (
-                <a class="btn" href="/settings/profile">
-                  Edit profile
-                </a>
-              ) : props.viewer ? (
-                <form method="post" action={`/users/${props.user.login}/follow`}>
-                  <input
-                    type="hidden"
-                    name="action"
-                    value={props.following ? "unfollow" : "follow"}
-                  />
-                  <button class="btn" type="submit">
-                    {props.following ? "Unfollow" : "Follow"}
-                  </button>
-                </form>
-              ) : null
-            }
-          />
-          {props.user.bio ? <p class="profile-bio">{props.user.bio}</p> : null}
-          <ul class="profile-meta">
-            {props.user.location ? <li>{props.user.location}</li> : null}
-            {props.user.blog ? (
-              <li>
-                <a href={props.user.blog} rel="nofollow me noopener">
-                  {props.user.blog.replace(/^https?:\/\//, "")}
-                </a>
-              </li>
-            ) : null}
-            <li>
-              {props.stats.repositories} {props.stats.repositories === 1 ? "repository" : "repositories"}
-            </li>
-            <li>
-              {props.stats.openIssues} open {props.stats.openIssues === 1 ? "issue" : "issues"}
-            </li>
-            <li>
-              <strong>{props.stats.followers ?? 0}</strong>{" "}
-              {(props.stats.followers ?? 0) === 1 ? "follower" : "followers"}
-            </li>
-            <li>
-              <strong>{props.stats.following ?? 0}</strong> following
-            </li>
-            <li>
-              {props.stats.openPulls} open{" "}
-              {props.stats.openPulls === 1 ? "pull request" : "pull requests"}
-            </li>
-          </ul>
+      <aside class="profile__who">
+        <Avatar login={props.user.login} size={220} />
+        <div class="profile__names">
+          <h1 class="profile__name">{name}</h1>
+          <p class="profile__handle">
+            @{props.user.login}
+            {props.user.pronouns ? ` · ${props.user.pronouns}` : ""}
+          </p>
         </div>
-      </aside>
+        {props.user.bio ? <p class="profile__bio">{props.user.bio}</p> : null}
 
-      <div class="profile-main">
-        {props.readme ? (
-          <div class="readme profile-readme">
-            <div class="readme-header">
-              {props.user.login}/{props.user.login} · README.md
-            </div>
-            <Markdown source={props.readme} />
+        {isSelf || props.viewer ? (
+          <div class="cluster row-gap">
+            {isSelf ? (
+              <a class="btn btn--sm" href="/settings/profile">
+                Edit profile
+              </a>
+            ) : (
+              <form method="post" action={`/users/${props.user.login}/follow`}>
+                <input
+                  type="hidden"
+                  name="action"
+                  value={props.following ? "unfollow" : "follow"}
+                />
+                <button class="btn btn--sm" type="submit">
+                  {props.following ? "Unfollow" : "Follow"}
+                </button>
+              </form>
+            )}
           </div>
         ) : null}
 
-        <h2 class="section-heading">Repositories</h2>
-        {props.repos.length === 0 ? (
-          <Empty>No repositories yet.</Empty>
-        ) : (
-          <ul class="repo-list">
-            {props.repos.map((repo) => (
-              <li>
-                <div>
-                  <a class="repo-name" href={`/${repo.full_name}`}>
-                    {repo.full_name}
-                  </a>
-                  <span class={repo.private ? "pill private" : "pill public"}>
-                    {repo.private ? "Private" : "Public"}
+        <ul class="profile__facts">
+          {props.user.location ? (
+            <li>
+              <Icon name="home" size={18} />
+              <span>{props.user.location}</span>
+            </li>
+          ) : null}
+          {props.user.blog ? (
+            <li>
+              <Icon name="external" size={18} />
+              <a href={props.user.blog} rel="nofollow me noopener">
+                {props.user.blog.replace(/^https?:\/\//, "")}
+              </a>
+            </li>
+          ) : null}
+          <li>
+            <Icon name="book" size={18} />
+            <span>
+              {props.stats.repositories}{" "}
+              {props.stats.repositories === 1 ? "repository" : "repositories"}
+            </span>
+          </li>
+          <li>
+            <Icon name="issue" size={18} />
+            <span>
+              {props.stats.openIssues} open{" "}
+              {props.stats.openIssues === 1 ? "issue" : "issues"}
+            </span>
+          </li>
+          <li>
+            <Icon name="pull" size={18} />
+            <span>
+              {props.stats.openPulls} open{" "}
+              {props.stats.openPulls === 1 ? "pull request" : "pull requests"}
+            </span>
+          </li>
+          <li>
+            <Icon name="people" size={18} />
+            <span>
+              <strong>{props.stats.followers ?? 0}</strong>{" "}
+              {(props.stats.followers ?? 0) === 1 ? "follower" : "followers"} ·{" "}
+              <strong>{props.stats.following ?? 0}</strong> following
+            </span>
+          </li>
+        </ul>
+      </aside>
+
+      <div class="profile__main">
+        {props.readme ? (
+          <section class="card">
+            <div class="card__head">
+              <span class="card__title">
+                {props.user.login}/{props.user.login} · README.md
+              </span>
+            </div>
+            <div class="card__body">
+              <div class="prose">
+                <Markdown source={props.readme} />
+              </div>
+            </div>
+          </section>
+        ) : null}
+
+        <section class="card">
+          <div class="card__head">
+            <h2 class="card__title">Repositories</h2>
+            <div class="cluster">
+              <span class="pill pill--plain">{props.stats.repositories}</span>
+            </div>
+          </div>
+          {props.repos.length === 0 ? (
+            <div class="card__body">
+              <Empty>No repositories yet.</Empty>
+            </div>
+          ) : (
+            <ul class="list">
+              {props.repos.map((repo) => (
+                <li class="list__row">
+                  <span class="list__icon">
+                    <Icon name="book" size={19} />
                   </span>
-                  {repo.description ? <p class="repo-description">{repo.description}</p> : null}
-                  {repo.topics && repo.topics.length > 0 ? (
-                    <div class="topic-list">
-                      {repo.topics.map((topic) => (
-                        <a class="topic-chip" href={`/search?q=${encodeURIComponent(`topic:${topic}`)}&type=repositories`}>
-                          {topic}
-                        </a>
-                      ))}
+                  <div class="list__main">
+                    <div class="list__title">
+                      <a href={`/${repo.full_name}`}>{repo.full_name}</a>
                     </div>
-                  ) : null}
-                </div>
-                <div class="repo-meta">
-                  Updated <RelativeTime value={repo.pushed_at ?? repo.updated_at} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+                    {repo.description ? (
+                      <div class="list__meta">{repo.description}</div>
+                    ) : null}
+                    {repo.topics && repo.topics.length > 0 ? (
+                      <div class="list__meta">
+                        {repo.topics.map((topic) => (
+                          <a
+                            class="tag tag--plain"
+                            href={`/search?q=${encodeURIComponent(`topic:${topic}`)}&type=repositories`}
+                          >
+                            {topic}
+                          </a>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div class="list__end">
+                    <span class={repo.private ? "pill pill--draft" : "pill pill--open"}>
+                      {repo.private ? "Private" : "Public"}
+                    </span>
+                    <span class="muted small">
+                      Updated <RelativeTime value={repo.pushed_at ?? repo.updated_at} />
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </div>
   );
@@ -659,10 +720,20 @@ export function SettingsProfilePage(props: {
 export function AppearancePage(props: {
   theme: "system" | "light" | "dusk";
   saved: boolean;
+  density?: "dense" | "comfortable";
 }) {
+  const density = props.density ?? "dense";
   const option = (value: "system" | "light" | "dusk", label: string, detail: string) => (
     <label class="check-row">
       <input type="radio" name="theme" value={value} checked={props.theme === value} />
+      <span>
+        <b>{label}</b> — {detail}
+      </span>
+    </label>
+  );
+  const densityOption = (value: "dense" | "comfortable", label: string, detail: string) => (
+    <label class="check-row">
+      <input type="radio" name="density" value={value} checked={density === value} />
       <span>
         <b>{label}</b> — {detail}
       </span>
@@ -696,6 +767,28 @@ export function AppearancePage(props: {
           </div>
         </form>
       </SettingsCard>
+
+      {/* Density is its own preference and its own cookie (0033), so it is its own card:
+          two forms with two actions inside one card read as one form. */}
+      <SettingsCard title="Row density">
+        <form method="post" action="/settings/density" class="form">
+          <fieldset class="field field--group">
+            <legend class="visually-hidden">Row density</legend>
+            {densityOption("dense", "Dense", "36px rows, for scanning")}
+            {densityOption("comfortable", "Comfortable", "44px rows, for reading")}
+            <p class="field__hint">
+              Dense fits more on the screen; comfortable is easier to read. The console view
+              keeps dense rows either way.
+            </p>
+          </fieldset>
+          <input type="hidden" name="next" value="/settings/appearance" />
+          <div class="form__actions">
+            <button class="btn btn--primary" type="submit">
+              Save density
+            </button>
+          </div>
+        </form>
+      </SettingsCard>
     </SettingsLayout>
   );
 }
@@ -722,23 +815,30 @@ export function PickIssueRepoPage(props: {
           </p>
         </Empty>
       ) : (
-        <ul class="repo-list">
-          {props.repos.map((repo) => (
-            <li>
-              <div>
-                <a class="repo-name" href={`/${repo.full_name}/issues/new`}>
-                  {repo.full_name}
-                </a>
-                <span class={repo.private ? "pill private" : "pill public"}>
-                  {repo.private ? "Private" : "Public"}
+        <section class="card">
+          <ul class="list">
+            {props.repos.map((repo) => (
+              <li class="list__row">
+                <span class="list__icon">
+                  <Icon name="book" size={19} />
                 </span>
-              </div>
-              <div class="repo-meta">
-                <a href={`/${repo.full_name}/issues/new`}>New issue</a>
-              </div>
-            </li>
-          ))}
-        </ul>
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={`/${repo.full_name}/issues/new`}>{repo.full_name}</a>
+                  </div>
+                </div>
+                <div class="list__end">
+                  <span class={repo.private ? "pill pill--draft" : "pill pill--open"}>
+                    {repo.private ? "Private" : "Public"}
+                  </span>
+                  <a class="btn btn--sm" href={`/${repo.full_name}/issues/new`}>
+                    New issue
+                  </a>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {props.archived > 0 ? (
         <p class="muted">
@@ -840,25 +940,29 @@ export function GroupsPage(props: { groups: GroupSummary[]; canCreate: boolean }
       {props.groups.length === 0 ? (
         <Empty>No groups yet. A group appears once it owns a repository.</Empty>
       ) : (
-        <ul class="repo-list">
-          {props.groups.map((group) => (
-            <li>
-              <div>
-                <span class="group-name">
-                  <Avatar login={group.login} size={28} version={group.avatar} />
-                  <a class="repo-name" href={`/groups/${group.login}`}>
-                    {group.name || group.login}
+        <section class="card">
+          <ul class="list">
+            {props.groups.map((group) => (
+              <li class="list__row">
+                <Avatar login={group.login} size={32} version={group.avatar} />
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={`/groups/${group.login}`}>{group.name || group.login}</a>
+                  </div>
+                  <div class="list__meta">
+                    <span>@{group.login}</span>
+                    {group.description ? <span>{group.description}</span> : null}
+                  </div>
+                </div>
+                <div class="list__end">
+                  <a class="btn btn--sm" href={`/groups/${group.login}/teams`}>
+                    Teams
                   </a>
-                </span>
-                <span class="muted">@{group.login}</span>
-                {group.description ? <p class="repo-description">{group.description}</p> : null}
-              </div>
-              <div class="repo-meta">
-                <a href={`/groups/${group.login}/teams`}>Teams</a>
-              </div>
-            </li>
-          ))}
-        </ul>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );
@@ -931,49 +1035,68 @@ export function GroupPage(props: {
       {props.teams.length === 0 ? (
         <Empty>No teams yet.</Empty>
       ) : (
-        <ul class="simple-list">
-          {props.teams.map((team) => (
-            <li>
-              <div>
-                <a href={`${base}/teams/${team.slug}`}>{team.name}</a>
-                <div class="muted">
-                  {team.members.length} {team.members.length === 1 ? "member" : "members"}
-                  {team.description ? ` · ${team.description}` : ""}
+        <section class="card">
+          <ul class="list">
+            {props.teams.map((team) => (
+              <li class="list__row">
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={`${base}/teams/${team.slug}`}>{team.name}</a>
+                  </div>
+                  <div class="list__meta">
+                    <span>
+                      {team.members.length}{" "}
+                      {team.members.length === 1 ? "member" : "members"}
+                    </span>
+                    {team.description ? <span>{team.description}</span> : null}
+                  </div>
                 </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <h2 class="section-heading">Repositories</h2>
       {props.repos.length === 0 ? (
         <Empty>This group has no repositories yet.</Empty>
       ) : (
-        <ul class="repo-list">
-          {props.repos.map((repo) => (
-            <li>
-              <div>
-                <a class="repo-name" href={`/${repo.full_name}`}>
-                  {repo.full_name}
-                </a>
-                <span class={repo.private ? "pill private" : "pill public"}>
-                  {repo.private ? "Private" : "Public"}
+        <section class="card">
+          <ul class="list">
+            {props.repos.map((repo) => (
+              <li class="list__row">
+                <span class="list__icon">
+                  <Icon name="book" size={19} />
                 </span>
-                {repo.description ? <p class="repo-description">{repo.description}</p> : null}
-                {repo.topics && repo.topics.length > 0 ? (
-                  <div class="topic-list">
-                    {repo.topics.map((topic) => (
-                      <a class="topic-chip" href={`/search?q=${encodeURIComponent(`topic:${topic}`)}&type=repositories`}>
-                        {topic}
-                      </a>
-                    ))}
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={`/${repo.full_name}`}>{repo.full_name}</a>
                   </div>
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
+                  {repo.description ? (
+                    <div class="list__meta">{repo.description}</div>
+                  ) : null}
+                  {repo.topics && repo.topics.length > 0 ? (
+                    <div class="list__meta">
+                      {repo.topics.map((topic) => (
+                        <a
+                          class="tag tag--plain"
+                          href={`/search?q=${encodeURIComponent(`topic:${topic}`)}&type=repositories`}
+                        >
+                          {topic}
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+                <div class="list__end">
+                  <span class={repo.private ? "pill pill--draft" : "pill pill--open"}>
+                    {repo.private ? "Private" : "Public"}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );
@@ -999,47 +1122,66 @@ export function GroupTeamsPage(props: {
       {props.canAdmin ? (
         <details class="panel">
           <summary class="btn">New team</summary>
-          <form method="post" action={`${base}/teams`} class="stack">
-            <label>
-              Name
-              <input name="name" required placeholder="Security" />
+          <form method="post" action={`${base}/teams`} class="form">
+            <label class="field">
+              <span class="field__label">Name</span>
+              <input class="input" name="name" required placeholder="Security" />
             </label>
-            <label>
-              Slug
-              <input name="slug" placeholder="security" pattern="[a-z0-9][a-z0-9\-]*" />
+            <label class="field">
+              <span class="field__label">Slug</span>
+              <input
+                class="input"
+                name="slug"
+                placeholder="security"
+                pattern="[a-z0-9][a-z0-9\-]*"
+              />
             </label>
-            <label>
-              Description
-              <input name="description" placeholder="Who this team is" />
+            <label class="field">
+              <span class="field__label">Description</span>
+              <input class="input" name="description" placeholder="Who this team is" />
             </label>
-            <button class="btn btn--primary" type="submit">
-              Create team
-            </button>
+            <div class="form__actions">
+              <button class="btn btn--primary" type="submit">
+                Create team
+              </button>
+            </div>
           </form>
         </details>
       ) : null}
       {props.teams.length === 0 ? (
         <Empty>No teams yet.</Empty>
       ) : (
-        <ul class="team-list">
-          {props.teams.map((team) => (
-            <li>
-              <div class="team-heading">
-                <a class="team-name" href={`${base}/teams/${team.slug}`}>
-                  {team.name}
-                </a>
-                <span class="muted">@{props.group.login}/{team.slug}</span>
-              </div>
-              {team.description ? <p class="muted">{team.description}</p> : null}
-              <p class="muted">
-                {team.members.length} {team.members.length === 1 ? "member" : "members"}
-                {team.maintainers.length > 0
-                  ? ` · maintainers: ${team.maintainers.join(", ")}`
-                  : ""}
-              </p>
-            </li>
-          ))}
-        </ul>
+        <section class="card">
+          <ul class="list">
+            {props.teams.map((team) => (
+              <li class="list__row">
+                <span class="list__icon">
+                  <Icon name="people" size={19} />
+                </span>
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={`${base}/teams/${team.slug}`}>{team.name}</a>
+                  </div>
+                  <div class="list__meta">
+                    <span>
+                      @{props.group.login}/{team.slug}
+                    </span>
+                    {team.description ? <span>{team.description}</span> : null}
+                  </div>
+                  <div class="list__meta">
+                    <span>
+                      {team.members.length}{" "}
+                      {team.members.length === 1 ? "member" : "members"}
+                    </span>
+                    {team.maintainers.length > 0 ? (
+                      <span>maintainers: {team.maintainers.join(", ")}</span>
+                    ) : null}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );
@@ -1070,26 +1212,34 @@ export function TeamPage(props: {
       {props.team.members.length === 0 ? (
         <Empty>No members yet.</Empty>
       ) : (
-        <ul class="plain member-list">
-          {props.team.members.map((login) => (
-            <li>
-              <Avatar login={login} />
-              <a href={`/users/${login}`}>{login}</a>
-              {props.team.maintainers.includes(login) ? (
-                <span class="pill">maintainer</span>
-              ) : null}
-              {props.canManage ? (
-                <form method="post" action={`${base}/members`}>
-                  <input type="hidden" name="login" value={login} />
-                  <input type="hidden" name="action" value="remove" />
-                  <button class="btn btn--sm btn--danger" type="submit">
-                    Remove
-                  </button>
-                </form>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <section class="card">
+          <ul class="list">
+            {props.team.members.map((login) => (
+              <li class="list__row">
+                <Avatar login={login} />
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={`/users/${login}`}>{login}</a>
+                  </div>
+                </div>
+                <div class="list__end">
+                  {props.team.maintainers.includes(login) ? (
+                    <span class="pill">maintainer</span>
+                  ) : null}
+                  {props.canManage ? (
+                    <form method="post" action={`${base}/members`}>
+                      <input type="hidden" name="login" value={login} />
+                      <input type="hidden" name="action" value="remove" />
+                      <button class="btn btn--sm btn--danger" type="submit">
+                        Remove
+                      </button>
+                    </form>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <h2 class="section-heading">Repositories</h2>
@@ -1101,25 +1251,33 @@ export function TeamPage(props: {
           </p>
         </Empty>
       ) : (
-        <ul class="simple-list">
-          {props.repositories.map((grant) => (
-            <li>
-              <div>
-                <a href={`/${grant.repo}`}>{grant.repo}</a>
-                <span class="pill">{grant.permission}</span>
-              </div>
-              {props.canManage ? (
-                <form method="post" action={`${base}/repositories`}>
-                  <input type="hidden" name="repo" value={grant.repo} />
-                  <input type="hidden" name="action" value="remove" />
-                  <button class="btn btn--sm btn--danger" type="submit">
-                    Remove
-                  </button>
-                </form>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <section class="card">
+          <ul class="list">
+            {props.repositories.map((grant) => (
+              <li class="list__row">
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={`/${grant.repo}`}>{grant.repo}</a>
+                  </div>
+                  <div class="list__meta">
+                    <span class="pill pill--plain">{grant.permission}</span>
+                  </div>
+                </div>
+                {props.canManage ? (
+                  <div class="list__end">
+                    <form method="post" action={`${base}/repositories`}>
+                      <input type="hidden" name="repo" value={grant.repo} />
+                      <input type="hidden" name="action" value="remove" />
+                      <button class="btn btn--sm btn--danger" type="submit">
+                        Remove
+                      </button>
+                    </form>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {props.canManage ? (
@@ -2155,7 +2313,7 @@ export function RepoPage(props: {
 
       {props.repo.description ? <p class="lede row-gap">{props.repo.description}</p> : null}
 
-      <div class="cluster row-gap-lg ref-bar">
+      <div class="cluster row-gap-lg">
         <label class="visually-hidden" for="ref-switch">
           Branch
         </label>
@@ -2339,38 +2497,51 @@ export function TreePage(props: {
 }) {
   return (
     <>
-      <div class="path-bar">
-        <a href={`/${props.repo.full_name}/tree/${props.ref}`}>{props.repo.full_name}</a>
-        {props.path
-          ? props.path.split("/").map((part, index, all) => (
-              <>
-                <span>/</span>
-                <a href={`/${props.repo.full_name}/tree/${props.ref}/${all.slice(0, index + 1).join("/")}`}>
-                  {part}
-                </a>
-              </>
-            ))
-          : null}
+      <div class="page__head page__head--rule">
+        <div>
+          <h1 class="crumbs">
+            <a href={`/${props.repo.full_name}/tree/${props.ref}`}>{props.repo.full_name}</a>
+            {props.path
+              ? props.path.split("/").map((part, index, all) => (
+                  <>
+                    <span class="crumbs__sep">/</span>
+                    <a
+                      href={`/${props.repo.full_name}/tree/${props.ref}/${all.slice(0, index + 1).join("/")}`}
+                    >
+                      {part}
+                    </a>
+                  </>
+                ))
+              : null}
+          </h1>
+        </div>
       </div>
-      <div class="table-scroll">
-        <table class="table file-table">
-          <tbody>
-            {props.entries.map((entry) => (
-              <tr>
-                <td class="file-icon">{entry.type === "dir" ? "▸" : "▤"}</td>
-                <td>
+      <section class="card">
+        <ul class="list">
+          {props.entries.map((entry) => (
+            <li class="list__row">
+              <span
+                class={entry.type === "dir" ? "list__icon list__icon--dir" : "list__icon"}
+              >
+                <Icon name={entry.type === "dir" ? "folder" : "file"} size={19} />
+              </span>
+              <div class="list__main">
+                <div class="list__title">
                   <a
                     href={`/${props.repo.full_name}/${entry.type === "dir" ? "tree" : "blob"}/${props.ref}/${entry.path}`}
                   >
                     {entry.name}
+                    {entry.type === "dir" ? "/" : ""}
                   </a>
-                </td>
-                <td class="file-size">{entry.type === "dir" ? "" : entry.size ?? ""}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                </div>
+              </div>
+              <div class="list__end">
+                {entry.type === "dir" ? "" : (entry.size ?? "")}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
     </>
   );
 }
@@ -2385,19 +2556,36 @@ export function BlobPage(props: {
   const lines = props.text.split("\n");
   return (
     <>
-      <div class="path-bar">
-        <a href={`/${props.repo.full_name}/tree/${props.ref}`}>{props.repo.full_name}</a>
-        {props.path.split("/").map((part, index, all) => (
-          <>
-            <span>/</span>
-            <a href={`/${props.repo.full_name}/blob/${props.ref}/${all.slice(0, index + 1).join("/")}`}>
-              {part}
-            </a>
-          </>
-        ))}
-        <span class="spacer" />
-        <a href={`/${props.repo.full_name}/blame/${props.ref}/${props.path}`}>Blame</a>
-        <a href={`/${props.repo.full_name}/raw/${props.ref}/${props.path}`}>Raw</a>
+      <div class="page__head page__head--rule">
+        <div>
+          <h1 class="crumbs">
+            <a href={`/${props.repo.full_name}/tree/${props.ref}`}>{props.repo.full_name}</a>
+            {props.path.split("/").map((part, index, all) => (
+              <>
+                <span class="crumbs__sep">/</span>
+                <a
+                  href={`/${props.repo.full_name}/blob/${props.ref}/${all.slice(0, index + 1).join("/")}`}
+                >
+                  {part}
+                </a>
+              </>
+            ))}
+          </h1>
+        </div>
+        <div class="cluster">
+          <a
+            class="btn btn--sm"
+            href={`/${props.repo.full_name}/blame/${props.ref}/${props.path}`}
+          >
+            Blame
+          </a>
+          <a
+            class="btn btn--sm"
+            href={`/${props.repo.full_name}/raw/${props.ref}/${props.path}`}
+          >
+            Raw
+          </a>
+        </div>
       </div>
       {props.markdown ? (
         <section class="card">
@@ -2412,20 +2600,16 @@ export function BlobPage(props: {
           </div>
         </section>
       ) : (
-        <div class="code-view">
-          <table role="presentation">
-            <tbody>
-              {lines.map((line, index) => (
-                <tr>
-                  <td class="line-number">{index + 1}</td>
-                  <td class="line-code">
-                    <code>{line === "" ? " " : line}</code>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <section class="card">
+          <div class="code">
+            {lines.map((line, index) => (
+              <div class="code__line">
+                <span>{index + 1}</span>
+                <code>{line === "" ? " " : line}</code>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </>
   );
@@ -2444,22 +2628,31 @@ export function CommitsPage(props: {
 }) {
   return (
     <>
-      <h1>Commits on {props.ref}</h1>
-      <ul class="commit-list">
-        {props.commits.map((commit) => (
-          <li>
-            <div>
-              <a class="commit-title" href={`/${props.repo.full_name}/commit/${commit.sha}`}>
-                {commit.commit.message.split("\n")[0]}
-              </a>
-              <span class="muted">
-                {commit.commit.author.name} · {commit.commit.author.date.slice(0, 10)}
-              </span>
-            </div>
-            <code class="sha">{commit.sha.slice(0, 7)}</code>
-          </li>
-        ))}
-      </ul>
+      <PageHeader
+        title={`Commits on ${props.ref}`}
+        description={`${props.commits.length} ${props.commits.length === 1 ? "commit" : "commits"}, newest first.`}
+      />
+      <section class="card">
+        <ul class="list">
+          {props.commits.map((commit) => (
+            <li class="list__row">
+              <div class="list__main">
+                <div class="list__title">
+                  <a href={`/${props.repo.full_name}/commit/${commit.sha}`}>
+                    {commit.commit.message.split("\n")[0]}
+                  </a>
+                </div>
+                <div class="list__meta">
+                  {commit.commit.author.name} · {commit.commit.author.date.slice(0, 10)}
+                </div>
+              </div>
+              <div class="list__end">
+                <code class="sha">{commit.sha.slice(0, 7)}</code>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
     </>
   );
 }
@@ -2475,34 +2668,70 @@ export function CommitPage(props: {
 }) {
   return (
     <>
-      <div class="commit-header">
-        <h1>{props.commit.commit.message.split("\n")[0]}</h1>
-        <p class="muted">
-          {props.commit.commit.author.name} committed on{" "}
-          {props.commit.commit.author.date.slice(0, 10)} ·{" "}
-          <code>{props.commit.sha.slice(0, 7)}</code>
-        </p>
-      </div>
-      <div class="commit-message markdown-body">
-        <pre>{props.commit.commit.message}</pre>
-      </div>
-      <ul class="changed-files">
-        {props.files.map((file) => (
-          <li>
-            <span class={`status ${file.status}`}>{file.status}</span>
-            <code>{file.filename}</code>
-            <span class="muted">+{file.additions} −{file.deletions}</span>
-            <a href={`/${props.repo.full_name}/blame/${props.commit.sha}/${file.filename}`}>
-              Blame
-            </a>
-          </li>
-        ))}
-      </ul>
+      <PageHeader
+        title={props.commit.commit.message.split("\n")[0] ?? ""}
+        description={`${props.commit.commit.author.name} committed on ${props.commit.commit.author.date.slice(0, 10)} · ${props.commit.sha.slice(0, 7)}`}
+      />
+      <section class="card">
+        <div class="card__body">
+          <div class="commit-message markdown-body">
+            <pre>{props.commit.commit.message}</pre>
+          </div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card__head">
+          <h2 class="card__title">Files changed</h2>
+          <div class="cluster">
+            <span class="muted small">
+              {props.files.length} {props.files.length === 1 ? "file" : "files"}
+            </span>
+          </div>
+        </div>
+        <ul class="list">
+          {props.files.map((file) => (
+            <li class="list__row">
+              <span
+                class={`pill ${
+                  file.status === "added"
+                    ? "pill--open"
+                    : file.status === "removed"
+                      ? "pill--fail"
+                      : "pill--warn"
+                }`}
+              >
+                {file.status}
+              </span>
+              <div class="list__main">
+                <div class="list__title">
+                  <code>{file.filename}</code>
+                </div>
+                <div class="list__meta">
+                  <span>+{file.additions}</span>
+                  <span>−{file.deletions}</span>
+                </div>
+              </div>
+              <div class="list__end">
+                <a
+                  class="btn btn--sm"
+                  href={`/${props.repo.full_name}/blame/${props.commit.sha}/${file.filename}`}
+                >
+                  Blame
+                </a>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
       {props.diff ? (
-        <>
-          <h2>Diff</h2>
-          <pre class="diff-view">{props.diff}</pre>
-        </>
+        <section class="card">
+          <div class="card__head">
+            <h2 class="card__title">Diff</h2>
+          </div>
+          <div class="card__body card__body--tight">
+            <pre class="diff-view">{props.diff}</pre>
+          </div>
+        </section>
       ) : null}
     </>
   );
@@ -2521,30 +2750,37 @@ export function BlamePage(props: {
 }) {
   return (
     <>
-      <div class="path-bar">
-        <a href={`/${props.repo.full_name}/blob/${props.ref}/${props.path}`}>
-          {props.path}
-        </a>
-        <span class="muted">blame</span>
+      <div class="page__head page__head--rule">
+        <div>
+          <h1 class="crumbs">
+            <a href={`/${props.repo.full_name}/blob/${props.ref}/${props.path}`}>
+              {props.path}
+            </a>
+            <span class="crumbs__sep">·</span>
+            <span>blame</span>
+          </h1>
+        </div>
       </div>
-      <div class="code-view blame-view">
-        <table role="presentation">
-          <tbody>
-            {props.lines.map((line) => (
-              <tr>
-                <td class="blame-commit">
-                  <code>{line.commit_sha.slice(0, 7)}</code>
-                  <div class="muted">{line.commit.author.name}</div>
-                </td>
-                <td class="line-number">{line.line_number}</td>
-                <td class="line-code">
-                  <code>{line.content === "" ? " " : line.content}</code>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <section class="card">
+        <div class="table-scroll">
+          <table class="table">
+            <tbody>
+              {props.lines.map((line) => (
+                <tr>
+                  <td class="mono">
+                    {line.commit_sha.slice(0, 7)}
+                    <div class="muted">{line.commit.author.name}</div>
+                  </td>
+                  <td class="num">{line.line_number}</td>
+                  <td class="line-code">
+                    <code>{line.content === "" ? " " : line.content}</code>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </>
   );
 }
@@ -2590,31 +2826,38 @@ export function RefsPage(props: {
   const otherRefs = props.refs.filter((ref) => !proposalRefs.includes(ref));
 
   const row = (ref: RefRow) => (
-    <li>
-      <div>
-        <a href={`${base}/tree/${refPath(ref.name)}`}>{ref.name}</a>
-        {ref.isDefault ? <span class="pill ref-default">Default</span> : null}
-        {ref.protected ? <span class="pill ref-protected">Protected</span> : null}
-        {ref.proposal ? (
-          <>
-            {ref.proposal.number > 0 ? (
-              <span class="pill">{ref.proposal.draft ? "Draft" : "Ready"}</span>
-            ) : null}
-            <span class="muted">owned by @{ref.proposal.owner}</span>
-          </>
-        ) : null}
-        <div class="muted">
+    <li class="list__row">
+      <span class="list__icon">
+        <Icon name={props.kind === "branch" ? "branch" : "tag"} size={19} />
+      </span>
+      <div class="list__main">
+        <div class="list__title">
+          <a href={`${base}/tree/${refPath(ref.name)}`}>{ref.name}</a>
+        </div>
+        <div class="list__meta">
+          {ref.isDefault ? <span class="pill">Default</span> : null}
+          {ref.protected ? <span class="pill pill--warn">Protected</span> : null}
+          {ref.proposal ? (
+            <>
+              {ref.proposal.number > 0 ? (
+                <span class={`pill ${ref.proposal.draft ? "pill--draft" : "pill--open"}`}>
+                  {ref.proposal.draft ? "Draft" : "Ready"}
+                </span>
+              ) : null}
+              <span>owned by @{ref.proposal.owner}</span>
+            </>
+          ) : null}
           <code>{ref.sha.slice(0, 7)}</code>
         </div>
       </div>
-      <div class="ref-actions">
+      <div class="list__end">
         {ref.proposal ? (
           ref.proposal.number > 0 ? (
             <a class="btn btn--sm" href={`${base}/pull/${ref.proposal.number}`}>
               Pull request #{ref.proposal.number}
             </a>
           ) : (
-            <span class="muted">no open pull request</span>
+            <span>no open pull request</span>
           )
         ) : null}
         {props.kind === "branch" && !ref.isDefault ? (
@@ -2637,43 +2880,53 @@ export function RefsPage(props: {
     </li>
   );
 
+  const card = (rows: Child) => (
+    <section class="card">
+      <ul class="list">{rows}</ul>
+    </section>
+  );
+
   return (
     <>
-      <div class="list-heading">
-        <h1>{props.kind === "branch" ? "Branches" : "Tags"}</h1>
-        {props.canWrite ? (
-          <a class="btn btn--primary" href={`${base}/${area}/new`}>
-            New {noun}
-          </a>
-        ) : null}
-      </div>
-      <p class="muted">
-        {props.kind === "branch"
-          ? `The default branch is ${defaultBranch}, and it cannot be deleted. Deleting ` +
-            "another branch removes the ref; the commits stay in the repository."
-          : "A tag is a fixed name for a commit. Deleting one leaves the commit — and any " +
-            "release pointing at it — untouched."}
-      </p>
+      <PageHeader
+        title={props.kind === "branch" ? "Branches" : "Tags"}
+        description={
+          props.kind === "branch"
+            ? `The default branch is ${defaultBranch}, and it cannot be deleted. Deleting ` +
+              "another branch removes the ref; the commits stay in the repository."
+            : "A tag is a fixed name for a commit. Deleting one leaves the commit — and any " +
+              "release pointing at it — untouched."
+        }
+        actions={
+          props.canWrite ? (
+            <a class="btn btn--primary" href={`${base}/${area}/new`}>
+              New {noun}
+            </a>
+          ) : null
+        }
+      />
       {proposalRefs.length > 0 ? (
         <>
-          <h2>Proposal branches</h2>
+          <h2 class="section-heading">Proposal branches</h2>
           <p class="muted">
             Branches under <code>pr/</code> come from contributors outside the write team.
             Each one belongs to one account and one pull request, and is an ordinary branch
             otherwise: fetch and check it out like any other.
           </p>
-          <ul class="simple-list">{proposalRefs.map(row)}</ul>
+          {card(proposalRefs.map(row))}
         </>
       ) : null}
       {otherRefs.length === 0 ? (
         proposalRefs.length > 0 ? null : <Empty>Nothing here yet.</Empty>
       ) : proposalRefs.length > 0 ? (
         <>
-          <h2>{props.kind === "branch" ? "Other branches" : "Tags"}</h2>
-          <ul class="simple-list">{otherRefs.map(row)}</ul>
+          <h2 class="section-heading">
+            {props.kind === "branch" ? "Other branches" : "Tags"}
+          </h2>
+          {card(otherRefs.map(row))}
         </>
       ) : (
-        <ul class="simple-list">{otherRefs.map(row)}</ul>
+        card(otherRefs.map(row))
       )}
     </>
   );
@@ -2832,66 +3085,74 @@ export function ComparePage(props: {
   if (!props.head) {
     return (
       <>
-        <div class="list-heading">
-          <h1>Comparing changes</h1>
-          <a class="btn" href={`${base}/branches`}>
-            All branches
-          </a>
-        </div>
-        <p class="muted">
-          Choose two branches to see what changed. <code>{props.base}</code> is the base.
-        </p>
-        <form class="board-filters" method="get" action={`${base}/compare`}>
-          <label>
-            Base branch
-            <select name="base">
-              {(props.branches ?? []).map((branch) => (
-                <option value={branch.name} selected={branch.name === props.base}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Compare branch
-            <select name="head">
-              <option value="">Choose a branch</option>
-              {(props.branches ?? [])
-                .filter((branch) => branch.name !== props.base)
-                .map((branch) => (
-                  <option value={branch.name}>{branch.name}</option>
-                ))}
-            </select>
-          </label>
-          <div class="board-filter-actions">
-            <button class="btn btn--primary" type="submit">
-              Compare
-            </button>
+        <PageHeader
+          title="Comparing changes"
+          description={`Choose two branches to see what changed. ${props.base} is the base.`}
+          actions={
+            <a class="btn" href={`${base}/branches`}>
+              All branches
+            </a>
+          }
+        />
+        <section class="card">
+          <div class="card__body">
+            <form class="form" method="get" action={`${base}/compare`}>
+              <div class="field-row">
+                <label class="field">
+                  <span class="field__label">Base branch</span>
+                  <select class="select" name="base">
+                    {(props.branches ?? []).map((branch) => (
+                      <option value={branch.name} selected={branch.name === props.base}>
+                        {branch.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field__label">Compare branch</span>
+                  <select class="select" name="head">
+                    <option value="">Choose a branch</option>
+                    {(props.branches ?? [])
+                      .filter((branch) => branch.name !== props.base)
+                      .map((branch) => (
+                        <option value={branch.name}>{branch.name}</option>
+                      ))}
+                  </select>
+                </label>
+              </div>
+              <div class="form__actions">
+                <button class="btn btn--primary" type="submit">
+                  Compare
+                </button>
+              </div>
+            </form>
           </div>
-        </form>
+        </section>
       </>
     );
   }
 
   return (
     <>
-      <div class="list-heading">
-        <h1>Comparing changes</h1>
-        <a class="btn" href={`${base}/branches`}>
-          All branches
-        </a>
-      </div>
+      <PageHeader
+        title="Comparing changes"
+        description={
+          same
+            ? "These refs point at the same commit, so there is nothing to compare."
+            : props.status === "behind"
+              ? `${props.head} is behind ${props.base}: there are no new commits to take.`
+              : props.status === "diverged"
+                ? `${props.head} has diverged from ${props.base}: showing what it adds on top of the shared commit.`
+                : `${props.head} is ${props.ahead} commit${props.ahead === 1 ? "" : "s"} ahead of ${props.base}.`
+        }
+        actions={
+          <a class="btn" href={`${base}/branches`}>
+            All branches
+          </a>
+        }
+      />
       <p class="compare-heads">
         <code>{props.base}</code> <span class="muted">...</span> <code>{props.head}</code>
-      </p>
-      <p class="muted">
-        {same
-          ? "These refs point at the same commit, so there is nothing to compare."
-          : props.status === "behind"
-            ? `${props.head} is behind ${props.base}: there are no new commits to take.`
-            : props.status === "diverged"
-              ? `${props.head} has diverged from ${props.base}: showing what it adds on top of the shared commit.`
-              : `${props.head} is ${props.ahead} commit${props.ahead === 1 ? "" : "s"} ahead of ${props.base}.`}
       </p>
 
       {same || props.ahead === 0 ? null : (
@@ -2927,39 +3188,71 @@ export function ComparePage(props: {
       )}
 
       {props.commits.length > 0 ? (
-        <>
-          <h2 class="facts__title">Commits</h2>
-          <ul class="commit-list">
+        <section class="card">
+          <div class="card__head">
+            <h2 class="card__title">Commits</h2>
+            <div class="cluster">
+              <span class="muted small">
+                {props.commits.length}{" "}
+                {props.commits.length === 1 ? "commit" : "commits"}
+              </span>
+            </div>
+          </div>
+          <ul class="list">
             {props.commits.map((commit) => (
-              <li>
-                <div>
-                  <a class="commit-title" href={`${base}/commit/${commit.sha}`}>
-                    {commit.commit.message.split("\n")[0]}
-                  </a>
-                  <span class="muted">
+              <li class="list__row">
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={`${base}/commit/${commit.sha}`}>
+                      {commit.commit.message.split("\n")[0]}
+                    </a>
+                  </div>
+                  <div class="list__meta">
                     {commit.commit.author.name} · {commit.commit.author.date.slice(0, 10)}
-                  </span>
+                  </div>
                 </div>
-                <code class="sha">{commit.sha.slice(0, 7)}</code>
+                <div class="list__end">
+                  <code class="sha">{commit.sha.slice(0, 7)}</code>
+                </div>
               </li>
             ))}
           </ul>
-        </>
+        </section>
       ) : null}
 
       {props.files.length > 0 ? (
-        <>
-          <h2>Files changed</h2>
-          <ul class="changed-files">
+        <section class="card">
+          <div class="card__head">
+            <h2 class="card__title">Files changed</h2>
+            <div class="cluster">
+              <span class="muted small">
+                {props.files.length} {props.files.length === 1 ? "file" : "files"}
+              </span>
+            </div>
+          </div>
+          <ul class="list">
             {props.files.map((file) => (
-              <li>
-                <span class={`status ${file.status}`}>{file.status}</span>
-                <code>{file.filename}</code>
-                <span class="muted" />
+              <li class="list__row">
+                <span
+                  class={`pill ${
+                    file.status === "added"
+                      ? "pill--open"
+                      : file.status === "removed"
+                        ? "pill--fail"
+                        : "pill--warn"
+                  }`}
+                >
+                  {file.status}
+                </span>
+                <div class="list__main">
+                  <div class="list__title">
+                    <code>{file.filename}</code>
+                  </div>
+                </div>
               </li>
             ))}
           </ul>
-        </>
+        </section>
       ) : null}
     </>
   );
@@ -3007,13 +3300,15 @@ export function NewRepoPage(props: { viewer: string }) {
 
 export function ErrorPage(props: { status: number; message: string }) {
   return (
-    <div class="error-page">
-      <h1>{props.status}</h1>
-      <p>{props.message}</p>
-      <a class="btn" href="/">
-        Back to repositories
-      </a>
-    </div>
+    <PageHeader
+      title={String(props.status)}
+      description={props.message}
+      actions={
+        <a class="btn" href="/">
+          Back to repositories
+        </a>
+      }
+    />
   );
 }
 
@@ -3071,13 +3366,17 @@ export interface IssueFilters {
  */
 function RepoBoard(props: { caption: string; head: Child; children: Child }) {
   return (
-    <div class="table-scroll">
-        <table class="table issue-board">
-          <caption class="visually-hidden">{props.caption}</caption>
-          <thead>{props.head}</thead>
-          <tbody>{props.children}</tbody>
-        </table>
-    </div>
+    <section class="card">
+      <div class="card__body card__body--tight">
+        <div class="table-scroll">
+          <table class="table">
+            <caption class="visually-hidden">{props.caption}</caption>
+            <thead>{props.head}</thead>
+            <tbody>{props.children}</tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -3593,73 +3892,79 @@ export function LabelsPage(props: {
       {props.canWrite ? (
         <details class="panel">
           <summary class="btn">New label</summary>
-          <form method="post" action={`${base}/labels`} class="stack">
-            <label>
-              Name
-              <input name="name" required placeholder="needs-triage" />
+          <form method="post" action={`${base}/labels`} class="form">
+            <label class="field">
+              <span class="field__label">Name</span>
+              <input class="input" name="name" required placeholder="needs-triage" />
             </label>
-            <label>
-              Colour
-              <input name="color" placeholder="d73a4a" pattern="#?[0-9a-fA-F]{6}" />
+            <label class="field">
+              <span class="field__label">Colour</span>
+              <input class="input mono" name="color" placeholder="d73a4a" pattern="#?[0-9a-fA-F]{6}" />
             </label>
-            <label>
-              Description
-              <input name="description" placeholder="What this label means" />
+            <label class="field">
+              <span class="field__label">Description</span>
+              <input class="input" name="description" placeholder="What this label means" />
             </label>
-            <button class="btn btn--primary" type="submit">
-              Create label
-            </button>
+            <div class="form__actions">
+              <button class="btn btn--primary" type="submit">
+                Create label
+              </button>
+            </div>
           </form>
         </details>
       ) : null}
       {props.labels.length === 0 ? (
         <Empty>No labels yet.</Empty>
       ) : (
-        <ul class="label-list">
-          {props.labels.map((label) => (
-            <li>
-              <div class="label-heading">
+        <section class="card">
+          <ul class="list">
+            {props.labels.map((label) => (
+              <li class="list__row">
                 <span class="lbl" style={`--label:#${label.color}`}>
                   {label.name}
                 </span>
-                {label.description ? (
-                  <span class="muted">{label.description}</span>
-                ) : null}
-              </div>
-              {props.canWrite ? (
-                <div class="label-actions">
-                  <details class="inline-panel">
-                    <summary class="btn">Edit</summary>
-                    <form method="post" action={`${base}/labels/update`} class="stack">
-                      <input type="hidden" name="original" value={label.name} />
-                      <label>
-                        Name
-                        <input name="name" value={label.name} required />
-                      </label>
-                      <label>
-                        Colour
-                        <input name="color" value={label.color} pattern="#?[0-9a-fA-F]{6}" />
-                      </label>
-                      <label>
-                        Description
-                        <input name="description" value={label.description ?? ""} />
-                      </label>
-                      <button class="btn btn--primary" type="submit">
-                        Save label
+                <div class="list__main">
+                  {label.description ? (
+                    <div class="list__meta">{label.description}</div>
+                  ) : null}
+                </div>
+                {props.canWrite ? (
+                  <div class="list__end">
+                    <details class="inline-panel">
+                      <summary class="btn btn--sm">Edit</summary>
+                      <form method="post" action={`${base}/labels/update`} class="form">
+                        <input type="hidden" name="original" value={label.name} />
+                        <label class="field">
+                          <span class="field__label">Name</span>
+                          <input class="input" name="name" value={label.name} required />
+                        </label>
+                        <label class="field">
+                          <span class="field__label">Colour</span>
+                          <input class="input mono" name="color" value={label.color} pattern="#?[0-9a-fA-F]{6}" />
+                        </label>
+                        <label class="field">
+                          <span class="field__label">Description</span>
+                          <input class="input" name="description" value={label.description ?? ""} />
+                        </label>
+                        <div class="form__actions">
+                          <button class="btn btn--primary" type="submit">
+                            Save label
+                          </button>
+                        </div>
+                      </form>
+                    </details>
+                    <form method="post" action={`${base}/labels/delete`}>
+                      <input type="hidden" name="name" value={label.name} />
+                      <button class="btn btn--sm btn--danger" type="submit">
+                        Delete
                       </button>
                     </form>
-                  </details>
-                  <form method="post" action={`${base}/labels/delete`}>
-                    <input type="hidden" name="name" value={label.name} />
-                    <button class="btn btn--sm btn--danger" type="submit">
-                      Delete
-                    </button>
-                  </form>
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );
@@ -3698,8 +4003,8 @@ export function MilestonesPage(props: {
         title="Milestones"
         description="A milestone groups issues towards a date or a release."
       />
-      <div class="list-heading">
-        <div class="state-tabs">
+      <div class="cluster filters-bar">
+        <div class="seg" role="group" aria-label="Filter by state">
           {tab("open", "Open")}
           {tab("closed", "Closed")}
         </div>
@@ -3707,73 +4012,93 @@ export function MilestonesPage(props: {
       {props.canWrite ? (
         <details class="panel">
           <summary class="btn">New milestone</summary>
-          <form method="post" action={`${base}/milestones`} class="stack">
-            <label>
-              Title
-              <input name="title" required placeholder="v1.0" />
+          <form method="post" action={`${base}/milestones`} class="form">
+            <label class="field">
+              <span class="field__label">Title</span>
+              <input class="input" name="title" required placeholder="v1.0" />
             </label>
-            <label>
-              Description
-              <textarea name="description" rows={3} placeholder="What ships in this one?" />
+            <label class="field">
+              <span class="field__label">Description</span>
+              <textarea class="input" name="description" rows={3} placeholder="What ships in this one?" />
             </label>
-            <label>
-              Due date
-              <input name="due_on" type="date" />
+            <label class="field">
+              <span class="field__label">Due date</span>
+              <input class="input" name="due_on" type="date" />
             </label>
-            <button class="btn btn--primary" type="submit">
-              Create milestone
-            </button>
+            <div class="form__actions">
+              <button class="btn btn--primary" type="submit">
+                Create milestone
+              </button>
+            </div>
           </form>
         </details>
       ) : null}
       {props.milestones.length === 0 ? (
         <Empty>No {props.state} milestones.</Empty>
       ) : (
-        <ul class="milestone-list">
-          {props.milestones.map((milestone) => {
-            const total = milestone.open_issues + milestone.closed_issues;
-            const percent = total === 0 ? 0 : Math.round((milestone.closed_issues / total) * 100);
-            return (
-              <li>
-                <div class="milestone-heading">
-                  <a class="milestone-title" href={`${base}/issues?milestone=${milestone.number}`}>
-                    {milestone.title}
-                  </a>
-                  <span class={milestone.state === "open" ? "pill public" : "pill private"}>
-                    {milestone.state}
-                  </span>
-                </div>
-                {milestone.description ? (
-                  <p class="milestone-description">{milestone.description}</p>
-                ) : null}
-                <div class="milestone-meta muted">
-                  {milestone.due_on ? (
-                    <>
-                      Due <RelativeTime value={milestone.due_on} />
-                    </>
-                  ) : (
-                    "No due date"
-                  )}{" "}
-                  · {percent}% complete · {milestone.open_issues} open, {milestone.closed_issues}{" "}
-                  closed
-                </div>
-                <div class="progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-                  <span style={`width: ${percent}%`} />
-                </div>
-                {props.canWrite ? (
-                  <form
-                    method="post"
-                    action={`${base}/milestones/${milestone.number}/${milestone.state === "open" ? "close" : "reopen"}`}
-                  >
-                    <button class="btn" type="submit">
-                      {milestone.state === "open" ? "Close milestone" : "Reopen milestone"}
-                    </button>
-                  </form>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+        <section class="card">
+          <ul class="list">
+            {props.milestones.map((milestone) => {
+              const total = milestone.open_issues + milestone.closed_issues;
+              const percent = total === 0 ? 0 : Math.round((milestone.closed_issues / total) * 100);
+              return (
+                <li class="list__row">
+                  <div class="list__main">
+                    <div class="list__title">
+                      <a href={`${base}/issues?milestone=${milestone.number}`}>
+                        {milestone.title}
+                      </a>
+                    </div>
+                    {milestone.description ? (
+                      <div class="list__meta">{milestone.description}</div>
+                    ) : null}
+                    <div class="list__meta">
+                      <span>
+                        {milestone.due_on ? (
+                          <>
+                            Due <RelativeTime value={milestone.due_on} />
+                          </>
+                        ) : (
+                          "No due date"
+                        )}
+                      </span>
+                      <span>{percent}% complete</span>
+                      <span>
+                        {milestone.open_issues} open, {milestone.closed_issues} closed
+                      </span>
+                    </div>
+                    <div
+                      class="progress"
+                      role="progressbar"
+                      aria-valuenow={percent}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                    >
+                      <span style={`width: ${percent}%`} />
+                    </div>
+                  </div>
+                  <div class="list__end">
+                    <span
+                      class={milestone.state === "open" ? "pill pill--open" : "pill pill--shut"}
+                    >
+                      {milestone.state}
+                    </span>
+                    {props.canWrite ? (
+                      <form
+                        method="post"
+                        action={`${base}/milestones/${milestone.number}/${milestone.state === "open" ? "close" : "reopen"}`}
+                      >
+                        <button class="btn" type="submit">
+                          {milestone.state === "open" ? "Close milestone" : "Reopen milestone"}
+                        </button>
+                      </form>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
     </>
   );
@@ -4420,8 +4745,8 @@ export function PullPage(props: {
           {props.proposal ? (
             <section>
               <h2 class="facts__title">Proposal</h2>
-              <ul class="plain reviewer-list">
-                <li>
+              <ul class="stack stack--tight">
+                <li class="cluster">
                   <Avatar login={props.proposal.owner} />
                   <a href={`/users/${props.proposal.owner}`}>@{props.proposal.owner}</a>
                   <span class="muted">owns {props.pull.head.ref}</span>
@@ -4455,16 +4780,16 @@ export function PullPage(props: {
           {(props.reviewers ?? []).length === 0 && (props.reviewerTeams ?? []).length === 0 ? (
             <p class="muted">No reviews requested yet.</p>
           ) : (
-            <ul class="plain reviewer-list">
+            <ul class="stack stack--tight">
               {(props.reviewers ?? []).map((reviewer) => (
-                <li>
+                <li class="cluster">
                   <Avatar login={reviewer.login} />
                   <a href={`/users/${reviewer.login}`}>{reviewer.login}</a>
                   <span class="muted">awaiting review</span>
                 </li>
               ))}
               {(props.reviewerTeams ?? []).map((team) => (
-                <li>
+                <li class="cluster">
                   <a href={team.html_url}>{team.name}</a>
                   <span class="muted">team awaiting review</span>
                 </li>
@@ -4501,9 +4826,9 @@ export function PullPage(props: {
           {checkRows.length > 0 ? (
             <>
               <h2 class="facts__title">Checks</h2>
-              <ul class="check-list">
+              <div class="checks">
                 {checkRows.map((row) => (
-                  <li class={`check ${row.state}`}>
+                  <div class={`check ${row.state}`}>
                     <span class="visually-hidden">{row.state}: </span>
                     <span aria-hidden="true">
                       {row.state === "success"
@@ -4515,16 +4840,16 @@ export function PullPage(props: {
                             : "✕"}
                     </span>
                     {row.href ? (
-                      <a href={row.href} rel="noopener noreferrer">
+                      <a class="check__name" href={row.href} rel="noopener noreferrer">
                         {row.name}
                       </a>
                     ) : (
-                      <span>{row.name}</span>
+                      <span class="check__name">{row.name}</span>
                     )}
-                    <span class="muted">{row.detail}</span>
-                  </li>
+                    <span class="check__end">{row.detail}</span>
+                  </div>
                 ))}
-              </ul>
+              </div>
             </>
           ) : null}
 
@@ -4604,18 +4929,17 @@ export function PullFilesPage(props: {
 
   return (
     <>
-      <div class="list-heading">
-        <h1>
-          Changed files <span class="muted">#{props.pull.number}</span>
-        </h1>
-        <a class="btn" href={`${base}/pull/${props.pull.number}`}>
-          Back to pull request
-        </a>
-      </div>
-      <p class="muted">
-        {props.pull.title} · {props.files.length}{" "}
-        {props.files.length === 1 ? "file" : "files"} changed · +{additions} −{deletions}
-      </p>
+      <PageHeader
+        title={`Changed files #${props.pull.number}`}
+        description={`${props.pull.title} · ${props.files.length} ${
+          props.files.length === 1 ? "file" : "files"
+        } changed · +${additions} −${deletions}`}
+        actions={
+          <a class="btn" href={`${base}/pull/${props.pull.number}`}>
+            Back to pull request
+          </a>
+        }
+      />
 
       {props.refused ? (
         <Empty>
@@ -4664,32 +4988,48 @@ export function MergeQueuePage(props: {
   const base = `/${props.repo.full_name}`;
   return (
     <>
-      <div class="list-heading">
-        <h1>Merge queue</h1>
-        <a class="btn" href={`${base}/pulls`}>Pull requests</a>
-      </div>
+      <PageHeader
+        title="Merge queue"
+        actions={
+          <a class="btn" href={`${base}/pulls`}>
+            Pull requests
+          </a>
+        }
+      />
       {props.entries.length === 0 ? (
         <Empty>Nothing is queued.</Empty>
       ) : (
-        <ul class="simple-list">
-          {props.entries.map((entry) => (
-            <li>
-              <div>
-                <a href={`${base}/pull/${entry.pull_number}`}>#{entry.pull_number}</a>{" "}
-                <span class={`state-pill ${entry.state === "failed" ? "closed" : "open"}`}>
-                  {entry.state}
+        <section class="card">
+          <ul class="list">
+            {props.entries.map((entry) => (
+              <li class="list__row">
+                <span
+                  class={`state ${entry.state === "failed" ? "state--fail" : "state--open"} state__icon`}
+                  aria-hidden="true"
+                >
+                  <Icon name={entry.state === "failed" ? "x" : "clock"} size={20} />
                 </span>
-                <div class="muted">
-                  <RelativeTime value={entry.enqueued_at} />
-                  {entry.error ? ` · ${entry.error}` : ""}
-                  {entry.merge_commit_sha
-                    ? ` · merged as ${entry.merge_commit_sha.slice(0, 7)}`
-                    : ""}
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={`${base}/pull/${entry.pull_number}`}>#{entry.pull_number}</a>
+                  </div>
+                  <div class="list__meta">
+                    <span
+                      class={`pill ${entry.state === "failed" ? "pill--fail" : "pill--open"}`}
+                    >
+                      {entry.state}
+                    </span>
+                    <RelativeTime value={entry.enqueued_at} />
+                    {entry.error ? <span>{entry.error}</span> : null}
+                    {entry.merge_commit_sha ? (
+                      <span>merged as {entry.merge_commit_sha.slice(0, 7)}</span>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );
@@ -5279,43 +5619,53 @@ export function HookDeliveriesPage(props: {
 }) {
   return (
     <>
-      <p class="muted">
-        <a href={`/${props.repo.full_name}/settings`}>← Repository settings</a>
-      </p>
-      <h1>Webhook deliveries</h1>
-      <p>
-        <code>{props.hook.config.url}</code>
-      </p>
+      <PageHeader
+        title="Webhook deliveries"
+        description={props.hook.config.url}
+        actions={
+          <a class="btn" href={`/${props.repo.full_name}/settings`}>
+            Repository settings
+          </a>
+        }
+      />
       {props.deliveries.length === 0 ? (
         <Empty>No deliveries yet.</Empty>
       ) : (
-        <ul class="simple-list">
-          {props.deliveries.map((delivery) => (
-            <li>
-              <div>
-                <strong class={delivery.status === "OK" ? "" : "danger"}>
+        <section class="card">
+          <ul class="list">
+            {props.deliveries.map((delivery) => (
+              <li class="list__row">
+                <span
+                  class={`pill ${delivery.status === "OK" ? "pill--open" : "pill--fail"}`}
+                >
                   {delivery.status === "OK"
                     ? `${delivery.status_code} OK`
                     : `${delivery.status_code || "no response"} failed`}
-                </strong>{" "}
-                <span>
-                  {delivery.event}
-                  {delivery.action ? ` · ${delivery.action}` : ""}
                 </span>
-                <div class="muted">
-                  <RelativeTime value={delivery.created_at} />
-                  {delivery.error ? ` · ${delivery.error}` : ""}
+                <div class="list__main">
+                  <div class="list__title">
+                    {delivery.event}
+                    {delivery.action ? ` · ${delivery.action}` : ""}
+                  </div>
+                  <div class="list__meta">
+                    <RelativeTime value={delivery.created_at} />
+                    {delivery.error ? <span>{delivery.error}</span> : null}
+                  </div>
                 </div>
-              </div>
-              <form
-                method="post"
-                action={`/${props.repo.full_name}/settings/hooks/${props.hook.id}/deliveries/${delivery.guid}/redeliver`}
-              >
-                <button class="btn" type="submit">Redeliver</button>
-              </form>
-            </li>
-          ))}
-        </ul>
+                <div class="list__end">
+                  <form
+                    method="post"
+                    action={`/${props.repo.full_name}/settings/hooks/${props.hook.id}/deliveries/${delivery.guid}/redeliver`}
+                  >
+                    <button class="btn btn--sm" type="submit">
+                      Redeliver
+                    </button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );
@@ -5399,7 +5749,7 @@ export function ExplorePage(props: {
   viewer: string | null;
 }) {
   return (
-    <div>
+    <>
       <PageHeader
         title="Explore"
         description="Every public repository here, most recently pushed first."
@@ -5407,23 +5757,34 @@ export function ExplorePage(props: {
       {props.repos.length === 0 ? (
         <Empty>No public repositories yet.</Empty>
       ) : (
-        <ul class="repo-list">
-          {props.repos.map((repo) => (
-            <li>
-              <div>
-                <a class="repo-name" href={`/${repo.full_name}`}>{repo.full_name}</a>
-                {repo.private ? <span class="pill private">Private</span> : null}
-                {repo.archived ? <span class="pill archived">Archived</span> : null}
-                {repo.description ? <p class="repo-description">{repo.description}</p> : null}
-                <div class="muted">
-                  Updated <RelativeTime value={repo.pushed_at ?? repo.updated_at ?? ""} />
+        <section class="card">
+          <ul class="list">
+            {props.repos.map((repo) => (
+              <li class="list__row">
+                <span class="list__icon">
+                  <Icon name="book" size={19} />
+                </span>
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={`/${repo.full_name}`}>{repo.full_name}</a>
+                  </div>
+                  {repo.description ? (
+                    <div class="list__meta">{repo.description}</div>
+                  ) : null}
+                  <div class="list__meta">
+                    Updated <RelativeTime value={repo.pushed_at ?? repo.updated_at ?? ""} />
+                  </div>
                 </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+                <div class="list__end">
+                  {repo.private ? <span class="pill pill--draft">Private</span> : null}
+                  {repo.archived ? <span class="pill pill--plain">Archived</span> : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-    </div>
+    </>
   );
 }
 
@@ -5594,27 +5955,42 @@ export function ReleasesPage(props: {
         <Empty>No releases yet.</Empty>
       ) : (
         props.releases.map((release) => (
-          <article class="release">
-            <header>
-              <a href={`/${props.repo.full_name}/releases/tag/${encodeURIComponent(release.tag_name)}`}>
-                <h2>{release.name || release.tag_name}</h2>
-              </a>
-              <span class="pill">{release.tag_name}</span>
-              {release.prerelease ? <span class="pill">Pre-release</span> : null}
-              {release.draft ? <span class="pill">Draft</span> : null}
-            </header>
-            <Markdown source={release.body} />
+          <section class="card">
+            <div class="card__head">
+              <div class="cluster">
+                <h2 class="card__title">
+                  <a
+                    href={`/${props.repo.full_name}/releases/tag/${encodeURIComponent(release.tag_name)}`}
+                  >
+                    {release.name || release.tag_name}
+                  </a>
+                </h2>
+                <span class="pill">{release.tag_name}</span>
+                {release.prerelease ? <span class="pill pill--warn">Pre-release</span> : null}
+                {release.draft ? <span class="pill pill--draft">Draft</span> : null}
+              </div>
+            </div>
+            <div class="card__body">
+              <Markdown source={release.body} />
+            </div>
             {release.assets.length > 0 ? (
-              <ul class="plain">
+              <ul class="list">
                 {release.assets.map((asset) => (
-                  <li>
-                    <a href={asset.browser_download_url}>{asset.name}</a>{" "}
-                    <span class="muted">{asset.size} bytes</span>
+                  <li class="list__row">
+                    <span class="list__icon">
+                      <Icon name="file" size={19} />
+                    </span>
+                    <div class="list__main">
+                      <div class="list__title">
+                        <a href={asset.browser_download_url}>{asset.name}</a>
+                      </div>
+                      <div class="list__meta">{asset.size} bytes</div>
+                    </div>
                   </li>
                 ))}
               </ul>
             ) : null}
-          </article>
+          </section>
         ))
       )}
     </>
@@ -6043,7 +6419,7 @@ export function AdminPage(props: {
           <p class="muted">No collection has written a record yet.</p>
         ) : (
           <div class="table-scroll">
-            <table class="issue-board admin-table">
+            <table class="table">
               <caption class="visually-hidden">
                 Record collections in the data directory, largest first
               </caption>
@@ -6146,7 +6522,7 @@ export function AdminPage(props: {
           </p>
         ) : (
           <div class="table-scroll">
-            <table class="issue-board admin-table">
+            <table class="table">
               <caption class="visually-hidden">
                 {plural(props.users.total_count, "user", "users")}, with the groups and teams
                 that grant them access
@@ -6197,7 +6573,7 @@ export function AdminPage(props: {
           <p class="muted">No group has been created yet.</p>
         ) : (
           <div class="table-scroll">
-            <table class="issue-board admin-table">
+            <table class="table">
               <caption class="visually-hidden">
                 Groups, where their membership comes from, and what each one holds
               </caption>
@@ -6241,7 +6617,7 @@ export function AdminPage(props: {
           <p class="muted">No repository exists yet.</p>
         ) : (
           <div class="table-scroll">
-            <table class="issue-board admin-table">
+            <table class="table">
               <caption class="visually-hidden">
                 Repositories, their visibility, and whether Git and the store both hold them
               </caption>
@@ -6307,22 +6683,32 @@ export function AdminPage(props: {
         ) : props.revocations.length === 0 ? (
           <p class="muted">No token is revoked.</p>
         ) : (
-          <ul class="simple-list">
+          <ul class="list">
             {props.revocations.map((revocation) => (
-              <li>
-                <div>
-                  <code>{revocation.jti}</code>
-                  <div class="muted">
-                    {revocation.sub || "unknown subject"} · revoked{" "}
-                    <RelativeTime value={stampValue(revocation.revoked_at)} /> · expires{" "}
-                    <RelativeTime value={stampValue(revocation.exp)} />
-                    {revocation.reason ? ` · ${revocation.reason}` : ""}
+              <li class="list__row">
+                <div class="list__main">
+                  <div class="list__title">
+                    <code>{revocation.jti}</code>
+                  </div>
+                  <div class="list__meta">
+                    <span>{revocation.sub || "unknown subject"}</span>
+                    <span>
+                      revoked <RelativeTime value={stampValue(revocation.revoked_at)} />
+                    </span>
+                    <span>
+                      expires <RelativeTime value={stampValue(revocation.exp)} />
+                    </span>
+                    {revocation.reason ? <span>{revocation.reason}</span> : null}
                   </div>
                 </div>
-                <form method="post" action="/admin/revocations/delete">
-                  <input type="hidden" name="jti" value={revocation.jti} />
-                  <button class="btn" type="submit">Un-revoke</button>
-                </form>
+                <div class="list__end">
+                  <form method="post" action="/admin/revocations/delete">
+                    <input type="hidden" name="jti" value={revocation.jti} />
+                    <button class="btn btn--sm" type="submit">
+                      Un-revoke
+                    </button>
+                  </form>
+                </div>
               </li>
             ))}
           </ul>
@@ -6399,7 +6785,7 @@ export function AuditLogPage(props: {
   const lastPage = Math.max(1, Math.ceil(props.total / Math.max(props.perPage, 1)));
 
   return (
-    <div class="settings wide">
+    <>
       <PageHeader
         title={props.title}
         description={props.description}
@@ -6411,35 +6797,45 @@ export function AuditLogPage(props: {
       />
       {props.note ? <p class="muted">{props.note}</p> : null}
 
-      <form class="board-filters" method="get" action={props.actionPath}>
-        <label>
-          Actor
-          <input name="actor" value={props.filters.actor ?? ""} placeholder="anyone" />
-        </label>
-        <label>
-          Action
-          <select name="action">
-            <option value="">any action</option>
-            {props.actions.map((action) => (
-              <option value={action} selected={props.filters.action === action}>
-                {action}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Since
-          <input name="since" type="date" value={props.filters.since ?? ""} />
-        </label>
-        <label>
-          Until
-          <input name="until" type="date" value={props.filters.until ?? ""} />
-        </label>
-        <div class="board-filter-actions">
-          <button class="btn btn--primary" type="submit">Filter</button>
-          <a class="btn" href={props.actionPath}>Clear</a>
+      <section class="card">
+        <div class="card__body">
+          <form class="form" method="get" action={props.actionPath}>
+            <div class="field-row">
+              <label class="field">
+                <span class="field__label">Actor</span>
+                <input class="input" name="actor" value={props.filters.actor ?? ""} placeholder="anyone" />
+              </label>
+              <label class="field">
+                <span class="field__label">Action</span>
+                <select class="select" name="action">
+                  <option value="">any action</option>
+                  {props.actions.map((action) => (
+                    <option value={action} selected={props.filters.action === action}>
+                      {action}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label class="field">
+                <span class="field__label">Since</span>
+                <input class="input" name="since" type="date" value={props.filters.since ?? ""} />
+              </label>
+              <label class="field">
+                <span class="field__label">Until</span>
+                <input class="input" name="until" type="date" value={props.filters.until ?? ""} />
+              </label>
+            </div>
+            <div class="form__actions">
+              <button class="btn btn--primary" type="submit">
+                Filter
+              </button>
+              <a class="btn" href={props.actionPath}>
+                Clear
+              </a>
+            </div>
+          </form>
         </div>
-      </form>
+      </section>
 
       {props.entries.length === 0 ? (
         <Empty>
@@ -6450,60 +6846,64 @@ export function AuditLogPage(props: {
           </p>
         </Empty>
       ) : (
-        <div class="table-scroll">
-          <table class="issue-board audit-board">
-            <caption class="muted" style="text-align:left">
-              {props.total} {props.total === 1 ? "record" : "records"}, newest first
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col" class="col-when">When</th>
-                <th scope="col" class="col-actor">Actor</th>
-                <th scope="col">Action</th>
-                <th scope="col" class="col-scope">Scope</th>
-                <th scope="col" class="col-address">From</th>
-              </tr>
-            </thead>
-            <tbody>
-              {props.entries.map((entry) => (
-                <tr>
-                  <td class="col-when">
-                    <time datetime={new Date(entry.at * 1000).toISOString()}>
-                      {new Date(entry.at * 1000).toISOString().replace("T", " ").slice(0, 16)}
-                    </time>
-                  </td>
-                  <td class="col-actor">
-                    {entry.actor.login ? (
-                      <a href={`/users/${entry.actor.login}`}>{entry.actor.login}</a>
-                    ) : (
-                      <span class="muted">system</span>
-                    )}
-                  </td>
-                  <td>
-                    <code>{entry.action}</code>
-                    {entry.target ? (
-                      <div class="audit-target muted">{entry.target}</div>
-                    ) : null}
-                    {entry.detail ? (
-                      <div class="audit-detail muted">
-                        {Object.entries(entry.detail)
-                          .slice(0, 4)
-                          .map(([key, value]) => `${key}=${String(value)}`)
-                          .join(" · ")}
-        </div>
-                  ) : null}
-                </td>
-                <td class="col-scope">
-                  {entry.scope ? <code>{entry.scope}</code> : <span class="muted">—</span>}
-                </td>
-                <td class="col-address">
-                  {entry.ip ? <code>{entry.ip}</code> : <span class="muted">—</span>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
+        <section class="card">
+          <div class="card__body card__body--tight">
+            <div class="table-scroll">
+              <table class="table">
+                <caption class="muted" style="text-align:left">
+                  {props.total} {props.total === 1 ? "record" : "records"}, newest first
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-when">When</th>
+                    <th scope="col" class="col-actor">Actor</th>
+                    <th scope="col">Action</th>
+                    <th scope="col" class="col-scope">Scope</th>
+                    <th scope="col" class="col-address">From</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {props.entries.map((entry) => (
+                    <tr>
+                      <td class="col-when">
+                        <time datetime={new Date(entry.at * 1000).toISOString()}>
+                          {new Date(entry.at * 1000).toISOString().replace("T", " ").slice(0, 16)}
+                        </time>
+                      </td>
+                      <td class="col-actor">
+                        {entry.actor.login ? (
+                          <a href={`/users/${entry.actor.login}`}>{entry.actor.login}</a>
+                        ) : (
+                          <span class="muted">system</span>
+                        )}
+                      </td>
+                      <td>
+                        <code>{entry.action}</code>
+                        {entry.target ? (
+                          <div class="audit-target muted">{entry.target}</div>
+                        ) : null}
+                        {entry.detail ? (
+                          <div class="audit-detail muted">
+                            {Object.entries(entry.detail)
+                              .slice(0, 4)
+                              .map(([key, value]) => `${key}=${String(value)}`)
+                              .join(" · ")}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td class="col-scope">
+                        {entry.scope ? <code>{entry.scope}</code> : <span class="muted">—</span>}
+                      </td>
+                      <td class="col-address">
+                        {entry.ip ? <code>{entry.ip}</code> : <span class="muted">—</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
       )}
 
       {lastPage > 1 ? (
@@ -6523,7 +6923,7 @@ export function AuditLogPage(props: {
           ) : null}
         </nav>
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -6649,7 +7049,7 @@ export function GroupIssuesPage(props: {
   };
 
   return (
-    <div class="settings wide">
+    <>
       <PageHeader
         title={`${props.group.name || props.group.login} issues`}
         description={`Everything ${props.state === "open" ? "open" : props.state} across ${props.repos.length} ${props.repos.length === 1 ? "repository" : "repositories"}.`}
@@ -6660,52 +7060,58 @@ export function GroupIssuesPage(props: {
         }
       />
 
-      <form class="board-filters" method="get" action={`${base}/issues`}>
-        <input type="hidden" name="state" value={props.state} />
-        <label>
-          Repository
-          <select name="repo">
-            <option value="">any repository</option>
-            {props.repos.map((repo) => (
-              <option value={repo} selected={props.filters.repo === repo}>
-                {repo}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Assignee
-          <input name="assignee" value={props.filters.assignee ?? ""} placeholder="anyone" />
-        </label>
-        <label>
-          Label
-          <input name="label" value={props.filters.label ?? ""} placeholder="any label" />
-        </label>
-        <div class="board-filter-actions">
-          <button class="btn" type="submit">
-            Apply
-          </button>
-          <a class="btn" href={`${base}/issues`}>
-            Clear
+      <section class="card">
+        <div class="card__body">
+          <form class="form" method="get" action={`${base}/issues`}>
+            <input type="hidden" name="state" value={props.state} />
+            <div class="field-row">
+              <label class="field">
+                <span class="field__label">Repository</span>
+                <select class="select" name="repo">
+                  <option value="">any repository</option>
+                  {props.repos.map((repo) => (
+                    <option value={repo} selected={props.filters.repo === repo}>
+                      {repo}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label class="field">
+                <span class="field__label">Assignee</span>
+                <input class="input" name="assignee" value={props.filters.assignee ?? ""} placeholder="anyone" />
+              </label>
+              <label class="field">
+                <span class="field__label">Label</span>
+                <input class="input" name="label" value={props.filters.label ?? ""} placeholder="any label" />
+              </label>
+            </div>
+            <div class="form__actions">
+              <button class="btn" type="submit">
+                Apply
+              </button>
+              <a class="btn" href={`${base}/issues`}>
+                Clear
+              </a>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <div class="cluster filters-bar">
+        <div class="seg" role="group" aria-label="Filter by state">
+          <a
+            href={stateHref("open")}
+            aria-current={props.state === "open" ? "true" : undefined}
+          >
+            Open
+          </a>
+          <a
+            href={stateHref("closed")}
+            aria-current={props.state === "closed" ? "true" : undefined}
+          >
+            Closed
           </a>
         </div>
-      </form>
-
-      <div class="state-tabs">
-        <a
-          class={props.state === "open" ? "state-tab active" : "state-tab"}
-          href={stateHref("open")}
-          aria-current={props.state === "open" ? "page" : undefined}
-        >
-          Open
-        </a>
-        <a
-          class={props.state === "closed" ? "state-tab active" : "state-tab"}
-          href={stateHref("closed")}
-          aria-current={props.state === "closed" ? "page" : undefined}
-        >
-          Closed
-        </a>
       </div>
 
       {props.issues.length === 0 ? (
@@ -6718,70 +7124,80 @@ export function GroupIssuesPage(props: {
           </p>
         </Empty>
       ) : (
-        <div class="table-scroll">
-          <table class="issue-board group-board">
-            <caption class="visually-hidden">
-              {props.state} issues across {props.group.name || props.group.login}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">
-                  <span class="visually-hidden">State</span>
-                </th>
-                <th scope="col">Issue</th>
-                <th scope="col" class="col-repo">Repository</th>
-                <th scope="col" class="col-assignee">Assignee</th>
-                <th scope="col" class="col-comments">Comments</th>
-                <th scope="col" class="col-updated">Updated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {props.issues.map((issue) => (
-                <tr>
-                  <td class="col-state">
-                    <span class={`issue-state ${issue.state}`}>
-                      <span aria-hidden="true">{issue.state === "open" ? "◉" : "✓"}</span>
-                      <span class="visually-hidden">{issue.state}</span>
-                    </span>
-                  </td>
-                  <td class="col-issue">
-                    <a class="issue-title" href={`/${issue.repo}/issues/${issue.number}`}>
-                      {issue.title}
-                    </a>
-                    <span class="issue-number muted">#{issue.number}</span>
-                    <div class="issue-labels">
-                      {issue.labels.map((label) => (
-                        <span class="lbl" style={`--label:#${label.color}`}>
-                          {label.name}
+        <section class="card">
+          <div class="card__body card__body--tight">
+            <div class="table-scroll">
+              <table class="table">
+                <caption class="visually-hidden">
+                  {props.state} issues across {props.group.name || props.group.login}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">
+                      <span class="visually-hidden">State</span>
+                    </th>
+                    <th scope="col">Issue</th>
+                    <th scope="col" class="col-repo">Repository</th>
+                    <th scope="col" class="col-assignee">Assignee</th>
+                    <th scope="col" class="col-comments">Comments</th>
+                    <th scope="col" class="col-updated">Updated</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {props.issues.map((issue) => (
+                    <tr>
+                      <td class="col-state">
+                        <span
+                          class={`state ${issue.state === "open" ? "state--open" : "state--shut"}`}
+                        >
+                          <span aria-hidden="true">
+                            <Icon name={issue.state === "open" ? "open" : "shut"} size={18} />
+                          </span>
+                          <span class="visually-hidden">{issue.state}</span>
                         </span>
-                      ))}
-        </div>
-                  <div class="board-mobile-meta muted">
-                    {issue.repo} · {issue.user?.login ?? "unknown"} ·{" "}
-                    {issue.comments} comments
-                  </div>
-                </td>
-                <td class="col-repo">
-                  <a href={`/${issue.repo}`}>{issue.repo.replace(`${props.group.login}/`, "")}</a>
-                </td>
-                <td class="col-assignee">
-                  {issue.assignees.length === 0 ? (
-                    <span class="muted">—</span>
-                  ) : (
-                    issue.assignees.map((assignee) => assignee.login).join(", ")
-                  )}
-                </td>
-                <td class="col-comments">{issue.comments}</td>
-                <td class="col-updated">
-                  <RelativeTime value={issue.updated_at} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
+                      </td>
+                      <td class="col-issue">
+                        <a class="issue-title" href={`/${issue.repo}/issues/${issue.number}`}>
+                          {issue.title}
+                        </a>
+                        <span class="issue-number muted">#{issue.number}</span>
+                        <div class="issue-labels">
+                          {issue.labels.map((label) => (
+                            <span class="lbl" style={`--label:#${label.color}`}>
+                              {label.name}
+                            </span>
+                          ))}
+                        </div>
+                        <div class="board-mobile-meta muted">
+                          {issue.repo} · {issue.user?.login ?? "unknown"} ·{" "}
+                          {issue.comments} comments
+                        </div>
+                      </td>
+                      <td class="col-repo">
+                        <a href={`/${issue.repo}`}>
+                          {issue.repo.replace(`${props.group.login}/`, "")}
+                        </a>
+                      </td>
+                      <td class="col-assignee">
+                        {issue.assignees.length === 0 ? (
+                          <span class="muted">—</span>
+                        ) : (
+                          issue.assignees.map((assignee) => assignee.login).join(", ")
+                        )}
+                      </td>
+                      <td class="col-comments">{issue.comments}</td>
+                      <td class="col-updated">
+                        <RelativeTime value={issue.updated_at} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
       )}
-    </div>
+    </>
   );
 }
 
@@ -7023,50 +7439,79 @@ export function RunsPage(props: {
           </p>
         </Empty>
       ) : (
-        <div class="table-scroll">
-          <table class="issue-board runs-board">
-            <caption class="visually-hidden">Runs, newest first</caption>
-            <thead>
-              <tr>
-                <th scope="col"><span class="visually-hidden">Status</span></th>
-                <th scope="col">Run</th>
-                <th scope="col" class="col-repo">Commit</th>
-                <th scope="col" class="col-assignee">Event</th>
-                <th scope="col" class="col-updated">Started</th>
-              </tr>
-            </thead>
-            <tbody>
-              {props.runs.map((run) => (
-                <tr>
-                  <td class="col-state">
-                    <span class={`issue-state ${run.status === "success" ? "closed" : "open"}`}>
-                      <span aria-hidden="true">
-                        {run.status === "success" ? "✓" : run.status === "failure" ? "✕" : "◉"}
-                      </span>
-                      <span class="visually-hidden">{run.status}</span>
-                    </span>
-                  </td>
-                  <td>
-                    <a class="issue-title" href={`${base}/runs/${run.number}`}>
-                      #{run.number}
-                    </a>
-                    <div class="muted">
-                      {run.job_count} {run.job_count === 1 ? "job" : "jobs"} ·{" "}
-                      <Duration from={run.started_at} to={run.completed_at} />
-        </div>
-                </td>
-                <td class="col-repo">
-                  <code>{run.sha.slice(0, 7)}</code> {run.ref.replace("refs/heads/", "")}
-                </td>
-                <td class="col-assignee">{run.event}</td>
-                <td class="col-updated">
-                  <RelativeTime value={run.started_at ?? run.created_at} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
+        <section class="card">
+          <div class="card__body card__body--tight">
+            <div class="table-scroll">
+              <table class="table">
+                <caption class="visually-hidden">Runs, newest first</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">
+                      <span class="visually-hidden">Status</span>
+                    </th>
+                    <th scope="col">Run</th>
+                    <th scope="col" class="col-repo">
+                      Commit
+                    </th>
+                    <th scope="col" class="col-assignee">
+                      Event
+                    </th>
+                    <th scope="col" class="col-updated">
+                      Started
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {props.runs.map((run) => (
+                    <tr>
+                      <td class="col-state">
+                        <span
+                          class={`state ${
+                            run.status === "success"
+                              ? "state--open"
+                              : run.status === "failure"
+                                ? "state--fail"
+                                : "state--shut"
+                          }`}
+                          aria-hidden="true"
+                        >
+                          <Icon
+                            name={
+                              run.status === "success"
+                                ? "check"
+                                : run.status === "failure"
+                                  ? "x"
+                                  : "clock"
+                            }
+                            size={18}
+                          />
+                        </span>
+                        <span class="visually-hidden">{run.status}</span>
+                      </td>
+                      <td>
+                        <a class="issue-title" href={`${base}/runs/${run.number}`}>
+                          #{run.number}
+                        </a>
+                        <div class="muted">
+                          {run.job_count} {run.job_count === 1 ? "job" : "jobs"} ·{" "}
+                          <Duration from={run.started_at} to={run.completed_at} />
+                        </div>
+                      </td>
+                      <td class="col-repo">
+                        <code>{run.sha.slice(0, 7)}</code>{" "}
+                        {run.ref.replace("refs/heads/", "")}
+                      </td>
+                      <td class="col-assignee">{run.event}</td>
+                      <td class="col-updated">
+                        <RelativeTime value={run.started_at ?? run.created_at} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
       )}
     </>
   );
@@ -7114,89 +7559,135 @@ export function RunPage(props: {
         }
       />
 
-      <h2>Jobs</h2>
-      {props.run.jobs && props.run.jobs.length > 0 ? (
-        <ul class="job-list">
-          {props.run.jobs.map((job) => {
-            const outcome = job.conclusion ?? job.status;
-            return (
-              <li class="job">
-                <div class="job-head">
-                  <span class={`job-status ${outcome}`} aria-hidden="true">
-                    {outcome === "success" ? "✓" : outcome === "failure" ? "✕" : "◉"}
+      <section class="card">
+        <div class="card__head">
+          <h2 class="card__title">Jobs</h2>
+          <div class="cluster">
+            <span class="muted small">
+              {(props.run.jobs ?? []).length}{" "}
+              {(props.run.jobs ?? []).length === 1 ? "job" : "jobs"}
+            </span>
+          </div>
+        </div>
+        {props.run.jobs && props.run.jobs.length > 0 ? (
+          <ul class="list">
+            {props.run.jobs.map((job) => {
+              const outcome = job.conclusion ?? job.status;
+              return (
+                <li class="list__row">
+                  <span
+                    class={`state ${
+                      outcome === "success"
+                        ? "state--open"
+                        : outcome === "failure"
+                          ? "state--fail"
+                          : "state--shut"
+                    } state__icon`}
+                    aria-hidden="true"
+                  >
+                    <Icon
+                      name={outcome === "success" ? "check" : outcome === "failure" ? "x" : "clock"}
+                      size={20}
+                    />
                   </span>
-                  <strong>{job.name}</strong>
-                  <span class="visually-hidden">{outcome}</span>
-                  <span class="job-duration">
-                    <Duration from={job.started_at} to={job.completed_at} />
-                  </span>
+                  <div class="list__main">
+                    <div class="list__title">
+                      {job.name}
+                      <span class="visually-hidden">{outcome}</span>
+                    </div>
+                    <div class="list__meta">
+                      <span>{outcome}</span>
+                      <Duration from={job.started_at} to={job.completed_at} />
+                      {job.image ? <code>{job.image}</code> : null}
+                      {job.runner ? <span>runner {job.runner}</span> : null}
+                      {job.attempts > 1 ? <span>attempt {job.attempts}</span> : null}
+                    </div>
+                    {job.error ? <p class="notice">{job.error}</p> : null}
+                    {job.steps && job.steps.length > 0 ? (
+                      <ol class="run-steps">
+                        {job.steps.map((step) => (
+                          <li>
+                            {step.name ? <span class="step-name">{step.name}</span> : null}
+                            <code>{step.run}</code>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <div class="card__body">
+            <p class="muted">No jobs recorded.</p>
+          </div>
+        )}
+      </section>
+
+      <section class="card">
+        <div class="card__head">
+          <h2 class="card__title">Artifacts</h2>
+        </div>
+        {props.artifacts && props.artifacts.length > 0 ? (
+          <ul class="list">
+            {props.artifacts.map((artifact) => (
+              <li class="list__row">
+                <span class="list__icon">
+                  <Icon name="file" size={19} />
+                </span>
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href={artifact.href}>{artifact.name}</a>
+                  </div>
+                  <div class="list__meta">
+                    {(artifact.size / 1024).toFixed(1)} KiB
+                    {artifact.expired ? " · expired" : ""}
+                  </div>
                 </div>
-                <p class="job-meta muted">
-                  {job.image ? <code>{job.image}</code> : null}
-                  {job.runner ? <span>runner {job.runner}</span> : null}
-                  {job.attempts > 1 ? <span>attempt {job.attempts}</span> : null}
-                </p>
-                {job.error ? <p class="job-error">{job.error}</p> : null}
-                {job.steps && job.steps.length > 0 ? (
-                  <ol class="run-steps">
-                    {job.steps.map((step) => (
-                      <li>
-                        {step.name ? <span class="step-name">{step.name}</span> : null}
-                        <code>{step.run}</code>
-                      </li>
-                    ))}
-                  </ol>
-                ) : null}
+                <div class="list__end">
+                  {artifact.expired ? null : props.viewer ? (
+                    <a class="btn btn--sm" href={artifact.href}>
+                      Download
+                    </a>
+                  ) : (
+                    // Artifact downloads need a credential, as they do on GitHub.
+                    <a class="btn btn--sm" href="/login">
+                      Sign in to download
+                    </a>
+                  )}
+                </div>
               </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p class="muted">No jobs recorded.</p>
-      )}
+            ))}
+          </ul>
+        ) : (
+          <div class="card__body">
+            <p class="muted">
+              Nothing was uploaded. A job uploads what its <code>artifacts:</code> key names.
+            </p>
+          </div>
+        )}
+      </section>
 
-      <h2>Artifacts</h2>
-      {props.artifacts && props.artifacts.length > 0 ? (
-        <ul class="simple-list">
-          {props.artifacts.map((artifact) => (
-            <li>
-              <div>
-                <a href={artifact.href}>{artifact.name}</a>
-                <div class="muted">
-                  {(artifact.size / 1024).toFixed(1)} KiB
-                  {artifact.expired ? " · expired" : ""}
-                </div>
-              </div>
-              {artifact.expired ? null : props.viewer ? (
-                <a class="btn" href={artifact.href}>
-                  Download
-                </a>
-              ) : (
-                // Artifact downloads need a credential, as they do on GitHub.
-                <a class="btn" href="/login">
-                  Sign in to download
-                </a>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p class="muted">
-          Nothing was uploaded. A job uploads what its <code>artifacts:</code> key names.
-        </p>
-      )}
-
-      <h2>Log</h2>
-      {props.log ? (
-        <pre class="run-log" tabIndex={0} aria-label={`Log for run ${props.run.number}`}>
-          {props.log}
-        </pre>
-      ) : (
-        <p class="muted">
-          Nothing yet. A leased job writes its log here in chunks; the worker that holds it
-          is {props.accent}.
-        </p>
-      )}
+      <section class="card">
+        <div class="card__head">
+          <h2 class="card__title">Log</h2>
+        </div>
+        {props.log ? (
+          <div class="card__body card__body--tight">
+            <pre class="run-log" tabIndex={0} aria-label={`Log for run ${props.run.number}`}>
+              {props.log}
+            </pre>
+          </div>
+        ) : (
+          <div class="card__body">
+            <p class="muted">
+              Nothing yet. A leased job writes its log here in chunks; the worker that holds
+              it is {props.accent}.
+            </p>
+          </div>
+        )}
+      </section>
     </>
   );
 }
@@ -7242,26 +7733,34 @@ export function DashboardPage(props: {
         actions={props.filter}
       />
 
-      <nav class="dashboard-tabs" aria-label="Views">
+      <nav class="tabs" aria-label="Views">
         {props.tabs.map((tab) => (
           <a
-            class={tab.id === props.active ? "dashboard-tab active" : "dashboard-tab"}
+            class="tab"
             href={href(tab.id, props.state)}
             aria-current={tab.id === props.active ? "page" : undefined}
           >
             {tab.label}
-            <span class="count">{tab.count}</span>
+            <span class="tab__count">{tab.count}</span>
           </a>
         ))}
       </nav>
 
-      <div class="state-tabs">
-        <a class={props.state === "open" ? "state-tab active" : "state-tab"} href={href(props.active, "open")}>
-          Open
-        </a>
-        <a class={props.state === "closed" ? "state-tab active" : "state-tab"} href={href(props.active, "closed")}>
-          Closed
-        </a>
+      <div class="cluster filters-bar">
+        <div class="seg" role="group" aria-label="Filter by state">
+          <a
+            href={href(props.active, "open")}
+            aria-current={props.state === "open" ? "true" : undefined}
+          >
+            Open
+          </a>
+          <a
+            href={href(props.active, "closed")}
+            aria-current={props.state === "closed" ? "true" : undefined}
+          >
+            Closed
+          </a>
+        </div>
       </div>
 
       {props.items.length === 0 ? (
@@ -7278,58 +7777,79 @@ export function DashboardPage(props: {
           </p>
         </Empty>
       ) : (
-        <div class="table-scroll">
-          <table class="issue-board dashboard-board">
-            <caption class="visually-hidden">
-              {props.state} {noun}s, {props.active}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">
-                  <span class="visually-hidden">State</span>
-                </th>
-                <th scope="col">{props.kind === "issues" ? "Issue" : "Pull request"}</th>
-                <th scope="col" class="col-repo">Repository</th>
-                <th scope="col" class="col-updated">Updated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {props.items.map((item) => (
-                <tr>
-                  <td class="col-state">
-                    <span class={`issue-state ${item.state === "open" ? "open" : "closed"}`}>
-                      <span aria-hidden="true">
-                        {item.state === "open" ? "◉" : item.state === "merged" ? "⤵" : "✓"}
-                      </span>
-                      <span class="visually-hidden">{item.state}</span>
-                    </span>
-                  </td>
-                  <td class="col-issue">
-                    <a
-                      class="issue-title"
-                      href={`/${item.repo}/${item.kind === "issue" ? "issues" : "pull"}/${item.number}`}
-                    >
-                      {item.title}
-                    </a>
-                    <span class="issue-number muted">#{item.number}</span>
-                    <div class="issue-labels">
-                      {item.labels.map((label) => (
-                        <span class="lbl" style={`--label:#${label.color}`}>
-                          {label.name}
+        <section class="card">
+          <div class="card__body card__body--tight">
+            <div class="table-scroll">
+              <table class="table">
+                <caption class="visually-hidden">
+                  {props.state} {noun}s, {props.active}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">
+                      <span class="visually-hidden">State</span>
+                    </th>
+                    <th scope="col">{props.kind === "issues" ? "Issue" : "Pull request"}</th>
+                    <th scope="col" class="col-repo">Repository</th>
+                    <th scope="col" class="col-updated">Updated</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {props.items.map((item) => (
+                    <tr>
+                      <td class="col-state">
+                        <span
+                          class={`state ${
+                            item.state === "open"
+                              ? "state--open"
+                              : item.state === "merged"
+                                ? "state--merged"
+                                : "state--shut"
+                          }`}
+                        >
+                          <span aria-hidden="true">
+                            <Icon
+                              name={
+                                item.state === "open"
+                                  ? "open"
+                                  : item.state === "merged"
+                                    ? "merged"
+                                    : "shut"
+                              }
+                              size={18}
+                            />
+                          </span>
+                          <span class="visually-hidden">{item.state}</span>
                         </span>
-                      ))}
-        </div>
-                </td>
-                <td class="col-repo">{item.repo}</td>
-                <td class="col-updated">
-                  {/* Store timestamps are seconds; the component formats milliseconds. */}
-                  <RelativeTime value={item.updatedAt * 1000} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
+                      </td>
+                      <td class="col-issue">
+                        <a
+                          class="issue-title"
+                          href={`/${item.repo}/${item.kind === "issue" ? "issues" : "pull"}/${item.number}`}
+                        >
+                          {item.title}
+                        </a>
+                        <span class="issue-number muted">#{item.number}</span>
+                        <div class="issue-labels">
+                          {item.labels.map((label) => (
+                            <span class="lbl" style={`--label:#${label.color}`}>
+                              {label.name}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td class="col-repo">{item.repo}</td>
+                      <td class="col-updated">
+                        {/* Store timestamps are seconds; the component formats milliseconds. */}
+                        <RelativeTime value={item.updatedAt * 1000} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
       )}
     </>
   );
@@ -7561,49 +8081,51 @@ export function ApprovalRulesPage(props: {
               No path rules yet. Every pull request is governed by the floor above.
             </p>
           ) : (
-            <ul class="simple-list">
+            <ul class="list">
               {props.rules.map((rule) => {
                 const edit = draft?.intent === "save" && draft.id === rule.id ? draft : null;
                 const mode = RULE_MODES.find((candidate) => candidate.value === rule.mode);
                 return (
-                  <li>
-                    <form method="post" action={action} class="stack compact rule-editor">
-                      <input
-                        type="hidden"
-                        name="carried"
-                        value={carriedRules(props.rules, rule.id)}
-                      />
-                      <input type="hidden" name="floor" value={props.floor} />
-                      <input type="hidden" name="id" value={rule.id} />
-                      <div class="muted">
-                        <code>{rule.pattern}</code> · {mode?.label ?? rule.mode}
-                      </div>
-                      {errorFor(rule.id)}
-                      {fields(
-                        edit ?? {
-                          pattern: rule.pattern,
-                          mode: rule.mode,
-                          count: String(rule.count),
-                          optional: rule.optional,
-                          label: rule.label ?? "",
-                          approvers: approverText(rule.approvers),
-                        },
-                      )}
-                      <div class="cluster">
-                        <button class="btn btn--primary" type="submit" name="intent" value="save">
-                          Save rule
-                        </button>
-                        <button
-                          class="btn btn--danger"
-                          type="submit"
-                          name="intent"
-                          value="delete"
-                          formnovalidate
-                        >
-                          Delete rule
-                        </button>
-                      </div>
-                    </form>
+                  <li class="list__row">
+                    <div class="list__main">
+                      <form method="post" action={action} class="stack compact rule-editor">
+                        <input
+                          type="hidden"
+                          name="carried"
+                          value={carriedRules(props.rules, rule.id)}
+                        />
+                        <input type="hidden" name="floor" value={props.floor} />
+                        <input type="hidden" name="id" value={rule.id} />
+                        <div class="muted">
+                          <code>{rule.pattern}</code> · {mode?.label ?? rule.mode}
+                        </div>
+                        {errorFor(rule.id)}
+                        {fields(
+                          edit ?? {
+                            pattern: rule.pattern,
+                            mode: rule.mode,
+                            count: String(rule.count),
+                            optional: rule.optional,
+                            label: rule.label ?? "",
+                            approvers: approverText(rule.approvers),
+                          },
+                        )}
+                        <div class="cluster">
+                          <button class="btn btn--primary" type="submit" name="intent" value="save">
+                            Save rule
+                          </button>
+                          <button
+                            class="btn btn--danger"
+                            type="submit"
+                            name="intent"
+                            value="delete"
+                            formnovalidate
+                          >
+                            Delete rule
+                          </button>
+                        </div>
+                      </form>
+                    </div>
                   </li>
                 );
               })}
