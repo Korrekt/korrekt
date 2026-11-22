@@ -233,6 +233,35 @@ export function labelStyle(color?: string): string | undefined {
 }
 
 /**
+ * A label chip, scoped or not.
+ *
+ * `Risk::High` is one label with a scope in its name, so the chip draws the two parts: the
+ * scope on a deeper shade of the label's own fill, the value on the fill. The name itself
+ * never changes — the store, the filter and the API keep the `::`, and the separator stays
+ * in the markup for a screen reader, which would otherwise hear "RiskHigh".
+ */
+export function LabelChip(props: { name: string; color?: string }) {
+  // Only the first `::` splits: the value may itself contain one, and a name with an empty
+  // half (`::High`, `Risk::`) is not scoped — it is just a name with a double colon in it.
+  const [scope, ...rest] = props.name.split("::");
+  const value = rest.join("::");
+  if (!scope || !value) {
+    return (
+      <span class="lbl" style={labelStyle(props.color)}>
+        {props.name}
+      </span>
+    );
+  }
+  return (
+    <span class="lbl lbl--scoped" style={labelStyle(props.color)}>
+      <span class="lbl__scope">{scope}</span>
+      <span class="visually-hidden">::</span>
+      <span class="lbl__value">{value}</span>
+    </span>
+  );
+}
+
+/**
  * A timestamp the way a person reads it: "3 hours ago", with the exact moment in the
  * `title` and in `datetime` for anything that needs to parse it.
  */
@@ -3608,9 +3637,7 @@ export function LabelsPage(props: {
           <ul class="list">
             {props.labels.map((label) => (
               <li class="list__row">
-                <span class="lbl" style={labelStyle(label.color)}>
-                  {label.name}
-                </span>
+                <LabelChip name={label.name} color={label.color} />
                 <div class="list__main">
                   {label.description ? <div class="list__meta">{label.description}</div> : null}
                 </div>
@@ -6333,9 +6360,7 @@ export function GroupIssuesPage(props: {
                         <span class="num muted">#{issue.number}</span>
                         <div class="issue-labels">
                           {issue.labels.map((label) => (
-                            <span class="lbl" style={labelStyle(label.color)}>
-                              {label.name}
-                            </span>
+                            <LabelChip name={label.name} color={label.color} />
                           ))}
                         </div>
                         <div class="board-mobile-meta muted">
@@ -6996,9 +7021,7 @@ export function DashboardPage(props: {
                         <span class="num muted">#{item.number}</span>
                         <div class="issue-labels">
                           {item.labels.map((label) => (
-                            <span class="lbl" style={labelStyle(label.color)}>
-                              {label.name}
-                            </span>
+                            <LabelChip name={label.name} color={label.color} />
                           ))}
                         </div>
                       </td>

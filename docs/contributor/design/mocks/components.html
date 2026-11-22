@@ -1004,6 +1004,14 @@
             >
             <span class="lbl" style="--lbl-solid: #8a97a6; --lbl-ink: #0b0f14">needs triage</span>
             <span class="lbl" style="--lbl-solid: #0075ca; --lbl-ink: #ffffff">protocol</span>
+            <span class="lbl lbl--scoped" style="--lbl-solid: #d1242f; --lbl-ink: #ffffff"
+              ><span class="lbl__scope">Risk</span><span class="visually-hidden">::</span
+              ><span class="lbl__value">High</span></span
+            >
+            <span class="lbl lbl--scoped" style="--lbl-solid: #b26bff; --lbl-ink: #0b0f14"
+              ><span class="lbl__scope">Area</span><span class="visually-hidden">::</span
+              ><span class="lbl__value">Hooks</span></span
+            >
           </div>
           <p>A badge is a word, never a number alone: a red 401 with no word is a puzzle.</p>
           <p>
@@ -1013,6 +1021,13 @@
             taking a preset. The fill is the label's own hue, never a wash over the surface: a label
             is a chip of its colour. Choosing the ink is the product's job, because only it knows
             the hue.
+          </p>
+          <p>
+            A <b>scoped</b> label — <span class="mono">Risk::High</span> — is one chip in two parts:
+            the scope sits on the same hue at 18% black, the value on the hue itself. The name is
+            untouched (the API still answers <span class="mono">Risk::High</span>, and the rail
+            still filters on it), and the <span class="mono">::</span> stays in the markup for a
+            screen reader, which would otherwise hear "RiskHigh".
           </p>
         </div>
 

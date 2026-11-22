@@ -77,6 +77,31 @@
               >1</span
             ></a
           >
+          <p class="rail-scope">Risk</p>
+          <a class="rail-link rail-link--scoped" href="#" title="Risk::High"
+            ><span class="dot" style="background: var(--fail)"></span>High<span class="n"
+              >3</span
+            ></a
+          >
+          <a class="rail-link rail-link--scoped" href="#" title="Risk::Medium"
+            ><span class="dot" style="background: var(--warn)"></span>Medium<span class="n"
+              >2</span
+            ></a
+          >
+          <a class="rail-link rail-link--scoped" href="#" title="Risk::Low"
+            ><span class="dot" style="background: var(--open)"></span>Low<span class="n">1</span></a
+          >
+          <p class="rail-scope">Area</p>
+          <a class="rail-link rail-link--scoped" href="#" title="Area::Hooks"
+            ><span class="dot" style="background: var(--merged)"></span>Hooks<span class="n"
+              >2</span
+            ></a
+          >
+          <a class="rail-link rail-link--scoped" href="#" title="Area::Storage"
+            ><span class="dot" style="background: var(--info)"></span>Storage<span class="n"
+              >1</span
+            ></a
+          >
         </div>
         <div class="rail-section">
           <p class="rail-title">Assignee</p>
@@ -246,7 +271,7 @@
         {
           n: 41,
           title: "Hook verifier accepts a covered-component list that omits content-digest",
-          labels: ["bug", "security"],
+          labels: ["bug", "security", "Risk::High"],
           who: "anner",
           when: "3 days ago",
           c: 6,
@@ -264,7 +289,7 @@
         {
           n: 36,
           title: "Two writer processes corrupt the JSONL projection",
-          labels: ["bug", "design"],
+          labels: ["bug", "design", "Risk::Medium"],
           who: "bjorn",
           when: "5 days ago",
           c: 4,
@@ -273,7 +298,7 @@
         {
           n: 33,
           title: "Document the backup and restore checksums",
-          labels: ["docs", "good first issue"],
+          labels: ["docs", "good first issue", "Risk::Low"],
           who: "greta",
           when: "last week",
           c: 1,
@@ -282,7 +307,7 @@
         {
           n: 29,
           title: "Merges must be commits Korrekt pushes, never UpdateRefs",
-          labels: ["enhancement"],
+          labels: ["enhancement", "Area::Hooks"],
           who: "anner",
           when: "last week",
           c: 9,
@@ -291,7 +316,7 @@
         {
           n: 27,
           title: "Hooks reject a clock skew larger than five minutes",
-          labels: ["good first issue"],
+          labels: ["good first issue", "Area::Storage"],
           who: "dana",
           when: "2 weeks ago",
           c: 2,
@@ -365,7 +390,31 @@
         design: "lbl--design",
         docs: "lbl--docs",
         "good first issue": "lbl--good",
+        "Risk::High": "lbl--bug",
+        "Risk::Medium": "lbl--design",
+        "Risk::Low": "lbl--good",
+        "Area::Hooks": "lbl--feature",
+        "Area::Storage": "lbl--docs",
       };
+
+      // `Risk::High` is one label drawn in two parts, exactly as the product's LabelChip does:
+      // the scope on a deeper shade of the hue, the value on the hue, the `::` kept for a
+      // screen reader.
+      function chip(name) {
+        var parts = name.split("::");
+        var value = parts.slice(1).join("::");
+        var cls = LABEL_CLASS[name] || "";
+        if (!parts[0] || !value) return '<span class="lbl ' + cls + '">' + name + "</span>";
+        return (
+          '<span class="lbl lbl--scoped ' +
+          cls +
+          '"><span class="lbl__scope">' +
+          parts[0] +
+          '</span><span class="visually-hidden">::</span><span class="lbl__value">' +
+          value +
+          "</span></span>"
+        );
+      }
 
       var list = document.getElementById("list");
       var PAGE = 10;
@@ -375,11 +424,7 @@
       function render() {
         list.innerHTML = ISSUES.slice(0, limit)
           .map(function (it, i) {
-            var labels = it.labels
-              .map(function (l) {
-                return '<span class="lbl ' + (LABEL_CLASS[l] || "") + '">' + l + "</span>";
-              })
-              .join("");
+            var labels = it.labels.map(chip).join("");
             return (
               '<a class="crow" href="#" data-i="' +
               i +
@@ -434,11 +479,7 @@
         document.getElementById("d-opened").textContent = "opened " + it.when;
         document.getElementById("d-avatar").removeAttribute("data-seeded");
         window.korrekt.seedAvatars(document.getElementById("detail"));
-        document.getElementById("d-labels").innerHTML = it.labels
-          .map(function (l) {
-            return '<span class="lbl ' + (LABEL_CLASS[l] || "") + '">' + l + "</span>";
-          })
-          .join("");
+        document.getElementById("d-labels").innerHTML = it.labels.map(chip).join("");
         document.querySelector(".console-foot b").textContent = "#" + it.n;
       }
 

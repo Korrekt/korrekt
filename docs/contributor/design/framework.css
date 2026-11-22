@@ -1650,6 +1650,25 @@ svg {
   background: var(--warn);
   color: var(--state-ink);
 }
+/* A scoped label — `Risk::High` — is one chip in two parts: the scope on a deeper shade of
+   the chip's own fill, the value on the fill itself. Written flat at 13.5px it reads as one
+   long word, and two separate chips would say the halves are unrelated. The shade is black
+   at 18% over whatever hue the repository chose, so it deepens a pale hue and a deep one
+   alike, and the ink the product picked for the fill still clears 4.5:1 on the scope. */
+.lbl--scoped {
+  padding: 0;
+  overflow: hidden;
+}
+.lbl__scope {
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--s2) 0 10px;
+  background: rgb(0 0 0 / 18%);
+}
+.lbl__value {
+  padding: 0 10px 0 var(--s2);
+}
 
 .checks {
   display: grid;
@@ -2589,6 +2608,20 @@ svg {
 }
 .rail-link[aria-current="page"] svg {
   color: currentColor;
+}
+
+/* The rail's scoped labels, under their scope: three values of one scope are one decision,
+   so the scope is a heading and its values sit one indent in. A row still filters on the
+   full name (`Risk::High`), which is the only thing the query string knows. */
+.rail-scope {
+  padding: 8px var(--s3) 2px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.rail-link--scoped {
+  padding-left: calc(var(--s3) + 12px);
 }
 
 /* the dense row: one issue, one pull, one run — 34px, scannable left to right */

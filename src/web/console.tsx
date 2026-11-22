@@ -7,9 +7,9 @@ import {
   Avatar,
   DiffView,
   Empty,
+  LabelChip,
   Markdown,
   RelativeTime,
-  labelStyle,
   type IssueSummary,
   type RepoSummary,
   type RequirementRow,
@@ -164,6 +164,43 @@ function tallyLabels(issues: IssueSummary[]) {
     }
   }
   return [...counts.entries()].sort((a, b) => b[1].count - a[1].count);
+}
+
+interface RailLabel {
+  name: string;
+  count: number;
+  color: string;
+}
+
+/**
+ * The rail's label rows, with scoped labels lifted under their scope.
+ *
+ * `Risk::High`, `Risk::Medium` and `Risk::Low` are one decision read three ways; flat, the
+ * reader diffs the prefixes of nine rows to find that out. The rows still filter on the
+ * full name — `Risk::High` is the label and `Risk` is not. A name with an empty half
+ * (`::High`, `Risk::`) is not scoped at all: it is a name with a double colon in it, and
+ * both the chip and the rail leave it whole.
+ */
+function railLabels(tallies: Array<[string, { count: number; color: string }]>) {
+  const plain: RailLabel[] = [];
+  const scopes = new Map<string, Array<RailLabel & { value: string }>>();
+  for (const [name, entry] of tallies) {
+    const [scope, ...rest] = name.split("::");
+    const value = rest.join("::");
+    if (!scope || !value) {
+      plain.push({ name, ...entry });
+      continue;
+    }
+    scopes.set(scope, [...(scopes.get(scope) ?? []), { name, value, ...entry }]);
+  }
+  const groups = [...scopes.entries()]
+    .map(([scope, rows]) => ({
+      scope,
+      rows,
+      weight: rows.reduce((sum, row) => sum + row.count, 0),
+    }))
+    .sort((a, b) => b.weight - a.weight);
+  return { plain, groups };
 }
 
 /** The framework's pill for a record; a draft pull is a state of its own in the mock. */
@@ -391,6 +428,7 @@ export function IssueConsolePage(props: {
   const counts = props.counts;
   const visible = props.issues.slice(0, props.limit);
   const labelTallies = tallyLabels(props.issues);
+  const rail = railLabels(labelTallies);
   const people = countBy(props.issues, (issue) => issue.user?.login);
   const selected = props.selected;
 
@@ -435,20 +473,42 @@ export function IssueConsolePage(props: {
               {labelTallies.length > 0 ? (
                 <div class="rail-section">
                   <p class="rail-title">Labels</p>
-                  {labelTallies.map(([name, entry]) => (
+                  {rail.plain.map((row) => (
                     <a
                       class="rail-link"
-                      href={`${base}/issues?labels=${encodeURIComponent(name)}`}
-                      aria-current={props.label === name ? "page" : undefined}
+                      href={`${base}/issues?labels=${encodeURIComponent(row.name)}`}
+                      aria-current={props.label === row.name ? "page" : undefined}
                     >
                       <span
                         class="dot"
-                        style={entry.color ? `background:#${entry.color}` : undefined}
+                        style={row.color ? `background:#${row.color}` : undefined}
                         aria-hidden="true"
                       />
-                      {name}
-                      <span class="n">{entry.count}</span>
+                      {row.name}
+                      <span class="n">{row.count}</span>
                     </a>
+                  ))}
+                  {rail.groups.map((group) => (
+                    <>
+                      <p class="rail-scope">{group.scope}</p>
+                      {group.rows.map((row) => (
+                        <a
+                          class="rail-link rail-link--scoped"
+                          href={`${base}/issues?labels=${encodeURIComponent(row.name)}`}
+                          aria-current={props.label === row.name ? "page" : undefined}
+                          title={row.name}
+                        >
+                          <span
+                            class="dot"
+                            style={row.color ? `background:#${row.color}` : undefined}
+                            aria-hidden="true"
+                          />
+                          <span class="visually-hidden">{group.scope}::</span>
+                          {row.value}
+                          <span class="n">{row.count}</span>
+                        </a>
+                      ))}
+                    </>
                   ))}
                 </div>
               ) : null}
@@ -541,9 +601,7 @@ export function IssueConsolePage(props: {
                 <span class="crow-title">{issue.title}</span>
                 <span class="crow-labels">
                   {issue.labels.slice(0, 2).map((label) => (
-                    <span class="lbl" style={labelStyle(label.color)}>
-                      {label.name}
-                    </span>
+                    <LabelChip name={label.name} color={label.color} />
                   ))}
                 </span>
                 <span class="crow-meta">
@@ -628,9 +686,7 @@ export function IssueConsolePage(props: {
                 <dd class="cluster" style="gap: var(--s2)">
                   {selected.labels.length === 0 ? <span class="muted">none</span> : null}
                   {selected.labels.map((label) => (
-                    <span class="lbl" style={labelStyle(label.color)}>
-                      {label.name}
-                    </span>
+                    <LabelChip name={label.name} color={label.color} />
                   ))}
                   {props.canWrite && (props.labels ?? []).length > 0 ? (
                     <details class="facts-picker">
@@ -654,9 +710,7 @@ export function IssueConsolePage(props: {
                                   (current) => current.name === label.name,
                                 )}
                               />
-                              <span class="lbl" style={labelStyle(label.color)}>
-                                {label.name}
-                              </span>
+                              <LabelChip name={label.name} color={label.color} />
                             </label>
                           ))}
                         </div>
