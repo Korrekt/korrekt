@@ -91,17 +91,17 @@ that has drifted.
    substrate can answer.** A structural audit of `mocks/console-*.html` against
    `src/web/console.tsx` found the frame in agreement — bar, tabs, list, foot — and sorted
    the differences into two kinds:
-   - **Features the product owes, still drawn in the mocks.** The _Branch / Branches_ rail
-     groups in the code, blame and files mocks: a `ListRefs` read, so a feature gap rather
-     than a promise the data cannot keep. The _Blame_ side section (`11–19` on the code
-     page, `11–20` on the blame page): blame is already read per line by the bounded
-     first-parent walk in `src/api/v3/blame.ts`, so the section is an owed rendering, not a
-     missing read. _Conversation_ and _Linked_ in `console-issues`, which are product state.
-     The palette's _Issues_ group, which filters records the page already holds and is
-     therefore a local filter like the rest of the palette. _Related_ survives only as an
-     empty state — "Nothing references this path" — because a list drawn from issue and pull
-     bodies would be the same kind of scan as a path history; links the product records
-     itself are review state, and those it can count without one.
+   - **Paid since the audit.** The _Branch / Branches_ rail group (one `ListRefs`), the
+     _Blame_ side section (the bounded first-parent walk in `src/api/v3/blame.ts` already
+     answers it), the palette's _Issues_ / _Pull requests_ group (records the page already
+     holds, moved into the panel so the existing local filter serves them), and _Find in
+     file_, which is a field at the end of the code tab strip rather than a tab — a tab
+     would navigate away from the lines it searches.
+   - **Still owed.** _Conversation_ and _Linked_ in `console-issues`, which are product
+     state rather than a read. _Related_ survives only as an empty state — "Nothing
+     references this path" — because a list drawn from issue and pull bodies would be the
+     same kind of scan as a path history; links the product records itself are review
+     state, and those it can count without one.
    - **Removed, because the substrate cannot answer them.** _Touching this file_ — the
      commits that touched a path — is now _Last touched_, the distinct commits blame
      attributes to the file, newest first. `ListCommits` takes a `commit_id`, a `limit` and
@@ -113,7 +113,10 @@ that has drifted.
      implies an instant filter promises a performance the product cannot keep.
 3. **Visual QA** — the final pass is a visit to each page against its mock in both themes.
    A mismatch found there is a product bug unless it needs a new component; a new component
-   lands in the framework first, with a mock.
+   lands in the framework first, with a mock. Verified so far in light and dusk: the
+   palette (places, the page's own records group, filtering that hides an emptied group),
+   the code pane with find (match wash, current-match rule, the `n of m` count), menus,
+   label chips, the upload zone and the binary/image blob notice.
 
 One thing is deliberately outside the framework and is not drift: the **sign-in**
 (`mocks/login.html` carries its own stylesheet — STATUS calls it a closed surface). The
