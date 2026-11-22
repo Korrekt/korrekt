@@ -57,86 +57,94 @@ export function AdminIdentityPage(props: {
         {props.providers.length === 0 ? (
           <p class="muted">No providers configured. Sign-in is by emailed code or passkey.</p>
         ) : (
-          <ul class="simple-list">
+          <ul class="list">
             {props.providers.map((provider) => (
-              <li>
-                <div>
-                  <strong>{provider.name}</strong>
-                  {provider.enabled ? null : <span class="pill">Disabled</span>}
-                  <div class="muted">
+              <li class="list__row">
+                <div class="list__main">
+                  <div class="list__title">
+                    {provider.name}
+                    {provider.enabled ? null : <span class="pill">Disabled</span>}
+                  </div>
+                  <div class="list__meta">
                     <code>{provider.issuer}</code> · client <code>{provider.clientId}</code>
                     {provider.hasSecret ? "" : " · no secret (public client)"}
                   </div>
-                  <div class="muted">
+                  <div class="list__meta">
                     groups from <code>{provider.groupsClaim}</code>, unmapped groups are{" "}
                     {provider.unmappedGroups === "keep" ? "kept" : "dropped"}
                     {provider.autoProvision ? " · creates accounts on first sign-in" : ""}
                     {provider.autoLink ? " · links by verified address" : ""}
                   </div>
                 </div>
-                <form method="post" action="/admin/identity/providers/delete">
-                  <input type="hidden" name="id" value={provider.id} />
-                  <button class="button" type="submit">
-                    Remove
-                  </button>
-                </form>
+                <div class="list__end">
+                  <form method="post" action="/admin/identity/providers/delete">
+                    <input type="hidden" name="id" value={provider.id} />
+                    <button class="btn btn--sm" type="submit">
+                      Remove
+                    </button>
+                  </form>
+                </div>
               </li>
             ))}
           </ul>
         )}
 
-        <h3>Add a provider</h3>
-        <form method="post" action="/admin/identity/providers" class="stack">
-          <div class="field-row">
-            <label>
-              Name
-              <input name="name" required placeholder="Example SSO" />
+      </SettingsCard>
+
+      <SettingsCard title="Add a provider">
+          <form method="post" action="/admin/identity/providers" class="form">
+            <div class="field-row">
+              <label class="field">
+                <span class="field__label">Name</span>
+                <input class="input" name="name" required placeholder="Example SSO" />
+              </label>
+              <label class="field">
+                <span class="field__label">Issuer</span>
+                <input class="input" name="issuer" required placeholder="https://idp.example.com" />
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span class="field__label">Client ID</span>
+                <input class="input" name="clientId" required />
+              </label>
+              <label class="field">
+                <span class="field__label">Client secret</span>
+                <input class="input" name="clientSecret" type="password" autocomplete="off" />
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span class="field__label">Groups claim</span>
+                <input class="input" name="groupsClaim" placeholder="groups" />
+              </label>
+              <label class="field">
+                <span class="field__label">Unmapped groups</span>
+                <select class="select" name="unmappedGroups">
+                  <option value="drop">Drop</option>
+                  <option value="keep">Keep</option>
+                </select>
+              </label>
+            </div>
+            <label class="check-row">
+              <input type="checkbox" name="enabled" value="1" checked />
+              <span>Enabled</span>
             </label>
-            <label>
-              Issuer
-              <input name="issuer" required placeholder="https://idp.example.com" />
+            <label class="check-row">
+              <input type="checkbox" name="autoProvision" value="1" checked />
+              <span>Create an account the first time someone signs in</span>
             </label>
-          </div>
-          <div class="field-row">
-            <label>
-              Client ID
-              <input name="clientId" required />
-            </label>
-            <label>
-              Client secret
-              <input name="clientSecret" type="password" autocomplete="off" />
-            </label>
-          </div>
-          <div class="field-row">
-            <label>
-              Groups claim
-              <input name="groupsClaim" placeholder="groups" />
-            </label>
-            <label>
-              Unmapped groups
-              <select name="unmappedGroups">
-                <option value="drop">Drop</option>
-                <option value="keep">Keep</option>
-              </select>
-            </label>
-          </div>
-          <label class="check">
-            <input type="checkbox" name="enabled" value="1" checked />
-            Enabled
-          </label>
-          <label class="check">
-            <input type="checkbox" name="autoProvision" value="1" checked />
-            Create an account the first time someone signs in
-          </label>
-          <button class="button primary" type="submit">
-            Add provider
-          </button>
-          <p class="muted">
-            The redirect URI to register with the provider is
-            <code>/auth/oidc/&lt;provider-id&gt;/callback</code> on this instance's public
-            address.
-          </p>
-        </form>
+            <div class="form__actions">
+              <button class="btn btn--primary" type="submit">
+                Add provider
+              </button>
+            </div>
+            <p class="field__hint">
+              The redirect URI to register with the provider is
+              <code>/auth/oidc/&lt;provider-id&gt;/callback</code> on this instance's public
+              address.
+            </p>
+          </form>
       </SettingsCard>
 
       <SettingsCard title="Account recovery">
@@ -145,28 +153,36 @@ export function AdminIdentityPage(props: {
           and hand it over through a channel you both trust. It is shown once.
         </p>
         {props.minted ? (
-          <div class="token-box">
-            <p>
-              Recovery code for <strong>{props.minted.login}</strong>:
-            </p>
-            <code>{props.minted.code}</code>
-            <p class="muted">Expires at {new Date(props.minted.expiresAt * 1000).toUTCString()}.</p>
+          <div class="notice">
+            <div>
+              <p>
+                Recovery code for <strong>{props.minted.login}</strong>:
+              </p>
+              <p class="mono">
+                <code>{props.minted.code}</code>
+              </p>
+              <p class="muted">
+                Expires at {new Date(props.minted.expiresAt * 1000).toUTCString()}.
+              </p>
+            </div>
           </div>
         ) : null}
-        <form method="post" action="/admin/identity/recovery" class="stack">
+        <form method="post" action="/admin/identity/recovery" class="form">
           <div class="field-row">
-            <label>
-              Login
-              <input name="login" required placeholder="octocat" />
+            <label class="field">
+              <span class="field__label">Login</span>
+              <input class="input" name="login" required placeholder="octocat" />
             </label>
-            <label>
-              Reason
-              <input name="reason" placeholder="Lost phone, verified by video call" />
+            <label class="field">
+              <span class="field__label">Reason</span>
+              <input class="input" name="reason" placeholder="Lost phone, verified by video call" />
             </label>
           </div>
-          <button class="button" type="submit">
-            Mint a recovery code
-          </button>
+          <div class="form__actions">
+            <button class="btn" type="submit">
+              Mint a recovery code
+            </button>
+          </div>
         </form>
       </SettingsCard>
     </>
