@@ -1219,6 +1219,19 @@ svg {
 .stack-avatars .avatar:first-child {
   margin-left: 0;
 }
+/* An avatar beside a name. `img` is `display: block` framework-wide, which keeps a stray
+   pixel out of a line box — and means an avatar dropped next to text in a plain span
+   breaks the line and stacks instead. This is the row those two want, at the tight gap a
+   name has to its face rather than the 8px a cluster keeps. */
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+.person .avatar {
+  flex: none;
+}
 
 /* ---------- misc ---------- */
 

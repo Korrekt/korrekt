@@ -731,8 +731,9 @@ export function IssueConsolePage(props: {
                     <span class="muted">unassigned</span>
                   ) : null}
                   {(selected.assignees ?? []).map((assignee) => (
-                    <span>
-                      <Avatar login={assignee.login} size={16} /> {assignee.login}
+                    <span class="person">
+                      <Avatar login={assignee.login} size={16} />
+                      {assignee.login}
                     </span>
                   ))}
                   {props.canWrite && (props.assignees ?? []).length > 0 ? (
@@ -1246,7 +1247,7 @@ export function PullConsolePage(props: {
                     <span class="muted">none requested</span>
                   ) : null}
                   {(selected.requested_reviewers ?? []).map((reviewer) => (
-                    <a href={`/users/${reviewer.login}`} class="cluster" style="gap: var(--s1)">
+                    <a href={`/users/${reviewer.login}`} class="person">
                       <Avatar login={reviewer.login} size={16} />
                       {reviewer.login}
                     </a>

@@ -1043,9 +1043,22 @@
               style="width: 96px; height: 96px"
             ></span>
           </div>
+          <div class="cluster">
+            <span class="person"
+              ><span class="avatar" data-user="chris" style="width: 16px; height: 16px"></span
+              >chris</span
+            >
+            <span class="person"
+              ><span class="avatar avatar--sm" data-user="anner"></span>anner</span
+            >
+            <span class="person"><span class="avatar" data-user="greta"></span>greta</span>
+          </div>
           <p>
             7×7 pixel field, two flat colours, seeded by the handle. Square. Never a letter in a
-            box; the palette is maximum-saturation and the silhouette carries identity.
+            box; the palette is maximum-saturation and the silhouette carries identity. An avatar
+            beside a name is <span class="mono">.person</span>: <span class="mono">img</span> is
+            <span class="mono">display: block</span> here, so a bare avatar in a span next to text
+            stacks above it instead of sitting beside it.
           </p>
         </div>
       </div>
