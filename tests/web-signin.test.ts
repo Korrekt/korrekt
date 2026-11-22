@@ -143,7 +143,7 @@ describe("signing in without a password", () => {
     const { app } = await fixture();
     const page = await (await app.request("/login")).text();
     expect(page).toContain("Email me a code");
-    expect(page).toContain("Sign in with a passkey");
+    expect(page).toContain("Use a passkey");
     // Both are optional deployments; neither may be advertised as required.
     expect(page).not.toContain("Browser sign-in needs an OIDC issuer.");
   });
@@ -152,7 +152,7 @@ describe("signing in without a password", () => {
     const { app } = await fixture({ emailSignIn: false });
     const page = await (await app.request("/login")).text();
     expect(page).not.toContain("Email me a code");
-    expect(page).toContain("Sign in with a passkey");
+    expect(page).toContain("Use a passkey");
   });
 
   test("asking for a code sends one and then asks for it", async () => {

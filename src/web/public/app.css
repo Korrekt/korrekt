@@ -940,6 +940,20 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 /* Authentication */
 
 .auth-body { background: var(--bg); }
+/* The sign-in is a closed surface with the sign-in's own palette (README, "Sign-in"): in
+   it the mark and the one action are the yellow, not the product's blue. Scoped to the
+   surface — setting `--brand` on `:root` once turned every primary button in the product
+   yellow, which is why this lives here and nowhere else. */
+.auth-screen {
+  --brand: var(--mark);
+  --brand-deep: var(--mark);
+  --brand-ink: var(--mark-ink);
+  --brand-hover: color-mix(in oklab, var(--mark) 88%, #000);
+  --brand-glow: rgb(255 230 41 / 20%);
+  --brand-glow-weak: rgb(255 230 41 / 10%);
+  --on-brand: var(--mark-ink);
+}
+
 .auth-screen {
   display: grid;
   grid-template-columns: minmax(22rem, 31.25rem) minmax(0, 1fr);

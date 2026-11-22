@@ -2251,17 +2251,33 @@ export function LoginPage(props: {
                 the same thing the buttons do. */}
             {!props.oidc && !props.devLogin && !props.emailSignIn && !props.passkey ? (
               <p class="lead">Browser sign-in needs an OIDC issuer.</p>
+            ) : props.passkey ? (
+              // The approved sign-in says what its order means; without this the page asks
+              // the reader to guess why one row is yellow and the others are not.
+              <p class="lead">Passkeys first. Email as recovery.</p>
             ) : null}
 
             {props.error ? <div class="flash error">{props.error}</div> : null}
 
+            {/* The approved sign-in leads with the passkey, because it is the only method
+                that neither leaves the page nor waits for mail. Single sign-on is the
+                quiet row beside it, and the yellow goes to whichever one is the way in. */}
             {props.oidc ? (
-              <a class="auth-method primary" href="/login?sso=1">
+              <a class={props.passkey ? "auth-method" : "auth-method primary"} href="/login?sso=1">
                 Continue with SSO <span class="arrow" aria-hidden="true">→</span>
               </a>
             ) : null}
 
-            {props.oidc && props.devLogin ? <div class="divider">or</div> : null}
+            {props.oidc && props.passkey ? <div class="divider">or</div> : null}
+
+            {props.passkey ? (
+              <>
+                <button class="auth-method primary" type="button" id="passkey-signin">
+                  Use a passkey <span class="arrow" aria-hidden="true">→</span>
+                </button>
+                <p class="muted" id="passkey-signin-status" role="status"></p>
+              </>
+            ) : null}
 
             {props.devLogin && !props.oidc ? devForm() : null}
 
@@ -2274,16 +2290,17 @@ export function LoginPage(props: {
 
             {props.notice ? <div class="flash">{props.notice}</div> : null}
 
-            {props.emailSignIn || props.passkey ? <div class="divider">or</div> : null}
+            {props.emailSignIn ? <div class="divider">or</div> : null}
 
             {props.emailSignIn && props.codeRequest ? (
               <form method="post" action="/login/email/verify" class="stack">
                 <input type="hidden" name="login" value={props.codeRequest.login} />
                 <input type="hidden" name="purpose" value={props.codeRequest.purpose} />
                 {props.next ? <input type="hidden" name="next" value={props.next} /> : null}
-                <label>
-                  Code
+                <label class="field">
+                  <span class="field__label">Code</span>
                   <input
+                    class="input"
                     name="code"
                     required
                     autocomplete="one-time-code"
@@ -2291,37 +2308,36 @@ export function LoginPage(props: {
                     placeholder="XXXX-XXXX"
                   />
                 </label>
-                <button class="btn btn--primary" type="submit">
-                  Sign in
-                </button>
-              </form>
-            ) : null}
-
-            {props.emailSignIn && !props.codeRequest ? (
-              <form method="post" action="/login/email" class="stack">
-                {props.next ? <input type="hidden" name="next" value={props.next} /> : null}
-                <label>
-                  Email or login
-                  <input name="login" required autocomplete="username" placeholder="octocat" />
-                </label>
-                <div class="cluster">
-                  <button class="btn" type="submit" name="purpose" value="sign-in">
-                    Email me a code
-                  </button>
-                  <button class="btn" type="submit" name="purpose" value="recovery">
-                    Recover my account
+                <div class="form__actions">
+                  <button class="btn btn--primary" type="submit">
+                    Sign in
                   </button>
                 </div>
               </form>
             ) : null}
 
-            {props.passkey ? (
-              <div class="stack">
-                <button class="btn" type="button" id="passkey-signin">
-                  Sign in with a passkey
-                </button>
-                <p class="muted" id="passkey-signin-status" role="status"></p>
-              </div>
+            {props.emailSignIn && !props.codeRequest ? (
+              <form method="post" action="/login/email" class="form">
+                {props.next ? <input type="hidden" name="next" value={props.next} /> : null}
+                <label class="field">
+                  <span class="field__label">Email or login</span>
+                  <input
+                    class="input"
+                    name="login"
+                    required
+                    autocomplete="username"
+                    placeholder="octocat"
+                  />
+                </label>
+                <div class="form__actions">
+                  <button class="btn" type="submit" name="purpose" value="sign-in">
+                    Email me a code
+                  </button>
+                  <button class="btn btn--quiet" type="submit" name="purpose" value="recovery">
+                    Recover my account
+                  </button>
+                </div>
+              </form>
             ) : null}
 
             {!props.oidc && !props.devLogin && !props.emailSignIn ? (
