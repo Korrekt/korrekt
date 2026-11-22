@@ -30,42 +30,51 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | -------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------ |
 | The stylesheet itself                                          | Yes             | **Adopted**: the product serves `framework.css` and loads it first; `app.css` carries only what the product adds |
 | Design tokens, light/dark, squares, black masthead             | Yes             | **Implemented**: tokens come from the framework, and the theme is its `dusk`         |
-| Masthead (two rows, context, search, tools, section menu)      | Yes             | **Implemented** in the framework's own markup, including the yellow current marker    |
+| Masthead (two rows, context, search, tools)                    | Yes             | **Implemented**: the repository pill beside the logo, and the place's own tabs in the second row |
+| Section menu                                                   | Yes             | **Implemented** where there is no narrower context (home, issues, pulls, groups, settings, admin) |
 | Generated avatars                                              | Yes             | **Implemented**; five-family superformula, deterministic, two-colour and bound tests |
 | Command palette                                                | Yes             | **Implemented**; `Ctrl/⌘ K`, `/`, local filter                                       |
 | Issues, console view                                           | Yes             | **Implemented**; `?view=console`, selection in the URL                               |
 | Pull requests, console view                                    | Yes             | **Implemented**                                                                      |
 | File browsing, console view                                    | Yes             | **Implemented**; tree, code, blame                                                   |
-| Issues / pulls, page view                                      | Yes             | **Partially**: shares tokens but keeps the older board table and stacked nav bars    |
 | Repository overview                                            | Yes             | **Implemented**: page head, commit card, tree list, README card, facts rail          |
 | Home / repository list                                         | Yes             | **Implemented**: page head, then one card of rows                                     |
 | Issues / pulls, page view                                      | Yes             | **Implemented**: filter desk, segmented state switch, one card of rows               |
 | Issue / pull detail pages                                      | Yes             | **Implemented**: record column with a timeline, facts rail, cards for files and diff |
-| Settings                                                       | Yes             | **Implemented**: rail, ruled page head, cards; fields and buttons are the framework's |
+| Documentation site                                             | Yes             | **Implemented**: rail of groups, article card, prose measure and the table skin      |
+| Settings (account)                                             | Yes             | **Implemented**: rail, ruled page head, cards, `.field`/`.input` throughout           |
+| Settings (repository)                                          | Yes             | **Implemented**: details, record, mirror, protection, webhooks and deletion as cards  |
+| Settings (group)                                               | Yes             | **Implemented**: profile, avatar, membership, hooks and deletion as cards             |
+| Approval rules, proposals                                      | Yes             | **Implemented**: cards; the rule editors use the framework's field rhythm            |
 | Profile                                                        | Yes             | **Implemented**: one column of cards, preview above the fields it previews           |
-| Admin console                                                  | Yes             | **Implemented**: the framework's `.stats` strip, tables and cards                    |
-| Search, notifications                                | Yes             | **Implemented**: three cards of rows each                                             |
+| Admin console                                                  | Yes             | **Implemented**: the framework's `.stats` strip, tables and cards                     |
+| Admin identity                                                 | Yes             | **Implemented**: providers and recovery as cards                                     |
+| Search, notifications                                          | Yes             | **Implemented**: three cards of rows each                                            |
 | Groups, teams, releases, runs, webhooks, branches    | Yes             | **Implemented**: page head, card, rows, buttons                                      |
 | Code browser (tree, blob, blame, diff)              | Yes             | **Implemented**: cards and the framework's code panes                                |
-| Forms (new issue, new repo, settings, protection)    | Yes             | **Implemented** in behaviour; fields and buttons are the framework's by adapter      |
+| Creation forms (new issue, repo, pull, release, group, ref) | Yes | **Implemented**: `FormPage` — page head above, card of `.field`s below                |
 | Sign-in                                                        | Closed surface  | **Implemented**; the approved original                                               |
 
-So: the _system_ is in the app — colour, type, spacing, square geometry, black header,
-palette, avatars, and the console on the three page types it was proved on. The _page
-layouts_ for the remaining screens are still the previous generation, which is why the app
-does not yet read as the mock gallery as a whole.
+So: the system *and* the page layouts are in the app. Every surface listed above is built
+from the framework's own components — the shell with a context's tabs in the black strip,
+`.desk`/`.rail`/`.card`/`.list`/`.facts`/`.form` for the pages, and the framework's buttons,
+fields, pills and avatars. What remains below is behaviour the framework specifies but the
+product does not yet offer, not markup that has drifted.
 
 ## Gaps that matter most
 
 1. **Density setting** — the framework specifies dense and comfortable; the app ships dense.
 2. **Resizable rails** — specified, not built. Rails collapse by breakpoint today.
 3. **Per-pane states** — the console has empty states; loading and error are still page-level.
-4. **Form markup** — several forms still use `<label>text<input></label>` with the adapter
-   rules rather than `.field`/`.field__label`. They draw correctly; the markup is not the
-   mock's.
+4. **Remaining adapter classes** — a handful of lists still carry `.simple-list` (teams, refs,
+   release assets, providers) rather than `.list` inside a card. The rules now match
+   `.list__row` exactly, so they draw correctly; the markup is what has not been rewritten.
+5. **`btn--danger`** — the product uses it for destructive row actions, but the framework has
+   no danger button: colour is for state, and destructive actions are separated by *place*
+   (their own card) instead. Row-level deletes therefore read as ordinary buttons.
 
 ## Next step
 
-Implement the framework into the app surface by surface, in the order above, with a screenshot
-comparison against the corresponding mock for each one. The framework does not change during
-that work; if it has to, the change lands here first, with a mock.
+The remaining work is the list above, plus a visit to each surface against its mock in both
+themes after the next round of changes. The framework does not change during that work; if it
+has to, the change lands here first, with a mock.

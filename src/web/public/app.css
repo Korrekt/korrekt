@@ -2295,15 +2295,19 @@ form label .muted {
   border: 1px solid var(--line);
   background: var(--surface);
 }
+/* Rows at the framework's `.list__row`: same padding, same rule, and the last row has no
+   rule of its own — the box already ends there. */
 .simple-list li {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--s3);
-  min-height: 44px;
-  padding: var(--s2) var(--s4);
-  border-bottom: 1px solid var(--line);
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--line);
   font-size: 15px;
+}
+.simple-list li:first-child {
+  border-top: 0;
 }
 .simple-list li:last-child {
   border-bottom: 0;
