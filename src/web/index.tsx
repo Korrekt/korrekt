@@ -4587,7 +4587,7 @@ export function createWeb(deps: WebDeps): Hono {
     if (!response.ok)
       return c.newResponse("Could not create the issue\n", response.status as never);
     const issue = (await response.json()) as { number: number };
-    return c.redirect(`/${key}/issues/${issue.number}`, 303);
+    return c.redirect(`/${key}/issues?selected=${issue.number}`, 303);
   });
 
   web.get("/:owner/:repo/milestones", async (c) => {
@@ -4667,7 +4667,7 @@ export function createWeb(deps: WebDeps): Hono {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ body: String(form.body ?? "") }),
     });
-    return c.redirect(backTo(c, `/${key}/issues/${number}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
   });
 
   web.post("/:owner/:repo/issues/:number/state", async (c) => {
@@ -4679,7 +4679,7 @@ export function createWeb(deps: WebDeps): Hono {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: String(form.state ?? "open") }),
     });
-    return c.redirect(backTo(c, `/${key}/issues/${number}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
   });
 
   web.get("/:owner/:repo/issues/:number/edit", async (c) => {
@@ -4746,7 +4746,7 @@ export function createWeb(deps: WebDeps): Hono {
     if (!response.ok) {
       return c.newResponse("Could not update the issue\n", response.status as never);
     }
-    return c.redirect(`/${key}/issues/${number}`, 303);
+    return c.redirect(`/${key}/issues?selected=${number}`, 303);
   });
 
   web.post("/:owner/:repo/issues/:number/labels", async (c) => {
@@ -4763,7 +4763,7 @@ export function createWeb(deps: WebDeps): Hono {
     if (!response.ok) {
       return c.newResponse("Could not update labels\n", response.status as never);
     }
-    return c.redirect(`/${key}/issues/${number}`, 303);
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
   });
 
   web.post("/:owner/:repo/issues/:number/assignees", async (c) => {
@@ -4779,7 +4779,7 @@ export function createWeb(deps: WebDeps): Hono {
     if (!response.ok) {
       return c.newResponse("Could not update assignees\n", response.status as never);
     }
-    return c.redirect(`/${key}/issues/${number}`, 303);
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
   });
 
   web.get("/:owner/:repo/labels", async (c) => {
@@ -4928,6 +4928,7 @@ export function createWeb(deps: WebDeps): Hono {
         title: string;
         state: string;
         draft: boolean;
+        merged?: boolean;
         user?: { login: string } | null;
         head: { ref: string; sha: string };
         base: { ref: string; sha: string };
@@ -4935,7 +4936,12 @@ export function createWeb(deps: WebDeps): Hono {
         updated_at: string;
       }>
     >(c, `/repos/${key}/pulls?state=all&per_page=100`);
-    const allPulls = pullsAnswer.ok ? pullsAnswer.data : [];
+    // A merged pull arrives as `state: "closed"` with `merged: true`. The one rendering
+    // has a word of its own for that, so the list, the tab counts and the record pane all
+    // read it as merged rather than as an ordinary close.
+    const allPulls = (pullsAnswer.ok ? pullsAnswer.data : []).map((pull) =>
+      pull.merged === true ? { ...pull, state: "merged" } : pull,
+    );
     const pulls = allPulls.filter((pull) =>
       state === "closed" ? pull.state !== "open" : pull.state === "open",
     );
@@ -4962,7 +4968,7 @@ export function createWeb(deps: WebDeps): Hono {
         ),
       ]);
       if (detail.ok) {
-        selected = detail.data;
+        selected = detail.data.merged === true ? { ...detail.data, state: "merged" } : detail.data;
         // The detail endpoint has no totals; the file list does, so sum it once.
         if (files.ok) {
           selected = {
@@ -5056,54 +5062,53 @@ export function createWeb(deps: WebDeps): Hono {
       const owner = c.req.param("owner") ?? "";
       const open = selected.state === "open";
       const headSha = selected.head.sha;
+      // `apiAnswer`, not `apiJson`: every one of these is an optional part of the record,
+      // and a 5xx on one of them must not blank the record the reader asked for. The pane
+      // draws what it got and says nothing about what it did not.
+      async function optional<T>(path?: string): Promise<T | undefined> {
+        if (!path) return undefined;
+        const answer = await apiAnswer<T>(c, path);
+        return answer.ok ? answer.data : undefined;
+      }
       const [status, evaluated, checkRuns, statuses, queueEntries, reviewTeams, proposals] =
         await Promise.all([
-          open
-            ? apiJson<{
-                mergeable: boolean;
-                mergeable_state: string;
-                message: string;
-                requirements?: RequirementJson[];
-              }>(c, `/repos/${key}/pulls/${selected.number}/merge`)
-            : Promise.resolve(undefined),
-          open
-            ? apiJson<RequirementsJson>(c, `/repos/${key}/pulls/${selected.number}/requirements`)
-            : Promise.resolve(undefined),
-          headSha
-            ? apiJson<{
-                check_runs: Array<{
-                  name: string;
-                  status: string;
-                  conclusion: string | null;
-                  details_url: string | null;
-                }>;
-              }>(c, `/repos/${key}/commits/${headSha}/check-runs`)
-            : Promise.resolve(undefined),
-          headSha
-            ? apiJson<
-                Array<{
-                  context: string;
-                  state: string;
-                  description: string | null;
-                  target_url: string | null;
-                }>
-              >(c, `/repos/${key}/commits/${headSha}/statuses`)
-            : Promise.resolve(undefined),
-          open
-            ? apiJson<Array<{ pull_number: number; state: string; error?: string | null }>>(
-                c,
-                `/repos/${key}/merge-queue`,
-              )
-            : Promise.resolve(undefined),
-          open && login
-            ? apiJson<Array<{ slug: string; name: string }>>(c, `/orgs/${owner}/teams`)
-            : Promise.resolve(undefined),
+          optional<{
+            mergeable: boolean;
+            mergeable_state: string;
+            message: string;
+            requirements?: RequirementJson[];
+          }>(open ? `/repos/${key}/pulls/${selected.number}/merge` : undefined),
+          optional<RequirementsJson>(
+            open ? `/repos/${key}/pulls/${selected.number}/requirements` : undefined,
+          ),
+          optional<{
+            check_runs: Array<{
+              name: string;
+              status: string;
+              conclusion: string | null;
+              details_url: string | null;
+            }>;
+          }>(headSha ? `/repos/${key}/commits/${headSha}/check-runs` : undefined),
+          optional<
+            Array<{
+              context: string;
+              state: string;
+              description: string | null;
+              target_url: string | null;
+            }>
+          >(headSha ? `/repos/${key}/commits/${headSha}/statuses` : undefined),
+          optional<Array<{ pull_number: number; state: string; error?: string | null }>>(
+            open ? `/repos/${key}/merge-queue` : undefined,
+          ),
+          optional<Array<{ slug: string; name: string }>>(
+            open && login ? `/orgs/${owner}/teams` : undefined,
+          ),
           // 0050: the owner is in the branch name; the API lifts it out so this pane does
           // not have to parse a ref, and the draft state it returns is the one the control
           // changes.
-          open && selected.head.ref.startsWith("pr/")
-            ? apiJson<ProposalsJson>(c, `/repos/${key}/proposals`)
-            : Promise.resolve(undefined),
+          optional<ProposalsJson>(
+            selected.head.ref.startsWith("pr/") ? `/repos/${key}/proposals` : undefined,
+          ),
         ]);
 
       if (status) {
@@ -5113,24 +5118,22 @@ export function createWeb(deps: WebDeps): Hono {
       // The evaluator's full answer: what the merge box lists, and which capacities this
       // viewer may choose in the review form (0034). Legacy protection still answers in
       // the same envelope, so one shape renders both.
-      requirements = (evaluated?.requirements ?? status?.requirements ?? []).map(
-        (requirement) => ({
-          key: String(requirement.key ?? requirement.label),
-          kind: requirement.kind === "floor" || requirement.kind === "count" ? "floor" : "rule",
-          ...(requirement.mode ? { mode: requirement.mode } : {}),
-          label: requirement.label,
-          ...(requirement.path ? { path: requirement.path } : {}),
-          need: requirement.need,
-          have: requirement.have,
-          optional: requirement.optional === true,
-          ...(requirement.blocking !== undefined ? { blocking: requirement.blocking } : {}),
-          satisfied: requirement.satisfied,
-          approvers: requirement.approvers ?? [],
-          satisfiedBy: requirement.satisfiedBy ?? [],
-          viewerCanApproveAs:
-            requirement.viewer_can_approve_as === true || requirement.viewerEligible === true,
-        }),
-      );
+      requirements = (evaluated?.requirements ?? status?.requirements ?? []).map((requirement) => ({
+        key: String(requirement.key ?? requirement.label),
+        kind: requirement.kind === "floor" || requirement.kind === "count" ? "floor" : "rule",
+        ...(requirement.mode ? { mode: requirement.mode } : {}),
+        label: requirement.label,
+        ...(requirement.path ? { path: requirement.path } : {}),
+        need: requirement.need,
+        have: requirement.have,
+        optional: requirement.optional === true,
+        ...(requirement.blocking !== undefined ? { blocking: requirement.blocking } : {}),
+        satisfied: requirement.satisfied,
+        approvers: requirement.approvers ?? [],
+        satisfiedBy: requirement.satisfiedBy ?? [],
+        viewerCanApproveAs:
+          requirement.viewer_can_approve_as === true || requirement.viewerEligible === true,
+      }));
       // A review names the requirement it answers (0030). The floor is not a choice: a
       // review that satisfies a rule counts toward it too (0036).
       capacities = requirements
@@ -5195,7 +5198,9 @@ export function createWeb(deps: WebDeps): Hono {
       ];
 
       const entry = (queueEntries ?? []).find((item) => item.pull_number === selected.number);
-      queue = entry ? { state: entry.state, ...(entry.error ? { error: entry.error } : {}) } : undefined;
+      queue = entry
+        ? { state: entry.state, ...(entry.error ? { error: entry.error } : {}) }
+        : undefined;
     }
 
     const limit = listLimit(c, pulls.length);
@@ -5266,7 +5271,7 @@ export function createWeb(deps: WebDeps): Hono {
     }
 
     const pull = (await response.json()) as { number: number };
-    return c.redirect(`/${key}/pull/${pull.number}`, 303);
+    return c.redirect(`/${key}/pulls?selected=${pull.number}`, 303);
   });
 
   // One rendering per record: a pull is read and answered in the console's own pane, so
@@ -5334,12 +5339,13 @@ export function createWeb(deps: WebDeps): Hono {
         viewer: null,
       });
     }
-    return c.redirect(`/${key}/pull/${number}`, 303);
+    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
   });
 
   web.post("/:owner/:repo/pull/:number/dequeue", async (c) => {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const number = c.req.param("number");
+    const form = await c.req.parseBody();
     const response = await apiCall(c, `/repos/${key}/pulls/${number}/enqueue`, {
       method: "DELETE",
     });
@@ -5355,7 +5361,7 @@ export function createWeb(deps: WebDeps): Hono {
         },
       );
     }
-    return c.redirect(`/${key}/pull/${number}`, 303);
+    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
   });
 
   const runsList = async (c: WebContext) => {
@@ -5521,6 +5527,7 @@ export function createWeb(deps: WebDeps): Hono {
   web.post("/:owner/:repo/pull/:number/merge", async (c) => {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const number = c.req.param("number");
+    const form = await c.req.parseBody();
     const response = await apiCall(c, `/repos/${key}/pulls/${number}/merge`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
@@ -5533,7 +5540,7 @@ export function createWeb(deps: WebDeps): Hono {
         viewer: null,
       });
     }
-    return c.redirect(`/${key}/pull/${number}`, 303);
+    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
   });
 
   web.post("/:owner/:repo/pull/:number/reviewers", async (c) => {
@@ -5554,7 +5561,7 @@ export function createWeb(deps: WebDeps): Hono {
     if (!response.ok) {
       return c.newResponse("Could not request that review\n", response.status as never);
     }
-    return c.redirect(`/${key}/pull/${number}`, 303);
+    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
   });
 
   web.post("/:owner/:repo/pull/:number/reviews", async (c) => {
@@ -5573,7 +5580,7 @@ export function createWeb(deps: WebDeps): Hono {
         ...(capacity ? { capacity } : {}),
       }),
     });
-    return c.redirect(backTo(c, `/${key}/pull/${number}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
   });
 
   web.post("/:owner/:repo/pull/:number/state", async (c) => {
@@ -5585,7 +5592,7 @@ export function createWeb(deps: WebDeps): Hono {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: String(form.state ?? "closed") }),
     });
-    return c.redirect(backTo(c, `/${key}/pull/${number}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
   });
 
   web.get("/:owner/:repo/settings", (c) =>
@@ -6047,7 +6054,7 @@ export function createWeb(deps: WebDeps): Hono {
         viewer: { login },
       });
     }
-    return c.redirect(`/${key}/pull/${number}`, 303);
+    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
   });
 
   web.post("/:owner/:repo/settings", async (c) => {

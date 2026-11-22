@@ -1040,11 +1040,20 @@ describe("web UI", () => {
       redirect: "manual",
     });
     expect(created.status).toBe(303);
+    expect(created.headers.get("location")).toBe("/acme/widgets/issues?selected=1");
 
-    const issuePage = await app.request("/acme/widgets/issues/1", { headers: { cookie } });
-    const issueMarkup = await issuePage.text();
+    // The issue is read and answered in the console, and its own page is the way there.
+    const detail = await app.request("/acme/widgets/issues/1", {
+      headers: { cookie },
+      redirect: "manual",
+    });
+    expect(detail.status).toBe(303);
+    expect(detail.headers.get("location")).toBe("/acme/widgets/issues?selected=1");
+    const issueMarkup = await (
+      await app.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
     expect(issueMarkup).toContain("A bug");
-    // The comment box writes Markdown, with a toolbar and a server-rendered preview.
+    // The reply writes Markdown, with a toolbar and a server-rendered preview.
     expect(issueMarkup).toContain("data-markdown-editor");
     expect(issueMarkup).toContain('data-md-action="bold"');
     expect(issueMarkup).toContain('data-md-mode="preview"');
@@ -1250,6 +1259,98 @@ describe("repository routes", () => {
     expect(page).not.toContain("?view=console");
   });
 
+  test("a record's own address lands on the console with that record selected", async () => {
+    const { app, store } = await fixture();
+    const cookie = await signedIn(app);
+
+    await store.repo("acme/widgets").pulls.put(
+      {
+        id: "7",
+        version: 1,
+        number: 7,
+        title: "Change",
+        body: "",
+        state: "open",
+        draft: false,
+        author: { sub: "user-1", login: "octocat" },
+        headRef: "feature",
+        headSha: COMMIT,
+        baseRef: "main",
+        baseSha: COMMIT,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+    await app.request("/acme/widgets/issues", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ title: "A bug" }).toString(),
+    });
+
+    // One rendering per record: the old page URLs are 303s into the console selection, so
+    // a bookmark, a `gh`-printed URL and a notification all land on the same page.
+    const issue = await app.request("/acme/widgets/issues/1", {
+      headers: { cookie },
+      redirect: "manual",
+    });
+    expect(issue.status).toBe(303);
+    expect(issue.headers.get("location")).toBe("/acme/widgets/issues?selected=1");
+
+    const pull = await app.request("/acme/widgets/pull/7", {
+      headers: { cookie },
+      redirect: "manual",
+    });
+    expect(pull.status).toBe(303);
+    expect(pull.headers.get("location")).toBe("/acme/widgets/pulls?selected=7");
+
+    // And the console draws the selected record, not an empty pane.
+    const marked = await (
+      await app.request("/acme/widgets/pulls?selected=7", { headers: { cookie } })
+    ).text();
+    expect(marked).toMatch(/class="crow"[^>]*aria-current="true"/);
+    expect(marked).toContain("<code>feature</code> into <code>main</code>");
+  });
+
+  test("a merged pull reads as merged, not as an ordinary close", async () => {
+    const { app, store } = await fixture();
+    const cookie = await signedIn(app);
+
+    // The API reports a merged pull as closed plus `merged: true`; the console's one
+    // rendering still has the word and the merge commit for it.
+    await store.repo("acme/widgets").pulls.put(
+      {
+        id: "5",
+        version: 1,
+        number: 5,
+        title: "Merged already",
+        body: "",
+        state: "merged",
+        draft: false,
+        author: { sub: "user-1", login: "octocat" },
+        headRef: "feature",
+        headSha: COMMIT,
+        baseRef: "main",
+        baseSha: COMMIT,
+        createdAt: NOW,
+        updatedAt: NOW,
+        mergedBy: { sub: "user-1", login: "octocat" },
+        mergedAt: NOW,
+        mergeCommit: COMMIT,
+      },
+      0,
+    );
+
+    const page = await (
+      await app.request("/acme/widgets/pulls?selected=5&state=closed", { headers: { cookie } })
+    ).text();
+    expect(page).toContain('class="pill pill--merged"');
+    expect(page).toContain("Merged as <code>aaaaaaa</code> by octocat.");
+    expect(page).not.toContain("This pull request is closed.");
+    // A merged pull offers no merge button: it already happened.
+    expect(page).not.toContain("Squash and merge");
+  });
+
   test("the console counts both states and reveals rows in pages", async () => {
     const { app, request } = await fixture();
     const base = "/api/v3/repos/acme/widgets";
@@ -1341,10 +1442,15 @@ describe("repository routes", () => {
     issue = await json<typeof issue>(await request(`${base}/issues/1`));
     expect(issue.assignees).toEqual([]);
 
+    // The console pane is the one place the complete sets are set, and its forms return
+    // to the pane they were posted from.
     const page = await (
-      await app.request("/acme/widgets/issues/1", { headers: { cookie } })
+      await app.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
     ).text();
     expect(page).toContain('class="facts-picker"');
+    expect(page).toContain('action="/acme/widgets/issues/1/labels"');
+    expect(page).toContain('action="/acme/widgets/issues/1/assignees"');
+    expect(page).toContain('name="next" value="/acme/widgets/issues?selected=1"');
     expect(page).not.toContain('id="issue-labels"');
   });
 
@@ -2565,7 +2671,6 @@ describe("error pages carry the status they claim", () => {
     const { app } = await fixture();
     const cases = [
       "/acme/missing",
-      "/acme/widgets/issues/404",
       "/acme/widgets/blob/main/nope.txt",
       "/acme/widgets/commits/deadbeef",
     ];
@@ -2823,8 +2928,10 @@ describe("labels and issue editing in the browser", () => {
     });
     expect(edited.status).toBe(303);
 
-    const issuePage = await app.request("/acme/widgets/issues/1", { headers: { cookie } });
-    const issueMarkup = await issuePage.text();
+    // The issue is one record with one rendering: the console's selection.
+    const issueMarkup = await (
+      await app.request("/acme/widgets/issues?selected=1&state=closed", { headers: { cookie } })
+    ).text();
     expect(issueMarkup).toContain("Renamed title");
     expect(issueMarkup).toContain("New body");
     expect(issueMarkup).toContain("hubot");

@@ -142,18 +142,33 @@
 
         <dl class="con__facts">
           <div class="con__fact">
-            <dt>Merge</dt>
-            <dd>ready to squash</dd>
+            <dt>Proposal</dt>
+            <dd>@anner owns <code>pr/anner/fix-hooks</code> · ready for review</dd>
           </div>
           <div class="con__fact">
             <dt>Reviewers</dt>
             <dd>greta · awaiting nothing</dd>
           </div>
+          <div class="con__fact">
+            <dt>Checks</dt>
+            <dd>2 passed, 1 pending</dd>
+          </div>
+          <div class="con__fact">
+            <dt>Merge</dt>
+            <dd><span class="merge-ready">Ready to squash and merge.</span></dd>
+          </div>
+          <div class="con__fact">
+            <dt>Queue</dt>
+            <dd>queued</dd>
+          </div>
         </dl>
 
         <div class="con__acts">
-          <a class="btn btn--sm" href="console-pull.html">Files changed</a>
-          <a class="btn btn--sm btn--quiet" href="#">Open full page</a>
+          <button class="btn btn--sm">Convert to draft</button>
+          <button class="btn btn--sm">Remove from queue</button>
+          <button class="btn btn--sm btn--primary">Squash and merge</button>
+          <button class="btn btn--sm">Close pull request</button>
+          <a class="btn btn--sm btn--quiet" href="console-pull.html">Files changed</a>
         </div>
       </aside>
 
@@ -280,7 +295,6 @@
           body: "The rail should lead with what the repository uses. A label with one issue does not belong above bug.",
         },
       ];
-
 
       function short(w) {
         var n = (w.match(/\d+/) || [1])[0];

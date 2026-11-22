@@ -140,7 +140,6 @@
             <span class="avatar avatar--sm" data-user="anner" id="d-avatar"></span>
             <span id="d-byline"></span>
           </div>
-          <div class="cluster" id="d-labels"></div>
         </div>
 
         <div class="con__thread">
@@ -204,7 +203,14 @@
 
         <dl class="con__facts">
           <div class="con__fact">
-            <dt>Assignee</dt>
+            <dt>Labels</dt>
+            <dd class="cluster" style="gap: var(--s2)" id="d-labels">
+              <span class="lbl lbl--bug">bug</span>
+              <span class="lbl lbl--feature">enhancement</span>
+            </dd>
+          </div>
+          <div class="con__fact">
+            <dt>Assignees</dt>
             <dd>chris</dd>
           </div>
           <div class="con__fact">
@@ -220,7 +226,6 @@
         <div class="con__acts">
           <button class="btn btn--sm">Close issue</button>
           <a class="btn btn--sm btn--quiet" href="#">Edit</a>
-          <a class="btn btn--sm btn--quiet" href="#">Open full page</a>
         </div>
       </aside>
 

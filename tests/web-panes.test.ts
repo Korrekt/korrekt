@@ -107,6 +107,9 @@ function fixture(
     blame?: boolean;
     /** The selected record's conversation, which the pane now reads and answers in place. */
     comments?: Array<{ id: number; body: string; created_at: string; user: { login: string } }>;
+    /** The repository's label and assignee sets, which the pane's pickers submit whole. */
+    labels?: Array<{ name: string; color: string }>;
+    assignees?: Array<{ login: string }>;
   } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-web-panes-"));
@@ -229,6 +232,10 @@ function fixture(
         return jsonResponse(options.comments ?? []);
       }
       if (url.pathname === "/repos/acme/widgets/issues/1") return jsonResponse(ISSUE);
+      if (url.pathname === "/repos/acme/widgets/labels") return jsonResponse(options.labels ?? []);
+      if (url.pathname === "/repos/acme/widgets/assignees") {
+        return jsonResponse(options.assignees ?? []);
+      }
       if (url.pathname === "/repositories" || url.pathname === "/user/repos") {
         return jsonResponse([]);
       }
@@ -345,6 +352,54 @@ describe("a console pane fails on its own", () => {
     expect(response.headers.get("location")).toBe("/acme/widgets/issues?selected=1&limit=20");
   });
 
+  test("the pane edits the complete label and assignee sets, and comes back to itself", async () => {
+    const { web, signedIn } = fixture({
+      labels: [
+        { name: "bug", color: "d73a4a" },
+        { name: "ui", color: "0d74ce" },
+      ],
+      assignees: [{ login: "octocat" }],
+    });
+    const cookie = await signedIn();
+
+    const page = await (
+      await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+
+    // Both pickers are facts rows: the summary sits beside the value it edits, and the
+    // boxes submit the whole set, exactly as the record's own facts rail did.
+    expect(page).toContain('class="facts-picker"');
+    expect(page).toContain('action="/acme/widgets/issues/1/labels"');
+    expect(page).toContain('action="/acme/widgets/issues/1/assignees"');
+    expect(page).toContain('name="labels" value="bug"');
+    expect(page).toContain('name="assignees" value="octocat"');
+    expect(page).toContain('name="next" value="/acme/widgets/issues?selected=1"');
+    // The state form is still the pane's own, and returns there too.
+    expect(page).toContain('action="/acme/widgets/issues/1/state"');
+
+    const labels = await web.request("/acme/widgets/issues/1/labels", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        labels: "bug",
+        next: "/acme/widgets/issues?selected=1&state=closed",
+      }).toString(),
+    });
+    expect(labels.status).toBe(303);
+    expect(labels.headers.get("location")).toBe("/acme/widgets/issues?selected=1&state=closed");
+
+    const assignees = await web.request("/acme/widgets/issues/1/assignees", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        assignees: "octocat",
+        next: "/acme/widgets/issues?selected=1",
+      }).toString(),
+    });
+    expect(assignees.status).toBe(303);
+    expect(assignees.headers.get("location")).toBe("/acme/widgets/issues?selected=1");
+  });
+
   test("a form field cannot send the browser to another host", async () => {
     const { web, signedIn } = fixture();
     const cookie = await signedIn();
@@ -359,9 +414,10 @@ describe("a console pane fails on its own", () => {
     };
 
     // A form field is not a redirect policy: an absolute URL or a scheme-relative path in
-    // `next` would be an open redirect, so both fall back to the record's own page.
-    expect(await forHost("https://evil.example/x")).toBe("/acme/widgets/issues/1");
-    expect(await forHost("//evil.example/y")).toBe("/acme/widgets/issues/1");
+    // `next` would be an open redirect, so both fall back to the record in the console —
+    // the one rendering of it, not the route that redirects there.
+    expect(await forHost("https://evil.example/x")).toBe("/acme/widgets/issues?selected=1");
+    expect(await forHost("//evil.example/y")).toBe("/acme/widgets/issues?selected=1");
   });
 
   test("a binary file is refused, not offered as an editor", async () => {

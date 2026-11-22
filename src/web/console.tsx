@@ -12,6 +12,7 @@ import {
   labelStyle,
   type IssueSummary,
   type RepoSummary,
+  type RequirementRow,
 } from "./pages";
 import { MarkdownEditor } from "./markdown-editor";
 import { PaneState, type PaneFailure } from "./panes";
@@ -290,6 +291,8 @@ export function RecordReply(props: {
   label: string;
   /** Pulls take a review, which has three endings; an issue has one. */
   review?: boolean;
+  /** The capacities this reviewer may approve as; one is a fact, more are a choice (0030). */
+  capacities?: Array<{ key: string; label: string }>;
   note?: string;
 }) {
   return (
@@ -302,6 +305,20 @@ export function RecordReply(props: {
         rows={3}
         placeholder={props.placeholder}
       />
+      {props.capacities && props.capacities.length > 0 ? (
+        props.capacities.length > 1 ? (
+          <label class="field">
+            <span class="field__label">Approving as</span>
+            <select class="select" name="capacity">
+              {props.capacities.map((capacity) => (
+                <option value={capacity.key}>{capacity.label}</option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <input type="hidden" name="capacity" value={props.capacities[0]?.key} />
+        )
+      ) : null}
       <div class="form__actions">
         {props.review ? (
           <>
@@ -364,11 +381,15 @@ export function IssueConsolePage(props: {
   recordsFailure?: PaneFailure;
   /** The selected record's own read answered 5xx. */
   recordFailure?: PaneFailure;
+  /** The repository's labels, so the pane can set the whole set from its own picker. */
+  labels?: Array<{ name: string; color: string }>;
+  /** The repository's assignable people, for the same reason. */
+  assignees?: Array<{ login: string }>;
 }) {
   const base = `/${props.repo.full_name}`;
   const counts = props.counts;
   const visible = props.issues.slice(0, props.limit);
-  const labels = tallyLabels(props.issues);
+  const labelTallies = tallyLabels(props.issues);
   const people = countBy(props.issues, (issue) => issue.user?.login);
   const selected = props.selected;
 
@@ -410,10 +431,10 @@ export function IssueConsolePage(props: {
             />
           ) : (
             <>
-              {labels.length > 0 ? (
+              {labelTallies.length > 0 ? (
                 <div class="rail-section">
                   <p class="rail-title">Labels</p>
-                  {labels.map(([name, entry]) => (
+                  {labelTallies.map(([name, entry]) => (
                     <a
                       class="rail-link"
                       href={`${base}/issues?labels=${encodeURIComponent(name)}`}
@@ -556,16 +577,8 @@ export function IssueConsolePage(props: {
               </div>
               <p class="side-title">{selected.title}</p>
               {/* No byline here: the first act of the thread below is the same sentence,
-                  and a pane that reads a line twice spends the room the reply needs. */}
-              {selected.labels.length > 0 ? (
-                <div class="cluster">
-                  {selected.labels.map((label) => (
-                    <span class="lbl" style={labelStyle(label.color)}>
-                      {label.name}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
+                  and a pane that reads a line twice spends the room the reply needs.
+                  The labels are a fact row below, beside the picker that edits them. */}
             </div>
 
             {/* The body is the first act of the conversation, not a section above it:
@@ -606,12 +619,102 @@ export function IssueConsolePage(props: {
               </p>
             )}
 
+            {/* The facts rail's pickers, at the rail's own rhythm: the summary sits beside
+                the value it edits, and the checked boxes submit the complete set. */}
             <dl class="con__facts">
               <div class="con__fact">
-                <dt>Assignee</dt>
-                <dd>
-                  {(selected.assignees ?? []).map((assignee) => assignee.login).join(", ") ||
-                    "unassigned"}
+                <dt>Labels</dt>
+                <dd class="cluster" style="gap: var(--s2)">
+                  {selected.labels.length === 0 ? <span class="muted">none</span> : null}
+                  {selected.labels.map((label) => (
+                    <span class="lbl" style={labelStyle(label.color)}>
+                      {label.name}
+                    </span>
+                  ))}
+                  {props.canWrite && (props.labels ?? []).length > 0 ? (
+                    <details class="facts-picker">
+                      <summary aria-label="Edit labels" title="Edit labels">
+                        <Icon name="gear" size={14} />
+                      </summary>
+                      <form
+                        class="facts-panel"
+                        method="post"
+                        action={`${base}/issues/${selected.number}/labels`}
+                      >
+                        <input type="hidden" name="next" value={props.href} />
+                        <div class="facts-panel__list">
+                          {(props.labels ?? []).map((label) => (
+                            <label class="check-row">
+                              <input
+                                type="checkbox"
+                                name="labels"
+                                value={label.name}
+                                checked={selected.labels.some(
+                                  (current) => current.name === label.name,
+                                )}
+                              />
+                              <span class="lbl" style={labelStyle(label.color)}>
+                                {label.name}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                        <div class="facts-panel__actions">
+                          <button class="btn btn--sm btn--primary" type="submit">
+                            Apply
+                          </button>
+                        </div>
+                      </form>
+                    </details>
+                  ) : null}
+                </dd>
+              </div>
+              <div class="con__fact">
+                <dt>Assignees</dt>
+                <dd class="cluster" style="gap: var(--s2)">
+                  {(selected.assignees ?? []).length === 0 ? (
+                    <span class="muted">unassigned</span>
+                  ) : null}
+                  {(selected.assignees ?? []).map((assignee) => (
+                    <span>
+                      <Avatar login={assignee.login} size={16} /> {assignee.login}
+                    </span>
+                  ))}
+                  {props.canWrite && (props.assignees ?? []).length > 0 ? (
+                    <details class="facts-picker">
+                      <summary aria-label="Edit assignees" title="Edit assignees">
+                        <Icon name="gear" size={14} />
+                      </summary>
+                      <form
+                        class="facts-panel"
+                        method="post"
+                        action={`${base}/issues/${selected.number}/assignees`}
+                      >
+                        <input type="hidden" name="next" value={props.href} />
+                        <div class="facts-panel__list">
+                          {(props.assignees ?? []).map((user) => (
+                            <label class="check-row">
+                              <input
+                                type="checkbox"
+                                name="assignees"
+                                value={user.login}
+                                checked={(selected.assignees ?? []).some(
+                                  (current) => current.login === user.login,
+                                )}
+                              />
+                              <Avatar login={user.login} size={20} />
+                              {user.login}
+                            </label>
+                          ))}
+                        </div>
+                        <div class="facts-panel__actions">
+                          <button class="btn btn--sm btn--primary" type="submit">
+                            Apply
+                          </button>
+                        </div>
+                      </form>
+                    </details>
+                  ) : null}
                 </dd>
               </div>
               <div class="con__fact">
@@ -640,9 +743,6 @@ export function IssueConsolePage(props: {
                   Edit
                 </a>
               ) : null}
-              <a class="btn btn--sm btn--quiet" href={`${base}/issues/${selected.number}`}>
-                Open full page
-              </a>
             </div>
           </>
         ) : (
@@ -723,6 +823,94 @@ export interface PullRow {
   deletions?: number;
   changed_files?: number;
   body?: string;
+  /** The API reports a merged pull as `state: "closed"` plus this flag. */
+  merged?: boolean;
+  merge_commit_sha?: string | null;
+  merged_by?: { login: string } | null;
+  requested_reviewers?: Array<{ login: string }>;
+  requested_teams?: Array<{ name: string; html_url: string }>;
+}
+
+/** A check run or a commit status, in the one shape the pane draws both in. */
+export interface CheckRow {
+  name: string;
+  state: "success" | "pending" | "neutral" | "failure";
+  detail: string;
+  href?: string | null;
+}
+
+/** Who a requirement accepts an approval from, in the words the merge gate uses (0030). */
+function approverWords(
+  requirement: RequirementRow,
+  teams?: Array<{ id: string; name: string }>,
+): string {
+  const approvers = requirement.approvers ?? [];
+  if (approvers.length === 0) return "any signed-in reviewer";
+  return approvers
+    .map((approver) => {
+      if (approver.kind !== "team") return `@${approver.subject}`;
+      const name = teams?.find((team) => team.id === approver.subject)?.name;
+      return `the ${name ?? approver.subject} team`;
+    })
+    .join(", ");
+}
+
+function requirementMarkGlyph(satisfied: boolean): IconName {
+  return satisfied ? "check" : "circle-dot";
+}
+
+/**
+ * The merge gate's requirements, one line each. The old page gave every requirement four
+ * lines (count, who may approve, who did); the pane keeps the mark, the name, the count
+ * and — while it is unmet — who can answer it, because that is the only line a reader
+ * acts on. Who already approved is in the conversation above.
+ */
+function MergeRequirements(props: {
+  requirements: RequirementRow[];
+  teams?: Array<{ id: string; name: string }>;
+}) {
+  return (
+    <ul class="requirement-list" style="margin: 0">
+      {props.requirements.map((requirement) => (
+        <li class={requirement.satisfied ? "requirement met" : "requirement"}>
+          <span class="visually-hidden">
+            {requirement.satisfied
+              ? "met: "
+              : requirement.optional
+                ? "optional, not met: "
+                : "not met: "}
+          </span>
+          <span aria-hidden="true" class="requirement__mark">
+            <Icon name={requirementMarkGlyph(requirement.satisfied)} size={16} />
+          </span>
+          <div>
+            <div>
+              {requirement.label}
+              {requirement.path ? (
+                <>
+                  {" "}
+                  <code>{requirement.path}</code>
+                </>
+              ) : null}
+              {requirement.optional ? <span class="pill">Optional</span> : null}
+              {!requirement.satisfied ? <span class="pill">Unmet</span> : null}
+            </div>
+            <div class="muted">
+              {requirement.have} of {requirement.need}{" "}
+              {requirement.need === 1 ? "approval" : "approvals"}
+              {(requirement.satisfiedBy ?? []).length > 0
+                ? ` · ${(requirement.satisfiedBy ?? []).map((login) => `@${login}`).join(", ")}`
+                : ""}
+              {(requirement.approvers ?? []).length > 0 || requirement.kind === "floor"
+                ? ` · can approve: ${approverWords(requirement, props.teams)}`
+                : ""}
+              {requirement.optional && !requirement.satisfied ? " · does not block" : ""}
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function pullHref(state: string, number: number) {
@@ -754,12 +942,36 @@ export function PullConsolePage(props: {
   thread?: ThreadItem[];
   /** The conversation read answered 5xx: the record is still readable, the thread is not. */
   threadFailure?: PaneFailure;
+  /**
+   * The merge gate's answer: whether the pull may merge and the sentence that says why.
+   * Absent means the gate was not read, so the pane offers no merge button rather than a
+   * disabled one it cannot stand behind.
+   */
+  mergeable?: boolean;
+  mergeMessage?: string;
+  /** What the gate lists under the merge button (0034). */
+  requirements?: RequirementRow[];
+  /** The proposal this pull came from, when its head is `pr/<owner>/…` (0050). */
+  proposal?: { owner: string; draft: boolean; canManage: boolean } | null;
+  /** The teams that may be asked for a review, in the request form's own ids. */
+  teams?: Array<{ id: string; name: string }>;
+  /** The head commit's checks and statuses, rolled into one list. */
+  checks?: CheckRow[];
+  /** The pull's place in the merge queue, when it has one. */
+  queue?: { state: string; error?: string | null };
+  /**
+   * The capacities this viewer may approve as (0030). One option is a hidden field, more
+   * than one is a choice — the same rule the record's own page used.
+   */
+  capacities?: Array<{ key: string; label: string }>;
 }) {
   const base = `/${props.repo.full_name}`;
   const counts = props.counts;
   const visible = props.pulls.slice(0, props.limit);
   const authors = countBy(props.pulls, (pull) => pull.user?.login);
   const selected = props.selected;
+  const checks = props.checks ?? [];
+  const merged = selected?.state === "merged";
 
   return (
     <ConsoleShell
@@ -952,16 +1164,225 @@ export function PullConsolePage(props: {
                 label="Review"
                 placeholder="Explain your review"
                 review
+                capacities={props.capacities}
                 note="A comment here is a review comment. Approving answers one open requirement (0030)."
               />
             ) : null}
 
+            {/* What the record's own page put in its facts rail, at this pane's rhythm:
+                label/value rows and one row of commands, never a card. */}
+            <dl class="con__facts">
+              {props.proposal ? (
+                <div class="con__fact">
+                  <dt>Proposal</dt>
+                  <dd>
+                    <a href={`/users/${props.proposal.owner}`}>@{props.proposal.owner}</a> owns{" "}
+                    <code>{selected.head.ref}</code>
+                    {" · "}
+                    {props.proposal.draft ? "draft, asks nobody for review" : "ready for review"}
+                  </dd>
+                </div>
+              ) : null}
+              <div class="con__fact">
+                <dt>Reviewers</dt>
+                <dd class="cluster" style="gap: var(--s2)">
+                  {(selected.requested_reviewers ?? []).length === 0 &&
+                  (selected.requested_teams ?? []).length === 0 ? (
+                    <span class="muted">none requested</span>
+                  ) : null}
+                  {(selected.requested_reviewers ?? []).map((reviewer) => (
+                    <a href={`/users/${reviewer.login}`} class="cluster" style="gap: var(--s1)">
+                      <Avatar login={reviewer.login} size={16} />
+                      {reviewer.login}
+                    </a>
+                  ))}
+                  {(selected.requested_teams ?? []).map((team) => (
+                    <a href={team.html_url}>{team.name}</a>
+                  ))}
+                  {props.viewer && selected.state === "open" ? (
+                    <details class="facts-picker">
+                      <summary aria-label="Request reviewers" title="Request reviewers">
+                        <Icon name="gear" size={14} />
+                      </summary>
+                      <form
+                        class="facts-panel"
+                        method="post"
+                        action={`${base}/pull/${selected.number}/reviewers`}
+                      >
+                        <input type="hidden" name="next" value={props.href} />
+                        <div class="facts-panel__list">
+                          <label class="field">
+                            <span class="field__label">People</span>
+                            <input class="input" name="reviewers" placeholder="octocat, hubot" />
+                          </label>
+                          {(props.teams ?? []).length > 0 ? (
+                            <label class="field">
+                              <span class="field__label">Team</span>
+                              <select class="select" name="team_reviewer">
+                                <option value="">—</option>
+                                {(props.teams ?? []).map((team) => (
+                                  <option value={team.id}>{team.name}</option>
+                                ))}
+                              </select>
+                            </label>
+                          ) : null}
+                        </div>
+                        <div class="facts-panel__actions">
+                          <button class="btn btn--sm btn--primary" type="submit">
+                            Request review
+                          </button>
+                        </div>
+                      </form>
+                    </details>
+                  ) : null}
+                </dd>
+              </div>
+              {checks.length > 0 ? (
+                <div class="con__fact">
+                  <dt>Checks</dt>
+                  <dd>
+                    <ul class="stack stack--tight" style="list-style: none; margin: 0; padding: 0">
+                      {checks.map((row) => (
+                        <li class="cluster" style="gap: var(--s1)">
+                          <span class="visually-hidden">{row.state}: </span>
+                          <span
+                            class={`state state--${
+                              row.state === "success"
+                                ? "open"
+                                : row.state === "pending"
+                                  ? "warn"
+                                  : row.state === "neutral"
+                                    ? "shut"
+                                    : "fail"
+                            } state__icon`}
+                            aria-hidden="true"
+                          >
+                            <Icon
+                              name={
+                                row.state === "success"
+                                  ? "check"
+                                  : row.state === "pending"
+                                    ? "circle-dot"
+                                    : row.state === "neutral"
+                                      ? "minus"
+                                      : "x"
+                              }
+                              size={15}
+                            />
+                          </span>
+                          {row.href ? (
+                            <a href={row.href} rel="noopener noreferrer">
+                              {row.name}
+                            </a>
+                          ) : (
+                            <span>{row.name}</span>
+                          )}
+                          <span class="muted">{row.detail}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </dd>
+                </div>
+              ) : null}
+              <div class="con__fact">
+                <dt>Merge</dt>
+                <dd>
+                  {merged ? (
+                    <>
+                      Merged as <code>{selected.merge_commit_sha?.slice(0, 7) ?? "unknown"}</code>
+                      {selected.merged_by ? ` by ${selected.merged_by.login}` : ""}.
+                    </>
+                  ) : selected.state !== "open" ? (
+                    "This pull request is closed."
+                  ) : !props.viewer ? (
+                    <>
+                      <a href="/login">Sign in</a> to merge.
+                    </>
+                  ) : props.mergeable === undefined ? (
+                    "The merge gate could not be read."
+                  ) : (
+                    <span class={props.mergeable ? "merge-ready" : "merge-blocked"}>
+                      {props.mergeMessage}
+                    </span>
+                  )}
+                </dd>
+              </div>
+              {props.requirements && props.requirements.length > 0 ? (
+                <div class="con__fact">
+                  <dt>Requirements</dt>
+                  <dd>
+                    <MergeRequirements requirements={props.requirements} teams={props.teams} />
+                  </dd>
+                </div>
+              ) : null}
+              {props.queue ? (
+                <div class="con__fact">
+                  <dt>Queue</dt>
+                  <dd>
+                    {props.queue.state}
+                    {props.queue.error ? ` · ${props.queue.error}` : ""}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+
             <div class="con__acts">
-              <a class="btn btn--sm" href={`${base}/pull/${selected.number}/files`}>
+              {props.proposal?.canManage && selected.state === "open" ? (
+                <form
+                  method="post"
+                  action={`/repos/${props.repo.full_name}/proposals/${selected.number}`}
+                >
+                  <input type="hidden" name="draft" value={props.proposal.draft ? "0" : "1"} />
+                  <input type="hidden" name="next" value={props.href} />
+                  <button class="btn btn--sm" type="submit">
+                    {props.proposal.draft ? "Mark ready for review" : "Convert to draft"}
+                  </button>
+                </form>
+              ) : null}
+              {selected.state === "open" && props.viewer ? (
+                props.queue ? (
+                  props.queue.state === "queued" || props.queue.state === "failed" ? (
+                    <form method="post" action={`${base}/pull/${selected.number}/dequeue`}>
+                      <input type="hidden" name="next" value={props.href} />
+                      <button class="btn btn--sm" type="submit">
+                        Remove from queue
+                      </button>
+                    </form>
+                  ) : null
+                ) : (
+                  <form method="post" action={`${base}/pull/${selected.number}/enqueue`}>
+                    <input type="hidden" name="sha" value={selected.head.sha} />
+                    <input type="hidden" name="next" value={props.href} />
+                    <button class="btn btn--sm" type="submit" disabled={!props.mergeable}>
+                      Add to merge queue
+                    </button>
+                  </form>
+                )
+              ) : null}
+              {selected.state === "open" && props.viewer ? (
+                <form method="post" action={`${base}/pull/${selected.number}/merge`}>
+                  <input type="hidden" name="merge_method" value="squash" />
+                  <input type="hidden" name="next" value={props.href} />
+                  <button
+                    class="btn btn--sm btn--primary"
+                    type="submit"
+                    disabled={props.mergeable !== true}
+                  >
+                    Squash and merge
+                  </button>
+                </form>
+              ) : null}
+              {selected.state === "open" && props.viewer ? (
+                <form method="post" action={`${base}/pull/${selected.number}/state`}>
+                  <input type="hidden" name="state" value="closed" />
+                  <input type="hidden" name="next" value={props.href} />
+                  <button class="btn btn--sm" type="submit">
+                    Close pull request
+                  </button>
+                </form>
+              ) : null}
+              <a class="btn btn--sm btn--quiet" href={`${base}/pull/${selected.number}/files`}>
                 Files changed
-              </a>
-              <a class="btn btn--sm btn--quiet" href={`${base}/pull/${selected.number}`}>
-                Open full page
               </a>
             </div>
           </>
