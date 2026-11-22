@@ -2837,67 +2837,6 @@ export function RepoPage(props: {
   );
 }
 
-export function TreePage(props: {
-  repo: RepoSummary & { full_name: string; default_branch: string };
-  ref: string;
-  path: string;
-  entries: Array<{ name: string; path: string; type: string; size?: number }>;
-}) {
-  return (
-    <>
-      <div class="page__head page__head--rule">
-        <div>
-          <h1 class="crumbs">
-            <a href={`/${props.repo.full_name}/tree/${props.ref}`}>{props.repo.full_name}</a>
-            {props.path
-              ? props.path.split("/").map((part, index, all) => (
-                  <>
-                    <span class="crumbs__sep">/</span>
-                    <a
-                      href={`/${props.repo.full_name}/tree/${props.ref}/${all.slice(0, index + 1).join("/")}`}
-                    >
-                      {part}
-                    </a>
-                  </>
-                ))
-              : null}
-          </h1>
-        </div>
-      </div>
-      <section class="card">
-        <ul class="list">
-          {props.entries.map((entry) => (
-            <li class="list__row">
-              <span
-                class={entry.type === "dir" ? "list__icon list__icon--dir" : "list__icon"}
-              >
-                {entry.type === "dir" ? (
-                  <Icon name="folder" size={19} />
-                ) : (
-                  <FileIcon name={entry.name} size={19} />
-                )}
-              </span>
-              <div class="list__main">
-                <div class="list__title">
-                  <a
-                    href={`/${props.repo.full_name}/${entry.type === "dir" ? "tree" : "blob"}/${props.ref}/${entry.path}`}
-                  >
-                    {entry.name}
-                    {entry.type === "dir" ? "/" : ""}
-                  </a>
-                </div>
-              </div>
-              <div class="list__end">
-                {entry.type === "dir" ? "" : (entry.size ?? "")}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </>
-  );
-}
-
 export function CommitsPage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
   ref: string;
@@ -3015,54 +2954,6 @@ export function CommitPage(props: {
             text={props.diff}
             empty="This commit has no diff to show: nothing changed, or it could not be read."
           />
-        </div>
-      </section>
-    </>
-  );
-}
-
-export function BlamePage(props: {
-  repo: RepoSummary & { full_name: string; default_branch: string };
-  ref: string;
-  path: string;
-  lines: Array<{
-    line_number: number;
-    content: string;
-    commit_sha: string;
-    commit: { author: { name: string; date: string } };
-  }>;
-}) {
-  return (
-    <>
-      <div class="page__head page__head--rule">
-        <div>
-          <h1 class="crumbs">
-            <a href={`/${props.repo.full_name}/blob/${props.ref}/${props.path}`}>
-              {props.path}
-            </a>
-            <span class="crumbs__sep">·</span>
-            <span>blame</span>
-          </h1>
-        </div>
-      </div>
-      <section class="card">
-        <div class="table-scroll">
-          <table class="table">
-            <tbody>
-              {props.lines.map((line) => (
-                <tr>
-                  <td class="mono">
-                    {line.commit_sha.slice(0, 7)}
-                    <div class="muted">{line.commit.author.name}</div>
-                  </td>
-                  <td class="num">{line.line_number}</td>
-                  <td class="line-code">
-                    <code>{line.content === "" ? " " : line.content}</code>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       </section>
     </>

@@ -44,7 +44,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Command palette                                             | Yes             | **Implemented**; `Ctrl/⌘ K`, `/`, local filter                                                                   |
 | Issues, console view                                        | Yes             | **Implemented**: `.console-rail`, `.crow`, `.con__sect`; both state counts, title count, ten rows then `Load more` |
 | Pull requests, console view                                 | Yes             | **Implemented**: `console--wide`, `.con__sect`, both state counts, title count and the same `Load more` footer   |
-| File browsing, console view                                 | Yes             | **Implemented**; tree, code, blame                                                                               |
+| File browsing, console view                                   | Yes             | **Implemented**: listing, code or blame in the middle, the ref's tree in the rail expanded along the path  |
 | Row density (dense / comfortable)                           | Yes             | **Implemented**: cookie + `data-density`; 36px rows, 44px when chosen                                            |
 | Repository overview                                         | Yes             | **Implemented**: page head, commit card, tree list, README card, facts rail                                      |
 | Home / repository list                                      | Yes             | **Implemented**: page head, then one card of rows                                                                |

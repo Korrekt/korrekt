@@ -63,7 +63,6 @@ import {
   type RunSummary,
   NotificationSettingsPage,
   AppearancePage,
-  BlamePage,
   CommitPage,
   CommitsPage,
   DevicePage,
@@ -114,19 +113,23 @@ import {
   ExplorePage,
   SearchPage,
   TokensPage,
-  TreePage,
   type IssueSummary,
   type MirrorSummary,
   type WebhookDeliverySummary,
   type WebhookSummary,
 } from "./pages";
 import {
+  BlameConsolePage,
   BlobConsolePage,
+  DirectoryConsolePage,
   IssueConsolePage,
   PullConsolePage,
   type BlameRange,
   type PullRow,
+  type TreeEntry,
+  type TreeLevel,
 } from "./console";
+import type { PaneFailure } from "./panes";
 import { DocsPage, docPath, loadNavigation, renderDoc } from "./docs";
 
 interface MilestoneJson {
@@ -6295,6 +6298,66 @@ export function createWeb(deps: WebDeps): Hono {
   web.post("/:owner/:repo/watch", socialAction("watch"));
   web.post("/:owner/:repo/unwatch", socialAction("unwatch"));
 
+  const asTreeEntries = (
+    rows: Array<{ name: string; path: string; type: string }>,
+  ): TreeEntry[] =>
+    rows.map((entry) => ({
+      name: entry.name,
+      path: entry.path,
+      type: entry.type === "dir" ? "dir" : "file",
+    }));
+
+  /**
+   * The rail's tree for one path: one read per directory between the repository root and
+   * `current`. The caller's own listing is passed in when it already has it, rather than
+   * asking the same question twice. A file's directory is the deepest level, so the file
+   * itself appears in the tree.
+   */
+  const readTreeLevels = async (
+    c: WebContext,
+    key: string,
+    ref: string,
+    current: string,
+    listing?: Array<{ name: string; path: string; type: string }>,
+  ) => {
+    const segments = current.split("/").filter(Boolean);
+    const directories = [""];
+    const deepest = listing ? segments.length : segments.length - 1;
+    for (let depth = 1; depth <= deepest; depth += 1) {
+      directories.push(segments.slice(0, depth).join("/"));
+    }
+
+    const answers = await Promise.all(
+      directories.map(async (directory) => {
+        if (listing && directory === current) {
+          return { directory, ok: true as const, entries: asTreeEntries(listing) };
+        }
+        const answer = await apiAnswer<Array<{ name: string; path: string; type: string }>>(
+          c,
+          `/repos/${key}/contents/${directory}?ref=${encodeURIComponent(ref)}`,
+        );
+        return answer.ok
+          ? { directory, ok: true as const, entries: asTreeEntries(answer.data) }
+          : { directory, ok: false as const, message: answer.message };
+      }),
+    );
+
+    const levels: TreeLevel[] = [];
+    let treeFailure: PaneFailure | undefined;
+    let partialTree: string | undefined;
+    for (const answer of answers) {
+      if (answer.ok) {
+        levels.push({ path: answer.directory, entries: answer.entries });
+      } else if (answer.directory === "") {
+        // The root is the rail's ground: without it there is no tree to draw at all.
+        treeFailure = { message: answer.message };
+      } else {
+        partialTree = "A folder above this path could not be read.";
+      }
+    }
+    return { levels, treeFailure, partialTree };
+  };
+
   const fileRoute = async (c: WebContext, mode: "tree" | "blob") => {
     const login = await viewer(c);
     const owner = c.req.param("owner") ?? "";
@@ -6329,15 +6392,34 @@ export function createWeb(deps: WebDeps): Hono {
       });
     }
 
-    if (Array.isArray(contents)) {
+    // A directory and a file are the same console: the rail always draws the ref's tree,
+    // and the middle pane is either a listing or the file.
+    const isDirectory = Array.isArray(contents);
+    const { levels, treeFailure, partialTree } = await readTreeLevels(
+      c,
+      key,
+      ref,
+      isDirectory ? path : contents.path,
+      isDirectory ? contents : undefined,
+    );
+
+    if (isDirectory) {
       return c.render(
-        <TreePage repo={repo} ref={ref} path={path} entries={contents.map((entry) => ({
-          name: entry.name,
-          path: entry.path,
-          type: entry.type === "dir" ? "dir" : "file",
-          size: entry.size,
-        }))} />,
-        { title: `${repo.full_name}/${path}`, viewer: login ? { login } : null },
+        <DirectoryConsolePage
+          repo={repo}
+          ref={ref}
+          path={path}
+          entries={asTreeEntries(contents)}
+          levels={levels}
+          href={selfUrl(c)}
+          treeFailure={treeFailure}
+          partialTree={partialTree}
+        />,
+        {
+          title: `${repo.full_name}${path ? `/${path}` : ""}`,
+          viewer: login ? { login } : null,
+          console: true,
+        },
       );
     }
 
@@ -6345,15 +6427,6 @@ export function createWeb(deps: WebDeps): Hono {
     // The rail (the ref's tree) and the record pane (the blame) are separate reads, so
     // each may fail on its own. The file itself is not: it is what the address names,
     // and a code pane of nothing would be a page-level lie.
-    const treeAnswer = await apiAnswer<Array<{ name: string; path: string; type: string }>>(
-      c,
-      `/repos/${key}/contents?ref=${encodeURIComponent(ref)}`,
-    );
-    const treeFailure =
-      !treeAnswer.ok && treeAnswer.status >= 500
-        ? { message: treeAnswer.message }
-        : undefined;
-    const tree = treeAnswer.ok ? treeAnswer.data : [];
     // The blame endpoint answers `{ ranges: [...] }`, and a 4xx (too large, not found)
     // must leave the pane empty rather than fail the page.
     const blameAnswer = await apiAnswer<{ ranges: BlameRange[] }>(
@@ -6371,16 +6444,11 @@ export function createWeb(deps: WebDeps): Hono {
         ref={ref}
         path={contents.path}
         text={text}
-        entries={tree
-          .filter((entry) => entry.path !== contents.path)
-          .map((entry) => ({
-            name: entry.name,
-            path: entry.path,
-            type: entry.type === "dir" ? "dir" : "file",
-          }))}
+        levels={levels}
         blame={blame}
         href={selfUrl(c)}
         treeFailure={treeFailure}
+        partialTree={partialTree}
         blameFailure={blameFailure}
       />,
       { title: `${repo.full_name}/${contents.path}`, viewer: login ? { login } : null, console: true },
@@ -6414,9 +6482,19 @@ export function createWeb(deps: WebDeps): Hono {
       }>;
     }>(c, `/repos/${key}/blame/${ref}/${path}`);
     if (!repo || !blame) return c.notFound();
+    const { levels, treeFailure, partialTree } = await readTreeLevels(c, key, ref, path);
     return c.render(
-      <BlamePage repo={repo} ref={ref} path={path} lines={blame.lines} />,
-      { title: `Blame ${path}`, viewer: login ? { login } : null },
+      <BlameConsolePage
+        repo={repo}
+        ref={ref}
+        path={path}
+        lines={blame.lines}
+        levels={levels}
+        href={selfUrl(c)}
+        treeFailure={treeFailure}
+        partialTree={partialTree}
+      />,
+      { title: `Blame ${path}`, viewer: login ? { login } : null, console: true },
     );
   });
 

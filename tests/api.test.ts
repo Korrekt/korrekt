@@ -769,6 +769,42 @@ describe("repository routes", () => {
     expect(html).toContain("README.md");
   });
 
+  test("blame stays in the console instead of becoming a page", async () => {
+    const { app } = await fixture();
+    const page = await app.request("/acme/widgets/blame/main/README.md");
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toMatch(/class="console(?: console--wide)?"/);
+    expect(html).toContain("code--blame");
+    expect(html).toContain("blame__who");
+  });
+
+  test("a directory opens in the console, with the tree expanded to it", async () => {
+    const { app } = await fixture();
+    const page = await app.request("/acme/widgets/tree/main/src");
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toMatch(/class="console(?: console--wide)?"/);
+    // The rail is the ref's tree: the root's children, then the open directory's.
+    expect(html).toContain('href="/acme/widgets/tree/main/src" aria-current="page"');
+    expect(html).toContain('href="/acme/widgets/blob/main/src/index.ts"');
+    // The middle pane is a listing of the directory, in the console's own row shape.
+    expect(html).toContain('class="crow crow--file"');
+    expect(html).toContain("index.ts");
+  });
+
+  test("a file inside a directory keeps the tree expanded to that file", async () => {
+    const { app } = await fixture();
+    const page = await app.request("/acme/widgets/blob/main/src/index.ts");
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('class="code__line"');
+    expect(html).toContain('href="/acme/widgets/tree/main/src"');
+    expect(html).toContain(
+      'href="/acme/widgets/blob/main/src/index.ts" aria-current="page"',
+    );
+  });
+
   test("the stylesheet URL is the content hash, not a number", async () => {
     const { app } = await fixture();
     const home = await (await app.request("/")).text();

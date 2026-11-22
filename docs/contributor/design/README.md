@@ -239,7 +239,7 @@ button in a row or a grey tint for a state.
 | `mocks/icons.html`                                                                            | The icon library, its groups, aliases and live filter                |
 | `mocks/login.html`                                                                            | The approved sign-in, reproduced exactly                             |
 | `mocks/repo.html`, `mocks/profile.html`, `mocks/settings.html`                                | Page layouts                                                         |
-| `mocks/console-issues.html`, `console-pulls.html`, `console-pull.html`, `console-code.html`, `console-palette.html` | The console view                                                     |
+| `mocks/console-issues.html`, `console-pulls.html`, `console-pull.html`, `console-files.html`, `console-code.html`, `console-palette.html` | The console view                                                     |
 | `mocks/danger.html`                                                                           | The destructive-action rule, the rejected options and the audit      |
 | `mocks/confirm.html`                                                                          | The confirmation surface: consequence, red action, quiet way back    |
 | `mocks/switch.html`                                                                           | The open/closed switch treatments, at actual size                    |

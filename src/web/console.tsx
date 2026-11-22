@@ -59,6 +59,23 @@ export function ConsoleShell(props: ConsoleShellProps) {
       <footer class="console-foot" role="status">
         {props.foot}
       </footer>
+      <script
+        dangerouslySetInnerHTML={{
+          // The file tree is as tall as the repository; the row the reader is on can be
+          // far below the fold. Bring it into the rail's own scroll, not the page's.
+          __html: `(function () {
+  var rail = document.querySelector(".console-rail");
+  if (!rail) return;
+  var active = rail.querySelector('.rail-link[aria-current="page"]');
+  if (!active) return;
+  var box = rail.getBoundingClientRect();
+  var row = active.getBoundingClientRect();
+  if (row.top < box.top || row.bottom > box.bottom) {
+    rail.scrollTop = active.offsetTop - rail.clientHeight / 2;
+  }
+})();`,
+        }}
+      />
     </div>
   );
 }
@@ -752,6 +769,116 @@ export interface BlameRange {
   };
 }
 
+export interface TreeEntry {
+  name: string;
+  path: string;
+  type: "file" | "dir";
+}
+
+/**
+ * One directory's children. `path` is the directory they sit in; `""` is the root. The
+ * console reads one level per directory between the root and what it is showing, so the
+ * rail can draw a tree that is expanded exactly along the current path.
+ */
+export interface TreeLevel {
+  path: string;
+  entries: TreeEntry[];
+}
+
+/** A path is segments of data: a space or a `#` in a file name is not a fragment. */
+export function pathHref(path: string): string {
+  return path.split("/").map(encodeURIComponent).join("/");
+}
+
+function entryHref(base: string, ref: string, entry: TreeEntry): string {
+  return `${base}/${entry.type === "dir" ? "tree" : "blob"}/${ref}/${pathHref(entry.path)}`;
+}
+
+/** What every console view of a repository says before it says anything else. */
+function RepositoryRail(props: { repo: RepoSummary; base: string }) {
+  return (
+    <div class="rail-section">
+      <p class="rail-title">Repository</p>
+      <a class="rail-link" href={props.base}>
+        <Icon name="repo" size={15} />
+        {props.repo.name}
+      </a>
+      <a class="rail-link" href={`${props.base}/issues`}>
+        <Icon name="issue" size={15} />
+        Issues
+      </a>
+      <a class="rail-link" href={`${props.base}/pulls`}>
+        <Icon name="pull" size={15} />
+        Pull requests
+      </a>
+    </div>
+  );
+}
+
+/**
+ * The ref's tree, expanded along the path the reader is looking at: each level lists its
+ * siblings, and only the directory that contains the next path segment is descended into.
+ * That is what makes it navigable — every row is a link to the directory or file it names.
+ */
+function TreeRail(props: {
+  base: string;
+  ref: string;
+  levels: TreeLevel[];
+  current: string;
+  href: string;
+  failure?: PaneFailure;
+  /** A directory between the root and the current path could not be read. */
+  partial?: string;
+}) {
+  const rows: Child[] = [];
+  const walk = (depth: number) => {
+    const level = props.levels[depth];
+    if (!level) return;
+    for (const entry of level.entries) {
+      rows.push(
+        <a
+          class="rail-link"
+          // Indent by depth rather than by padding the name with spaces, so a long name
+          // is still a name and the rail keeps its own 12px inset.
+          style={`padding-left: calc(var(--s3) + ${depth * 14}px)`}
+          href={entryHref(props.base, props.ref, entry)}
+          aria-current={entry.path === props.current ? "page" : undefined}
+        >
+          {entry.type === "dir" ? (
+            <Icon name="folder" size={15} />
+          ) : (
+            <FileIcon name={entry.name} size={15} />
+          )}
+          {entry.name}
+        </a>,
+      );
+      if (entry.type === "dir" && props.levels[depth + 1]?.path === entry.path) walk(depth + 1);
+    }
+  };
+  walk(0);
+
+  return (
+    <div class="rail-section">
+      <p class="rail-title">
+        Tree
+        <span class="cluster">
+          <span class="mono">{props.ref}</span>
+        </span>
+      </p>
+      {props.failure ? (
+        <PaneState what="The tree could not be read." failure={props.failure} retry={props.href} />
+      ) : (
+        rows
+      )}
+      {props.partial ? (
+        <p class="muted small" style="padding: 6px var(--s3); margin: 0">
+          {props.partial}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * The same contract on a file. The rail is the tree of the ref, the middle is the file,
  * the right is who last touched the visible lines. This is the test that the console is a
@@ -763,12 +890,14 @@ export function BlobConsolePage(props: {
   ref: string;
   path: string;
   text: string;
-  entries: Array<{ name: string; path: string; type: "file" | "dir" }>;
+  levels: TreeLevel[];
   blame: BlameRange[];
   /** This page's own address, so a failed pane retries exactly the read that failed. */
   href: string;
   /** The tree read answered 5xx; the rail says so instead of showing an empty tree. */
   treeFailure?: PaneFailure;
+  /** A directory between the root and this file could not be read. */
+  partialTree?: string;
   /** The blame read answered 5xx; the record pane says so instead of "no blame". */
   blameFailure?: PaneFailure;
 }) {
@@ -800,54 +929,16 @@ export function BlobConsolePage(props: {
     <ConsoleShell
       rail={
         <>
-          <div class="rail-section">
-            <p class="rail-title">Repository</p>
-            <a class="rail-link" href={base}>
-              <Icon name="repo" size={15} />
-              {props.repo.name}
-            </a>
-            <a class="rail-link" href={`${base}/issues`}>
-              <Icon name="issue" size={15} />
-              Issues
-            </a>
-            <a class="rail-link" href={`${base}/pulls`}>
-              <Icon name="pull" size={15} />
-              Pull requests
-            </a>
-          </div>
-          <div class="rail-section">
-            <p class="rail-title">
-              Tree
-              <span class="cluster">
-                <span class="mono">{props.ref}</span>
-              </span>
-            </p>
-            {props.treeFailure ? (
-              <PaneState
-                what="The tree could not be read."
-                failure={props.treeFailure}
-                retry={props.href}
-              />
-            ) : (
-              props.entries.map((entry) => {
-                const active = entry.path === props.path;
-                return (
-                  <a
-                    class="rail-link"
-                    href={`${base}/blob/${props.ref}/${entry.path}`}
-                    aria-current={active ? "page" : undefined}
-                  >
-                    {entry.type === "dir" ? (
-                      <Icon name="folder" size={15} />
-                    ) : (
-                      <FileIcon name={entry.name} size={15} />
-                    )}
-                    {entry.name}
-                  </a>
-                );
-              })
-            )}
-          </div>
+          <RepositoryRail repo={props.repo} base={base} />
+          <TreeRail
+            base={base}
+            ref={props.ref}
+            levels={props.levels}
+            current={props.path}
+            href={props.href}
+            failure={props.treeFailure}
+            partial={props.partialTree}
+          />
         </>
       }
       bar={
@@ -857,7 +948,7 @@ export function BlobConsolePage(props: {
           </h1>
           <span class="muted">on {props.ref}</span>
           <div class="cluster">
-            <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${props.path}`}>
+            <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${pathHref(props.path)}`}>
               Raw
             </a>
           </div>
@@ -867,13 +958,13 @@ export function BlobConsolePage(props: {
         <>
           <a
             class="console-tab"
-            href={`${base}/blob/${props.ref}/${props.path}`}
+            href={`${base}/blob/${props.ref}/${pathHref(props.path)}`}
             aria-current="page"
           >
             <Icon name="file" size={14} />
             Code
           </a>
-          <a class="console-tab" href={`${base}/blame/${props.ref}/${props.path}`}>
+          <a class="console-tab" href={`${base}/blame/${props.ref}/${pathHref(props.path)}`}>
             <Icon name="history" size={14} />
             Blame
           </a>
@@ -942,10 +1033,10 @@ export function BlobConsolePage(props: {
             <h2 class="con__sect-head">Actions</h2>
             <div class="con__sect-body">
               <div class="cluster">
-                <a class="btn btn--sm" href={`${base}/blame/${props.ref}/${props.path}`}>
+                <a class="btn btn--sm" href={`${base}/blame/${props.ref}/${pathHref(props.path)}`}>
                   Blame
                 </a>
-                <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${props.path}`}>
+                <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${pathHref(props.path)}`}>
                   Raw
                 </a>
               </div>
@@ -959,6 +1050,332 @@ export function BlobConsolePage(props: {
           <span class="sep">|</span>
           <span>
             {lines.length} lines · {props.ref}
+          </span>
+          <div class="cluster">
+            <span>read-only console</span>
+          </div>
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * A directory in the same frame as everything else. The rail is still the tree (so a
+ * reader can navigate without going back), the middle is the listing, the right is what
+ * the directory contains. Opening `/blob/<ref>/<dir>` therefore stays in the console
+ * instead of handing the reader to a different page.
+ */
+export function DirectoryConsolePage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  ref: string;
+  path: string;
+  entries: TreeEntry[];
+  levels: TreeLevel[];
+  /** This page's own address, so a failed pane retries exactly the read that failed. */
+  href: string;
+  /** The tree read answered 5xx; the rail says so instead of showing an empty tree. */
+  treeFailure?: PaneFailure;
+  /** A directory between the root and this one could not be read. */
+  partialTree?: string;
+}) {
+  const base = `/${props.repo.full_name}`;
+  const dirs = props.entries.filter((entry) => entry.type === "dir").length;
+  const files = props.entries.length - dirs;
+  const parent = props.path.split("/").slice(0, -1).join("/");
+  const title = props.path ? `${props.repo.name}/${props.path}` : props.repo.name;
+
+  return (
+    <ConsoleShell
+      rail={
+        <>
+          <RepositoryRail repo={props.repo} base={base} />
+          <TreeRail
+            base={base}
+            ref={props.ref}
+            levels={props.levels}
+            current={props.path}
+            href={props.href}
+            failure={props.treeFailure}
+            partial={props.partialTree}
+          />
+        </>
+      }
+      bar={
+        <>
+          <h1 class="mono" style="font-size: 14.5px; font-weight: 600">
+            {title}
+          </h1>
+          <span class="muted">on {props.ref}</span>
+          <div class="cluster">
+            <a class="btn btn--sm" href={`${base}/commits/${props.ref}`}>
+              <Icon name="history" size={15} />
+              History
+            </a>
+          </div>
+        </>
+      }
+      tabs={
+        <>
+          <a
+            class="console-tab"
+            href={`${base}/tree/${props.ref}${props.path ? `/${pathHref(props.path)}` : ""}`}
+            aria-current="page"
+          >
+            <Icon name="file" size={14} />
+            Code
+          </a>
+          <a class="console-tab" href={`${base}/commits/${props.ref}`}>
+            <Icon name="clock" size={14} />
+            History
+          </a>
+        </>
+      }
+      list={
+        props.entries.length === 0 ? (
+          <PaneState what="This directory is empty." />
+        ) : (
+          <>
+            {props.path ? (
+              <a
+                class="crow crow--file"
+                href={`${base}/tree/${props.ref}${parent ? `/${pathHref(parent)}` : ""}`}
+              >
+                <Icon name="folder" size={16} />
+                <span class="crow-title">..</span>
+                <span class="crow-meta">Parent directory</span>
+              </a>
+            ) : null}
+            {props.entries.map((entry) => (
+              <a class="crow crow--file" href={entryHref(base, props.ref, entry)}>
+                {entry.type === "dir" ? (
+                  <Icon name="folder" size={16} />
+                ) : (
+                  <FileIcon name={entry.name} size={16} />
+                )}
+                <span class="crow-title">
+                  {entry.name}
+                  {entry.type === "dir" ? "/" : ""}
+                </span>
+                <span class="crow-meta">{entry.type === "dir" ? "Directory" : "File"}</span>
+              </a>
+            ))}
+          </>
+        )
+      }
+      side={
+        <>
+          <section class="con__sect">
+            <h2 class="con__sect-head">Directory</h2>
+            <div class="con__sect-body">
+              <p class="side-meta">
+                <strong>{dirs}</strong> {dirs === 1 ? "folder" : "folders"}
+              </p>
+              <p class="side-meta">
+                <strong>{files}</strong> {files === 1 ? "file" : "files"}
+              </p>
+              <p class="side-meta">
+                <strong>Ref</strong> <code>{props.ref}</code>
+              </p>
+              <p class="side-meta">
+                <strong>Path</strong> <span class="mono">{props.path || "/"}</span>
+              </p>
+            </div>
+          </section>
+          <section class="con__sect">
+            <h2 class="con__sect-head">Actions</h2>
+            <div class="con__sect-body">
+              <div class="cluster">
+                <a class="btn btn--sm" href={`${base}/commits/${props.ref}`}>
+                  History
+                </a>
+              </div>
+            </div>
+          </section>
+        </>
+      }
+      foot={
+        <>
+          <span class="mono">{props.path || "/"}</span>
+          <span class="sep">|</span>
+          <span>
+            {dirs} {dirs === 1 ? "folder" : "folders"} · {files}{" "}
+            {files === 1 ? "file" : "files"} · {props.ref}
+          </span>
+          <div class="cluster">
+            <span>read-only console</span>
+          </div>
+        </>
+      }
+    />
+  );
+}
+
+export interface BlameLine {
+  line_number: number;
+  content: string;
+  commit_sha: string;
+  commit: { author: { name: string; date: string } };
+}
+
+/**
+ * Blame is a mode of the file, not a separate page (0062). The rail stays the ref's tree
+ * and the middle is still one line per row; only the gutter changes from a number to the
+ * commit that last touched the line. Consecutive lines from one commit name it once, so a
+ * range reads as a range.
+ */
+export function BlameConsolePage(props: {
+  repo: RepoSummary & { full_name: string; default_branch: string };
+  ref: string;
+  path: string;
+  lines: BlameLine[];
+  levels: TreeLevel[];
+  /** This page's own address, so a failed pane retries exactly the read that failed. */
+  href: string;
+  treeFailure?: PaneFailure;
+  partialTree?: string;
+}) {
+  const base = `/${props.repo.full_name}`;
+  const highlighted = highlightLines(
+    props.lines.map((line) => line.content).join("\n"),
+    languageFor(props.path),
+  );
+  const commits = new Map<string, { who: string; date: string; count: number }>();
+  for (const line of props.lines) {
+    const entry = commits.get(line.commit_sha) ?? {
+      who: line.commit.author.name,
+      date: line.commit.author.date,
+      count: 0,
+    };
+    entry.count += 1;
+    commits.set(line.commit_sha, entry);
+  }
+
+  return (
+    <ConsoleShell
+      rail={
+        <>
+          <RepositoryRail repo={props.repo} base={base} />
+          <TreeRail
+            base={base}
+            ref={props.ref}
+            levels={props.levels}
+            current={props.path}
+            href={props.href}
+            failure={props.treeFailure}
+            partial={props.partialTree}
+          />
+        </>
+      }
+      bar={
+        <>
+          <h1 class="mono" style="font-size: 14.5px; font-weight: 600">
+            {props.path}
+          </h1>
+          <span class="muted">on {props.ref}</span>
+          <div class="cluster">
+            <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${pathHref(props.path)}`}>
+              Raw
+            </a>
+          </div>
+        </>
+      }
+      tabs={
+        <>
+          <a
+            class="console-tab"
+            href={`${base}/blob/${props.ref}/${pathHref(props.path)}`}
+          >
+            <Icon name="file" size={14} />
+            Code
+          </a>
+          <a
+            class="console-tab"
+            href={`${base}/blame/${props.ref}/${pathHref(props.path)}`}
+            aria-current="page"
+          >
+            <Icon name="history" size={14} />
+            Blame
+          </a>
+          <a class="console-tab" href={`${base}/commits/${props.ref}`}>
+            <Icon name="clock" size={14} />
+            History
+          </a>
+        </>
+      }
+      listClass="code code--blame"
+      list={
+        props.lines.map((line, index) => (
+          <div class="code__line">
+            <span class="blame__who">
+              {index === 0 || props.lines[index - 1]?.commit_sha !== line.commit_sha
+                ? `${line.commit_sha.slice(0, 7)} ${line.commit.author.name}`
+                : ""}
+            </span>
+            <span>{line.line_number}</span>
+            <code
+              dangerouslySetInnerHTML={{
+                __html: line.content === "" ? " " : (highlighted[index] ?? " "),
+              }}
+            />
+          </div>
+        ))
+      }
+      side={
+        <>
+          <section class="con__sect">
+            <h2 class="con__sect-head">File</h2>
+            <div class="con__sect-body">
+              <p class="side-meta">
+                <strong>{props.lines.length}</strong> lines
+              </p>
+              <p class="side-meta">
+                <strong>Ref</strong> <code>{props.ref}</code>
+              </p>
+              <p class="side-meta">
+                <strong>Path</strong> <span class="mono">{props.path}</span>
+              </p>
+            </div>
+          </section>
+          <section class="con__sect">
+            <h2 class="con__sect-head">
+              Commits
+              <span class="cluster">
+                <span class="pill pill--plain">{commits.size}</span>
+              </span>
+            </h2>
+            <div class="con__sect-body">
+              {[...commits.entries()].map(([sha, commit]) => (
+                <p class="side-meta">
+                  <code>{sha.slice(0, 7)}</code>
+                  <span>
+                    {commit.who} · {commit.count} {commit.count === 1 ? "line" : "lines"}
+                  </span>
+                </p>
+              ))}
+            </div>
+          </section>
+          <section class="con__sect">
+            <h2 class="con__sect-head">Actions</h2>
+            <div class="con__sect-body">
+              <div class="cluster">
+                <a class="btn btn--sm" href={`${base}/blob/${props.ref}/${pathHref(props.path)}`}>
+                  Code
+                </a>
+                <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${pathHref(props.path)}`}>
+                  Raw
+                </a>
+              </div>
+            </div>
+          </section>
+        </>
+      }
+      foot={
+        <>
+          <span class="mono">{props.path}</span>
+          <span class="sep">|</span>
+          <span>
+            {props.lines.length} lines · {props.ref}
           </span>
           <div class="cluster">
             <span>read-only console</span>

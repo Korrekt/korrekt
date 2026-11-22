@@ -19,6 +19,12 @@ reveals more, and the footer names how many are shown. Counts are read from both
 open and closed records so the rail and tabs are accurate even while one state is
 filtered.
 
+A directory is part of the same surface as a file: opening one keeps the rail and
+changes the middle pane from code to a listing. The rail is the ref's tree, read one
+level per directory between the root and the current path, expanded along that path,
+and every row links to the directory or file it names. Opening a directory therefore
+never leaves the console and never costs the reader their place.
+
 The former Page/Console switch, `?view=console|page`, and the localStorage view
 preference are retired. They existed to choose between two renderings; there is now
 one. Below 75rem the record pane drops; below 54rem the rail drops. The console
@@ -29,4 +35,5 @@ does not turn back into a separate page view.
 - One rendering serves every record, so the page and console cannot disagree.
 - The selection is a URL, so a triage session is linkable and restorable.
 - Pagination is a link, not a client-side illusion: the address names the rows shown.
-- The design reference has only console mocks for issues, pulls and files.
+- The design reference has only console mocks for issues, pulls, directories and files.
+- A directory listing uses the console's own dense row (`.crow--file`): glyph, name, kind.

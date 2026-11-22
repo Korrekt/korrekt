@@ -2350,6 +2350,14 @@ svg {
 .crow svg {
   flex: none;
 }
+/* A directory listing in the console: a glyph, a name, what the row is — no issue number
+   and no state, because a folder does not have one. */
+.crow--file {
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+}
+.crow--file > svg {
+  color: var(--faint);
+}
 
 .con__sect {
   border-bottom: 1px solid var(--line);
@@ -2566,6 +2574,25 @@ svg {
 .code__line--hit > span {
   color: var(--ink);
   font-weight: 700;
+}
+/* Blame is the code pane with one more gutter: the commit that last touched the line.
+   It is the same row, so the pane keeps its rhythm instead of becoming a table. */
+.code--blame .code__line {
+  grid-template-columns: 190px 54px minmax(0, 1fr);
+}
+.code--blame .code__line > .blame__who {
+  padding: 0 var(--s3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  user-select: none;
+}
+@media (max-width: 900px) {
+  .code--blame .code__line {
+    grid-template-columns: 96px 44px minmax(0, 1fr);
+  }
 }
 
 /* ---------- pieces the pages needed but the first pass had not named ---------- */
