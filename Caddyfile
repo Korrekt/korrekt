@@ -8,10 +8,22 @@
 # Git paths are passed through unstripped: the Enroute repository key must stay
 # equal to the URL path.
 
+# The app is a single process that `bun --watch` replaces on every edit. While it is
+# restarting the listener is closed, and without a retry every request in that window is
+# an HTTP ERROR 502. Caddy retries the dial instead, so a save costs a pause rather than
+# an error page. The retry only covers a connection that was never established, so a
+# request that reached the app is never repeated.
+(app) {
+	reverse_proxy app:3000 {
+		lb_try_duration 10s
+		lb_try_interval 100ms
+	}
+}
+
 http://github.localhost {
 	# Hooks live under /api/ because a repository may be named "enroute".
 	handle /api/* {
-		reverse_proxy app:3000
+		import app
 	}
 
 	# Git smart HTTP is exactly three paths. Everything else on this host is
@@ -24,10 +36,10 @@ http://github.localhost {
 
 	# The UI and every non-Git page.
 	handle {
-		reverse_proxy app:3000
+		import app
 	}
 }
 
 http://api.github.localhost {
-	reverse_proxy app:3000
+	import app
 }
