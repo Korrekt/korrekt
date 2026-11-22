@@ -6987,11 +6987,19 @@ export function createWeb(deps: WebDeps): Hono {
         viewer: { login },
       });
     }
+    // The same rule as the editor and the delete page: a protected branch receives the
+    // work as a proposal rather than a refusal, and the form says so before it is filled.
+    const rule = await editRefusal(c, key, ref);
+    const propose = rule ? !rule.allowDirectPush : false;
     if (input.error) c.status((input.status ?? 422) as never);
     return c.render(
       <FormPage
         title="Upload files"
-        description={`They are committed to ${ref} in one commit.`}
+        description={
+          propose
+            ? `They are proposed on a new branch and offered as a pull request against ${ref}.`
+            : `They are committed to ${ref} in one commit.`
+        }
         actions={
           <a class="btn" href={treeHref(key, ref, dir)}>
             Cancel
@@ -7027,8 +7035,9 @@ export function createWeb(deps: WebDeps): Hono {
             />
           </label>
           <div class="form__actions">
+            <input type="hidden" name="propose" value={propose ? "1" : "0"} />
             <button class="btn btn--primary" type="submit">
-              Commit files
+              {propose ? "Propose files" : "Commit files"}
             </button>
           </div>
         </form>
@@ -7073,12 +7082,34 @@ export function createWeb(deps: WebDeps): Hono {
       });
     }
 
+    let branch = ref;
+    if (String(form.propose ?? "") === "1") {
+      const proposed = await proposeBranch(c, {
+        key,
+        ref,
+        login,
+        prefix: "upload",
+      });
+      if (!proposed.branch) {
+        return showUpload(c, {
+          error: proposed.message ?? "The new branch could not be created.",
+        });
+      }
+      branch = proposed.branch;
+    }
+
     const answer = await apiAnswer<unknown>(c, `/repos/${key}/contents`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ message, branch: ref, files }),
+      body: JSON.stringify({ message, branch, files }),
     });
     if (answer.ok) {
+      if (branch !== ref) {
+        return c.redirect(
+          `/${key}/compare/${refPath(ref)}...${refPath(branch)}`,
+          303,
+        );
+      }
       return c.redirect(treeHref(key, ref, dir), 303);
     }
     return showUpload(c, {

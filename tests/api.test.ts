@@ -1276,6 +1276,45 @@ describe("repository routes", () => {
     expect(await editor.text()).toContain('value="README.md"');
   });
 
+  test("an upload to a protected branch proposes a pull request", async () => {
+    const { app, store } = await fixture();
+    const cookie = await signedIn(app);
+    await store.repo("acme/widgets").protections.put(
+      {
+        id: "refs/heads/main",
+        pattern: "refs/heads/main",
+        allowDirectPush: false,
+        blockForce: true,
+        blockDelete: true,
+        requiredApprovals: 0,
+        dismissStale: false,
+        requireUpToDate: false,
+        version: 1,
+      },
+      0,
+    );
+
+    const page = await app.request("/acme/widgets/upload/main", { headers: { cookie } });
+    const html = await page.text();
+    expect(html).toContain("Propose files");
+    expect(html).toContain("pull request against main");
+
+    const body = new FormData();
+    body.set("message", "feat: add a diagram");
+    body.set("files", new File(["png"], "diagram.png"));
+    body.set("propose", "1");
+    const proposed = await app.request("/acme/widgets/upload/main", {
+      method: "POST",
+      headers: { cookie },
+      body,
+      redirect: "manual",
+    });
+    expect(proposed.status).toBe(303);
+    expect(proposed.headers.get("location")).toBe(
+      "/acme/widgets/compare/main...upload/octocat-1",
+    );
+  });
+
   test("blame stays in the console instead of becoming a page", async () => {
     const { app } = await fixture();
     const page = await app.request("/acme/widgets/blame/main/README.md");
