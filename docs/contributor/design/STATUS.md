@@ -94,11 +94,13 @@ that has drifted.
    - **Paid since the audit.** The _Branch / Branches_ rail group (one `ListRefs`), the
      _Blame_ side section (the bounded first-parent walk in `src/api/v3/blame.ts` already
      answers it), the palette's _Issues_ / _Pull requests_ group (records the page already
-     holds, moved into the panel so the existing local filter serves them), and _Find in
+     holds, moved into the panel so the existing local filter serves them), _Find in
      file_, which is a field at the end of the code tab strip rather than a tab — a tab
-     would navigate away from the lines it searches.
-   - **Still owed.** _Conversation_ and _Linked_ in `console-issues`, which are product
-     state rather than a read. _Related_ survives only as an empty state — "Nothing
+     would navigate away from the lines it searches — and the record pane's _Conversation_,
+     which is now the thread itself (`console--thread`): body, comments and the reply, in
+     the pane, so the record's own page is no longer the only place to read or answer it.
+   - **Still owed.** _Linked_ in `console-issues`, which is product state rather than a
+     read. _Related_ survives only as an empty state — "Nothing
      references this path" — because a list drawn from issue and pull bodies would be the
      same kind of scan as a path history; links the product records itself are review
      state, and those it can count without one.

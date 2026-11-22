@@ -11,7 +11,7 @@
   <body data-ctx="repo" data-active="issues">
     <div id="site-header"></div>
 
-    <div class="console">
+    <div class="console console--thread">
       <aside class="console-rail">
         <div class="rail-section">
           <p class="rail-title">
@@ -129,79 +129,98 @@
       </section>
 
       <aside class="console-side" id="detail">
-        <div class="con__sect">
-          <div class="con__sect-head">
-            <span id="d-num">#41</span>
-            <div class="cluster">
-              <span class="pill pill--open" id="d-state">Open</span>
-            </div>
+        <div class="con__head">
+          <div class="cluster" style="gap: var(--s2)">
+            <span class="mono muted" id="d-num">#41</span>
+            <span class="pill pill--open" id="d-state">Open</span>
+            <span class="muted" id="d-count" style="font-size: 12.5px; margin-left: auto"></span>
           </div>
-          <div class="con__sect-body">
-            <p class="side-title" id="d-title"></p>
-            <div class="side-meta">
-              <span class="avatar avatar--sm" data-user="anner" id="d-avatar"></span>
-              <span id="d-byline"></span>
-            </div>
-            <div class="cluster" id="d-labels"></div>
+          <p class="side-title" id="d-title"></p>
+          <div class="side-meta">
+            <span class="avatar avatar--sm" data-user="anner" id="d-avatar"></span>
+            <span id="d-byline"></span>
           </div>
+          <div class="cluster" id="d-labels"></div>
         </div>
 
-        <div class="con__sect">
-          <div class="con__sect-head">Body</div>
-          <div class="con__sect-body prose" style="font-size: 14px">
-            <p id="d-body"></p>
-          </div>
+        <div class="con__thread">
+          <article class="con__comment">
+            <span class="avatar avatar--sm" data-user="anner" id="d-avatar-body"></span>
+            <div>
+              <div class="con__comment-head">
+                <b id="d-author">anner</b>
+                <span id="d-opened">opened 3 days ago</span>
+              </div>
+              <div class="con__comment-text prose">
+                <p id="d-body"></p>
+              </div>
+            </div>
+          </article>
+
+          <article class="con__comment">
+            <span class="avatar avatar--sm" data-user="bjorn"></span>
+            <div>
+              <div class="con__comment-head">
+                <b>bjorn</b>
+                <span>2 days ago</span>
+              </div>
+              <div class="con__comment-text prose">
+                <p>
+                  Keep the reason list closed, not a formatted string: the wire is what the verifier
+                  reads, and a formatted reason is a second encoding to keep in sync.
+                </p>
+              </div>
+            </div>
+          </article>
+
+          <article class="con__comment">
+            <span class="avatar avatar--sm" data-user="greta"></span>
+            <div>
+              <div class="con__comment-head">
+                <b>greta</b>
+                <span>yesterday</span>
+              </div>
+              <div class="con__comment-text prose">
+                <p>Confirmed on 0.4.1 with a re-signed body. <code>crypto.subtle</code> agrees.</p>
+              </div>
+            </div>
+          </article>
         </div>
 
-        <div class="con__sect">
-          <div class="con__sect-head">
-            Conversation
-            <div class="cluster">
-              <span class="muted" id="d-count" style="font-size: 12.5px"></span>
+        <form class="con__reply">
+          <div class="md-editor">
+            <div class="md-editor__bar">
+              <div class="md-editor__modes">
+                <button class="md-editor__mode" aria-selected="true" type="button">Write</button>
+                <button class="md-editor__mode" type="button">Preview</button>
+              </div>
             </div>
+            <textarea class="md-editor__input" rows="3" placeholder="Leave a comment"></textarea>
           </div>
-          <div class="con__sect-body" style="gap: var(--s2)">
-            <div class="cluster" style="align-items: flex-start">
-              <span class="avatar avatar--sm" data-user="bjorn"></span>
-              <p class="small" style="margin: 0">
-                <b>bjorn</b> <span class="muted">2 days ago</span><br />
-                Keep the reason list closed, not a formatted string.
-              </p>
-            </div>
-            <div class="cluster" style="align-items: flex-start">
-              <span class="avatar avatar--sm" data-user="greta"></span>
-              <p class="small" style="margin: 0">
-                <b>greta</b> <span class="muted">yesterday</span><br />
-                Confirmed on 0.4.1 with a re-signed body.
-              </p>
-            </div>
+          <div class="form__actions">
+            <button class="btn btn--primary btn--sm" type="submit">Comment</button>
           </div>
-        </div>
+        </form>
 
-        <div class="con__sect">
-          <div class="con__sect-head">Actions</div>
-          <div class="con__sect-body" style="gap: var(--s2)">
-            <div class="cluster" style="gap: var(--s2)">
-              <button class="btn btn--sm btn--block">Comment</button>
-              <button class="btn btn--sm btn--block">Close</button>
-            </div>
-            <div class="cluster" style="gap: var(--s2)">
-              <button class="btn btn--sm btn--block btn--quiet">Assign</button>
-              <button class="btn btn--sm btn--block btn--quiet">Label</button>
-            </div>
+        <dl class="con__facts">
+          <div class="con__fact">
+            <dt>Assignee</dt>
+            <dd>chris</dd>
           </div>
-        </div>
+          <div class="con__fact">
+            <dt>Milestone</dt>
+            <dd>0.4.1</dd>
+          </div>
+          <div class="con__fact">
+            <dt>Linked</dt>
+            <dd><a href="console-pull.html">#42</a> Warn when a hook signature fails to verify</dd>
+          </div>
+        </dl>
 
-        <div class="con__sect">
-          <div class="con__sect-head">Linked</div>
-          <div class="con__sect-body" style="gap: var(--s2)">
-            <p class="small" style="margin: 0">
-              <span data-icon="pull" data-icon-size="14" style="vertical-align: -2px"></span>
-              <a href="console-pull.html">#42</a>
-              <span class="muted">Warn when a hook signature fails to verify</span>
-            </p>
-            <p class="small" style="margin: 0"><span class="muted">Milestone</span> <b>0.4.1</b></p>
-          </div>
+        <div class="con__acts">
+          <button class="btn btn--sm">Close issue</button>
+          <a class="btn btn--sm btn--quiet" href="#">Edit</a>
+          <a class="btn btn--sm btn--quiet" href="#">Open full page</a>
         </div>
       </aside>
 
@@ -369,7 +388,7 @@
               '<span class="crow-title">' +
               it.title +
               "</span>" +
-              '<span class="crow-meta">' +
+              '<span class="crow-labels">' +
               labels +
               "</span>" +
               '<span class="crow-meta"><span data-icon="comment" data-icon-size="14"></span>' +
@@ -405,6 +424,9 @@
         document.getElementById("d-count").textContent = it.c + " comments";
         document.getElementById("d-body").textContent = it.body;
         document.getElementById("d-avatar").setAttribute("data-user", it.who);
+        document.getElementById("d-avatar-body").setAttribute("data-user", it.who);
+        document.getElementById("d-author").textContent = it.who;
+        document.getElementById("d-opened").textContent = "opened " + it.when;
         document.getElementById("d-avatar").removeAttribute("data-seeded");
         window.korrekt.seedAvatars(document.getElementById("detail"));
         document.getElementById("d-labels").innerHTML = it.labels

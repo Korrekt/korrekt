@@ -2633,6 +2633,16 @@ svg {
   display: grid;
   gap: var(--s3);
 }
+/* A body of prose in a pane is read, not skimmed: it keeps the pane's inset but drops the
+   page's rhythm, which was set for a documentation column and leaves a paragraph floating
+   in the middle of a 380px rail. */
+.con__sect-body.prose {
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.con__sect-body.prose > * + * {
+  margin-top: var(--s2);
+}
 
 .side-title {
   font-size: 19px;
@@ -2646,6 +2656,197 @@ svg {
   flex-wrap: wrap;
   color: var(--muted);
   font-size: 13.5px;
+}
+
+/* ---------- console thread: the record, its conversation and the reply in one pane ---------- */
+
+/*
+ * Reading a record is what this pane is for, so it takes the width the list does not need.
+ * The list keeps a range: a row is a title and a byline, and it clips rather than grows,
+ * while a comment is prose and wants the measure. The rail narrows first, then goes.
+ */
+.console--thread {
+  grid-template-columns: 244px minmax(380px, 500px) minmax(0, 1fr);
+}
+@media (max-width: 1180px) {
+  .console--thread {
+    grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  }
+  .console--thread .console-rail {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  /* One column has no room for both, and the list is the way from one record to the next,
+     so the record pane steps aside and a row opens the record's own page. */
+  .console--thread {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .console--thread .console-side {
+    display: none;
+  }
+}
+/* A conversation is read on the page's paper, not on the chrome's. */
+.console--thread .console-side {
+  background: var(--paper);
+}
+
+/* A row in this layout keeps its title and its byline. The labels are in the pane beside
+   it, and a column this wide cannot hold a title, two chips and a byline without scrolling
+   sideways — filtering by label is the rail's job, and the rail is still there. */
+.console--thread .crow {
+  grid-template-columns: 22px 52px minmax(0, 1fr) auto;
+}
+.console--thread .crow-labels {
+  display: none;
+}
+
+/* The record's own head: what it is called, who wrote it, what it is tagged. */
+.con__head {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+.con__head .side-title {
+  font-size: 17px;
+  line-height: 1.35;
+}
+.con__head .side-meta {
+  font-size: 13px;
+}
+
+/*
+ * The thread is the pane's spine: one speaker per row, a hairline between them, no card
+ * inside a card. A heading above each comment ("Body", "Conversation") was three lines of
+ * chrome for one line of text, and the padding that came with it pushed the reply out of
+ * sight.
+ */
+.con__thread {
+  border-bottom: 1px solid var(--line);
+}
+.con__comment {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 0 var(--s2);
+  padding: var(--s2) var(--s3) var(--s3);
+  border-top: 1px solid var(--line);
+}
+.con__comment:first-child {
+  border-top: 0;
+}
+.con__comment-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-height: 24px;
+  font-size: 12.5px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+.con__comment-head b {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.con__comment-head code {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.con__comment-text {
+  min-width: 0;
+  color: var(--ink-2);
+}
+/* The same prose, at the rhythm of a conversation: a line between paragraphs, not a
+   paragraph's worth of air. */
+.con__comment .prose {
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.con__comment .prose > * + * {
+  margin-top: var(--s2);
+}
+/* A paragraph's own browser margin is for a document with air around it; here it is the
+   padding that made a two-line comment look like a section. */
+.con__comment .prose > :first-child,
+.con__sect-body.prose > :first-child {
+  margin-top: 0;
+}
+.con__comment .prose > :last-child,
+.con__sect-body.prose > :last-child {
+  margin-bottom: 0;
+}
+/* A paragraph carries no margin of its own either: the first is flush, and the rest are
+   spaced by the rule above. */
+.con__comment .prose p,
+.con__sect-body.prose p {
+  margin: 0;
+}
+.con__comment .prose h1,
+.con__comment .prose h2,
+.con__comment .prose h3 {
+  margin-top: var(--s3);
+}
+.con__comment .prose h1 {
+  font-size: 19px;
+}
+.con__comment .prose h2 {
+  font-size: 17px;
+}
+.con__comment .prose h3 {
+  font-size: 15.5px;
+}
+
+/* The reply, in the column of the comments it follows. */
+.con__reply {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.con__reply .form__actions {
+  margin: 0;
+}
+.con__reply .md-editor__input {
+  min-height: 84px;
+}
+.con__reply-note {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* The record's facts, one line each: the label is a column, not a heading per fact. */
+.con__facts {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.con__fact {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  gap: var(--s2);
+  align-items: baseline;
+}
+.con__fact dt {
+  color: var(--muted);
+}
+.con__fact dd {
+  margin: 0;
+  color: var(--ink-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The record's own commands, in one row at the foot of the pane. */
+.con__acts {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-wrap: wrap;
+  padding: var(--s2) var(--s3) var(--s3);
 }
 
 .diff {
