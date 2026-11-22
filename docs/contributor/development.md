@@ -44,9 +44,12 @@ Bun only. No npm, pnpm, yarn or Node.
 bun install
 bun test          # must pass before every commit
 bun check         # tsc --noEmit plus checks; must be clean
-bun fmt
 bun run dev       # the app alone, without the containers around it
 ```
+
+Formatting is by hand, to the width the surrounding file already uses. Do not run
+`bun fmt`: the tree is not Prettier-shaped, so Bun's formatter rewrites all of it —
+a 15,000-line commit that touches code nobody changed.
 
 `bun.lock` is the single lockfile and is committed. Dependencies are deliberately
 minimal: Hono and `graphql` are the runtime dependencies. Before adding one, check
