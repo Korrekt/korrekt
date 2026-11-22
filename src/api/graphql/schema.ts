@@ -728,6 +728,7 @@ const SDL = /* GraphQL */ `
     isCrossRepository: Boolean!
     additions: Int!
     deletions: Int!
+    changedFiles: Int!
     author: User
     editor: User
     baseRefName: String!
@@ -1935,6 +1936,7 @@ interface PullObject {
   maintainerCanModify: boolean;
   additions: number;
   deletions: number;
+  changedFiles: number;
   mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
   mergeStateStatus: string;
   reviewDecision: string | null;
@@ -1956,6 +1958,15 @@ async function pullObject(
 ): Promise<PullObject> {
   const headKey = pull.headRepo ?? repo.key;
   const headMeta = pull.headRepo ? await ctx.deps.store.repositories.get(pull.headRepo) : undefined;
+
+  // `pullObject` is synchronous and runs for every row of a list, so it cannot diff: the
+  // numbers come from the record, and only when they were measured for these exact tips. A
+  // push or a retarget changes a sha and the size reads as zero until the next single read
+  // fills it in — which is the REST route's job, not a list's.
+  const stats =
+    pull.stats && pull.stats.headSha === pull.headSha && pull.stats.baseSha === pull.baseSha
+      ? pull.stats
+      : undefined;
 
   return {
     __typename: "PullRequest",
@@ -1988,8 +1999,9 @@ async function pullObject(
         }
       : {}),
     maintainerCanModify: false,
-    additions: 0,
-    deletions: 0,
+    additions: stats?.additions ?? 0,
+    deletions: stats?.deletions ?? 0,
+    changedFiles: stats?.changedFiles ?? 0,
     mergeable: "UNKNOWN",
     mergeStateStatus: pull.state === "open" ? "UNKNOWN" : "UNKNOWN",
     reviewDecision: null,

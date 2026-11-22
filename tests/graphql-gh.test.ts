@@ -290,6 +290,69 @@ describe("gh graphql coverage", () => {
     });
   });
 
+  test("a pull request's size comes from the record, never from a diff in a resolver", async () => {
+    const context = await fixture();
+    const pulls = context.deps.store.repo("acme/widgets").pulls;
+    const record = await pulls.get("7");
+    expect(record).toBeTruthy();
+    // Measured for these tips, so the resolver may report it: `gh pr view --json additions`
+    // reads this object, and a zero here was the number it printed for a three-line pull.
+    await pulls.put(
+      {
+        ...record!,
+        version: record!.version + 1,
+        stats: {
+          headSha: record!.headSha,
+          baseSha: record!.baseSha,
+          additions: 3,
+          deletions: 1,
+          changedFiles: 2,
+        },
+      },
+      record!.version,
+    );
+
+    const data = await run(
+      `{ repository(owner: "acme", name: "widgets") {
+        pullRequest(number: 7) { additions deletions changedFiles }
+      } }`,
+      context,
+    );
+    expect(data.repository.pullRequest).toEqual({
+      additions: 3,
+      deletions: 1,
+      changedFiles: 2,
+    });
+  });
+
+  test("stats measured for a different head are not reported as this head's", async () => {
+    const context = await fixture();
+    const pulls = context.deps.store.repo("acme/widgets").pulls;
+    const record = await pulls.get("7");
+    await pulls.put(
+      {
+        ...record!,
+        version: record!.version + 1,
+        stats: {
+          headSha: "f".repeat(40),
+          baseSha: record!.baseSha,
+          additions: 9,
+          deletions: 9,
+          changedFiles: 9,
+        },
+      },
+      record!.version,
+    );
+
+    const data = await run(
+      `{ repository(owner: "acme", name: "widgets") {
+        pullRequest(number: 7) { additions deletions changedFiles }
+      } }`,
+      context,
+    );
+    expect(data.repository.pullRequest).toEqual({ additions: 0, deletions: 0, changedFiles: 0 });
+  });
+
   test("pull request status fields used by gh pr status and checks", async () => {
     const context = await fixture();
     const data = await run(
