@@ -83,12 +83,25 @@ that has drifted.
 
 1. **Icons** — the product's TypeScript mirrors (`src/web/icons.tsx` for Lucide and
    `src/web/file-icons.ts` for file types) are held to the design libraries by test, so a
-   missing or redrawn glyph fails the suite. The remaining drift is any glyph still drawn
-   inline in a page instead of going through `Icon`, `FileIcon` or `FolderIcon`.
-2. **Visual QA** — every surface now has the framework's shape, but the final pass is a
-   visit to each page against its mock in both themes. A mismatch found there is a product
-   bug unless it needs a new component; a new component lands in the framework first, with
-   a mock.
+   missing or redrawn glyph fails the suite. Every glyph now goes through `Icon`,
+   `FileIcon` or `FolderIcon`: the check marks, the merge requirements and the sign-in
+   arrows were the last characters pretending to be draws.
+2. **The mocks describe more console than the product renders.** A structural audit of
+   `mocks/console-*.html` against `src/web/console.tsx` found the frame in agreement — bar,
+   tabs, list, foot — but the interior is thinner than the mock: the code and blame mocks
+   show rail sections _Branch / Branches_ and side sections _Blame range / Touching this
+   file / Related_ that the product does not read; `console-issues` shows a _Search_ tab
+   and _Conversation_ / _Linked_ rails; the palette mock has an _Issues_ group the palette
+   lacks. Those are features, not drift: each needs its data read before it can be drawn,
+   so they are scheduled work rather than a styling pass.
+3. **Visual QA** — the final pass is a visit to each page against its mock in both themes.
+   A mismatch found there is a product bug unless it needs a new component; a new component
+   lands in the framework first, with a mock.
+
+Two things are deliberately outside the framework and are not drift: the **sign-in**
+(`mocks/login.html` carries its own stylesheet — STATUS calls it a closed surface) and the
+**header menus** (`create-menu`, `account-menu`), which are `<details>` panels on the
+framework's row rhythm because the framework has no menu component.
 
 ## Next step
 

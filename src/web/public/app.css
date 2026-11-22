@@ -533,7 +533,7 @@ select {
   padding: 0.6rem 1rem;
   border: 2px solid var(--brand);
   background: var(--brand);
-  color: #ffffff;
+  color: var(--header-ink);
   font-weight: 700;
 }
 .skip-link:focus {
@@ -808,7 +808,7 @@ select {
 }
 .ref-menu a[aria-current="true"] {
   background: var(--brand);
-  color: #ffffff;
+  color: var(--header-ink);
   font-weight: 700;
 }
 .go-to-file {
@@ -927,27 +927,6 @@ select {
   background: none;
   padding: 0;
   font-size: var(--fs-small);
-}
-.status {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.5rem;
-  padding: 0.125rem 0.5rem;
-  border: 2px solid transparent;
-  font: 800 0.75rem/1.2 var(--font-mono);
-  text-transform: uppercase;
-}
-.status.added {
-  background: var(--open);
-  color: #ffffff;
-}
-.status.removed {
-  background: var(--fail);
-  color: #ffffff;
-}
-.status.modified {
-  background: var(--info);
-  color: #ffffff;
 }
 .commit-header h1 {
   margin-bottom: 0.25rem;
@@ -1165,7 +1144,7 @@ select {
   overflow: hidden;
   padding: 3rem;
   background: #000000;
-  color: #ffffff;
+  color: var(--header-ink);
 }
 .auth-brand::before,
 .auth-brand::after {
@@ -1193,7 +1172,7 @@ select {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  color: #ffffff;
+  color: var(--header-ink);
   font-size: 1.25rem;
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -1247,7 +1226,7 @@ select {
 .auth-hero h2 {
   max-width: 22rem;
   margin: 0;
-  color: #ffffff;
+  color: var(--header-ink);
   font-size: 2.375rem;
   line-height: 1.06;
   letter-spacing: -0.045em;
@@ -1265,7 +1244,7 @@ select {
 }
 .auth-hero h2 em::after {
   content: ".";
-  color: #ffffff;
+  color: var(--header-ink);
 }
 .auth-hero h2 em.swap {
   opacity: 0;
@@ -1724,6 +1703,12 @@ select {
 }
 .table .col-state {
   width: 2rem;
+}
+/* The title column is the one that has to give: a long word in a title must wrap rather
+   than push the columns beside it off the table. */
+.table .col-issue {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .table .issue-title {
   font-weight: 700;

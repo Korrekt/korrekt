@@ -1026,6 +1026,25 @@ svg {
 .list__icon--dir {
   color: var(--brand);
 }
+/* A changed file's row says what happened to it in colour, and the glyph is what carries
+   it: added, removed and renamed read at a glance, and the ink is the same `--state-ink`
+   the label presets use, so the two cannot disagree about what reads on a saturated fill. */
+.list__icon.status-added {
+  background: var(--open);
+  color: var(--state-ink);
+}
+.list__icon.status-removed {
+  background: var(--fail);
+  color: var(--state-ink);
+}
+.list__icon.status-modified {
+  background: var(--info);
+  color: var(--state-ink);
+}
+.list__icon.status-renamed {
+  background: var(--merged);
+  color: var(--state-ink);
+}
 
 /* File and folder icons are the Material Icon Theme's own drawings, colours included
    (docs/contributor/design/file-icons.js). The page sizes and aligns them and never
