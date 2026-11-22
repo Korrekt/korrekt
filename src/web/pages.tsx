@@ -5367,9 +5367,14 @@ export function AdminPage(props: {
         title="Admin"
         description="What this installation is doing, how much disk it is using, and who can reach it."
         actions={
-          <a class="button" href="/admin/audit">
-            Audit log
-          </a>
+          <div class="button-row">
+            <a class="button" href="/admin/identity">
+              Identity
+            </a>
+            <a class="button" href="/admin/audit">
+              Audit log
+            </a>
+          </div>
         }
       />
 

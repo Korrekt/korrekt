@@ -36,6 +36,7 @@ import { identityFor } from "../identity/registry";
 import { IdentityError } from "../identity/service";
 import { browserClaims } from "../api/v3/identity";
 import { SecuritySettingsPage, type PasskeySummary } from "./security";
+import { AdminIdentityPage, type AdminProvider } from "./admin-identity";
 import { AvatarImageError, fetchProviderAvatar, normaliseAvatar } from "../lib/avatar-image";
 import { generatedAvatar } from "./avatar";
 import { log } from "../lib/logger";
@@ -2961,18 +2962,136 @@ export function createWeb(deps: WebDeps): Hono {
     );
   });
 
-  web.post("/admin/revocations", async (c) => {
+  web.get("/admin/identity", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+
+    const answer = await apiAnswer<{ providers: AdminProvider[] }>(
+      c,
+      "/admin/identity/providers",
+    );
+    // The admin namespace answers a non-administrator with 404, so no answer here means
+    // "not you" before it means "not now".
+    if (!answer.ok) {
+      return fail(c, 403, "Admin access is required.", {
+        title: "Identity",
+        viewer: { login },
+      });
+    }
+
+    const status = c.req.query("status");
+    const minted =
+      status === "minted"
+        ? {
+            login: c.req.query("login") ?? "",
+            code: c.req.query("code") ?? "",
+            expiresAt: Number(c.req.query("expires") ?? 0),
+          }
+        : undefined;
+
+    return c.render(
+      <AdminIdentityPage
+        providers={answer.data?.providers ?? []}
+        {...(minted ? { minted } : {})}
+        {...(status === "added" ? { flash: "Provider added." } : {})}
+        {...(status === "removed" ? { flash: "Provider removed." } : {})}
+      />,
+      { title: "Identity", viewer: { login } },
+    );
+  });
+
+  web.post("/admin/identity/providers", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
     const form = await c.req.parseBody();
-    await apiCall(c, "/admin/revocations", {
+
+    const answer = await apiAnswer<AdminProvider>(c, "/admin/identity/providers", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        jti: String(form.jti ?? ""),
-        sub: String(form.sub ?? ""),
-        reason: String(form.reason ?? ""),
+        name: String(form.name ?? "").trim(),
+        issuer: String(form.issuer ?? "").trim(),
+        clientId: String(form.clientId ?? "").trim(),
+        clientSecret: String(form.clientSecret ?? ""),
+        groupsClaim: String(form.groupsClaim ?? "").trim() || undefined,
+        unmappedGroups: form.unmappedGroups === "keep" ? "keep" : "drop",
+        enabled: form.enabled === "1",
+        autoProvision: form.autoProvision === "1",
       }),
     });
-    return c.redirect("/admin", 303);
+    if (!answer.ok) {
+      return c.render(
+        <AdminIdentityPage
+          providers={
+            (await apiJson<{ providers: AdminProvider[] }>(c, "/admin/identity/providers"))
+              ?.providers ?? []
+          }
+          error={answer.message ?? "The provider was refused."}
+        />,
+        { title: "Identity", viewer: { login } },
+      );
+    }
+    return c.redirect("/admin/identity?status=added", 303);
+  });
+
+  web.post("/admin/identity/providers/delete", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const id = String(form.id ?? "").trim();
+    if (!id) return c.redirect("/admin/identity", 303);
+
+    const answer = await apiCall(c, `/admin/identity/providers/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    return c.redirect(
+      `/admin/identity${answer.ok ? "?status=removed" : "?status=refused"}`,
+      303,
+    );
+  });
+
+  web.post("/admin/identity/recovery", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+
+    const answer = await apiAnswer<{ login: string; code: string; expiresAt: number }>(
+      c,
+      "/admin/identity/recovery",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          login: String(form.login ?? "").trim(),
+          ...(String(form.reason ?? "").trim() ? { reason: String(form.reason) } : {}),
+        }),
+      },
+    );
+    if (!answer.ok || !answer.data) {
+      return c.render(
+        <AdminIdentityPage
+          providers={
+            (await apiJson<{ providers: AdminProvider[] }>(c, "/admin/identity/providers"))
+              ?.providers ?? []
+          }
+          error={
+            (answer.ok ? undefined : answer.message) ??
+            "The code could not be minted for that login."
+          }
+        />,
+        { title: "Identity", viewer: { login } },
+      );
+    }
+
+    // The code is shown once, in the URL of the redirect the operator lands on. It is not
+    // stored anywhere in plaintext, so a page reload loses it — which is the point.
+    const query = new URLSearchParams({
+      status: "minted",
+      login: answer.data.login,
+      code: answer.data.code,
+      expires: String(answer.data.expiresAt),
+    });
+    return c.redirect(`/admin/identity?${query.toString()}`, 303);
   });
 
   web.post("/admin/revocations/delete", async (c) => {
