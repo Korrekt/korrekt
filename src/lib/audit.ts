@@ -108,9 +108,7 @@ export async function recordAudit(store: Store, input: AuditInput): Promise<Audi
  * so the left-most entry is the original caller. Without a proxy the header is absent,
  * and then there is nothing to record rather than a guess.
  */
-export function clientIp(headers: {
-  get(name: string): string | undefined;
-}): string | undefined {
+export function clientIp(headers: { get(name: string): string | undefined }): string | undefined {
   const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   if (forwarded) return forwarded;
   return headers.get("x-real-ip")?.trim() || undefined;

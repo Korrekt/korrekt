@@ -28,14 +28,7 @@ import { IdentityError } from "../../identity/service";
 import { identityFor } from "../../identity/registry";
 import type { AssertionResponse, RegistrationResponse } from "../../identity/webauthn";
 import type { Store, UserRecord } from "../../store/types";
-import {
-  accessOf,
-  apiError,
-  forbidden,
-  isAdmin,
-  type ApiDeps,
-  type ApiEnv,
-} from "./helpers";
+import { accessOf, apiError, forbidden, isAdmin, type ApiDeps, type ApiEnv } from "./helpers";
 
 const FAILURES: Record<string, string> = {
   rate_limited: "Too many codes were requested. Try again later.",
@@ -133,8 +126,8 @@ export async function browserClaims(
   return {
     sub,
     login,
-    ...(extra.name ?? profile?.displayName ? { name: extra.name ?? profile?.displayName } : {}),
-    ...(extra.email ?? profile?.email ? { email: extra.email ?? profile?.email } : {}),
+    ...((extra.name ?? profile?.displayName) ? { name: extra.name ?? profile?.displayName } : {}),
+    ...((extra.email ?? profile?.email) ? { email: extra.email ?? profile?.email } : {}),
     groups: extra.groups ?? (await localGroups(deps.store, login)),
     iat: deps.now(),
     exp: deps.now(),
@@ -195,10 +188,7 @@ export function registerIdentityRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!claims.login) return apiError(c, 401, "Requires authentication");
     try {
       const profile = await deps.store.users.get(claims.login);
-      const result = await identity().beginPasskeyRegistration(
-        claims.login,
-        profile?.displayName,
-      );
+      const result = await identity().beginPasskeyRegistration(claims.login, profile?.displayName);
       return c.json(result);
     } catch (error) {
       if (error instanceof IdentityError) return failure(c, error);
@@ -293,9 +283,7 @@ export function registerIdentityRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
           ...(body.unmappedGroups === "keep" || body.unmappedGroups === "drop"
             ? { unmappedGroups: body.unmappedGroups }
             : {}),
-          ...(typeof body.autoProvision === "boolean"
-            ? { autoProvision: body.autoProvision }
-            : {}),
+          ...(typeof body.autoProvision === "boolean" ? { autoProvision: body.autoProvision } : {}),
           ...(typeof body.autoLink === "boolean" ? { autoLink: body.autoLink } : {}),
           ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
           ...(body.internalUrl === null || typeof body.internalUrl === "string"
@@ -517,7 +505,11 @@ export function createIdentityPublicRouter(
     const fail = (message: string, status = 400) => c.json({ message }, status as never);
     const providerError = c.req.query("error");
     if (providerError) {
-      return fail(providerError === "access_denied" ? "Sign-in was cancelled." : "The provider refused sign-in.");
+      return fail(
+        providerError === "access_denied"
+          ? "Sign-in was cancelled."
+          : "The provider refused sign-in.",
+      );
     }
     const code = c.req.query("code");
     const presented = c.req.query("state");
@@ -591,4 +583,3 @@ export function createIdentityPublicRouter(
 
   return router;
 }
-

@@ -35,12 +35,14 @@ function deps(): DispatchDeps {
   };
 }
 
-function preReceive(commands: Array<{
-  refname: string;
-  oldObjectId?: string;
-  newObjectId?: string;
-  force: boolean;
-}>) {
+function preReceive(
+  commands: Array<{
+    refname: string;
+    oldObjectId?: string;
+    newObjectId?: string;
+    force: boolean;
+  }>,
+) {
   return dispatchHook(
     {
       kind: "pre_receive",
@@ -150,9 +152,7 @@ describe("visible_refs and post_receive", () => {
       deps(),
     );
 
-    expect(answer).toEqual(
-      encodeVisibleRefsResponse(["refs/heads/main"]),
-    );
+    expect(answer).toEqual(encodeVisibleRefsResponse(["refs/heads/main"]));
   });
 
   test("a pushed feature branch is invited to open a pull request", async () => {

@@ -10,9 +10,7 @@
         --ink: #11161c;
         --muted: #57606c;
         --line: #dfe3e8;
-        --font:
-          ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial,
-          sans-serif;
+        --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
         --mono: ui-monospace, Menlo, Consolas, monospace;
       }
       * {
@@ -90,8 +88,8 @@
       <p class="eyebrow">Korrekt design framework · avatars</p>
       <h1>One hundred handles</h1>
       <p>
-        The chosen system, rendered from the handle alone. Two flat colours, one
-        or two carved cuts, no image and no randomness at render time.
+        The chosen system, rendered from the handle alone. Two flat colours, one or two carved cuts,
+        no image and no randomness at render time.
         <a href="index.html">Back to the specimen</a>
       </p>
       <div class="grid" id="grid"></div>
@@ -159,9 +157,7 @@
         .join("");
       var nodes = document.querySelectorAll("[data-u]");
       for (var k = 0; k < nodes.length; k++)
-        nodes[k].innerHTML = window.avatarSystems.avatar(
-          nodes[k].getAttribute("data-u"),
-        );
+        nodes[k].innerHTML = window.avatarSystems.avatar(nodes[k].getAttribute("data-u"));
     </script>
   </body>
 </html>

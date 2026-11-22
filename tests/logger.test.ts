@@ -36,6 +36,6 @@ describe("structured logger", () => {
     });
     logger.info("hidden");
     logger.warn("shown", { count: 1 });
-    expect(lines).toEqual(['WARN test shown count=1']);
+    expect(lines).toEqual(["WARN test shown count=1"]);
   });
 });

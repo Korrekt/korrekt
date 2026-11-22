@@ -9,16 +9,9 @@ import { createIdentityPublicRouter } from "../src/api/v3/identity";
 import type { RepositoryRegistry } from "../src/enroute/api/registry";
 import type { EnrouteClient } from "../src/enroute/api/client";
 import { createSessionService } from "../src/auth/session";
-import {
-  createIdentityService,
-  IdentityError,
-  type IdentityMail,
-} from "../src/identity/service";
+import { createIdentityService, IdentityError, type IdentityMail } from "../src/identity/service";
 import { attachIdentity } from "../src/identity/registry";
-import {
-  createMemoryIdentityStore,
-  createSqlIdentityStore,
-} from "../src/identity/store";
+import { createMemoryIdentityStore, createSqlIdentityStore } from "../src/identity/store";
 import { splitSql } from "../src/store/migrate";
 import { sqliteDriver } from "../src/store/sql";
 import { createJsonlStore } from "../src/store/store";

@@ -258,7 +258,8 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
         deliveries: scoped.webhookDeliveries,
         targetType: "repository",
         targetId: hashId(repo),
-        wrap: (record: WebhookDeliveryRecord) => record as WebhookDeliveryRecord & { group?: string },
+        wrap: (record: WebhookDeliveryRecord) =>
+          record as WebhookDeliveryRecord & { group?: string },
       };
     }
     return {
@@ -346,18 +347,8 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
   }
 
   async function perform(input: WebhookDeliveryInput): Promise<WebhookDeliveryRecord> {
-    const {
-      repo,
-      webhook,
-      group,
-      event,
-      action,
-      actor,
-      data,
-      rawBody,
-      redeliveryOf,
-      attempt,
-    } = input;
+    const { repo, webhook, group, event, action, actor, data, rawBody, redeliveryOf, attempt } =
+      input;
     const scope = scopeFor(repo, group);
     // The GUID is stable across retries, so a receiver can deduplicate; the record id is
     // per attempt, because the delivery log is a list of attempts and versions do not
@@ -535,9 +526,7 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
         ...(options.maxDelaySeconds !== undefined
           ? { maxDelaySeconds: options.maxDelaySeconds }
           : {}),
-        ...(options.leaseSeconds !== undefined
-          ? { leaseSeconds: options.leaseSeconds }
-          : {}),
+        ...(options.leaseSeconds !== undefined ? { leaseSeconds: options.leaseSeconds } : {}),
       })
     : undefined;
 
@@ -547,11 +536,9 @@ export function createWebhookDispatcher(options: WebhookDispatcherOptions): Webh
     // One drain at a time per process. The lease is what makes two *replicas* safe; this
     // stops one replica from spending its own attempts racing itself.
     if (draining) return draining;
-    draining = queue
-      .drain(limit)
-      .finally(() => {
-        draining = undefined;
-      });
+    draining = queue.drain(limit).finally(() => {
+      draining = undefined;
+    });
     return draining;
   }
 

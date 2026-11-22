@@ -56,7 +56,15 @@ afterEach(() => {
 
 const pipeline = (jobs: string[]) => {
   const parsed = parsePipeline(
-    ["jobs:", ...jobs.flatMap((id) => [`  ${id}:`, "    image: alpine:3.20", "    steps:", `      - run: echo ${id}`])].join("\n"),
+    [
+      "jobs:",
+      ...jobs.flatMap((id) => [
+        `  ${id}:`,
+        "    image: alpine:3.20",
+        "    steps:",
+        `      - run: echo ${id}`,
+      ]),
+    ].join("\n"),
   );
   if (!parsed.ok) throw new Error(parsed.errors.join("; "));
   return parsed.pipeline;
@@ -106,9 +114,7 @@ describe("parsePipeline", () => {
 
   test("refuses an unknown key by name rather than ignoring it", () => {
     const parsed = parsePipeline(
-      ["jobs:", "  build:", "    script: echo hi", "    steps:", "      - run: echo hi"].join(
-        "\n",
-      ),
+      ["jobs:", "  build:", "    script: echo hi", "    steps:", "      - run: echo hi"].join("\n"),
     );
     expect(parsed.ok).toBe(false);
     if (parsed.ok) return;
@@ -150,7 +156,12 @@ describe("the job queue", () => {
     // `after` needs `build`, which is still running.
     expect(await leaseJob(store, { runner: "w2", leasedBy: "octocat", now: NOW })).toBeUndefined();
 
-    await completeJob(store, { jobId: first!.id, leasedBy: "octocat", conclusion: "success", now: NOW + 1 });
+    await completeJob(store, {
+      jobId: first!.id,
+      leasedBy: "octocat",
+      conclusion: "success",
+      now: NOW + 1,
+    });
     const second = await leaseJob(store, { runner: "w2", leasedBy: "octocat", now: NOW + 2 });
     expect(second?.name).toBe("after");
   });
@@ -159,7 +170,12 @@ describe("the job queue", () => {
     const store = repo();
     const run = await start(store);
     const job = (await leaseJob(store, { runner: "w1", leasedBy: "octocat", now: NOW }))!;
-    await completeJob(store, { jobId: job.id, leasedBy: "octocat", conclusion: "success", now: NOW + 1 });
+    await completeJob(store, {
+      jobId: job.id,
+      leasedBy: "octocat",
+      conclusion: "success",
+      now: NOW + 1,
+    });
 
     expect((await store.runs.get(run.id))?.status).toBe("success");
   });
@@ -168,7 +184,12 @@ describe("the job queue", () => {
     const store = repo();
     const run = await start(store, true);
     const job = (await leaseJob(store, { runner: "w1", leasedBy: "octocat", now: NOW }))!;
-    await completeJob(store, { jobId: job.id, leasedBy: "octocat", conclusion: "failure", now: NOW + 1 });
+    await completeJob(store, {
+      jobId: job.id,
+      leasedBy: "octocat",
+      conclusion: "failure",
+      now: NOW + 1,
+    });
     expect((await store.runs.get(run.id))?.status).toBe("failure");
   });
 
@@ -201,7 +222,10 @@ describe("the job queue", () => {
 
     expect(await heartbeat(store, job.id, "octocat", NOW + 60)).toBe(true);
     // Half-way through the renewed lease, nothing to reclaim.
-    expect(await reapExpired(store, NOW + 60 + LEASE_SECONDS - 1)).toEqual({ requeued: 0, failed: 0 });
+    expect(await reapExpired(store, NOW + 60 + LEASE_SECONDS - 1)).toEqual({
+      requeued: 0,
+      failed: 0,
+    });
     // …and a heartbeat from someone else does not extend it.
     expect(await heartbeat(store, job.id, "someone-else", NOW + 100)).toBe(false);
   });
@@ -238,7 +262,9 @@ describe("the job queue", () => {
     expect((await contextResults(store, SHA)).get("build")?.state).toBe("failure");
 
     // A worker that arrives afterwards cannot pick the job back up.
-    expect(await leaseJob(store, { runner: "late", leasedBy: "octocat", now: NOW + 5000 })).toBeUndefined();
+    expect(
+      await leaseJob(store, { runner: "late", leasedBy: "octocat", now: NOW + 5000 }),
+    ).toBeUndefined();
   });
 
   test("a job waiting on its dependency is not mistaken for a job nobody leased", async () => {
@@ -334,10 +360,18 @@ describe("the runner protocol", () => {
 
     const enroute = {
       async getRepository(key: string) {
-        return { key, defaultBranch: "refs/heads/main", lastPush: NOW, objectFormat: "sha1" as const };
+        return {
+          key,
+          defaultBranch: "refs/heads/main",
+          lastPush: NOW,
+          objectFormat: "sha1" as const,
+        };
       },
       async listRefs() {
-        return { defaultBranch: "refs/heads/main", refs: [{ name: "refs/heads/main", objectId: "a".repeat(40) }] };
+        return {
+          defaultBranch: "refs/heads/main",
+          refs: [{ name: "refs/heads/main", objectId: "a".repeat(40) }],
+        };
       },
       async listTree(_key: string, id: string) {
         return id === "a".repeat(40)
@@ -352,7 +386,13 @@ describe("the runner protocol", () => {
     const deps: ApiDeps = {
       enroute,
       store,
-      registry: { keys: () => ["acme/widgets"], has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
+      registry: {
+        keys: () => ["acme/widgets"],
+        has: () => true,
+        ready: () => true,
+        noteDeleted: () => {},
+        noteCreated: () => {},
+      } as never,
       publicUrl: "http://github.localhost",
       apiBaseUrl: "http://github.localhost/api/v3",
       ghesVersion: "3.13.0",
@@ -365,7 +405,10 @@ describe("the runner protocol", () => {
   const auth = (path: string, body?: unknown) =>
     new Request(`http://github.localhost${path}`, {
       method: body === undefined ? "GET" : "POST",
-      headers: { authorization: `Bearer ${token()}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      headers: {
+        authorization: `Bearer ${token()}`,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
@@ -379,7 +422,9 @@ describe("the runner protocol", () => {
     expect(run.status).toBe("queued");
 
     // `after` needs `build`, so the first lease must be `build` and the second must wait.
-    const first = (await (await api.request(auth("/repos/acme/widgets/runner/lease", {}))).json()) as {
+    const first = (await (
+      await api.request(auth("/repos/acme/widgets/runner/lease", {}))
+    ).json()) as {
       job: { id: string; name: string };
     };
     expect(first.job.name).toBe("build");
@@ -390,18 +435,26 @@ describe("the runner protocol", () => {
     const logged = await api.request(
       new Request(`http://github.localhost/repos/acme/widgets/runner/jobs/${first.job.id}/logs`, {
         method: "POST",
-        headers: { authorization: `Bearer ${token()}`, "content-type": "text/plain; charset=utf-8" },
+        headers: {
+          authorization: `Bearer ${token()}`,
+          "content-type": "text/plain; charset=utf-8",
+        },
         body: "hello\n",
       }),
     );
     expect(logged.status).toBe(204);
 
     const done = await api.request(
-      auth(`/repos/acme/widgets/runner/jobs/${first.job.id}/complete`, { conclusion: "success", exit_code: 0 }),
+      auth(`/repos/acme/widgets/runner/jobs/${first.job.id}/complete`, {
+        conclusion: "success",
+        exit_code: 0,
+      }),
     );
     expect(done.status).toBe(200);
 
-    const second = (await (await api.request(auth("/repos/acme/widgets/runner/lease", {}))).json()) as {
+    const second = (await (
+      await api.request(auth("/repos/acme/widgets/runner/lease", {}))
+    ).json()) as {
       job: { id: string; name: string };
     };
     expect(second.job.name).toBe("after");
@@ -420,10 +473,14 @@ describe("the runner protocol", () => {
     ).text();
     expect(log).toBe("hello\n");
 
-    const finished = await api.request(auth(`/repos/acme/widgets/runner/jobs/${second.job.id}/complete`, { conclusion: "failure" }));
+    const finished = await api.request(
+      auth(`/repos/acme/widgets/runner/jobs/${second.job.id}/complete`, { conclusion: "failure" }),
+    );
     expect(finished.status).toBe(200);
 
-    const view = (await (await api.request(auth(`/repos/acme/widgets/runs/${run.number}`))).json()) as {
+    const view = (await (
+      await api.request(auth(`/repos/acme/widgets/runs/${run.number}`))
+    ).json()) as {
       status: string;
       jobs: Array<{ name: string; conclusion: string }>;
     };
@@ -439,7 +496,10 @@ describe("the runner protocol", () => {
 
     const listed = await api.request(auth("/user/repos?per_page=100"));
     expect(listed.status).toBe(200);
-    const repos = (await listed.json()) as Array<{ full_name: string; permissions: { push: boolean } }>;
+    const repos = (await listed.json()) as Array<{
+      full_name: string;
+      permissions: { push: boolean };
+    }>;
     expect(repos.map((repo) => repo.full_name)).toContain("acme/widgets");
     expect(repos.find((repo) => repo.full_name === "acme/widgets")?.permissions.push).toBe(true);
   });
@@ -492,10 +552,18 @@ describe("cancelling a run", () => {
 
     const enroute = {
       async getRepository(key: string) {
-        return { key, defaultBranch: "refs/heads/main", lastPush: NOW, objectFormat: "sha1" as const };
+        return {
+          key,
+          defaultBranch: "refs/heads/main",
+          lastPush: NOW,
+          objectFormat: "sha1" as const,
+        };
       },
       async listRefs() {
-        return { defaultBranch: "refs/heads/main", refs: [{ name: "refs/heads/main", objectId: SHA }] };
+        return {
+          defaultBranch: "refs/heads/main",
+          refs: [{ name: "refs/heads/main", objectId: SHA }],
+        };
       },
       async listTree(_key: string, id: string) {
         return id === SHA
@@ -510,7 +578,13 @@ describe("cancelling a run", () => {
     const deps: ApiDeps = {
       enroute,
       store,
-      registry: { keys: () => ["acme/widgets"], has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
+      registry: {
+        keys: () => ["acme/widgets"],
+        has: () => true,
+        ready: () => true,
+        noteDeleted: () => {},
+        noteCreated: () => {},
+      } as never,
       publicUrl: "http://github.localhost",
       apiBaseUrl: "http://github.localhost/api/v3",
       ghesVersion: "3.13.0",
@@ -523,7 +597,10 @@ describe("cancelling a run", () => {
   const auth = (path: string, body?: unknown) =>
     new Request(`http://github.localhost${path}`, {
       method: body === undefined ? "GET" : "POST",
-      headers: { authorization: `Bearer ${token()}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      headers: {
+        authorization: `Bearer ${token()}`,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
@@ -551,7 +628,9 @@ describe("cancelling a run", () => {
     expect((await api.request(auth("/repos/acme/widgets/runner/lease", {}))).status).toBe(204);
 
     // `gh run view` reads the same record, and it says cancelled rather than queued.
-    const view = (await (await api.request(auth(`/repos/acme/widgets/actions/runs/${created.number}`))).json()) as {
+    const view = (await (
+      await api.request(auth(`/repos/acme/widgets/actions/runs/${created.number}`))
+    ).json()) as {
       status: string;
       conclusion: string;
     };
@@ -563,7 +642,9 @@ describe("cancelling a run", () => {
     const created = (await (await api.request(auth("/repos/acme/widgets/runs", {}))).json()) as {
       number: number;
     };
-    const leased = (await (await api.request(auth("/repos/acme/widgets/runner/lease", {}))).json()) as {
+    const leased = (await (
+      await api.request(auth("/repos/acme/widgets/runner/lease", {}))
+    ).json()) as {
       job: { id: string; name: string };
     };
     expect(leased.job.name).toBe("build");
@@ -603,13 +684,17 @@ describe("cancelling a run", () => {
     };
 
     // Drive the whole run to success, then ask to cancel it.
-    const first = (await (await api.request(auth("/repos/acme/widgets/runner/lease", {}))).json()) as {
+    const first = (await (
+      await api.request(auth("/repos/acme/widgets/runner/lease", {}))
+    ).json()) as {
       job: { id: string };
     };
     await api.request(
       auth(`/repos/acme/widgets/runner/jobs/${first.job.id}/complete`, { conclusion: "success" }),
     );
-    const second = (await (await api.request(auth("/repos/acme/widgets/runner/lease", {}))).json()) as {
+    const second = (await (
+      await api.request(auth("/repos/acme/widgets/runner/lease", {}))
+    ).json()) as {
       job: { id: string };
     };
     await api.request(
@@ -689,7 +774,12 @@ describe("the push trigger", () => {
 
     const enroute = {
       async getRepository(key: string) {
-        return { key, defaultBranch: "refs/heads/main", lastPush: NOW, objectFormat: "sha1" as const };
+        return {
+          key,
+          defaultBranch: "refs/heads/main",
+          lastPush: NOW,
+          objectFormat: "sha1" as const,
+        };
       },
       async listTree(_key: string, id: string) {
         if (ci === undefined) return { entries: [] };
@@ -707,7 +797,13 @@ describe("the push trigger", () => {
       deps: {
         enroute,
         store,
-        registry: { keys: () => ["acme/widgets"], has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
+        registry: {
+          keys: () => ["acme/widgets"],
+          has: () => true,
+          ready: () => true,
+          noteDeleted: () => {},
+          noteCreated: () => {},
+        } as never,
         publicUrl: "http://github.localhost",
         apiBaseUrl: "http://github.localhost/api/v3",
         ghesVersion: "3.13.0",
@@ -719,7 +815,11 @@ describe("the push trigger", () => {
 
   test("a push queues a run for the pushed commit", async () => {
     const { store, deps } = await depsWith("jobs:\n  build:\n    steps:\n      - run: echo hi\n");
-    await createPushTrigger(deps)({ repoKey: "acme/widgets", ref: "refs/heads/main", after: "a".repeat(40) });
+    await createPushTrigger(deps)({
+      repoKey: "acme/widgets",
+      ref: "refs/heads/main",
+      after: "a".repeat(40),
+    });
 
     const runs = await store.repo("acme/widgets").runs.list();
     expect(runs).toHaveLength(1);
@@ -730,7 +830,11 @@ describe("the push trigger", () => {
 
   test("nothing is queued for a branch push with no pipeline", async () => {
     const { store, deps } = await depsWith(undefined);
-    await createPushTrigger(deps)({ repoKey: "acme/widgets", ref: "refs/heads/main", after: "a".repeat(40) });
+    await createPushTrigger(deps)({
+      repoKey: "acme/widgets",
+      ref: "refs/heads/main",
+      after: "a".repeat(40),
+    });
     expect(await store.repo("acme/widgets").runs.list()).toHaveLength(0);
   });
 
@@ -753,14 +857,24 @@ describe("the push trigger", () => {
     };
 
     await expect(
-      createPushTrigger(deps)({ repoKey: "acme/widgets", ref: "refs/heads/main", after: "a".repeat(40) }),
+      createPushTrigger(deps)({
+        repoKey: "acme/widgets",
+        ref: "refs/heads/main",
+        after: "a".repeat(40),
+      }),
     ).resolves.toBeUndefined();
     expect(await store.repo("acme/widgets").runs.list()).toHaveLength(0);
   });
 });
 
 describe("run logs for gh", () => {
-  const CI = ["jobs:", "  build:", "    steps:", "      - name: Say hello", "        run: echo hi"].join("\n");
+  const CI = [
+    "jobs:",
+    "  build:",
+    "    steps:",
+    "      - name: Say hello",
+    "        run: echo hi",
+  ].join("\n");
 
   async function app() {
     const dir = mkdtempSync(join(tmpdir(), "korrekt-runs-logs-"));
@@ -783,10 +897,18 @@ describe("run logs for gh", () => {
     );
     const enroute = {
       async getRepository(key: string) {
-        return { key, defaultBranch: "refs/heads/main", lastPush: NOW, objectFormat: "sha1" as const };
+        return {
+          key,
+          defaultBranch: "refs/heads/main",
+          lastPush: NOW,
+          objectFormat: "sha1" as const,
+        };
       },
       async listRefs() {
-        return { defaultBranch: "refs/heads/main", refs: [{ name: "refs/heads/main", objectId: "a".repeat(40) }] };
+        return {
+          defaultBranch: "refs/heads/main",
+          refs: [{ name: "refs/heads/main", objectId: "a".repeat(40) }],
+        };
       },
       async listTree(_key: string, id: string) {
         return id === "a".repeat(40)
@@ -801,7 +923,13 @@ describe("run logs for gh", () => {
     const deps: ApiDeps = {
       enroute,
       store,
-      registry: { keys: () => ["acme/widgets"], has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
+      registry: {
+        keys: () => ["acme/widgets"],
+        has: () => true,
+        ready: () => true,
+        noteDeleted: () => {},
+        noteCreated: () => {},
+      } as never,
       publicUrl: "http://github.localhost",
       apiBaseUrl: "http://github.localhost/api/v3",
       ghesVersion: "3.13.0",
@@ -814,7 +942,10 @@ describe("run logs for gh", () => {
   const auth = (path: string, body?: unknown) =>
     new Request(`http://github.localhost${path}`, {
       method: body === undefined ? "GET" : "POST",
-      headers: { authorization: `Bearer ${token()}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      headers: {
+        authorization: `Bearer ${token()}`,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
@@ -828,9 +959,9 @@ describe("run logs for gh", () => {
     const created = (await dispatched.json()) as { number: number; status: string };
     expect(created.status).toBe("queued");
 
-    const listed = (await (
-      await api.request(auth("/repos/acme/widgets/actions/runs"))
-    ).json()) as { workflow_runs: Array<{ id: number; event: string }> };
+    const listed = (await (await api.request(auth("/repos/acme/widgets/actions/runs"))).json()) as {
+      workflow_runs: Array<{ id: number; event: string }>;
+    };
     expect(listed.workflow_runs[0]?.id).toBe(created.number);
     expect(listed.workflow_runs[0]?.event).toBe("workflow_dispatch");
 
@@ -858,7 +989,9 @@ describe("run logs for gh", () => {
     const { api, store } = await app();
 
     await api.request(auth("/repos/acme/widgets/runs", {}));
-    const leased = (await (await api.request(auth("/repos/acme/widgets/runner/lease", {}))).json()) as {
+    const leased = (await (
+      await api.request(auth("/repos/acme/widgets/runner/lease", {}))
+    ).json()) as {
       job: { id: string };
     };
     const repo = store.repo("acme/widgets");
@@ -868,7 +1001,9 @@ describe("run logs for gh", () => {
       // Exactly what the worker writes: a checkout line, then one header per step.
       "$ checkout abc1234 (refs/heads/main)\n\n$ Say hello\nhello from the step\n",
     );
-    await api.request(auth(`/repos/acme/widgets/runner/jobs/${job.id}/complete`, { conclusion: "success" }));
+    await api.request(
+      auth(`/repos/acme/widgets/runner/jobs/${job.id}/complete`, { conclusion: "success" }),
+    );
 
     const response = await api.request(auth("/repos/acme/widgets/actions/runs/1/logs"));
     expect(response.headers.get("content-type")).toBe("application/zip");
@@ -922,10 +1057,18 @@ describe("artifacts", () => {
     );
     const enroute = {
       async getRepository(key: string) {
-        return { key, defaultBranch: "refs/heads/main", lastPush: NOW, objectFormat: "sha1" as const };
+        return {
+          key,
+          defaultBranch: "refs/heads/main",
+          lastPush: NOW,
+          objectFormat: "sha1" as const,
+        };
       },
       async listRefs() {
-        return { defaultBranch: "refs/heads/main", refs: [{ name: "refs/heads/main", objectId: "a".repeat(40) }] };
+        return {
+          defaultBranch: "refs/heads/main",
+          refs: [{ name: "refs/heads/main", objectId: "a".repeat(40) }],
+        };
       },
       async listTree(_key: string, id: string) {
         return id === "a".repeat(40)
@@ -939,7 +1082,13 @@ describe("artifacts", () => {
     const deps: ApiDeps = {
       enroute,
       store,
-      registry: { keys: () => ["acme/widgets"], has: () => true, ready: () => true, noteDeleted: () => {}, noteCreated: () => {} } as never,
+      registry: {
+        keys: () => ["acme/widgets"],
+        has: () => true,
+        ready: () => true,
+        noteDeleted: () => {},
+        noteCreated: () => {},
+      } as never,
       publicUrl: "http://github.localhost",
       apiBaseUrl: "http://github.localhost/api/v3",
       ghesVersion: "3.13.0",
@@ -965,7 +1114,13 @@ describe("artifacts", () => {
       }),
     );
     const leased = (await (
-      await api.request(authed("/repos/acme/widgets/runner/lease", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }))
+      await api.request(
+        authed("/repos/acme/widgets/runner/lease", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+        }),
+      )
     ).json()) as { job: { id: string } };
 
     const uploaded = await api.request(
@@ -979,7 +1134,10 @@ describe("artifacts", () => {
 
     const listed = (await (
       await api.request(authed("/repos/acme/widgets/actions/runs/1/artifacts"))
-    ).json()) as { total_count: number; artifacts: Array<{ id: number; name: string; size_in_bytes: number; expired: boolean }> };
+    ).json()) as {
+      total_count: number;
+      artifacts: Array<{ id: number; name: string; size_in_bytes: number; expired: boolean }>;
+    };
     expect(listed.total_count).toBe(1);
     expect(listed.artifacts[0]!.name).toBe("dist");
     expect(listed.artifacts[0]!.size_in_bytes).toBe(4);
@@ -1005,7 +1163,13 @@ describe("artifacts", () => {
       }),
     );
     const leased = (await (
-      await api.request(authed("/repos/acme/widgets/runner/lease", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }))
+      await api.request(
+        authed("/repos/acme/widgets/runner/lease", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+        }),
+      )
     ).json()) as { job: { id: string } };
 
     const refused = await api.request(

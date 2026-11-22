@@ -27,8 +27,7 @@ export interface Versioned {
  * signal a client gets.
  */
 export type MirrorCredentials =
-  | { kind: "basic"; username: string; password: string }
-  | { kind: "bearer"; token: string };
+  { kind: "basic"; username: string; password: string } | { kind: "bearer"; token: string };
 
 export interface MirrorRefChange {
   ref: string;
@@ -323,13 +322,7 @@ export interface FollowRecord extends Versioned {
 
 export type CheckStatus = "queued" | "in_progress" | "completed";
 export type CheckConclusion =
-  | "success"
-  | "failure"
-  | "neutral"
-  | "cancelled"
-  | "timed_out"
-  | "action_required"
-  | "skipped";
+  "success" | "failure" | "neutral" | "cancelled" | "timed_out" | "action_required" | "skipped";
 
 /** One check run a runner reported for a commit (D38). */
 export interface CheckRunRecord extends Versioned {
@@ -557,13 +550,7 @@ export interface WatchRecord extends Versioned {
 }
 
 export type NotificationReason =
-  | "assign"
-  | "author"
-  | "comment"
-  | "review_requested"
-  | "mention"
-  | "state_change"
-  | "merge";
+  "assign" | "author" | "comment" | "review_requested" | "mention" | "state_change" | "merge";
 
 export interface NotificationRecord extends Versioned {
   login: string;
@@ -884,11 +871,7 @@ export interface LeaseQueue {
     owner: string,
     options?: { now?: number; ttlSeconds?: number },
   ): Promise<boolean>;
-  release(
-    id: string,
-    owner: string,
-    options?: { state?: string; now?: number },
-  ): Promise<boolean>;
+  release(id: string, owner: string, options?: { state?: string; now?: number }): Promise<boolean>;
   reap(options?: { now?: number; kind?: string; state?: string }): Promise<number>;
   list(filter?: { kind?: string; scope?: string; state?: string }): Promise<LeaseEntry[]>;
   get(id: string): Promise<LeaseEntry | undefined>;

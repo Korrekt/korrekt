@@ -64,8 +64,7 @@ export interface SnapshotSection<T> {
 }
 
 type LogLine =
-  | { op: "put"; record: Versioned }
-  | { op: "delete"; id: string; version: number; at: number };
+  { op: "put"; record: Versioned } | { op: "delete"; id: string; version: number; at: number };
 
 function fsyncPath(path: string): void {
   const fd = openSync(path, "r");
@@ -147,8 +146,7 @@ export class JsonlCollection<T extends Versioned> implements Collection<T> {
       } catch (failure) {
         // A partial final line is the expected crash shape. Keep the valid
         // prefix, refuse writes until a person has looked at it.
-        this.#corrupt =
-          `${this.#file}: ${(failure as Error).message} at byte ${valid}`;
+        this.#corrupt = `${this.#file}: ${(failure as Error).message} at byte ${valid}`;
         break;
       }
     }
@@ -162,9 +160,7 @@ export class JsonlCollection<T extends Versioned> implements Collection<T> {
 
   #assertWritable(): void {
     if (this.#corrupt && !this.#allowCorruptTail) {
-      throw new CorruptStoreError(
-        `${this.#corrupt}; refusing to append until it is acknowledged`,
-      );
+      throw new CorruptStoreError(`${this.#corrupt}; refusing to append until it is acknowledged`);
     }
   }
 
@@ -316,9 +312,7 @@ export class Bucket {
     } catch (failure) {
       // A corrupt snapshot is not a corrupt tail: rebuilding it would mean
       // guessing. Stop, and let an operator remove it deliberately.
-      throw new CorruptStoreError(
-        `${this.#snapshotFile}: ${(failure as Error).message}`,
-      );
+      throw new CorruptStoreError(`${this.#snapshotFile}: ${(failure as Error).message}`);
     }
   }
 

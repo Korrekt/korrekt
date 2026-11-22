@@ -27,16 +27,8 @@ import {
   type AuthorizeCall,
   type RefCommand,
 } from "../src/enroute/hooks/codec";
-import {
-  dispatchHook,
-  type DispatchDeps,
-  type PolicyDeps,
-} from "../src/enroute/hooks/dispatch";
-import {
-  mintToken,
-  verifyToken,
-  type JobCapabilityClaim,
-} from "../src/enroute/hooks/token";
+import { dispatchHook, type DispatchDeps, type PolicyDeps } from "../src/enroute/hooks/dispatch";
+import { mintToken, verifyToken, type JobCapabilityClaim } from "../src/enroute/hooks/token";
 import { Reader } from "../src/enroute/hooks/wire";
 import { loadMigrations, migrate } from "../src/store/migrate";
 import { EXPECTED_SCHEMA_VERSION } from "../src/store/schema";
@@ -106,9 +98,9 @@ describe("a CI capability is a normal token with restricted claims (0046)", () =
       lifetimeSeconds: 30 * 24 * 3600,
     });
     expect(long.claims.exp).toBe(NOW + CAPABILITY_MAX_LIFETIME_SECONDS);
-    expect((await verifyToken(long.token, SECRET, NOW + CAPABILITY_MAX_LIFETIME_SECONDS + 1)).ok).toBe(
-      false,
-    );
+    expect(
+      (await verifyToken(long.token, SECRET, NOW + CAPABILITY_MAX_LIFETIME_SECONDS + 1)).ok,
+    ).toBe(false);
   });
 
   test("a capability with a group claim is refused, not read as a person", async () => {
@@ -175,8 +167,7 @@ function parseMessage(bytes: Uint8Array): Map<number, Uint8Array[]> {
 }
 
 function answer(bytes: Uint8Array): Answer {
-  const first = (fields: Map<number, Uint8Array[]>, field: number) =>
-    fields.get(field)?.[0];
+  const first = (fields: Map<number, Uint8Array[]>, field: number) => fields.get(field)?.[0];
   const authorize = first(parseMessage(bytes), 1);
   if (!authorize) return { kind: "unknown" };
   const response = parseMessage(authorize);
@@ -201,9 +192,9 @@ describe("a capability on the Git path (0046)", () => {
 
   test("clones the repository its job builds", async () => {
     const token = capability().token;
-    expect(answer(await decideAuthorize(authorizeCall({ headers: bearer(token) }), deps, NOW))).toEqual(
-      { kind: "granted", repoKey: OWN_REPO, actor: capabilityActor(claim()) },
-    );
+    expect(
+      answer(await decideAuthorize(authorizeCall({ headers: bearer(token) }), deps, NOW)),
+    ).toEqual({ kind: "granted", repoKey: OWN_REPO, actor: capabilityActor(claim()) });
   });
 
   test("may push its own repository — the refs are what pre_receive decides", async () => {
@@ -224,7 +215,11 @@ describe("a capability on the Git path (0046)", () => {
     const token = capability().token;
     const result = answer(
       await decideAuthorize(
-        authorizeCall({ repoPath: `${OTHER_REPO}.git`, access: "ACCESS_WRITE", headers: bearer(token) }),
+        authorizeCall({
+          repoPath: `${OTHER_REPO}.git`,
+          access: "ACCESS_WRITE",
+          headers: bearer(token),
+        }),
         deps,
         NOW,
       ),
@@ -396,22 +391,33 @@ describe("a capability over REST is bound to its job (0046)", () => {
     if (!other) return;
 
     expect(
-      (await api.request(post(`/repos/${OWN_REPO}/runner/jobs/${body.job.id}/heartbeat`, credential, {})))
-        .status,
+      (
+        await api.request(
+          post(`/repos/${OWN_REPO}/runner/jobs/${body.job.id}/heartbeat`, credential, {}),
+        )
+      ).status,
     ).toBe(200);
     expect(
-      (await api.request(post(`/repos/${OWN_REPO}/runner/jobs/${body.job.id}/logs`, credential))).status,
+      (await api.request(post(`/repos/${OWN_REPO}/runner/jobs/${body.job.id}/logs`, credential)))
+        .status,
     ).toBe(204);
 
     // Another job in the same repository: 404, so a job id is not an oracle.
     expect(
-      (await api.request(post(`/repos/${OWN_REPO}/runner/jobs/${other.id}/heartbeat`, credential, {})))
-        .status,
+      (
+        await api.request(
+          post(`/repos/${OWN_REPO}/runner/jobs/${other.id}/heartbeat`, credential, {}),
+        )
+      ).status,
     ).toBe(404);
     expect(
-      (await api.request(post(`/repos/${OWN_REPO}/runner/jobs/${other.id}/complete`, credential, {
-        conclusion: "failure",
-      }))).status,
+      (
+        await api.request(
+          post(`/repos/${OWN_REPO}/runner/jobs/${other.id}/complete`, credential, {
+            conclusion: "failure",
+          }),
+        )
+      ).status,
     ).toBe(404);
 
     // Another repository's job — by its real id — is the same 404 a repository the
@@ -421,14 +427,18 @@ describe("a capability over REST is bound to its job (0046)", () => {
     expect(foreign).toBeDefined();
     if (!foreign) return;
     expect(
-      (await api.request(
-        post(`/repos/${OTHER_REPO}/runner/jobs/${foreign.id}/heartbeat`, credential, {}),
-      )).status,
+      (
+        await api.request(
+          post(`/repos/${OTHER_REPO}/runner/jobs/${foreign.id}/heartbeat`, credential, {}),
+        )
+      ).status,
     ).toBe(404);
     expect(
-      (await api.request(
-        post(`/repos/${OTHER_REPO}/runner/jobs/${body.job.id}/heartbeat`, credential, {}),
-      )).status,
+      (
+        await api.request(
+          post(`/repos/${OTHER_REPO}/runner/jobs/${body.job.id}/heartbeat`, credential, {}),
+        )
+      ).status,
     ).toBe(404);
 
     // Leasing is the worker's own operation, and minting is a person's.
@@ -440,10 +450,12 @@ describe("a capability over REST is bound to its job (0046)", () => {
     ).toBe(403);
 
     // The job it names is the one it can report; the result is recorded.
-    const done = await api.request(post(`/repos/${OWN_REPO}/runner/jobs/${body.job.id}/complete`, credential, {
-      conclusion: "success",
-      exit_code: 0,
-    }));
+    const done = await api.request(
+      post(`/repos/${OWN_REPO}/runner/jobs/${body.job.id}/complete`, credential, {
+        conclusion: "success",
+        exit_code: 0,
+      }),
+    );
     expect(done.status).toBe(200);
   });
 });
@@ -479,12 +491,7 @@ function pushDeps(
   };
 }
 
-function preReceive(
-  actor: string,
-  commands: RefCommand[],
-  deps: DispatchDeps,
-  repoKey = OWN_REPO,
-) {
+function preReceive(actor: string, commands: RefCommand[], deps: DispatchDeps, repoKey = OWN_REPO) {
   return dispatchHook(
     { kind: "pre_receive", repoKey, actor, commands, pushOptions: [], context: new Uint8Array(0) },
     deps,
@@ -526,7 +533,11 @@ describe("a CI push meets branch protection and the policy (0046)", () => {
 
   test("a policy that does not name the target refuses it, including main", async () => {
     const { driver, policies } = await policyStore();
-    await policies.put(OWN_REPO, { rules: [{ from: "refs/heads/main", to: ["refs/heads/pages"] }] }, 0);
+    await policies.put(
+      OWN_REPO,
+      { rules: [{ from: "refs/heads/main", to: ["refs/heads/pages"] }] },
+      0,
+    );
     const deps = pushDeps(policies);
     const onMain = capabilityActor(claim({ ref: "refs/heads/main" }));
 
@@ -540,7 +551,11 @@ describe("a CI push meets branch protection and the policy (0046)", () => {
   test("branch protection still decides first: CI is not a bypass", async () => {
     const { driver, policies } = await policyStore();
     // The policy would allow this target; protection refuses the ref. Protection wins.
-    await policies.put(OWN_REPO, { rules: [{ from: "refs/heads/main", to: ["refs/heads/pages"] }] }, 0);
+    await policies.put(
+      OWN_REPO,
+      { rules: [{ from: "refs/heads/main", to: ["refs/heads/pages"] }] },
+      0,
+    );
     const deps = pushDeps(policies, () => [
       {
         id: "pages",
@@ -573,21 +588,15 @@ describe("a CI push meets branch protection and the policy (0046)", () => {
     const onMain = capabilityActor(claim({ ref: "refs/heads/main" }));
 
     // Wired store, no row: deny-all.
-    expect(
-      await preReceive(onMain, [create("refs/heads/pages")], pushDeps(policies)),
-    ).not.toEqual(
+    expect(await preReceive(onMain, [create("refs/heads/pages")], pushDeps(policies))).not.toEqual(
       encodePreReceiveResponse([{ refname: "refs/heads/pages", judgement: "JUDGEMENT_ALLOW" }]),
     );
     // No store wired at all: still deny-all.
-    expect(
-      await preReceive(onMain, [create("refs/heads/pages")], pushDeps(undefined)),
-    ).not.toEqual(
+    expect(await preReceive(onMain, [create("refs/heads/pages")], pushDeps(undefined))).not.toEqual(
       encodePreReceiveResponse([{ refname: "refs/heads/pages", judgement: "JUDGEMENT_ALLOW" }]),
     );
     // A person pushing the same ref is judged by branch protection alone.
-    expect(
-      await preReceive("user-1", [create("refs/heads/pages")], pushDeps(policies)),
-    ).toEqual(
+    expect(await preReceive("user-1", [create("refs/heads/pages")], pushDeps(policies))).toEqual(
       encodePreReceiveResponse([{ refname: "refs/heads/pages", judgement: "JUDGEMENT_ALLOW" }]),
     );
     driver.close();
@@ -601,9 +610,7 @@ describe("a CI push meets branch protection and the policy (0046)", () => {
       0,
     );
     const foreign = capabilityActor(claim({ repo: OTHER_REPO }));
-    expect(
-      await preReceive(foreign, [create("refs/heads/pages")], pushDeps(policies)),
-    ).not.toEqual(
+    expect(await preReceive(foreign, [create("refs/heads/pages")], pushDeps(policies))).not.toEqual(
       encodePreReceiveResponse([{ refname: "refs/heads/pages", judgement: "JUDGEMENT_ALLOW" }]),
     );
     driver.close();
@@ -613,10 +620,18 @@ describe("a CI push meets branch protection and the policy (0046)", () => {
 describe("the policy document", () => {
   test("refuses an unknown key rather than guessing what it meant", () => {
     expect(parseCiPushPolicy({ rules: [], allowAnywhere: true })).toBeUndefined();
-    expect(parseCiPushPolicy({ rules: [{ from: "refs/heads/main", to: ["refs/heads/pages"], note: "x" }] })).toBeUndefined();
-    expect(parseCiPushPolicy({ rules: [{ from: "main", to: ["refs/heads/pages"] }] })).toBeUndefined();
+    expect(
+      parseCiPushPolicy({
+        rules: [{ from: "refs/heads/main", to: ["refs/heads/pages"], note: "x" }],
+      }),
+    ).toBeUndefined();
+    expect(
+      parseCiPushPolicy({ rules: [{ from: "main", to: ["refs/heads/pages"] }] }),
+    ).toBeUndefined();
     expect(parseCiPushPolicy({ rules: [{ from: "refs/heads/main", to: [] }] })).toBeUndefined();
-    expect(parseCiPushPolicy({ rules: [{ from: "refs/heads/*x", to: ["refs/heads/pages"] }] })).toBeUndefined();
+    expect(
+      parseCiPushPolicy({ rules: [{ from: "refs/heads/*x", to: ["refs/heads/pages"] }] }),
+    ).toBeUndefined();
   });
 
   test("delete and force-push are opt-in", async () => {
@@ -630,16 +645,22 @@ describe("the policy document", () => {
         force: false,
       }).judgement,
     ).toBe("JUDGEMENT_ALLOW");
-    expect(judgeCiPush(policy, facts, { refname: "refs/heads/pages", force: false }).judgement).toBe(
-      "JUDGEMENT_REFUSE",
-    );
     expect(
-      judgeCiPush({ ...policy, allowDelete: true }, facts, { refname: "refs/heads/pages", force: false })
-        .judgement,
+      judgeCiPush(policy, facts, { refname: "refs/heads/pages", force: false }).judgement,
+    ).toBe("JUDGEMENT_REFUSE");
+    expect(
+      judgeCiPush({ ...policy, allowDelete: true }, facts, {
+        refname: "refs/heads/pages",
+        force: false,
+      }).judgement,
     ).toBe("JUDGEMENT_ALLOW");
     expect(
-      judgeCiPush(policy, facts, { refname: "refs/heads/pages", oldObjectId: OLD, newObjectId: NEW, force: true })
-        .judgement,
+      judgeCiPush(policy, facts, {
+        refname: "refs/heads/pages",
+        oldObjectId: OLD,
+        newObjectId: NEW,
+        force: true,
+      }).judgement,
     ).toBe("JUDGEMENT_REFUSE");
     expect(
       judgeCiPush({ ...policy, allowForce: true }, facts, {
@@ -656,18 +677,28 @@ describe("the policy document", () => {
       rules: [{ from: "refs/heads/main", to: ["refs/heads/pages"], requireProtected: true }],
     };
     expect(
-      judgeCiPush(policy, claim({ ref: "refs/heads/main", refProtected: true }), update("refs/heads/pages"))
-        .judgement,
+      judgeCiPush(
+        policy,
+        claim({ ref: "refs/heads/main", refProtected: true }),
+        update("refs/heads/pages"),
+      ).judgement,
     ).toBe("JUDGEMENT_ALLOW");
     expect(
-      judgeCiPush(policy, claim({ ref: "refs/heads/main", refProtected: false }), update("refs/heads/pages"))
-        .judgement,
+      judgeCiPush(
+        policy,
+        claim({ ref: "refs/heads/main", refProtected: false }),
+        update("refs/heads/pages"),
+      ).judgement,
     ).toBe("JUDGEMENT_REFUSE");
   });
 
   test("the store is compare-and-set, and removing a policy returns to deny-all", async () => {
     const { driver, policies } = await policyStore();
-    const created = await policies.put(OWN_REPO, { rules: [{ from: "refs/heads/main", to: ["refs/heads/pages"] }] }, 0);
+    const created = await policies.put(
+      OWN_REPO,
+      { rules: [{ from: "refs/heads/main", to: ["refs/heads/pages"] }] },
+      0,
+    );
     expect(created.version).toBe(1);
     await expect(policies.put(OWN_REPO, { rules: [] }, 0)).rejects.toThrow();
 

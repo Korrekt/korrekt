@@ -180,7 +180,10 @@ export interface OidcResolution {
 
 export interface IdentityService {
   policy(): Promise<IdentityPolicy>;
-  updatePolicy(patch: Record<string, unknown>, actor?: { sub: string; login: string }): Promise<IdentityPolicy>;
+  updatePolicy(
+    patch: Record<string, unknown>,
+    actor?: { sub: string; login: string },
+  ): Promise<IdentityPolicy>;
   sessionLifetime(): Promise<{ idleSeconds: number; absoluteSeconds: number }>;
 
   listPasskeys(login: string): Promise<PasskeyView[]>;
@@ -225,7 +228,9 @@ export interface IdentityService {
   resolveOidcLogin(providerId: string, identity: OidcIdentity): Promise<OidcResolution>;
   oidcFor(provider: ProviderRecord): OidcService;
 
-  requestRecoveryEmail(login: string): Promise<{ sent: boolean; sentTo?: string; expiresAt: number }>;
+  requestRecoveryEmail(
+    login: string,
+  ): Promise<{ sent: boolean; sentTo?: string; expiresAt: number }>;
   redeemRecovery(input: { login: string; code: string }): Promise<{
     login: string;
     method: "email" | "admin";
@@ -320,10 +325,7 @@ export function mergePolicy(raw: unknown): IdentityPolicy {
       maxAttempts: clamp(emailCodes.maxAttempts, defaults.emailCodes.maxAttempts, 1, 20),
     },
     accounts: {
-      selfRegistration: boolean(
-        accounts.selfRegistration,
-        defaults.accounts.selfRegistration,
-      ),
+      selfRegistration: boolean(accounts.selfRegistration, defaults.accounts.selfRegistration),
     },
   };
 }
@@ -419,9 +421,7 @@ function validatePolicyPatch(patch: Record<string, unknown>): void {
     booleanField(passkeys.allowSyncedPasskeys, "allowSyncedPasskeys");
     if (
       passkeys.authenticatorAttachment !== undefined &&
-      !["platform", "cross-platform", "any"].includes(
-        String(passkeys.authenticatorAttachment),
-      )
+      !["platform", "cross-platform", "any"].includes(String(passkeys.authenticatorAttachment))
     ) {
       throw new IdentityError("invalid_policy", 422, "authenticatorAttachment");
     }
@@ -500,10 +500,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     await enqueueMail(store, {
       to: message.to,
       from,
-      subject:
-        message.purpose === "recovery"
-          ? "Korrekt recovery code"
-          : "Korrekt sign-in code",
+      subject: message.purpose === "recovery" ? "Korrekt recovery code" : "Korrekt sign-in code",
       text:
         `Your Korrekt ${message.purpose === "recovery" ? "recovery" : "sign-in"} code is ` +
         `${message.code}\n\nIt can be used once and expires in ` +
@@ -712,9 +709,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       version: 1,
       login,
       email: address,
-      emails: [
-        { address, primary: true, verified: true, visibility: "private", addedAt: at },
-      ],
+      emails: [{ address, primary: true, verified: true, visibility: "private", addedAt: at }],
       updatedAt: at,
     };
     await store.users.put(record, 0);
@@ -762,7 +757,11 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       });
       // The session window decides how long a stolen cookie lives, so it gets its own
       // record even when the same request also changed a passkey setting.
-      if (patch.sessions && typeof patch.sessions === "object" && Object.keys(patch.sessions).length > 0) {
+      if (
+        patch.sessions &&
+        typeof patch.sessions === "object" &&
+        Object.keys(patch.sessions).length > 0
+      ) {
         await audit("session.settings", {
           actor: actor ?? null,
           target: "identity",

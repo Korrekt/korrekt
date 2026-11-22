@@ -42,7 +42,10 @@ function text(value: Uint8Array): string {
  * bytes it consumed. The raw bytes are what gets stored, so a later verification
  * imports the same document that was registered.
  */
-export function parseCoseKey(authData: Uint8Array, offset: number): { key: CoseKey; bytes: Uint8Array; offset: number } {
+export function parseCoseKey(
+  authData: Uint8Array,
+  offset: number,
+): { key: CoseKey; bytes: Uint8Array; offset: number } {
   let decoded: ReturnType<typeof decodeCborAt>;
   try {
     decoded = decodeCborAt(authData, offset);

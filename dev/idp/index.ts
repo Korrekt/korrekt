@@ -262,9 +262,7 @@ export async function startMockIdp(options: MockIdpOptions = {}): Promise<MockId
           subject_types_supported: ["public"],
           id_token_signing_alg_values_supported: ["RS256"],
           scopes_supported: ["openid", "profile", "email"],
-          token_endpoint_auth_methods_supported: clientSecret
-            ? ["client_secret_post"]
-            : ["none"],
+          token_endpoint_auth_methods_supported: clientSecret ? ["client_secret_post"] : ["none"],
           code_challenge_methods_supported: ["S256"],
           claims_supported: [
             "sub",
@@ -300,7 +298,11 @@ export async function startMockIdp(options: MockIdpOptions = {}): Promise<MockId
           const session = sessions.get(
             request.headers.get("cookie")?.match(/idp_session=([^;]+)/)?.[1] ?? "",
           );
-          if (!session) return redirectWith(redirectUri, { error: "login_required", state: params.get("state") ?? "" });
+          if (!session)
+            return redirectWith(redirectUri, {
+              error: "login_required",
+              state: params.get("state") ?? "",
+            });
           const code = crypto.randomUUID();
           codes.set(code, {
             code,

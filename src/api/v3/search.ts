@@ -237,7 +237,12 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
               object_type: "FileContent",
               property: "content",
               fragment,
-              matches: [{ text: text.slice(index, index + filters.text.length), indices: [index - offset, index - offset + filters.text.length] }],
+              matches: [
+                {
+                  text: text.slice(index, index + filters.text.length),
+                  indices: [index - offset, index - offset + filters.text.length],
+                },
+              ],
             },
           ],
         });
@@ -472,7 +477,8 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         // Review comments are comments on the pull request too, and `mentions:` has to
         // find a person named in one or `gh status` stays blind to review threads.
         if (subjectType === "pull") {
-          for (const comment of reviewComments.get(number) ?? []) record(comment.body, comment.login);
+          for (const comment of reviewComments.get(number) ?? [])
+            record(comment.body, comment.login);
         }
         return { texts, mentions };
       };

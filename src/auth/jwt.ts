@@ -29,9 +29,7 @@ export interface JwtClaims {
   [key: string]: unknown;
 }
 
-export type JwtResult =
-  | { ok: true; claims: JwtClaims }
-  | { ok: false; reason: string };
+export type JwtResult = { ok: true; claims: JwtClaims } | { ok: false; reason: string };
 
 const SUPPORTED_ALGORITHMS = new Set(["RS256", "ES256", "EdDSA"]);
 
@@ -99,8 +97,10 @@ export async function verifyJwt(token: string, options: VerifyJwtOptions): Promi
   const [headerPart, payloadPart, signaturePart] = parts as [string, string, string];
   const header = decodeJson(headerPart);
   const decoded = decodeJson(payloadPart);
-  if (typeof header !== "object" || header === null) return { ok: false, reason: "malformed header" };
-  if (typeof decoded !== "object" || decoded === null) return { ok: false, reason: "malformed payload" };
+  if (typeof header !== "object" || header === null)
+    return { ok: false, reason: "malformed header" };
+  if (typeof decoded !== "object" || decoded === null)
+    return { ok: false, reason: "malformed payload" };
   const claims = decoded as JwtClaims;
 
   const alg = (header as { alg?: unknown }).alg;
@@ -205,7 +205,10 @@ export interface JwksFetcherOptions {
  * good set: key rotation must not turn into a sign-in outage, and a stale key
  * can only verify tokens minted before the rotation.
  */
-export function createJwksFetcher(url: string, options: JwksFetcherOptions = {}): () => Promise<JwkSet> {
+export function createJwksFetcher(
+  url: string,
+  options: JwksFetcherOptions = {},
+): () => Promise<JwkSet> {
   const ttl = (options.ttlSeconds ?? 300) * 1000;
   const fetchImpl = options.fetch ?? fetch;
   const now = options.now ?? Date.now;

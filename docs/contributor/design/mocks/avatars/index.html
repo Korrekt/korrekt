@@ -10,9 +10,7 @@
         --muted: #57606c;
         --line: #dfe3e8;
         --brand: #1b4dd6;
-        --font:
-          ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial,
-          sans-serif;
+        --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
         --mono: ui-monospace, Menlo, Consolas, monospace;
       }
       * {
@@ -183,27 +181,18 @@
       <p class="eyebrow">Korrekt design framework · avatars</p>
       <h1>One system, five families</h1>
       <p class="lede">
-        One superformula generator. The seed picks a parameter family, then a
-        closed curve, then one or two rotated copies in the background colour
-        cut into it. Two flat, maximum-saturation colours, no core, nothing
-        stored. The letter under each face is the family that handle drew.
+        One superformula generator. The seed picks a parameter family, then a closed curve, then one
+        or two rotated copies in the background colour cut into it. Two flat, maximum-saturation
+        colours, no core, nothing stored. The letter under each face is the family that handle drew.
         <a href="grid.html">One hundred handles →</a>
       </p>
 
       <div class="legend">
+        <div><b>B · plain carve</b>Balanced lobes, one cut. The quiet default.</div>
+        <div><b>C · many petals</b>High petal count with restrained exponents. Rosettes.</div>
+        <div><b>D · sharp</b>Low roundness, wide arms. Thin points, high contrast.</div>
         <div>
-          <b>B · plain carve</b>Balanced lobes, one cut. The quiet default.
-        </div>
-        <div>
-          <b>C · many petals</b>High petal count with restrained exponents.
-          Rosettes.
-        </div>
-        <div>
-          <b>D · sharp</b>Low roundness, wide arms. Thin points, high contrast.
-        </div>
-        <div>
-          <b>E · soft lobes</b>Roundness above 1. Rounded arms, the carve stops
-          them being discs.
+          <b>E · soft lobes</b>Roundness above 1. Rounded arms, the carve stops them being discs.
         </div>
         <div><b>F · double carve</b>Two cuts. Layered, almost faceted.</div>
       </div>
@@ -218,10 +207,7 @@
         <div class="note">
           <h3>The constraint</h3>
           <ul>
-            <li>
-              Two flat, maximum-saturation colours; no gradient, no shadow, no
-              image.
-            </li>
+            <li>Two flat, maximum-saturation colours; no gradient, no shadow, no image.</li>
             <li>Same handle ⇒ same face, in every process.</li>
             <li>Nothing from the login appears in the markup.</li>
             <li>Must read as a distinct object at 24px in a table.</li>
@@ -230,14 +216,8 @@
         <div class="note">
           <h3>Why five families</h3>
           <ul>
-            <li>
-              One envelope gives one silhouette; a list of people looked like a
-              pattern.
-            </li>
-            <li>
-              The spread gate rejects both discs and spider legs inside each
-              family.
-            </li>
+            <li>One envelope gives one silhouette; a list of people looked like a pattern.</li>
+            <li>The spread gate rejects both discs and spider legs inside each family.</li>
             <li>No core or ring: the carve carries the composition.</li>
             <li>At 24px the silhouette survives; the carve becomes a notch.</li>
           </ul>
@@ -301,13 +281,7 @@
             " px</span>" +
             HANDLES.slice(0, 10)
               .map(function (h) {
-                return (
-                  '<span class="t ' +
-                  s[1] +
-                  '">' +
-                  window.avatarSystems.avatar(h) +
-                  "</span>"
-                );
+                return '<span class="t ' + s[1] + '">' + window.avatarSystems.avatar(h) + "</span>";
               })
               .join("") +
             "</div>"

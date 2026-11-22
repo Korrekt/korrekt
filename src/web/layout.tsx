@@ -64,7 +64,6 @@ const THEME_SCRIPT = `
 })();
 `;
 
-
 /**
  * The command palette. One overlay, one keystroke, every page. It is deliberately a
  * static list of places and actions rendered by the server: the filtering is local, so it
@@ -309,7 +308,12 @@ const SECTIONS: { href: string; label: string; icon: IconName; current: RegExp }
   { href: "/issues", label: "Issues", icon: "issue", current: /^\/issues(\/|$)/ },
   { href: "/pulls", label: "Pull requests", icon: "pull", current: /^\/pulls(\/|$)/ },
   { href: "/groups", label: "Groups", icon: "group", current: /^\/groups(\/|$)/ },
-  { href: "/notifications", label: "Notifications", icon: "bell", current: /^\/notifications(\/|$)/ },
+  {
+    href: "/notifications",
+    label: "Notifications",
+    icon: "bell",
+    current: /^\/notifications(\/|$)/,
+  },
 ];
 
 export function Layout(props: {
@@ -371,10 +375,7 @@ export function Layout(props: {
             (0059). `app.css` follows and carries only what the product adds — prose,
             code, diffs and the console — so a ported page and its mock share one sheet. */}
         {props.frameworkVersion ? (
-          <link
-            rel="stylesheet"
-            href={`/assets/framework.css?v=${props.frameworkVersion}`}
-          />
+          <link rel="stylesheet" href={`/assets/framework.css?v=${props.frameworkVersion}`} />
         ) : null}
         <link rel="stylesheet" href={`/assets/app.css?v=${props.cssVersion ?? "0"}`} />
         {/* Printed, not shown: a reader who thinks a page is old can compare this with the
@@ -460,23 +461,15 @@ export function Layout(props: {
                   <a
                     class="icon-btn"
                     href="/notifications"
-                    aria-label={
-                      props.viewerUnread ? "Notifications, unread" : "Notifications"
-                    }
+                    aria-label={props.viewerUnread ? "Notifications, unread" : "Notifications"}
                   >
                     <Icon name="bell" size={20} />
-                    {props.viewerUnread ? (
-                      <span class="icon-btn__dot" aria-hidden="true" />
-                    ) : null}
+                    {props.viewerUnread ? <span class="icon-btn__dot" aria-hidden="true" /> : null}
                   </a>
 
                   {/* The palette is the keyboard door to the whole product; the button is
                       for people who have not learned the shortcut yet. */}
-                  <button
-                    type="button"
-                    class="icon-btn palette-open"
-                    aria-label="Command palette"
-                  >
+                  <button type="button" class="icon-btn palette-open" aria-label="Command palette">
                     <Icon name="search" size={20} />
                   </button>
 
@@ -498,11 +491,7 @@ export function Layout(props: {
                   {props.viewer ? (
                     <details class="account-menu">
                       <summary class="me avatar-btn" aria-label="Your account">
-                        <Avatar
-                          login={props.viewer.login}
-                          size={34}
-                          version={props.viewerAvatar}
-                        />
+                        <Avatar login={props.viewer.login} size={34} version={props.viewerAvatar} />
                       </summary>
                       <div class="account-panel">
                         <p class="account-name">{props.viewer.login}</p>
@@ -516,14 +505,10 @@ export function Layout(props: {
                             button names the choice in force and the one it submits. */}
                         <form method="post" action="/settings/density">
                           <input type="hidden" name="next" value={props.next ?? "/"} />
-                          <input
-                            type="hidden"
-                            name="density"
-                            value={otherDensity(density)}
-                          />
+                          <input type="hidden" name="density" value={otherDensity(density)} />
                           <button class="link-button" type="submit">
-                            {density === "comfortable" ? "Comfortable" : "Dense"} rows — switch
-                            to {otherDensity(density)}
+                            {density === "comfortable" ? "Comfortable" : "Dense"} rows — switch to{" "}
+                            {otherDensity(density)}
                           </button>
                         </form>
                         <form method="post" action="/logout">
@@ -569,9 +554,7 @@ export function Layout(props: {
                         class="tab"
                         href={section.href}
                         aria-current={
-                          props.current && section.current.test(props.current)
-                            ? "page"
-                            : undefined
+                          props.current && section.current.test(props.current) ? "page" : undefined
                         }
                       >
                         <Icon name={section.icon} size={18} />
@@ -612,71 +595,137 @@ export function Layout(props: {
 
             <dialog class="palette-dialog" id="command-palette" aria-label="Command palette">
               <div class="palette__panel">
-              <form method="dialog" class="palette__field">
-                <Icon name="search" />
-                <input type="text" placeholder="Go to, or run a command" aria-label="Command palette" />
-                <button type="submit" class="link-button" data-palette-close aria-label="Close">
-                  <kbd class="key">esc</kbd>
-                </button>
-              </form>
-              <div class="palette__group">
-                <p class="palette__group-title">Go to</p>
-                <a class="palette__item" href="/issues" data-palette-item data-label="issues">
-                  <Icon name="issue" />Issues<span class="hint">g i</span>
-                </a>
-                <a class="palette__item" href="/pulls" data-palette-item data-label="pull requests">
-                  <Icon name="pull" />Pull requests<span class="hint">g p</span>
-                </a>
-                <a class="palette__item" href="/" data-palette-item data-label="repositories home">
-                  <Icon name="repo" />Repositories<span class="hint">g r</span>
-                </a>
-                <a class="palette__item" href="/groups" data-palette-item data-label="groups teams">
-                  <Icon name="group" />Groups<span class="hint">g g</span>
-                </a>
-                <a class="palette__item" href="/notifications" data-palette-item data-label="notifications inbox">
-                  <Icon name="bell" />Notifications<span class="hint">g n</span>
-                </a>
-              </div>
-              <div class="palette__group">
-                <p class="palette__group-title">Actions</p>
-                {props.viewer ? (
-                  <>
-                    <a class="palette__item" href="/new" data-palette-item data-label="new repository create">
-                      <Icon name="plus" />New repository<span class="hint">n r</span>
-                    </a>
-                    <a class="palette__item" href="/new/issue" data-palette-item data-label="new issue create">
-                      <Icon name="issue" />New issue<span class="hint">n i</span>
-                    </a>
-                    <a class="palette__item" href="/settings/tokens" data-palette-item data-label="access tokens settings">
-                      <Icon name="key" />Access tokens<span class="hint">, t</span>
-                    </a>
-                    <a class="palette__item" href="/settings/profile" data-palette-item data-label="settings profile account">
-                      <Icon name="gear" />Settings<span class="hint">, s</span>
-                    </a>
-                  </>
-                ) : (
-                  <a class="palette__item" href="/login" data-palette-item data-label="sign in login">
-                    <Icon name="user" />Sign in<span class="hint">↵</span>
+                <form method="dialog" class="palette__field">
+                  <Icon name="search" />
+                  <input
+                    type="text"
+                    placeholder="Go to, or run a command"
+                    aria-label="Command palette"
+                  />
+                  <button type="submit" class="link-button" data-palette-close aria-label="Close">
+                    <kbd class="key">esc</kbd>
+                  </button>
+                </form>
+                <div class="palette__group">
+                  <p class="palette__group-title">Go to</p>
+                  <a class="palette__item" href="/issues" data-palette-item data-label="issues">
+                    <Icon name="issue" />
+                    Issues<span class="hint">g i</span>
                   </a>
-                )}
-                {props.admin ? (
-                  <a class="palette__item" href="/admin" data-palette-item data-label="admin instance">
-                    <Icon name="shield" />Instance admin
+                  <a
+                    class="palette__item"
+                    href="/pulls"
+                    data-palette-item
+                    data-label="pull requests"
+                  >
+                    <Icon name="pull" />
+                    Pull requests<span class="hint">g p</span>
                   </a>
-                ) : null}
-              </div>
-              <div class="palette__foot">
-                <span class="key">↑</span>
-                <span class="key">↓</span>
-                <span>move</span>
-                <span class="key">↵</span>
-                <span>open</span>
-                <span class="spacer" />
-                <span><span class="key">/</span> or <span class="key">Ctrl K</span> anywhere</span>
-              </div>
+                  <a
+                    class="palette__item"
+                    href="/"
+                    data-palette-item
+                    data-label="repositories home"
+                  >
+                    <Icon name="repo" />
+                    Repositories<span class="hint">g r</span>
+                  </a>
+                  <a
+                    class="palette__item"
+                    href="/groups"
+                    data-palette-item
+                    data-label="groups teams"
+                  >
+                    <Icon name="group" />
+                    Groups<span class="hint">g g</span>
+                  </a>
+                  <a
+                    class="palette__item"
+                    href="/notifications"
+                    data-palette-item
+                    data-label="notifications inbox"
+                  >
+                    <Icon name="bell" />
+                    Notifications<span class="hint">g n</span>
+                  </a>
+                </div>
+                <div class="palette__group">
+                  <p class="palette__group-title">Actions</p>
+                  {props.viewer ? (
+                    <>
+                      <a
+                        class="palette__item"
+                        href="/new"
+                        data-palette-item
+                        data-label="new repository create"
+                      >
+                        <Icon name="plus" />
+                        New repository<span class="hint">n r</span>
+                      </a>
+                      <a
+                        class="palette__item"
+                        href="/new/issue"
+                        data-palette-item
+                        data-label="new issue create"
+                      >
+                        <Icon name="issue" />
+                        New issue<span class="hint">n i</span>
+                      </a>
+                      <a
+                        class="palette__item"
+                        href="/settings/tokens"
+                        data-palette-item
+                        data-label="access tokens settings"
+                      >
+                        <Icon name="key" />
+                        Access tokens<span class="hint">, t</span>
+                      </a>
+                      <a
+                        class="palette__item"
+                        href="/settings/profile"
+                        data-palette-item
+                        data-label="settings profile account"
+                      >
+                        <Icon name="gear" />
+                        Settings<span class="hint">, s</span>
+                      </a>
+                    </>
+                  ) : (
+                    <a
+                      class="palette__item"
+                      href="/login"
+                      data-palette-item
+                      data-label="sign in login"
+                    >
+                      <Icon name="user" />
+                      Sign in<span class="hint">↵</span>
+                    </a>
+                  )}
+                  {props.admin ? (
+                    <a
+                      class="palette__item"
+                      href="/admin"
+                      data-palette-item
+                      data-label="admin instance"
+                    >
+                      <Icon name="shield" />
+                      Instance admin
+                    </a>
+                  ) : null}
+                </div>
+                <div class="palette__foot">
+                  <span class="key">↑</span>
+                  <span class="key">↓</span>
+                  <span>move</span>
+                  <span class="key">↵</span>
+                  <span>open</span>
+                  <span class="spacer" />
+                  <span>
+                    <span class="key">/</span> or <span class="key">Ctrl K</span> anywhere
+                  </span>
+                </div>
               </div>
             </dialog>
-
           </>
         )}
         {props.bare ? null : (

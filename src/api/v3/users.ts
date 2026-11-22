@@ -66,7 +66,10 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       issue_search_url: apiUrl(deps, "/search/issues?q={query}{&page,per_page,sort,order}"),
       issues_url: apiUrl(deps, "/issues"),
       keys_url: apiUrl(deps, "/user/keys{/key_id}"),
-      label_search_url: apiUrl(deps, "/search/labels?q={query}&repository_id={repository_id}{&page,per_page}"),
+      label_search_url: apiUrl(
+        deps,
+        "/search/labels?q={query}&repository_id={repository_id}{&page,per_page}",
+      ),
       notifications_url: apiUrl(deps, "/notifications"),
       organization_url: apiUrl(deps, "/orgs/{org}"),
       organization_repositories_url: apiUrl(deps, "/orgs/{org}/repos{?type,page,per_page,sort}"),
@@ -74,7 +77,10 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       public_gists_url: apiUrl(deps, "/gists/public"),
       rate_limit_url: apiUrl(deps, "/rate_limit"),
       repository_url: apiUrl(deps, "/repos/{owner}/{repo}"),
-      repository_search_url: apiUrl(deps, "/search/repositories?q={query}{&page,per_page,sort,order}"),
+      repository_search_url: apiUrl(
+        deps,
+        "/search/repositories?q={query}{&page,per_page,sort,order}",
+      ),
       current_user_repositories_url: apiUrl(deps, "/user/repos{?type,page,per_page,sort}"),
       starred_url: apiUrl(deps, "/user/starred{/owner}{/repo}"),
       starred_gists_url: apiUrl(deps, "/gists/starred"),
@@ -103,7 +109,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const existing = await deps.store.users.get(claims.login);
     const pick = (key: string, max: number) =>
-      text(body[key], max) ?? existing?.[key as keyof UserRecord] as string | undefined;
+      text(body[key], max) ?? (existing?.[key as keyof UserRecord] as string | undefined);
 
     const record: UserRecord = {
       id: claims.login,
@@ -140,9 +146,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const claims = c.get("claims");
     if (!claims.login) return apiError(c, 401, "Requires authentication");
 
-    const body = (await c.req.json().catch(() => undefined)) as
-      | Record<string, unknown>
-      | undefined;
+    const body = (await c.req.json().catch(() => undefined)) as Record<string, unknown> | undefined;
     if (!body) return apiError(c, 422, "A JSON body is required.");
 
     const existing = await deps.store.users.get(claims.login);
@@ -186,9 +190,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const claims = c.get("claims");
     if (!claims.login) return apiError(c, 401, "Requires authentication");
 
-    const body = (await c.req.json().catch(() => undefined)) as
-      | { email?: unknown }
-      | undefined;
+    const body = (await c.req.json().catch(() => undefined)) as { email?: unknown } | undefined;
     const address = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
       return apiError(c, 422, "That is not an email address.");
@@ -231,8 +233,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const claims = c.get("claims");
     if (!claims.login) return apiError(c, 401, "Requires authentication");
     const body = (await c.req.json().catch(() => undefined)) as
-      | { email?: unknown; primary?: unknown; visibility?: unknown }
-      | undefined;
+      { email?: unknown; primary?: unknown; visibility?: unknown } | undefined;
     const address = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     if (!address) return apiError(c, 422, "email is required.");
 
@@ -283,9 +284,7 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return c.body(null, 204);
   });
 
-  api.get("/users/:login", async (c) =>
-    sendJson(c, await userJson(deps, c.req.param("login"))),
-  );
+  api.get("/users/:login", async (c) => sendJson(c, await userJson(deps, c.req.param("login"))));
 
   /**
    * `gh status` loads the caller's activity feed before it composes its sections, and a 404
@@ -364,7 +363,8 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/orgs/:org", async (c) => {
     const org = c.req.param("org");
     const claims = c.get("claims");
-    if (!(await visibleGroup(deps, await accessOf(c), org))) return c.json({ message: "Not Found" }, 404);
+    if (!(await visibleGroup(deps, await accessOf(c), org)))
+      return c.json({ message: "Not Found" }, 404);
 
     return sendJson(c, groupJson(deps, org, await deps.store.groups.get(org)));
   });

@@ -44,12 +44,16 @@ Bun only. No npm, pnpm, yarn or Node.
 bun install
 bun test          # must pass before every commit
 bun check         # tsc --noEmit plus checks; must be clean
+bun fmt           # the one formatter; must leave no diff
 bun run dev       # the app alone, without the containers around it
 ```
 
-Formatting is by hand, to the width the surrounding file already uses. Do not run
-`bun fmt`: the tree is not Prettier-shaped, so Bun's formatter rewrites all of it —
-a 15,000-line commit that touches code nobody changed.
+`bun fmt` is the formatter, and it is not optional: the tree is formatted by it, so it
+must leave no diff before a change is finished. `bunfig.toml` pins the only setting that
+differs from the tool's defaults — `printWidth = 100`, the width the code was written at.
+Change the config, not the output; a hand-wrapped line is a line the next `bun fmt` will
+rewrite. Generated files (`src/web/file-icons.ts`, `docs/contributor/design/file-icons.js`)
+are formatted by the script that writes them, through the same `bun fmt`.
 
 `bun.lock` is the single lockfile and is committed. Dependencies are deliberately
 minimal: Hono and `graphql` are the runtime dependencies. Before adding one, check

@@ -29,7 +29,10 @@ export async function normaliseAvatar(input: Uint8Array): Promise<Uint8Array> {
 
   const { Image } = Bun as unknown as {
     Image: new (bytes: Uint8Array) => {
-      resize(width: number, height: number): {
+      resize(
+        width: number,
+        height: number,
+      ): {
         jpeg(options: { quality: number }): { bytes(): Promise<Uint8Array> };
       };
     };
@@ -52,7 +55,12 @@ export async function normaliseAvatar(input: Uint8Array): Promise<Uint8Array> {
 
   // A JPEG starts and ends with a marker; anything else means the encoder did not do what
   // was asked, and storing it would be storing an unknown format.
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) {
+  if (
+    bytes[0] !== 0xff ||
+    bytes[1] !== 0xd8 ||
+    bytes[bytes.length - 2] !== 0xff ||
+    bytes[bytes.length - 1] !== 0xd9
+  ) {
     throw new AvatarImageError("the avatar could not be encoded as a JPEG");
   }
   return bytes;
@@ -101,7 +109,12 @@ export async function fetchProviderAvatar(
 function isPrivateHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (host === "localhost" || host.endsWith(".localhost")) return true;
-  if (host === "::1" || host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd")) {
+  if (
+    host === "::1" ||
+    host.startsWith("fe80:") ||
+    host.startsWith("fc") ||
+    host.startsWith("fd")
+  ) {
     return true;
   }
   const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);

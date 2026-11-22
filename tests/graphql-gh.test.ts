@@ -195,7 +195,8 @@ async function run(
     source,
     contextValue: { deps: context.deps, claims: context.claims },
   });
-  if (result.errors?.length) throw new Error(result.errors.map((error) => error.message).join("; "));
+  if (result.errors?.length)
+    throw new Error(result.errors.map((error) => error.message).join("; "));
   return result.data as Record<string, any>;
 }
 
@@ -203,7 +204,10 @@ async function run(
  * Makes the fake client serve one tree. The resolvers only ask for paths and for the
  * opening text of at most one blob, so an object id per path is fidelity enough.
  */
-function serveTree(context: Awaited<ReturnType<typeof fixture>>, blobs: Record<string, string>): void {
+function serveTree(
+  context: Awaited<ReturnType<typeof fixture>>,
+  blobs: Record<string, string>,
+): void {
   const ids = new Map<string, string>();
   const contents = new Map<string, string>();
   Object.entries(blobs).forEach(([path, text], index) => {
@@ -249,10 +253,9 @@ const MIT_TEXT = [
 describe("gh graphql coverage", () => {
   test("repository counters reflect the projection", async () => {
     const context = await fixture();
-    await context.deps.store.repo("acme/widgets").stars.put(
-      { id: "octocat", version: 1, login: "octocat", createdAt: NOW },
-      0,
-    );
+    await context.deps.store
+      .repo("acme/widgets")
+      .stars.put({ id: "octocat", version: 1, login: "octocat", createdAt: NOW }, 0);
     await context.deps.store.repo("acme/widgets").issues.put(
       {
         id: "1",
@@ -312,8 +315,12 @@ describe("gh graphql coverage", () => {
     );
     expect(data.repository.pullRequest.number).toBe(7);
     expect(data.repository.pullRequest.latestReviews.nodes[0].state).toBe("APPROVED");
-    expect(data.repository.pullRequest.baseRef.branchProtectionRule.requiresStrictStatusChecks).toBe(true);
-    expect(data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.nodes).toEqual([]);
+    expect(
+      data.repository.pullRequest.baseRef.branchProtectionRule.requiresStrictStatusChecks,
+    ).toBe(true);
+    expect(
+      data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.nodes,
+    ).toEqual([]);
   });
 
   test("search returns pull requests for gh pr status", async () => {
@@ -367,7 +374,11 @@ describe("gh graphql coverage", () => {
     expect(issuesOnly.search.nodes[0].title).toBe("Broken diff");
 
     const pullsOnly = await search("repo:acme/widgets is:pr");
-    expect(pullsOnly.search.nodes.every((node: { __typename: string }) => node.__typename === "PullRequest")).toBe(true);
+    expect(
+      pullsOnly.search.nodes.every(
+        (node: { __typename: string }) => node.__typename === "PullRequest",
+      ),
+    ).toBe(true);
 
     const byAssignee = await search("repo:acme/widgets assignee:@me");
     expect(byAssignee.search.issueCount).toBe(1);
@@ -566,7 +577,10 @@ describe("gh graphql coverage", () => {
     const context = await fixture();
     const bucket = context.deps.store.repo("acme/widgets");
     const pull = (await bucket.pulls.get("7"))!;
-    await bucket.pulls.put({ ...pull, version: pull.version + 1, updatedAt: NOW + 20 }, pull.version);
+    await bucket.pulls.put(
+      { ...pull, version: pull.version + 1, updatedAt: NOW + 20 },
+      pull.version,
+    );
     await bucket.issues.put(
       {
         id: "1",
@@ -686,7 +700,11 @@ describe("gh graphql coverage", () => {
     expect(before.assignees).toEqual({ nodes: [{ login: "monalisa" }], totalCount: 1 });
     expect(before.comments).toEqual({
       nodes: [
-        { author: { login: "hubot" }, body: "Ready for review", createdAt: "2023-11-14T22:13:20.000Z" },
+        {
+          author: { login: "hubot" },
+          body: "Ready for review",
+          createdAt: "2023-11-14T22:13:20.000Z",
+        },
       ],
       totalCount: 1,
     });
@@ -775,10 +793,9 @@ describe("gh graphql coverage", () => {
       }) { labelable { ... on PullRequest { labels(first: 10) { nodes { name } } } } } }`,
       context,
     );
-    expect(added.addLabelsToLabelable.labelable.labels.nodes.map((node: { name: string }) => node.name)).toEqual([
-      "bug",
-      "extra",
-    ]);
+    expect(
+      added.addLabelsToLabelable.labelable.labels.nodes.map((node: { name: string }) => node.name),
+    ).toEqual(["bug", "extra"]);
 
     const resolved = await run(
       `{ repository(owner: "acme", name: "widgets") {
@@ -793,7 +810,9 @@ describe("gh graphql coverage", () => {
       totalCount: 0,
       pageInfo: { hasNextPage: false },
     });
-    expect(resolved.repository.labels.nodes.map((node: { name: string }) => node.name)).toContain("bug");
+    expect(resolved.repository.labels.nodes.map((node: { name: string }) => node.name)).toContain(
+      "bug",
+    );
   });
 
   // Captured from `GH_DEBUG=api gh repo view acme/widgets --json
@@ -958,8 +977,14 @@ describe("gh graphql coverage", () => {
   test("the queries gh label list and gh org list send", async () => {
     const context = await fixture();
     const bucket = context.deps.store.repo("acme/widgets");
-    await bucket.labels.put({ id: "bug", version: 1, name: "bug", color: "ededed", description: "" }, 0);
-    await bucket.labels.put({ id: "chore", version: 1, name: "chore", color: "ededed", description: "" }, 0);
+    await bucket.labels.put(
+      { id: "bug", version: 1, name: "bug", color: "ededed", description: "" },
+      0,
+    );
+    await bucket.labels.put(
+      { id: "chore", version: 1, name: "chore", color: "ededed", description: "" },
+      0,
+    );
 
     // An empty query means every label, which is what gh sends when no filter is typed.
     const all = await run(

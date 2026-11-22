@@ -114,7 +114,11 @@ describe("code search", () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
       total_count: number;
-      items: Array<{ path: string; repository: { full_name: string }; text_matches: Array<{ fragment: string }> }>;
+      items: Array<{
+        path: string;
+        repository: { full_name: string };
+        text_matches: Array<{ fragment: string }>;
+      }>;
     };
     expect(body.total_count).toBe(1);
     expect(body.items[0]?.repository.full_name).toBe("acme/widgets");
@@ -124,15 +128,11 @@ describe("code search", () => {
 
   test("honours the repo qualifier and ignores a repo it cannot read", async () => {
     const api = fixture();
-    const privateOnly = await api.request(
-      request("/search/code?q=needle+repo:secret/hidden"),
-    );
+    const privateOnly = await api.request(request("/search/code?q=needle+repo:secret/hidden"));
     const privateBody = (await privateOnly.json()) as { total_count: number };
     expect(privateBody.total_count).toBe(0);
 
-    const publicOnly = await api.request(
-      request("/search/code?q=needle+repo:acme/widgets"),
-    );
+    const publicOnly = await api.request(request("/search/code?q=needle+repo:acme/widgets"));
     const publicBody = (await publicOnly.json()) as { total_count: number };
     expect(publicBody.total_count).toBe(1);
   });

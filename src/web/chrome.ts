@@ -49,8 +49,7 @@ export function repoTabs(repo: ChromeRepo, path: string): ShellTab[] {
   const base = `/${repo.full_name}`;
   const rest = path.startsWith(base) ? path.slice(base.length) : "";
   const area = (prefix: string) => rest === prefix || rest.startsWith(`${prefix}/`);
-  const section = (name: string) =>
-    rest === `/${name}` || rest.startsWith(`/${name}/`);
+  const section = (name: string) => rest === `/${name}` || rest.startsWith(`/${name}/`);
 
   let active: string;
   if (area("/issues") || area("/labels") || area("/milestones")) active = "issues";

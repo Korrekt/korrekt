@@ -39,7 +39,12 @@ describe("unified patch rows", () => {
     expect(hunk?.oldNumber).toBeUndefined();
     expect(hunk?.newNumber).toBeUndefined();
 
-    expect(keep).toEqual({ kind: "context", oldNumber: 8, newNumber: 8, content: "const keep = 1;" });
+    expect(keep).toEqual({
+      kind: "context",
+      oldNumber: 8,
+      newNumber: 8,
+      content: "const keep = 1;",
+    });
     // A removed line has an old number and no new one.
     expect(gone).toEqual({ kind: "del", oldNumber: 9, content: "const gone = 2;" });
     // An added line has a new number and no old one.

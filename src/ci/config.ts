@@ -56,9 +56,7 @@ export interface Pipeline {
   builds?: Partial<Record<PipelineEvent, BuildTarget>>;
 }
 
-export type ParseResult =
-  | { ok: true; pipeline: Pipeline }
-  | { ok: false; errors: string[] };
+export type ParseResult = { ok: true; pipeline: Pipeline } | { ok: false; errors: string[] };
 
 const DEFAULT_IMAGE = "alpine:3.20";
 const DEFAULT_TIMEOUT = 900;
@@ -107,7 +105,8 @@ export function parsePipeline(source: string): ParseResult {
     addEvent(on);
   } else if (Array.isArray(on)) {
     for (const entry of on) {
-      if (typeof entry !== "string") errors.push("“on” must be an event name, a list, or a mapping");
+      if (typeof entry !== "string")
+        errors.push("“on” must be an event name, a list, or a mapping");
       else addEvent(entry);
     }
   } else if (isRecord(on)) {
@@ -169,7 +168,11 @@ export function parsePipeline(source: string): ParseResult {
           errors.push(`job “${id}” env must be a mapping`);
         } else {
           for (const [name, value] of Object.entries(rawJob.env)) {
-            if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
+            if (
+              typeof value !== "string" &&
+              typeof value !== "number" &&
+              typeof value !== "boolean"
+            ) {
               errors.push(`job “${id}” env “${name}” must be a scalar`);
               continue;
             }
@@ -214,7 +217,10 @@ export function parsePipeline(source: string): ParseResult {
 
       jobs.push({
         id,
-        image: typeof rawJob.image === "string" && rawJob.image.trim() !== "" ? rawJob.image.trim() : DEFAULT_IMAGE,
+        image:
+          typeof rawJob.image === "string" && rawJob.image.trim() !== ""
+            ? rawJob.image.trim()
+            : DEFAULT_IMAGE,
         steps,
         env,
         needs,
@@ -233,7 +239,9 @@ export function parsePipeline(source: string): ParseResult {
     if (hasCycle(jobs)) errors.push("the jobs form a cycle");
   }
 
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, pipeline: { events, jobs, builds } };
+  return errors.length > 0
+    ? { ok: false, errors }
+    : { ok: true, pipeline: { events, jobs, builds } };
 }
 
 function hasCycle(jobs: PipelineJob[]): boolean {

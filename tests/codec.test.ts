@@ -101,9 +101,7 @@ describe("decodeHookRequest", () => {
       text(2, "user-8471"),
     );
 
-    expect(decodeHookRequest(concat(lengthDelimited(3, postReceive))).kind).toBe(
-      "post_receive",
-    );
+    expect(decodeHookRequest(concat(lengthDelimited(3, postReceive))).kind).toBe("post_receive");
   });
 
   test("visible_refs carries the refnames it was asked about", () => {

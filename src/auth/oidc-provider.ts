@@ -73,7 +73,11 @@ export interface OidcProvider {
   readonly issuer: string;
   discovery(): Promise<Record<string, unknown>>;
   jwks(): Promise<{ keys: Record<string, unknown>[] }>;
-  mint(input: { capability: JobCapabilityClaim; audience: string; environment?: string }): Promise<MintedJobToken>;
+  mint(input: {
+    capability: JobCapabilityClaim;
+    audience: string;
+    environment?: string;
+  }): Promise<MintedJobToken>;
 }
 
 interface SigningKey {
@@ -265,15 +269,16 @@ export function createOidcProvider(options: OidcProviderOptions): OidcProvider {
 }
 
 function badRequest(message: string, status = 400): Response {
-  return Response.json({ error: "invalid_request", error_description: message }, {
-    status,
-    headers: { "cache-control": "no-store" },
-  });
+  return Response.json(
+    { error: "invalid_request", error_description: message },
+    {
+      status,
+      headers: { "cache-control": "no-store" },
+    },
+  );
 }
 
-async function readMintRequest(
-  c: Context,
-): Promise<{ audience?: string; environment?: string }> {
+async function readMintRequest(c: Context): Promise<{ audience?: string; environment?: string }> {
   if (c.req.method === "GET") {
     const environment = (c.req.query("environment") ?? "").trim();
     return {

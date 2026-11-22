@@ -46,7 +46,14 @@ function runnerToken(repo = OWN_REPO, overrides: Record<string, unknown> = {}): 
 
 function personToken(groups: string[] = [`korrekt:acme:write`]): string {
   return mintToken(
-    { sub: "user-1", login: "octocat", groups, exp: NOW + 3600, iat: NOW, jti: crypto.randomUUID() },
+    {
+      sub: "user-1",
+      login: "octocat",
+      groups,
+      exp: NOW + 3600,
+      iat: NOW,
+      jti: crypto.randomUUID(),
+    },
     SECRET,
   );
 }
@@ -255,7 +262,8 @@ describe("what a worker can tell about its own credential (D43)", () => {
   });
 
   test("the dev fallback mints a scoped credential, never an admin one", async () => {
-    const { mintRunnerToken, RUNNER_TOKEN_MAX_LIFETIME_SECONDS } = await import("../src/auth/runner");
+    const { mintRunnerToken, RUNNER_TOKEN_MAX_LIFETIME_SECONDS } =
+      await import("../src/auth/runner");
 
     const minted = mintRunnerToken({
       secret: SECRET,
@@ -316,7 +324,9 @@ async function app() {
   }
 
   const parsed = parsePipeline(
-    ["jobs:", "  build:", "    image: alpine:3.20", "    steps:", "      - run: echo hello"].join("\n"),
+    ["jobs:", "  build:", "    image: alpine:3.20", "    steps:", "      - run: echo hello"].join(
+      "\n",
+    ),
   );
   if (!parsed.ok) throw new Error(parsed.errors.join("; "));
   for (const key of [OWN_REPO, OTHER_REPO]) {
@@ -333,7 +343,12 @@ async function app() {
 
   const enroute = {
     async getRepository(key: string) {
-      return { key, defaultBranch: "refs/heads/main", lastPush: NOW, objectFormat: "sha1" as const };
+      return {
+        key,
+        defaultBranch: "refs/heads/main",
+        lastPush: NOW,
+        objectFormat: "sha1" as const,
+      };
     },
     async listRefs() {
       return {
@@ -384,9 +399,7 @@ describe("a runner credential over REST (D43)", () => {
   test("is refused, as not found, on a repository it is not scoped to", async () => {
     const { api } = await app();
 
-    const leased = await api.request(
-      post(`/repos/${OTHER_REPO}/runner/lease`, runnerToken(), {}),
-    );
+    const leased = await api.request(post(`/repos/${OTHER_REPO}/runner/lease`, runnerToken(), {}));
 
     // 404 rather than 403: a worker must not be able to tell which other repositories
     // exist, and this route has no other answer to give.
@@ -457,9 +470,7 @@ describe("a runner credential over REST (D43)", () => {
   test("a runner credential cannot mint another one", async () => {
     const { api } = await app();
 
-    const response = await api.request(
-      post(`/repos/${OWN_REPO}/runner/token`, runnerToken(), {}),
-    );
+    const response = await api.request(post(`/repos/${OWN_REPO}/runner/token`, runnerToken(), {}));
 
     expect(response.status).toBe(403);
   });

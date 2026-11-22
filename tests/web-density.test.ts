@@ -14,8 +14,7 @@ const NOW = 1_700_000_000;
 const dirs: string[] = [];
 
 afterEach(() => {
-  for (const dir of dirs.splice(0))
-    rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 function offline(): EnrouteClient {
@@ -107,9 +106,7 @@ function setDensity(body: Record<string, string>) {
 describe("row density", () => {
   test("dense is the default and an unknown cookie does not change it", async () => {
     const app = await fixture();
-    expect(await (await app.request("/")).text()).toContain(
-      'data-density="dense"',
-    );
+    expect(await (await app.request("/")).text()).toContain('data-density="dense"');
 
     const unknown = await app.request("/", {
       headers: { cookie: "korrekt_density=roomy" },
@@ -132,18 +129,13 @@ describe("row density", () => {
       setDensity({ density: "comfortable", next: "/settings/appearance" }),
     );
     expect(saved.status).toBe(303);
-    expect(saved.headers.get("set-cookie")).toContain(
-      "korrekt_density=comfortable",
-    );
+    expect(saved.headers.get("set-cookie")).toContain("korrekt_density=comfortable");
     expect(saved.headers.get("set-cookie")).toContain("Path=/");
     expect(saved.headers.get("set-cookie")).toContain("SameSite=Lax");
     expect(saved.headers.get("location")).toBe("/settings/appearance");
 
     // Only one value, and only one of the two: a typo must not become a third density.
-    const refused = await app.request(
-      "/settings/density",
-      setDensity({ density: "roomy" }),
-    );
+    const refused = await app.request("/settings/density", setDensity({ density: "roomy" }));
     expect(refused.status).toBe(400);
     expect(refused.headers.get("set-cookie")).toBeNull();
 
@@ -159,17 +151,11 @@ describe("row density", () => {
 
   test("the cookie is Secure only where the public URL is https", async () => {
     const plain = await fixture();
-    const http = await plain.request(
-      "/settings/density",
-      setDensity({ density: "dense" }),
-    );
+    const http = await plain.request("/settings/density", setDensity({ density: "dense" }));
     expect(http.headers.get("set-cookie")).not.toContain("Secure");
 
     const tls = await fixture("https://github.example");
-    const https = await tls.request(
-      "/settings/density",
-      setDensity({ density: "dense" }),
-    );
+    const https = await tls.request("/settings/density", setDensity({ density: "dense" }));
     expect(https.headers.get("set-cookie")).toContain("Secure");
   });
 });

@@ -59,14 +59,7 @@ export interface MintedCapability {
 function factsOf(
   input: Pick<
     JobCapabilityClaim,
-    | "repo"
-    | "sha"
-    | "ref"
-    | "refProtected"
-    | "pipeline"
-    | "pipelineNumber"
-    | "job"
-    | "jobName"
+    "repo" | "sha" | "ref" | "refProtected" | "pipeline" | "pipelineNumber" | "job" | "jobName"
   >,
 ): JobCapabilityClaim {
   return {
@@ -89,10 +82,7 @@ export function mintCapability(input: MintCapabilityInput): MintedCapability {
 
   const jti = input.jti ?? crypto.randomUUID();
   const requested = input.lifetimeSeconds ?? CAPABILITY_LIFETIME_SECONDS;
-  const lifetime = Math.min(
-    CAPABILITY_MAX_LIFETIME_SECONDS,
-    Math.max(60, Math.floor(requested)),
-  );
+  const lifetime = Math.min(CAPABILITY_MAX_LIFETIME_SECONDS, Math.max(60, Math.floor(requested)));
   const actor = capabilityActor(facts);
 
   const claims = {

@@ -139,10 +139,7 @@ describe.skipIf(!enabled)("the store on a real rqlite", () => {
   test("FTS5 is available in the pinned image", async () => {
     const driver = rqliteDriver({ url: URL });
     await driver.exec("CREATE VIRTUAL TABLE fts_probe USING fts5(title, body)");
-    await driver.execute("INSERT INTO fts_probe (title, body) VALUES (?, ?)", [
-      "hello",
-      "world",
-    ]);
+    await driver.execute("INSERT INTO fts_probe (title, body) VALUES (?, ?)", ["hello", "world"]);
     const rows = await driver.query<{ title: string }>(
       "SELECT title FROM fts_probe WHERE fts_probe MATCH ?",
       ["hello"],

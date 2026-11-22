@@ -191,10 +191,7 @@ export function hasQualifier(query: SearchQuery, qualifier: SearchQualifier): bo
  * caller that does not pass a viewer gets `undefined`, and the clause then matches
  * nothing rather than everyone.
  */
-export function resolveLogin(
-  value: string,
-  viewer: string | null | undefined,
-): string | undefined {
+export function resolveLogin(value: string, viewer: string | null | undefined): string | undefined {
   const login = value.startsWith("@") ? value.slice(1) : value;
   if (login === "") return undefined;
   if (login.toLowerCase() === "me") return viewer ?? undefined;
@@ -449,7 +446,11 @@ export function matchesSearchQuery(
  * Ordering for the results a caller kept. Without a usable `sort:` the default is the
  * most recently updated first, which is what every list on GitHub does.
  */
-export function compareSubjects(query: SearchQuery, left: SearchSubject, right: SearchSubject): number {
+export function compareSubjects(
+  query: SearchQuery,
+  left: SearchSubject,
+  right: SearchSubject,
+): number {
   const sort = query.sort ?? { field: "updated" as const, direction: "desc" as const };
   const pick = (subject: SearchSubject) =>
     sort.field === "created"

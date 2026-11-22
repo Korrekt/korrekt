@@ -202,14 +202,14 @@ export class Writer {
   /** An enum or integer field. Zero is omitted, per proto3. */
   varint(field: number, value: number): this {
     if (value === 0) return this;
-    return this.tag(field, 0), this.#varint(value), this;
+    return (this.tag(field, 0), this.#varint(value), this);
   }
 
   /** A 64-bit unsigned field. Zero is omitted, per proto3. */
   uint64(field: number, value: number | bigint): this {
     const wide = BigInt(value);
     if (wide === 0n) return this;
-    return this.tag(field, 0), this.#varintBig(wide), this;
+    return (this.tag(field, 0), this.#varintBig(wide), this);
   }
 
   /**
@@ -218,7 +218,7 @@ export class Writer {
    */
   int32(field: number, value: number): this {
     if (value === 0) return this;
-    return this.tag(field, 0), this.#varintBig(BigInt.asUintN(64, BigInt(value))), this;
+    return (this.tag(field, 0), this.#varintBig(BigInt.asUintN(64, BigInt(value))), this);
   }
 
   bool(field: number, value: boolean): this {

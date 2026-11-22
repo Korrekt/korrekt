@@ -25,43 +25,31 @@
         <div class="rail-section">
           <p class="rail-title">State</p>
           <a class="rail-link" href="#" aria-current="page"
-            ><span data-icon="open" data-icon-size="15"></span>Open<span
-              class="n"
-              >12</span
-            ></a
+            ><span data-icon="open" data-icon-size="15"></span>Open<span class="n">12</span></a
           >
           <a class="rail-link" href="#"
-            ><span data-icon="shut" data-icon-size="15"></span>Closed<span
-              class="n"
-              >5</span
-            ></a
+            ><span data-icon="shut" data-icon-size="15"></span>Closed<span class="n">5</span></a
           >
         </div>
         <div class="rail-section">
           <p class="rail-title">Author</p>
           <a class="rail-link" href="#"
-            ><span class="avatar avatar--sm" data-user="anner"></span>anner<span
-              class="n"
+            ><span class="avatar avatar--sm" data-user="anner"></span>anner<span class="n"
               >3</span
             ></a
           >
           <a class="rail-link" href="#"
-            ><span class="avatar avatar--sm" data-user="bjorn"></span>bjorn<span
-              class="n"
+            ><span class="avatar avatar--sm" data-user="bjorn"></span>bjorn<span class="n"
               >2</span
             ></a
           >
           <a class="rail-link" href="#"
-            ><span class="avatar avatar--sm" data-user="greta"></span>greta<span
-              class="n"
+            ><span class="avatar avatar--sm" data-user="greta"></span>greta<span class="n"
               >2</span
             ></a
           >
           <a class="rail-link" href="#"
-            ><span class="avatar avatar--sm" data-user="dana"></span>dana<span
-              class="n"
-              >2</span
-            ></a
+            ><span class="avatar avatar--sm" data-user="dana"></span>dana<span class="n">2</span></a
           >
         </div>
       </aside>
@@ -101,11 +89,7 @@
           <div class="con__sect-body">
             <p class="side-title" id="d-title"></p>
             <div class="side-meta">
-              <span
-                class="avatar avatar--sm"
-                data-user="anner"
-                id="d-avatar"
-              ></span>
+              <span class="avatar avatar--sm" data-user="anner" id="d-avatar"></span>
               <span id="d-byline"></span>
             </div>
             <p class="side-meta" id="d-files"></p>
@@ -123,9 +107,7 @@
           <div class="con__sect-head">Actions</div>
           <div class="con__sect-body" style="gap: var(--s2)">
             <div class="cluster" style="gap: var(--s2)">
-              <a class="btn btn--sm btn--block" href="console-pull.html"
-                >Open thread</a
-              >
+              <a class="btn btn--sm btn--block" href="console-pull.html">Open thread</a>
               <a class="btn btn--sm btn--block" href="#">Files changed</a>
             </div>
           </div>
@@ -306,11 +288,8 @@
           })
           .join("");
         window.korrekt.paintIcons(list);
-        document.getElementById("shown").textContent = String(
-          Math.min(limit, PULLS.length),
-        );
-        document.getElementById("more").style.display =
-          limit < PULLS.length ? "" : "none";
+        document.getElementById("shown").textContent = String(Math.min(limit, PULLS.length));
+        document.getElementById("more").style.display = limit < PULLS.length ? "" : "none";
       }
 
       render();
@@ -325,9 +304,7 @@
         });
         document.getElementById("d-num").textContent = "#" + it.n;
         document.getElementById("d-title").textContent = it.title;
-        document.getElementById("d-state").textContent = it.draft
-          ? "Draft"
-          : "Open";
+        document.getElementById("d-state").textContent = it.draft ? "Draft" : "Open";
         document.getElementById("d-state").className = it.draft
           ? "pill pill--draft"
           : "pill pill--open";

@@ -75,7 +75,12 @@ async function fixture(ci: string = CI) {
   let headSha = HEAD;
   const enroute = {
     async getRepository(key: string) {
-      return { key, defaultBranch: "refs/heads/main", lastPush: NOW, objectFormat: "sha1" as const };
+      return {
+        key,
+        defaultBranch: "refs/heads/main",
+        lastPush: NOW,
+        objectFormat: "sha1" as const,
+      };
     },
     async listRefs() {
       return {
@@ -150,9 +155,7 @@ async function fixture(ci: string = CI) {
   };
 }
 
-function openPull(
-  request: (path: string, body?: unknown, method?: string) => Promise<Response>,
-) {
+function openPull(request: (path: string, body?: unknown, method?: string) => Promise<Response>) {
   return request("/repos/acme/widgets/pulls", {
     title: "Change the widgets",
     head: "feature",
@@ -203,7 +206,9 @@ async function runJob(
 
 describe("the pipeline format", () => {
   test("accepts on: [pull_request], and says which commit a run builds", () => {
-    const parsed = parsePipeline(["on: [pull_request]", "jobs:", "  build:", "    steps:", "      - run: bun test"].join("\n"));
+    const parsed = parsePipeline(
+      ["on: [pull_request]", "jobs:", "  build:", "    steps:", "      - run: bun test"].join("\n"),
+    );
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.pipeline.events).toEqual(["pull_request"]);
@@ -214,7 +219,13 @@ describe("the pipeline format", () => {
 
   test("accepts a list naming both events, once each", () => {
     const parsed = parsePipeline(
-      ["on: [push, pull_request, push]", "jobs:", "  build:", "    steps:", "      - run: bun test"].join("\n"),
+      [
+        "on: [push, pull_request, push]",
+        "jobs:",
+        "  build:",
+        "    steps:",
+        "      - run: bun test",
+      ].join("\n"),
     );
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
@@ -224,7 +235,9 @@ describe("the pipeline format", () => {
 
   test("refuses an unknown event in a list by name, as it does in a mapping", () => {
     for (const on of ["on: [pull_requests]", "on: pull_requests", "on: { pull_requests: {} }"]) {
-      const parsed = parsePipeline([on, "jobs:", "  build:", "    steps:", "      - run: bun test"].join("\n"));
+      const parsed = parsePipeline(
+        [on, "jobs:", "  build:", "    steps:", "      - run: bun test"].join("\n"),
+      );
       expect(parsed.ok).toBe(false);
       if (parsed.ok) continue;
       expect(parsed.errors.join(" ")).toContain("“pull_requests”");
@@ -274,9 +287,7 @@ describe("pull request runs", () => {
     // The check is named after the job and lands on the head sha, which is what
     // `gh pr checks 1` reads and what the gate above waits on.
     await runJob(request, repo(), "success");
-    const check = (await repo().checkRuns.list()).find(
-      (candidate) => candidate.name === "build",
-    );
+    const check = (await repo().checkRuns.list()).find((candidate) => candidate.name === "build");
     expect(check?.headSha).toBe(HEAD);
     expect(check?.conclusion).toBe("success");
 
@@ -331,7 +342,11 @@ describe("pull request runs", () => {
     expect(leased?.runId).toBe(first.id);
 
     pushHead(HEAD2);
-    await createPushTrigger(deps)({ repoKey: "acme/widgets", ref: "refs/heads/feature", after: HEAD2 });
+    await createPushTrigger(deps)({
+      repoKey: "acme/widgets",
+      ref: "refs/heads/feature",
+      after: HEAD2,
+    });
 
     // Synchronize: the record says the head moved, so the diff and the rollup read the
     // commit that is actually being reviewed.
@@ -351,7 +366,11 @@ describe("pull request runs", () => {
     const { request, repo, deps } = await fixture();
 
     // A push landed before anyone opened the pull request, so it already has a run.
-    await createPushTrigger(deps)({ repoKey: "acme/widgets", ref: "refs/heads/feature", after: HEAD });
+    await createPushTrigger(deps)({
+      repoKey: "acme/widgets",
+      ref: "refs/heads/feature",
+      after: HEAD,
+    });
     const pushRun = (await repo().runs.list())[0]!;
     expect(pushRun).toMatchObject({ event: "push", sha: HEAD });
     const stale = await leaseJob(repo(), { runner: "runner-1", leasedBy: "octocat", now: NOW });

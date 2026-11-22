@@ -122,11 +122,7 @@ export function canWrite(access: Access, repoKey: string): boolean {
   return access.writes.has(ownerOf(repoKey)) || access.repoWrites.has(repoKey);
 }
 
-export function canRead(
-  access: Access,
-  repoKey: string,
-  meta: { private: boolean },
-): boolean {
+export function canRead(access: Access, repoKey: string, meta: { private: boolean }): boolean {
   if (canWrite(access, repoKey)) return true;
   if (!meta.private) return true;
   return access.reads.has(ownerOf(repoKey)) || access.repoReads.has(repoKey);
@@ -158,11 +154,7 @@ export function canProposeHead(
 }
 
 /** Can this person see the group at all: administer it, read it, or own a repo in it. */
-export async function visibleGroup(
-  store: Store,
-  access: Access,
-  group: string,
-): Promise<boolean> {
+export async function visibleGroup(store: Store, access: Access, group: string): Promise<boolean> {
   if (isGroupAdmin(access, group) || access.reads.has(group)) return true;
   const repositories = await store.repositories.list();
   return repositories.some(

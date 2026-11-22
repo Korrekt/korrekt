@@ -112,14 +112,8 @@
       max = 0;
       for (var i = 0; i < 240; i++) {
         var t = (i / 240) * TAU;
-        var first = Math.pow(
-          Math.abs(Math.cos((petals * t) / 4) / axisA),
-          width,
-        );
-        var second = Math.pow(
-          Math.abs(Math.sin((petals * t) / 4) / axisB),
-          width,
-        );
+        var first = Math.pow(Math.abs(Math.cos((petals * t) / 4) / axisA), width);
+        var second = Math.pow(Math.abs(Math.sin((petals * t) / 4) / axisB), width);
         var r = Math.pow(first + second, -1 / round);
         var value = isFinite(r) ? r : 0;
         radii.push(value);
@@ -130,25 +124,16 @@
       for (k = 0; k < radii.length; k++) mean += radii[k];
       mean /= radii.length;
       var variance = 0;
-      for (k = 0; k < radii.length; k++)
-        variance += (radii[k] - mean) * (radii[k] - mean);
+      for (k = 0; k < radii.length; k++) variance += (radii[k] - mean) * (radii[k] - mean);
       var spread = Math.sqrt(variance / radii.length) / mean;
-      if (
-        max > 0 &&
-        spread > family.spread[0] &&
-        spread < family.spread[1] &&
-        mean > max * 0.2
-      )
+      if (max > 0 && spread > family.spread[0] && spread < family.spread[1] && mean > max * 0.2)
         break;
     }
 
     function path(scale) {
       var d = "";
       for (var j = 0; j <= 240; j++) {
-        var r = Math.max(
-          Math.min((radii[j % radii.length] / max) * scale, 58),
-          scale * 0.18,
-        );
+        var r = Math.max(Math.min((radii[j % radii.length] / max) * scale, 58), scale * 0.18);
         var a = (j / 240) * TAU;
         d +=
           (j ? "L" : "M") +
@@ -162,15 +147,7 @@
     var dx = ((random() * 2 - 1) * family.shift).toFixed(1);
     var dy = ((random() * 2 - 1) * family.shift).toFixed(1);
     var shapes =
-      '<path d="' +
-      path(44) +
-      '" fill="' +
-      fg +
-      '" transform="translate(' +
-      dx +
-      " " +
-      dy +
-      ')"/>';
+      '<path d="' + path(44) + '" fill="' + fg + '" transform="translate(' + dx + " " + dy + ')"/>';
     family.carves.forEach(function (carve) {
       shapes +=
         '<path d="' +

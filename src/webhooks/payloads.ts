@@ -72,10 +72,7 @@ export function commentPayload(comment: CommentRecord) {
 export function reviewPayload(review: ReviewRecord) {
   return {
     id: Number.parseInt(review.id.replace(/\D/g, "").slice(0, 12) || "0", 10),
-    state:
-      review.state === "changes_requested"
-        ? "CHANGES_REQUESTED"
-        : review.state.toUpperCase(),
+    state: review.state === "changes_requested" ? "CHANGES_REQUESTED" : review.state.toUpperCase(),
     body: review.body,
     user: person(review.author),
     commit_id: review.commitId,

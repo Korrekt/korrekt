@@ -355,7 +355,11 @@ export async function verifyRegistration(input: {
 
   const rpIdHash = await sha256(new TextEncoder().encode(expected.rpId));
   const data = parseAuthenticatorData(authData, true);
-  checkCommon(data, { rpIdHash, userVerification: policy.userVerification, allowSynced: policy.allowSyncedPasskeys });
+  checkCommon(data, {
+    rpIdHash,
+    userVerification: policy.userVerification,
+    allowSynced: policy.allowSyncedPasskeys,
+  });
 
   const attested = data.attested;
   if (!attested) throw new WebAuthnError("attested_data_missing");
@@ -429,7 +433,11 @@ export async function verifyAssertion(input: {
 
   const rpIdHash = await sha256(new TextEncoder().encode(expected.rpId));
   const data = parseAuthenticatorData(authenticatorData, false);
-  checkCommon(data, { rpIdHash, userVerification: policy.userVerification, allowSynced: policy.allowSyncedPasskeys });
+  checkCommon(data, {
+    rpIdHash,
+    userVerification: policy.userVerification,
+    allowSynced: policy.allowSyncedPasskeys,
+  });
 
   const signed = new Uint8Array(authenticatorData.length + 32);
   signed.set(authenticatorData, 0);
@@ -449,9 +457,7 @@ export async function verifyAssertion(input: {
   return {
     credentialId: b64url(rawId),
     counter: data.counter > 0 ? data.counter : expected.counter,
-    ...(response.response.userHandle
-      ? { userHandle: unb64url(response.response.userHandle) }
-      : {}),
+    ...(response.response.userHandle ? { userHandle: unb64url(response.response.userHandle) } : {}),
   };
 }
 
@@ -464,7 +470,13 @@ export function selfAttestation(input: {
   return encodeCbor(
     new Map<CborValue, CborValue>([
       ["fmt", "packed"],
-      ["attStmt", new Map<CborValue, CborValue>([["alg", input.algorithm], ["sig", input.signature]])],
+      [
+        "attStmt",
+        new Map<CborValue, CborValue>([
+          ["alg", input.algorithm],
+          ["sig", input.signature],
+        ]),
+      ],
       ["authData", input.authData],
     ]),
   );

@@ -12,23 +12,23 @@ documentation below. `docker compose up -d` is the development environment, and 
 saved file shows up in the tab you already have open
 ([0066](./decisions/0066-development-loop.md)).
 
-| Area | State |
-| --- | --- |
-| Git over HTTPS, authorize hook | implemented |
-| REST `/api/v3` | implemented: repos, issues, pulls, labels, teams, notifications, search, releases, protection, approvals, proposals, admin, mirror, identity |
-| GraphQL subset | implemented, grown from captured `gh` traffic |
-| Issues, pull requests, reviews | implemented |
-| Check runs, statuses, merge gate | implemented; one gate shared by REST, GraphQL and the queue |
-| Approvals: floor, fallback, stacking path rules, "Approving as" | implemented |
-| rqlite store, migrations, snapshots, strong reads | implemented |
-| Search | FTS5 for repositories; issues and pulls still scan, because their matcher reads comments the index does not carry |
-| Proposal branches (no forks) | implemented: push policy, draft PR per branch, quotas, lifecycle |
-| CI: pipelines, runner, per-job capabilities, OIDC for jobs | implemented; per-repository CI push policy enforced in `pre_receive` |
-| Delivery: webhook queue, email outbox, push mirrors | implemented |
-| Identity: passkeys, email codes, several providers, recovery | implemented, including the sign-in page and the console page that adds providers and mints recovery codes |
-| Audit | fail closed, and the record lands in the same transaction as the mutation for review state and credentials; identity events are ordered before the credential is issued (0038) |
-| Documentation site at `/docs` | implemented |
-| Pages UI for every API surface | implemented: repositories, issues, pulls, reviews, approvals, proposals, CI, releases, settings, security, admin |
+| Area                                                            | State                                                                                                                                                                          |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Git over HTTPS, authorize hook                                  | implemented                                                                                                                                                                    |
+| REST `/api/v3`                                                  | implemented: repos, issues, pulls, labels, teams, notifications, search, releases, protection, approvals, proposals, admin, mirror, identity                                   |
+| GraphQL subset                                                  | implemented, grown from captured `gh` traffic                                                                                                                                  |
+| Issues, pull requests, reviews                                  | implemented                                                                                                                                                                    |
+| Check runs, statuses, merge gate                                | implemented; one gate shared by REST, GraphQL and the queue                                                                                                                    |
+| Approvals: floor, fallback, stacking path rules, "Approving as" | implemented                                                                                                                                                                    |
+| rqlite store, migrations, snapshots, strong reads               | implemented                                                                                                                                                                    |
+| Search                                                          | FTS5 for repositories; issues and pulls still scan, because their matcher reads comments the index does not carry                                                              |
+| Proposal branches (no forks)                                    | implemented: push policy, draft PR per branch, quotas, lifecycle                                                                                                               |
+| CI: pipelines, runner, per-job capabilities, OIDC for jobs      | implemented; per-repository CI push policy enforced in `pre_receive`                                                                                                           |
+| Delivery: webhook queue, email outbox, push mirrors             | implemented                                                                                                                                                                    |
+| Identity: passkeys, email codes, several providers, recovery    | implemented, including the sign-in page and the console page that adds providers and mints recovery codes                                                                      |
+| Audit                                                           | fail closed, and the record lands in the same transaction as the mutation for review state and credentials; identity events are ordered before the credential is issued (0038) |
+| Documentation site at `/docs`                                   | implemented                                                                                                                                                                    |
+| Pages UI for every API surface                                  | implemented: repositories, issues, pulls, reviews, approvals, proposals, CI, releases, settings, security, admin                                                               |
 
 ## Phases
 

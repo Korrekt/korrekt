@@ -74,7 +74,13 @@ function subjectOf(raw: string): string {
   return encoded;
 }
 
-const listener = Bun.listen<{ buffer: string; inData: boolean; message: string; from: string; to: string[] }>({
+const listener = Bun.listen<{
+  buffer: string;
+  inData: boolean;
+  message: string;
+  from: string;
+  to: string[];
+}>({
   hostname: BIND,
   port: SMTP_PORT,
   socket: {
@@ -202,7 +208,10 @@ const viewer = Bun.serve({
     if (message?.[1]) {
       const envelope = envelopeFor(message[1]);
       if (!envelope) return new Response("Not found\n", { status: 404 });
-      const body = readFileSync(join(MAIL_DIR, envelope.file), "utf8").split("\r\n\r\n").slice(1).join("\r\n\r\n");
+      const body = readFileSync(join(MAIL_DIR, envelope.file), "utf8")
+        .split("\r\n\r\n")
+        .slice(1)
+        .join("\r\n\r\n");
       return new Response(
         `<!doctype html><meta charset="utf-8"><title>${escapeHtml(envelope.subject)}</title>
          <style>
@@ -223,6 +232,8 @@ const viewer = Bun.serve({
   },
 });
 
-console.log(`mail sink: smtp://${BIND}:${SMTP_PORT} · viewer http://${BIND}:${HTTP_PORT} · ${MAIL_DIR}/`);
+console.log(
+  `mail sink: smtp://${BIND}:${SMTP_PORT} · viewer http://${BIND}:${HTTP_PORT} · ${MAIL_DIR}/`,
+);
 
 export { listener, viewer };

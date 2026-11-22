@@ -8,10 +8,11 @@ describe("the bun:sqlite driver", () => {
     await db.exec(
       "CREATE TABLE t (id TEXT PRIMARY KEY, name TEXT NOT NULL, version INTEGER NOT NULL)",
     );
-    const inserted = await db.execute(
-      "INSERT INTO t (id, name, version) VALUES (?, ?, ?)",
-      ["one", "first", 1],
-    );
+    const inserted = await db.execute("INSERT INTO t (id, name, version) VALUES (?, ?, ?)", [
+      "one",
+      "first",
+      1,
+    ]);
     expect(inserted.changes).toBe(1);
 
     const rows = await db.query<{ id: string; name: string }>("SELECT id, name FROM t");
@@ -24,19 +25,18 @@ describe("the bun:sqlite driver", () => {
       ["second", "one", 1],
     );
     expect(won.changes).toBe(1);
-    const lost = await db.execute(
-      "UPDATE t SET name = ? WHERE id = ? AND version = ?",
-      ["third", "one", 1],
-    );
+    const lost = await db.execute("UPDATE t SET name = ? WHERE id = ? AND version = ?", [
+      "third",
+      "one",
+      1,
+    ]);
     expect(lost.changes).toBe(0);
     db.close();
   });
 
   test("a write can return rows through RETURNING", async () => {
     const db = sqliteDriver();
-    await db.exec(
-      "CREATE TABLE counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL)",
-    );
+    await db.exec("CREATE TABLE counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL)");
     const allocate = (name: string) =>
       db.executeRows<{ value: number }>(
         `INSERT INTO counters (name, value) VALUES (?, 1)
@@ -77,7 +77,16 @@ describe("the rqlite driver", () => {
     const db = rqliteDriver({
       url: "http://rqlite:4001",
       fetchImpl: respond({
-        results: [{ columns: ["id", "name"], types: ["text", "text"], values: [["a", "x"], ["b", "y"]] }],
+        results: [
+          {
+            columns: ["id", "name"],
+            types: ["text", "text"],
+            values: [
+              ["a", "x"],
+              ["b", "y"],
+            ],
+          },
+        ],
       }),
     });
     expect(await db.query("SELECT id, name FROM t")).toEqual([

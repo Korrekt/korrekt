@@ -16,8 +16,7 @@ const FILE_MODE_CODES: Record<FileMode, number> = {
 };
 
 export type PathChange =
-  | { path: string; put: { content: Uint8Array; mode?: FileMode } }
-  | { path: string; delete: true };
+  { path: string; put: { content: Uint8Array; mode?: FileMode } } | { path: string; delete: true };
 
 export interface ExpectedOldCommit {
   /** The branch must hold this commit, which becomes the parent. */
@@ -45,9 +44,7 @@ export interface CreateCommitResult {
 }
 
 export function encodeCreateCommitRequest(input: CreateCommitInput): Uint8Array {
-  const writer = new Writer()
-    .message(1, encodeRepoKey(input.key))
-    .string(2, input.branch);
+  const writer = new Writer().message(1, encodeRepoKey(input.key)).string(2, input.branch);
 
   if (input.expectedOldCommit) {
     const expected = new Writer();

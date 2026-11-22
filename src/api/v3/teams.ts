@@ -2,12 +2,7 @@ import type { Hono } from "hono";
 
 import type { GroupRecord, TeamPermission, TeamRecord } from "../../store/types";
 import { auditCsv, selectAudit } from "../../lib/audit";
-import {
-  isGroupAdmin,
-  membershipSource,
-  type Access,
-  type GroupSource,
-} from "../../policy/access";
+import { isGroupAdmin, membershipSource, type Access, type GroupSource } from "../../policy/access";
 import { queryFrom } from "./admin";
 import {
   accessOf,
@@ -125,11 +120,7 @@ function text(value: unknown, max: number): string | undefined {
   return typeof value === "string" ? value.trim().slice(0, max) : undefined;
 }
 
-export async function visibleGroup(
-  deps: ApiDeps,
-  access: Access,
-  group: string,
-): Promise<boolean> {
+export async function visibleGroup(deps: ApiDeps, access: Access, group: string): Promise<boolean> {
   return isGroupMember(access, group) || (await groupIsPublic(deps, group));
 }
 
@@ -293,10 +284,7 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const group = (c.req.param("org") ?? "").toLowerCase();
     if (!(await visibleGroup(deps, access, group))) return c.json({ message: "Not Found" }, 404);
     const record = await deps.store.groups.get(group);
-    const logins = new Set<string>([
-      ...(record?.members ?? []),
-      ...(record?.admins ?? []),
-    ]);
+    const logins = new Set<string>([...(record?.members ?? []), ...(record?.admins ?? [])]);
     // On an IdP-managed group the roster is empty by definition, so the answer is the
     // people the IdP named — read from the same claims the group page uses.
     if (membershipSource(record) === "idp") {
@@ -402,11 +390,15 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/orgs/:org/teams", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!(await visibleGroup(deps, await accessOf(c), group))) return c.json({ message: "Not Found" }, 404);
+    if (!(await visibleGroup(deps, await accessOf(c), group)))
+      return c.json({ message: "Not Found" }, 404);
     const teams = (await deps.store.teams.list())
       .filter((team) => team.group === group)
       .sort((left, right) => left.name.localeCompare(right.name));
-    return sendJson(c, teams.map((team) => teamJson(deps, team)));
+    return sendJson(
+      c,
+      teams.map((team) => teamJson(deps, team)),
+    );
   });
 
   api.post("/orgs/:org/teams", async (c) => {
@@ -418,8 +410,11 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!body) return apiError(c, 422, "A JSON body is required.");
 
     const name = text(body.name, 80);
-    const slug = (text(body.slug, 63) || name?.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "")
-      .replace(/-+$/, "");
+    const slug = (
+      text(body.slug, 63) ||
+      name?.toLowerCase().replace(/[^a-z0-9]+/g, "-") ||
+      ""
+    ).replace(/-+$/, "");
     if (!name || !slug) return apiError(c, 422, "A team name is required.");
     if (!SLUG.test(slug)) {
       return apiError(c, 422, "A team slug may contain lowercase letters, digits and hyphens.");
@@ -462,7 +457,8 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/orgs/:org/teams/:slug", async (c) => {
     const claims = c.get("claims");
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!(await visibleGroup(deps, await accessOf(c), group))) return c.json({ message: "Not Found" }, 404);
+    if (!(await visibleGroup(deps, await accessOf(c), group)))
+      return c.json({ message: "Not Found" }, 404);
     const team = await findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
     return sendJson(c, teamJson(deps, team));
@@ -557,13 +553,13 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
    * access the group already gave them. That is deliberate — an access model whose rules
    * can both grant and revoke is one where a mistake locks people out of their own work.
    */
-  const manageable = async (
-    c: ApiContext,
-    group: string,
-  ): Promise<TeamRecord | Response> => {
+  const manageable = async (c: ApiContext, group: string): Promise<TeamRecord | Response> => {
     const team = await findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
-    if (!isGroupAdmin(await accessOf(c), group) && !team.maintainers.includes(c.get("claims").login)) {
+    if (
+      !isGroupAdmin(await accessOf(c), group) &&
+      !team.maintainers.includes(c.get("claims").login)
+    ) {
       return apiError(c, 403, "Forbidden");
     }
     return team;
@@ -571,7 +567,8 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
   api.get("/orgs/:org/teams/:slug/repos", async (c) => {
     const group = (c.req.param("org") ?? "").toLowerCase();
-    if (!(await visibleGroup(deps, await accessOf(c), group))) return c.json({ message: "Not Found" }, 404);
+    if (!(await visibleGroup(deps, await accessOf(c), group)))
+      return c.json({ message: "Not Found" }, 404);
     const team = await findTeam(c, group);
     if (!team) return c.json({ message: "Not Found" }, 404);
 
@@ -620,7 +617,11 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const body = readBody(await c.req.json().catch(() => undefined)) ?? {};
     const requested = typeof body.permission === "string" ? body.permission : "read";
     const permission: TeamPermission =
-      requested === "admin" ? "admin" : requested === "maintain" || requested === "write" || requested === "push" ? "write" : "read";
+      requested === "admin"
+        ? "admin"
+        : requested === "maintain" || requested === "write" || requested === "push"
+          ? "write"
+          : "read";
 
     const repositories = (team.repositories ?? []).filter((grant) => grant.repo !== key);
     repositories.push({ repo: key, permission });

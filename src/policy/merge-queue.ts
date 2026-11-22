@@ -35,10 +35,7 @@ export class MergeQueueError extends Error {
   }
 }
 
-export function createMergeQueue(input: {
-  deps: ApiDeps;
-  now?: () => number;
-}): MergeQueueService {
+export function createMergeQueue(input: { deps: ApiDeps; now?: () => number }): MergeQueueService {
   const deps = input.deps;
   const now = input.now ?? deps.now;
   const running = new Set<string>();
@@ -113,11 +110,7 @@ export function createMergeQueue(input: {
           }
         } catch (error) {
           log.error("merge queue entry failed", { repo: key, pull: entry.pullNumber, error });
-          await fail(
-            key,
-            entry,
-            error instanceof Error ? error.message : "The merge failed",
-          );
+          await fail(key, entry, error instanceof Error ? error.message : "The merge failed");
         }
       }
     } finally {

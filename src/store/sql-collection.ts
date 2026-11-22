@@ -82,10 +82,7 @@ function stamps(record: Versioned, now: number): { createdAt: number; updatedAt:
     time(fields.submittedAt) ??
     now;
   const updatedAt =
-    time(fields.updatedAt) ??
-    time(fields.at) ??
-    time(fields.submittedAt) ??
-    createdAt;
+    time(fields.updatedAt) ?? time(fields.at) ?? time(fields.submittedAt) ?? createdAt;
   return { createdAt, updatedAt };
 }
 
@@ -300,11 +297,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
    * A put and any additional statements in one transaction: rqlite runs a request's
    * statements atomically, so the record and its audit row cannot disagree.
    */
-  async putWith(
-    record: T,
-    expectedVersion: number | undefined,
-    extra: SqlStatement[],
-  ): Promise<T> {
+  async putWith(record: T, expectedVersion: number | undefined, extra: SqlStatement[]): Promise<T> {
     const statements = await this.#preparePut(record, expectedVersion);
     const results = await this.#batch([...statements, ...extra], record.id);
 
@@ -360,7 +353,6 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
       throw new ConflictError(`${id} was not deleted; a concurrent writer may have won`);
     }
   }
-
 }
 
 interface AuditRow {

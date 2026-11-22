@@ -687,9 +687,7 @@ export function PullConsolePage(props: {
                 {props.filesFailure ? (
                   // The pull was read; only its diff totals were not. Saying so beats
                   // printing `0 files`, which is a fact about the code nobody checked.
-                  <p class="side-meta muted">
-                    The changed-file counts could not be read.
-                  </p>
+                  <p class="side-meta muted">The changed-file counts could not be read.</p>
                 ) : (
                   <p class="side-meta">
                     <strong>{selected.changed_files ?? 0}</strong> files ·{" "}
@@ -1011,7 +1009,11 @@ export function BlobConsolePage(props: {
           {lines.map((line, index) => (
             <div class="code__line">
               <span>{index + 1}</span>
-              <code dangerouslySetInnerHTML={{ __html: line === "" ? " " : (highlighted[index] ?? " ") }} />
+              <code
+                dangerouslySetInnerHTML={{
+                  __html: line === "" ? " " : (highlighted[index] ?? " "),
+                }}
+              />
             </div>
           ))}
         </>
@@ -1250,8 +1252,8 @@ export function DirectoryConsolePage(props: {
           <span class="mono">{props.path || "/"}</span>
           <span class="sep">|</span>
           <span>
-            {dirs} {dirs === 1 ? "folder" : "folders"} · {files}{" "}
-            {files === 1 ? "file" : "files"} · {props.ref}
+            {dirs} {dirs === 1 ? "folder" : "folders"} · {files} {files === 1 ? "file" : "files"} ·{" "}
+            {props.ref}
           </span>
           <div class="cluster">
             <span>{props.canWrite ? "changes commit here" : "read-only console"}</span>
@@ -1333,10 +1335,7 @@ export function BlameConsolePage(props: {
       }
       tabs={
         <>
-          <a
-            class="console-tab"
-            href={`${base}/blob/${props.ref}/${pathHref(props.path)}`}
-          >
+          <a class="console-tab" href={`${base}/blob/${props.ref}/${pathHref(props.path)}`}>
             <Icon name="file" size={14} />
             Code
           </a>
@@ -1355,23 +1354,21 @@ export function BlameConsolePage(props: {
         </>
       }
       listClass="code code--blame"
-      list={
-        props.lines.map((line, index) => (
-          <div class="code__line">
-            <span class="blame__who">
-              {index === 0 || props.lines[index - 1]?.commit_sha !== line.commit_sha
-                ? `${line.commit_sha.slice(0, 7)} ${line.commit.author.name}`
-                : ""}
-            </span>
-            <span>{line.line_number}</span>
-            <code
-              dangerouslySetInnerHTML={{
-                __html: line.content === "" ? " " : (highlighted[index] ?? " "),
-              }}
-            />
-          </div>
-        ))
-      }
+      list={props.lines.map((line, index) => (
+        <div class="code__line">
+          <span class="blame__who">
+            {index === 0 || props.lines[index - 1]?.commit_sha !== line.commit_sha
+              ? `${line.commit_sha.slice(0, 7)} ${line.commit.author.name}`
+              : ""}
+          </span>
+          <span>{line.line_number}</span>
+          <code
+            dangerouslySetInnerHTML={{
+              __html: line.content === "" ? " " : (highlighted[index] ?? " "),
+            }}
+          />
+        </div>
+      ))}
       side={
         <>
           <section class="con__sect">
@@ -1640,10 +1637,7 @@ export function CommitConsolePage(props: {
               </p>
             ) : (
               props.files.map((file) => (
-                <a
-                  class="rail-link"
-                  href={`${base}/blob/${props.sha}/${pathHref(file.filename)}`}
-                >
+                <a class="rail-link" href={`${base}/blob/${props.sha}/${pathHref(file.filename)}`}>
                   <FileIcon name={file.filename} size={15} />
                   <span class="rail-path">{file.filename}</span>
                   <span class="n">{file.additions + file.deletions}</span>
@@ -1732,8 +1726,8 @@ export function CommitConsolePage(props: {
           <span class="mono">{props.sha.slice(0, 7)}</span>
           <span class="sep">|</span>
           <span>
-            {props.files.length} {props.files.length === 1 ? "file" : "files"} · +
-            {additions} −{deletions}
+            {props.files.length} {props.files.length === 1 ? "file" : "files"} · +{additions} −
+            {deletions}
           </span>
           <div class="cluster">
             <span>{props.author}</span>
@@ -1775,9 +1769,7 @@ export function EditFileConsolePage(props: {
   // Cancelling a file that does not exist yet has nothing to go back to but its directory.
   const cancelHref = props.newFile
     ? `${base}/tree/${props.ref}${
-        props.path.includes("/")
-          ? `/${pathHref(props.path.replace(/\/[^/]*$/, ""))}`
-          : ""
+        props.path.includes("/") ? `/${pathHref(props.path.replace(/\/[^/]*$/, ""))}` : ""
       }`
     : blob;
   const lines = props.text.split("\n").length;
@@ -1872,8 +1864,8 @@ export function EditFileConsolePage(props: {
             <h2 class="con__sect-head">File</h2>
             <div class="con__sect-body">
               <p class="side-meta">
-                <strong>{lines}</strong> {lines === 1 ? "line" : "lines"} ·{" "}
-                {props.text.length} bytes
+                <strong>{lines}</strong> {lines === 1 ? "line" : "lines"} · {props.text.length}{" "}
+                bytes
               </p>
               <p class="side-meta">
                 <strong>Ref</strong> <code>{props.ref}</code>

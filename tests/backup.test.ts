@@ -70,9 +70,7 @@ describe("taking a snapshot", () => {
   test("a store that has never been written to says so", async () => {
     const closed = (async () =>
       new Response("store not open", { status: 400 })) as unknown as typeof fetch;
-    await expect(fetchSnapshot("http://rqlite:4001", closed)).rejects.toThrow(
-      "400 store not open",
-    );
+    await expect(fetchSnapshot("http://rqlite:4001", closed)).rejects.toThrow("400 store not open");
   });
 });
 
@@ -105,9 +103,9 @@ describe("verifying a snapshot", () => {
   });
 
   test("refuses a directory with no manifest", () => {
-    expect(() => verifySnapshot(dir("korrekt-empty"), EXPECTED_SCHEMA_VERSION, snapshotSchema)).toThrow(
-      "no manifest",
-    );
+    expect(() =>
+      verifySnapshot(dir("korrekt-empty"), EXPECTED_SCHEMA_VERSION, snapshotSchema),
+    ).toThrow("no manifest");
   });
 });
 

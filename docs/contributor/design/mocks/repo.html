@@ -16,32 +16,23 @@
       <div class="page__head">
         <div>
           <h1 class="crumbs crumbs--lg">
-            <a href="#">octocat</a><span class="crumbs__sep">/</span
-            ><span>enroute-041</span>
+            <a href="#">octocat</a><span class="crumbs__sep">/</span><span>enroute-041</span>
           </h1>
           <div class="cluster row-gap">
             <span class="pill">Public</span>
-            <span class="muted small"
-              >Mirrored from <a href="#">enroute-sh/enroute</a></span
-            >
+            <span class="muted small">Mirrored from <a href="#">enroute-sh/enroute</a></span>
           </div>
         </div>
         <div class="cluster">
-          <button class="btn btn--count">
-            Watch <span class="pill pill--plain">12</span>
-          </button>
-          <button class="btn btn--count">
-            Star <span class="pill pill--plain">84</span>
-          </button>
-          <button class="btn btn--count">
-            Fork <span class="pill pill--plain">7</span>
-          </button>
+          <button class="btn btn--count">Watch <span class="pill pill--plain">12</span></button>
+          <button class="btn btn--count">Star <span class="pill pill--plain">84</span></button>
+          <button class="btn btn--count">Fork <span class="pill pill--plain">7</span></button>
         </div>
       </div>
 
       <p class="lede row-gap">
-        A Git smart HTTP substrate: it serves the wire protocol, stores objects
-        and holds refs. This repository is the 0.4.1 pin.
+        A Git smart HTTP substrate: it serves the wire protocol, stores objects and holds refs. This
+        repository is the 0.4.1 pin.
       </p>
 
       <div class="cluster row-gap-lg" style="margin-bottom: var(--s5)">
@@ -52,9 +43,7 @@
         </select>
         <a class="pill" href="#"><b class="num">4</b> branches</a>
         <a class="pill" href="#"><b class="num">1</b> tag</a>
-        <span class="state state--open"
-          ><span class="dot"></span>build passing</span
-        >
+        <span class="state state--open"><span class="dot"></span>build passing</span>
         <span class="pill pill--info">Latest v0.4.1</span>
       </div>
 
@@ -65,9 +54,7 @@
               <div class="cluster">
                 <span class="avatar avatar--sm" data-user="anner"></span>
                 <b>anner</b>
-                <span class="muted"
-                  >style: warn when a hook signature fails to verify</span
-                >
+                <span class="muted">style: warn when a hook signature fails to verify</span>
               </div>
               <div class="cluster">
                 <span class="sha">a41f0c9</span>
@@ -96,9 +83,7 @@
                 ></span>
                 <div class="list__main">
                   <div class="list__title"><a href="#">src</a></div>
-                  <div class="list__meta">
-                    feat: hand-rolled HTTP/2 gRPC client
-                  </div>
+                  <div class="list__meta">feat: hand-rolled HTTP/2 gRPC client</div>
                 </div>
                 <div class="list__end">yesterday</div>
               </li>
@@ -110,18 +95,12 @@
                 ></span>
                 <div class="list__main">
                   <div class="list__title"><a href="#">tests</a></div>
-                  <div class="list__meta">
-                    test: verify against the published vector
-                  </div>
+                  <div class="list__meta">test: verify against the published vector</div>
                 </div>
                 <div class="list__end">4 days ago</div>
               </li>
               <li class="list__row">
-                <span
-                  class="list__icon"
-                  data-file-icon="docker"
-                  data-file-icon-size="19"
-                ></span>
+                <span class="list__icon" data-file-icon="docker" data-file-icon-size="19"></span>
                 <div class="list__main">
                   <div class="list__title"><a href="#">compose.yaml</a></div>
                   <div class="list__meta">chore: pin the image tag</div>
@@ -129,11 +108,7 @@
                 <div class="list__end">5 days ago</div>
               </li>
               <li class="list__row">
-                <span
-                  class="list__icon"
-                  data-file-icon="nodejs"
-                  data-file-icon-size="19"
-                ></span>
+                <span class="list__icon" data-file-icon="nodejs" data-file-icon-size="19"></span>
                 <div class="list__main">
                   <div class="list__title"><a href="#">package.json</a></div>
                   <div class="list__meta">chore: drop the unused dependency</div>
@@ -141,16 +116,10 @@
                 <div class="list__end">6 days ago</div>
               </li>
               <li class="list__row">
-                <span
-                  class="list__icon"
-                  data-file-icon="readme"
-                  data-file-icon-size="19"
-                ></span>
+                <span class="list__icon" data-file-icon="readme" data-file-icon-size="19"></span>
                 <div class="list__main">
                   <div class="list__title"><a href="#">README.md</a></div>
-                  <div class="list__meta">
-                    docs: say what this repository is
-                  </div>
+                  <div class="list__meta">docs: say what this repository is</div>
                 </div>
                 <div class="list__end">1 week ago</div>
               </li>
@@ -168,22 +137,20 @@
               <div class="prose">
                 <h2>Enroute</h2>
                 <p>
-                  Enroute serves Git over smart HTTP, keeps objects on disk and
-                  answers signed hooks. It does not terminate TLS and it does
-                  not authenticate API callers — that is the job of the
-                  application in front of it.
+                  Enroute serves Git over smart HTTP, keeps objects on disk and answers signed
+                  hooks. It does not terminate TLS and it does not authenticate API callers — that
+                  is the job of the application in front of it.
                 </p>
                 <h3>Run it</h3>
                 <pre><code>docker compose up -d
 git clone http://github.localhost/octocat/enroute-041.git</code></pre>
                 <p>
-                  The image tag is pinned. <code>latest</code> moves and is
-                  rebuilt, and a <code>0.x</code> release may change the storage
-                  format without warning.
+                  The image tag is pinned. <code>latest</code> moves and is rebuilt, and a
+                  <code>0.x</code> release may change the storage format without warning.
                 </p>
                 <blockquote>
-                  Hooks fail closed. A failing hook fails the Git request, and
-                  that is the correct answer.
+                  Hooks fail closed. A failing hook fails the Git request, and that is the correct
+                  answer.
                 </blockquote>
               </div>
             </div>
@@ -194,8 +161,7 @@ git clone http://github.localhost/octocat/enroute-041.git</code></pre>
           <div class="facts__block">
             <h2 class="facts__title">About</h2>
             <p class="small">
-              A Git smart HTTP substrate. Do not implement the wire protocol
-              here.
+              A Git smart HTTP substrate. Do not implement the wire protocol here.
             </p>
             <div class="cluster row-gap">
               <span class="tag">git</span>
@@ -213,19 +179,13 @@ git clone http://github.localhost/octocat/enroute-041.git</code></pre>
           </div>
 
           <div class="facts__block">
-            <h2 class="facts__title">
-              Releases <span class="pill pill--info">1</span>
-            </h2>
-            <p class="small">
-              <b>v0.4.1</b> <span class="pill pill--open">Latest</span>
-            </p>
+            <h2 class="facts__title">Releases <span class="pill pill--info">1</span></h2>
+            <p class="small"><b>v0.4.1</b> <span class="pill pill--open">Latest</span></p>
             <p class="small muted">2 weeks ago</p>
           </div>
 
           <div class="facts__block">
-            <h2 class="facts__title">
-              Contributors <span class="pill">6</span>
-            </h2>
+            <h2 class="facts__title">Contributors <span class="pill">6</span></h2>
             <div class="stack-avatars">
               <span class="avatar" data-user="anner"></span>
               <span class="avatar" data-user="korrekt"></span>
@@ -245,25 +205,14 @@ git clone http://github.localhost/octocat/enroute-041.git</code></pre>
             </div>
             <div class="cluster row-gap" style="gap: var(--s4)">
               <span class="lang"
-                ><span
-                  class="lang__swatch"
-                  style="background: var(--brand)"
-                ></span
-                >TypeScript 74%</span
+                ><span class="lang__swatch" style="background: var(--brand)"></span>TypeScript
+                74%</span
               >
               <span class="lang"
-                ><span
-                  class="lang__swatch"
-                  style="background: var(--warn)"
-                ></span
-                >Shell 18%</span
+                ><span class="lang__swatch" style="background: var(--warn)"></span>Shell 18%</span
               >
               <span class="lang"
-                ><span
-                  class="lang__swatch"
-                  style="background: var(--open)"
-                ></span
-                >Other 8%</span
+                ><span class="lang__swatch" style="background: var(--open)"></span>Other 8%</span
               >
             </div>
           </div>

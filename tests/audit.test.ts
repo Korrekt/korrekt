@@ -95,9 +95,24 @@ describe("selectAudit", () => {
   async function seedRecords() {
     return (
       await Promise.all([
-        recordAudit(store(), { at: NOW, action: "repo.create", actor: { login: "a" }, scope: "acme/one" }),
-        recordAudit(store(), { at: NOW + 60, action: "repo.delete", actor: { login: "b" }, scope: "acme/two" }),
-        recordAudit(store(), { at: NOW + 120, action: "team.create", actor: { login: "a" }, scope: "acme" }),
+        recordAudit(store(), {
+          at: NOW,
+          action: "repo.create",
+          actor: { login: "a" },
+          scope: "acme/one",
+        }),
+        recordAudit(store(), {
+          at: NOW + 60,
+          action: "repo.delete",
+          actor: { login: "b" },
+          scope: "acme/two",
+        }),
+        recordAudit(store(), {
+          at: NOW + 120,
+          action: "team.create",
+          actor: { login: "a" },
+          scope: "acme",
+        }),
       ])
     ).map((record) => record!);
   }

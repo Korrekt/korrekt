@@ -50,9 +50,7 @@ async function readJson(c: ApiContext): Promise<Record<string, unknown> | undefi
 }
 
 function proposalOf(pulls: PullRecord[], number: number): PullRecord | undefined {
-  return pulls.find(
-    (pull) => pull.number === number && isProposalRef(proposalRef(pull.headRef)),
-  );
+  return pulls.find((pull) => pull.number === number && isProposalRef(proposalRef(pull.headRef)));
 }
 
 export function registerProposalRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {

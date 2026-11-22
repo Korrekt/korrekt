@@ -409,5 +409,3 @@ export default {
 };
 
 log.info("listening", { port: config.port });
-
-

@@ -2,13 +2,7 @@ import { Hono } from "hono";
 
 import { ANONYMOUS_CLAIMS, authenticate } from "../../auth/authenticate";
 import { accessFromClaims } from "../../policy/access";
-import {
-  apiError,
-  runnerRefusal,
-  unauthorized,
-  type ApiDeps,
-  type ApiEnv,
-} from "./helpers";
+import { apiError, runnerRefusal, unauthorized, type ApiDeps, type ApiEnv } from "./helpers";
 import { registerGitDataRoutes, registerContentsRoutes } from "./git-data";
 import { registerIssueRoutes } from "./issues";
 import { registerPullRoutes } from "./pulls";

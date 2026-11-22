@@ -89,9 +89,7 @@ export interface VerifyOptions {
   isRevoked?: (jti: string) => boolean | Promise<boolean>;
 }
 
-export type TokenResult =
-  | { ok: true; claims: TokenClaims }
-  | { ok: false; reason: string };
+export type TokenResult = { ok: true; claims: TokenClaims } | { ok: false; reason: string };
 
 const VERSION = "k1";
 
@@ -116,9 +114,7 @@ function b64urlDecode(value: string): Uint8Array | undefined {
 }
 
 function sign(secret: string, payloadPart: string): Uint8Array {
-  return new Bun.CryptoHasher("sha256", secret)
-    .update(`${VERSION}.${payloadPart}`)
-    .digest();
+  return new Bun.CryptoHasher("sha256", secret).update(`${VERSION}.${payloadPart}`).digest();
 }
 
 /**
@@ -200,8 +196,7 @@ function isClaims(value: unknown): value is TokenClaims {
     claims.groups.every((group) => typeof group === "string") &&
     typeof claims.exp === "number" &&
     Number.isFinite(claims.exp) &&
-    (claims.iat === undefined ||
-      (typeof claims.iat === "number" && Number.isFinite(claims.iat))) &&
+    (claims.iat === undefined || (typeof claims.iat === "number" && Number.isFinite(claims.iat))) &&
     (claims.jti === undefined || typeof claims.jti === "string") &&
     (claims.runner === undefined ||
       (isRunnerClaim(claims.runner) &&

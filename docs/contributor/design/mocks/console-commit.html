@@ -48,9 +48,7 @@
         </div>
 
         <div class="console-tabs">
-          <a class="console-tab" href="#"
-            ><span data-icon="file" data-icon-size="14"></span>Code</a
-          >
+          <a class="console-tab" href="#"><span data-icon="file" data-icon-size="14"></span>Code</a>
           <a class="console-tab" href="#" aria-current="page"
             ><span data-icon="clock" data-icon-size="14"></span>History</a
           >
@@ -59,10 +57,9 @@
         <div class="console-list commit">
           <div class="commit-view">
             <h2 class="commit-view__title">Seed the 0.4.1 repository (#1)</h2>
-            <pre class="commit-view__body">Adds the service layout, protocol entry points, signature tests, documentation and CI.</pre>
-            <p class="commit-view__meta">
-              <code>6cafc67</code> · octocat · 3 hours ago
-            </p>
+            <pre class="commit-view__body">
+Adds the service layout, protocol entry points, signature tests, documentation and CI.</pre>
+            <p class="commit-view__meta"><code>6cafc67</code> · octocat · 3 hours ago</p>
           </div>
 
           <div class="diffhead">
@@ -73,20 +70,14 @@
             >
           </div>
           <div class="diffhead"><code>@@ -0,0 +1,11 @@</code></div>
-          <div class="diffline diffline--add">
-            <span></span><span>1</span><code>name: ci</code>
-          </div>
+          <div class="diffline diffline--add"><span></span><span>1</span><code>name: ci</code></div>
           <div class="diffline diffline--add">
             <span></span><span>2</span><code>on: [push, pull_request]</code>
           </div>
+          <div class="diffline diffline--add"><span></span><span>3</span><code>jobs:</code></div>
+          <div class="diffline diffline--add"><span></span><span>4</span><code> test:</code></div>
           <div class="diffline diffline--add">
-            <span></span><span>3</span><code>jobs:</code>
-          </div>
-          <div class="diffline diffline--add">
-            <span></span><span>4</span><code>  test:</code>
-          </div>
-          <div class="diffline diffline--add">
-            <span></span><span>5</span><code>    runs-on: ubuntu-latest</code>
+            <span></span><span>5</span><code> runs-on: ubuntu-latest</code>
           </div>
         </div>
       </section>

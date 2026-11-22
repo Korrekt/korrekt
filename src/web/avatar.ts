@@ -50,11 +50,51 @@ interface Family {
 }
 
 const FAMILIES: readonly Family[] = [
-  { petals: [5, 12], round: [0.2, 1.1], width: [0.3, 3.5], axis: [0.7, 1.6], spread: [0.22, 0.62], shift: 3, carves: [0.64] },
-  { petals: [10, 17], round: [0.5, 1.2], width: [0.4, 2.0], axis: [0.8, 1.4], spread: [0.18, 0.5], shift: 2, carves: [0.62] },
-  { petals: [5, 10], round: [0.15, 0.45], width: [1.8, 3.8], axis: [0.7, 1.3], spread: [0.24, 0.7], shift: 2, carves: [0.66] },
-  { petals: [4, 9], round: [1.0, 1.9], width: [0.3, 1.1], axis: [0.6, 1.7], spread: [0.16, 0.42], shift: 4, carves: [0.6] },
-  { petals: [6, 13], round: [0.3, 1.0], width: [0.4, 2.6], axis: [0.7, 1.5], spread: [0.2, 0.55], shift: 3, carves: [0.7, 0.42] },
+  {
+    petals: [5, 12],
+    round: [0.2, 1.1],
+    width: [0.3, 3.5],
+    axis: [0.7, 1.6],
+    spread: [0.22, 0.62],
+    shift: 3,
+    carves: [0.64],
+  },
+  {
+    petals: [10, 17],
+    round: [0.5, 1.2],
+    width: [0.4, 2.0],
+    axis: [0.8, 1.4],
+    spread: [0.18, 0.5],
+    shift: 2,
+    carves: [0.62],
+  },
+  {
+    petals: [5, 10],
+    round: [0.15, 0.45],
+    width: [1.8, 3.8],
+    axis: [0.7, 1.3],
+    spread: [0.24, 0.7],
+    shift: 2,
+    carves: [0.66],
+  },
+  {
+    petals: [4, 9],
+    round: [1.0, 1.9],
+    width: [0.3, 1.1],
+    axis: [0.6, 1.7],
+    spread: [0.16, 0.42],
+    shift: 4,
+    carves: [0.6],
+  },
+  {
+    petals: [6, 13],
+    round: [0.3, 1.0],
+    width: [0.4, 2.6],
+    axis: [0.7, 1.5],
+    spread: [0.2, 0.55],
+    shift: 3,
+    carves: [0.7, 0.42],
+  },
 ];
 
 /** FNV-1a, 32 bit. Small, stable, and it does not depend on any runtime's hash seed. */
@@ -79,7 +119,8 @@ function stream(seed: number): () => number {
 }
 
 const TAU = Math.PI * 2;
-const between = (random: () => number, [low, high]: [number, number]) => low + random() * (high - low);
+const between = (random: () => number, [low, high]: [number, number]) =>
+  low + random() * (high - low);
 
 /**
  * An SVG document for one login. Nothing from the login reaches the output except through

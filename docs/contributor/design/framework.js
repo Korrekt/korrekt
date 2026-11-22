@@ -104,27 +104,17 @@
       max = 0;
 
     for (var attempt = 0; attempt < 80; attempt++) {
-      var petals = Math.floor(
-        family.petals[0] + random() * (family.petals[1] - family.petals[0]),
-      );
-      var round =
-        family.round[0] + random() * (family.round[1] - family.round[0]);
-      var width =
-        family.width[0] + random() * (family.width[1] - family.width[0]);
+      var petals = Math.floor(family.petals[0] + random() * (family.petals[1] - family.petals[0]));
+      var round = family.round[0] + random() * (family.round[1] - family.round[0]);
+      var width = family.width[0] + random() * (family.width[1] - family.width[0]);
       var axisA = family.axis[0] + random() * (family.axis[1] - family.axis[0]);
       var axisB = family.axis[0] + random() * (family.axis[1] - family.axis[0]);
       radii = [];
       max = 0;
       for (var i = 0; i < 240; i++) {
         var t = (i / 240) * TAU;
-        var first = Math.pow(
-          Math.abs(Math.cos((petals * t) / 4) / axisA),
-          width,
-        );
-        var second = Math.pow(
-          Math.abs(Math.sin((petals * t) / 4) / axisB),
-          width,
-        );
+        var first = Math.pow(Math.abs(Math.cos((petals * t) / 4) / axisA), width);
+        var second = Math.pow(Math.abs(Math.sin((petals * t) / 4) / axisB), width);
         var r = Math.pow(first + second, -1 / round);
         var value = isFinite(r) ? r : 0;
         radii.push(value);
@@ -135,25 +125,16 @@
       for (k = 0; k < radii.length; k++) mean += radii[k];
       mean /= radii.length;
       var variance = 0;
-      for (k = 0; k < radii.length; k++)
-        variance += (radii[k] - mean) * (radii[k] - mean);
+      for (k = 0; k < radii.length; k++) variance += (radii[k] - mean) * (radii[k] - mean);
       var spread = Math.sqrt(variance / radii.length) / mean;
-      if (
-        max > 0 &&
-        spread > family.spread[0] &&
-        spread < family.spread[1] &&
-        mean > max * 0.2
-      )
+      if (max > 0 && spread > family.spread[0] && spread < family.spread[1] && mean > max * 0.2)
         break;
     }
 
     function path(scale) {
       var d = "";
       for (var j = 0; j <= 240; j++) {
-        var r = Math.max(
-          Math.min((radii[j % radii.length] / max) * scale, 58),
-          scale * 0.18,
-        );
+        var r = Math.max(Math.min((radii[j % radii.length] / max) * scale, 58), scale * 0.18);
         var a = (j / 240) * TAU;
         d +=
           (j ? "L" : "M") +
@@ -167,15 +148,7 @@
     var dx = ((random() * 2 - 1) * family.shift).toFixed(1);
     var dy = ((random() * 2 - 1) * family.shift).toFixed(1);
     var shapes =
-      '<path d="' +
-      path(44) +
-      '" fill="' +
-      fg +
-      '" transform="translate(' +
-      dx +
-      " " +
-      dy +
-      ')"/>';
+      '<path d="' + path(44) + '" fill="' + fg + '" transform="translate(' + dx + " " + dy + ')"/>';
     family.carves.forEach(function (carve) {
       shapes +=
         '<path d="' +
@@ -312,9 +285,7 @@
     } catch (e) {}
     var t =
       saved ||
-      (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dusk"
-        : "light");
+      (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dusk" : "light");
     document.documentElement.setAttribute("data-theme", t);
     return t;
   }
@@ -335,9 +306,7 @@
           "<span>" +
           t.label +
           "</span>" +
-          (t.count
-            ? '<span class="tab__count num">' + t.count + "</span>"
-            : "") +
+          (t.count ? '<span class="tab__count num">' + t.count + "</span>" : "") +
           "</a>"
         );
       })
@@ -423,9 +392,7 @@
         paint(btn);
         btn.addEventListener("click", function () {
           var next =
-            document.documentElement.getAttribute("data-theme") === "dusk"
-              ? "light"
-              : "dusk";
+            document.documentElement.getAttribute("data-theme") === "dusk" ? "light" : "dusk";
           document.documentElement.setAttribute("data-theme", next);
           try {
             localStorage.setItem("korrekt-theme", next);
@@ -449,7 +416,6 @@
     paintIcons: paintIcons,
     theme: theme,
   };
-  if (document.readyState === "loading")
-    document.addEventListener("DOMContentLoaded", mount);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
   else mount();
 })();

@@ -72,10 +72,7 @@ async function threadJson(
     updated_at: iso(notification.updatedAt),
     last_read_at: notification.unread ? null : iso(notification.updatedAt),
     url: apiUrl(deps, `/notifications/threads/${numericId(notification.id)}`),
-    subscription_url: apiUrl(
-      deps,
-      `/repos/${notification.repo}/subscription`,
-    ),
+    subscription_url: apiUrl(deps, `/repos/${notification.repo}/subscription`),
   };
 }
 
@@ -117,8 +114,7 @@ export function registerNotificationRoutes(api: Hono<ApiEnv>, deps: ApiDeps): vo
     const claims = c.get("claims");
     const items = (await deps.store.notifications.list())
       .filter(
-        (notification) =>
-          notification.login === claims.login && notification.repo === loaded.key,
+        (notification) => notification.login === claims.login && notification.repo === loaded.key,
       )
       .sort((left, right) => right.updatedAt - left.updatedAt);
     const page = pagination(c);
@@ -135,8 +131,7 @@ export function registerNotificationRoutes(api: Hono<ApiEnv>, deps: ApiDeps): vo
     const claims = c.get("claims");
     const id = Number(c.req.param("id"));
     const notification = (await deps.store.notifications.list()).find(
-      (candidate) =>
-        numericId(candidate.id) === id && candidate.login === claims.login,
+      (candidate) => numericId(candidate.id) === id && candidate.login === claims.login,
     );
     if (!notification) return c.json({ message: "Not Found" }, 404);
     return sendJson(c, await threadJson(deps, notification));
@@ -146,8 +141,7 @@ export function registerNotificationRoutes(api: Hono<ApiEnv>, deps: ApiDeps): vo
     const claims = c.get("claims");
     const id = Number(c.req.param("id"));
     const notification = (await deps.store.notifications.list()).find(
-      (candidate) =>
-        numericId(candidate.id) === id && candidate.login === claims.login,
+      (candidate) => numericId(candidate.id) === id && candidate.login === claims.login,
     );
     if (!notification) return c.json({ message: "Not Found" }, 404);
     const updated = await markRead(deps, notification);
@@ -161,8 +155,7 @@ export function registerNotificationRoutes(api: Hono<ApiEnv>, deps: ApiDeps): vo
     const claims = c.get("claims");
     const id = Number(c.req.param("id"));
     const notification = (await deps.store.notifications.list()).find(
-      (candidate) =>
-        numericId(candidate.id) === id && candidate.login === claims.login,
+      (candidate) => numericId(candidate.id) === id && candidate.login === claims.login,
     );
     if (notification) await markRead(deps, notification);
     return c.body(null, 205);

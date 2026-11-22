@@ -140,9 +140,7 @@ describe("counters", () => {
     expect(await repo.allocate("issue")).toBe(1);
     expect(await repo.allocate("issue")).toBe(2);
 
-    const numbers = await Promise.all(
-      Array.from({ length: 10 }, () => repo.allocate("issue")),
-    );
+    const numbers = await Promise.all(Array.from({ length: 10 }, () => repo.allocate("issue")));
     expect([...numbers].sort((left, right) => left - right)).toEqual([
       3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
     ]);
@@ -168,9 +166,9 @@ describe("audit", () => {
     await expect(store.audit.delete("a-1")).rejects.toBeInstanceOf(ConflictError);
 
     // The row itself never changed, which is what makes the record evidence.
-    expect(
-      await driver.query("SELECT action, detail FROM audit WHERE id = ?", ["a-1"]),
-    ).toEqual([{ action: "issue.lock", detail: JSON.stringify({ number: 1 }) }]);
+    expect(await driver.query("SELECT action, detail FROM audit WHERE id = ?", ["a-1"])).toEqual([
+      { action: "issue.lock", detail: JSON.stringify({ number: 1 }) },
+    ]);
     expect(await store.audit.list()).toEqual([record]);
   });
 });
@@ -198,12 +196,12 @@ describe("leases", () => {
     expect(
       await store.leases.claim({ kind: "merge", owner: "replica-b", now: NOW, ttlSeconds: 30 }),
     ).toBeUndefined();
-    expect(
-      await store.leases.renew(lease.id, "replica-b", { now: NOW + 1, ttlSeconds: 30 }),
-    ).toBe(false);
-    expect(
-      await store.leases.renew(lease.id, "replica-a", { now: NOW + 10, ttlSeconds: 30 }),
-    ).toBe(true);
+    expect(await store.leases.renew(lease.id, "replica-b", { now: NOW + 1, ttlSeconds: 30 })).toBe(
+      false,
+    );
+    expect(await store.leases.renew(lease.id, "replica-a", { now: NOW + 10, ttlSeconds: 30 })).toBe(
+      true,
+    );
 
     expect(await store.leases.reap({ now: NOW + 100 })).toBe(1);
     const reclaimed = await store.leases.claim({
@@ -243,10 +241,7 @@ describe("search", () => {
       ]),
     ).toEqual([{ id: "1" }]);
 
-    await issues.put(
-      issue("1", 1, 2, { title: "Widget fixed", body: "repaired and calm" }),
-      1,
-    );
+    await issues.put(issue("1", 1, 2, { title: "Widget fixed", body: "repaired and calm" }), 1);
     expect(
       await driver.query("SELECT title FROM search_fts WHERE search_fts MATCH ?", ["explodes"]),
     ).toEqual([]);
@@ -411,9 +406,7 @@ describe("0038 — a change and its record are one write", () => {
       putWith(record: unknown, version: number, extra: unknown[]): Promise<unknown>;
     };
     await expect(
-      collection.putWith({ ...record, version: 2, private: true }, 1, [
-        auditStatement(audit),
-      ]),
+      collection.putWith({ ...record, version: 2, private: true }, 1, [auditStatement(audit)]),
     ).rejects.toThrow();
 
     const after = await store.repositories.get("acme/widgets");

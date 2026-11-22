@@ -62,11 +62,7 @@ export interface ReceiveCall {
   context: Uint8Array;
 }
 
-export type HookCall =
-  | AuthorizeCall
-  | VisibleRefsCall
-  | ReceiveCall
-  | { kind: "unknown" };
+export type HookCall = AuthorizeCall | VisibleRefsCall | ReceiveCall | { kind: "unknown" };
 
 /**
  * Field numbers, from `proto/enroute/hook/v1alpha1/hook.proto`.
@@ -188,10 +184,7 @@ function decodeRefCommand(bytes: Uint8Array): RefCommand {
   };
 }
 
-function decodeReceive(
-  kind: "pre_receive" | "post_receive",
-  bytes: Uint8Array,
-): ReceiveCall {
+function decodeReceive(kind: "pre_receive" | "post_receive", bytes: Uint8Array): ReceiveCall {
   const reader = new Reader(bytes);
   const commands: RefCommand[] = [];
   const pushOptions: string[] = [];
@@ -341,10 +334,7 @@ export function decodeHookRequest(bytes: Uint8Array): HookCall {
  */
 export const EMPTY_HOOK_RESPONSE = new Uint8Array(0);
 
-export type Denial =
-  | "DENIAL_UNAUTHORIZED"
-  | "DENIAL_FORBIDDEN"
-  | "DENIAL_NOT_FOUND";
+export type Denial = "DENIAL_UNAUTHORIZED" | "DENIAL_FORBIDDEN" | "DENIAL_NOT_FOUND";
 
 const DENIAL_CODES: Record<Denial, number> = {
   DENIAL_UNAUTHORIZED: 1,

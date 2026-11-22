@@ -1,0 +1,5 @@
+[fmt]
+# Bun's formatter is the one formatter this repository uses: `bun fmt` must leave no
+# diff, and a change that fails that check is not finished. 100 columns is the width the
+# code was written at; the formatter's default of 80 would rewrap most of it for no gain.
+printWidth = 100

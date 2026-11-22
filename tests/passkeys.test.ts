@@ -12,11 +12,7 @@ import type { RepositoryRegistry } from "../src/enroute/api/registry";
 import { attachIdentity } from "../src/identity/registry";
 import { createJsonlStore } from "../src/store/store";
 import type { Store } from "../src/store/types";
-import {
-  createIdentityService,
-  IdentityError,
-  type PasskeyView,
-} from "../src/identity/service";
+import { createIdentityService, IdentityError, type PasskeyView } from "../src/identity/service";
 import { createMemoryIdentityStore, createSqlIdentityStore } from "../src/identity/store";
 import { loadMigrations, splitSql } from "../src/store/migrate";
 import { sqliteDriver } from "../src/store/sql";
@@ -83,11 +79,10 @@ interface Fixture {
 }
 
 async function es256Credential(credentialId?: Uint8Array): Promise<Fixture> {
-  const keyPair = (await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
-    true,
-    ["sign", "verify"],
-  )) as CryptoKeyPair;
+  const keyPair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify",
+  ])) as CryptoKeyPair;
   const jwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
   const x = unb64url(jwk.x ?? "");
   const y = unb64url(jwk.y ?? "");
@@ -131,9 +126,7 @@ async function registrationResponse(
     flags: {
       userPresent: options.userPresent ?? true,
       userVerified: options.userVerified ?? true,
-      ...(options.backupEligible === undefined
-        ? {}
-        : { backupEligible: options.backupEligible }),
+      ...(options.backupEligible === undefined ? {} : { backupEligible: options.backupEligible }),
     },
     attested: { credentialId: fixture.credentialId, publicKey: fixture.cose },
   });
@@ -664,9 +657,7 @@ describe("passkeys: the SQL store", () => {
     const migration = loadMigrations().find((entry) => entry.version === 5);
     expect(migration?.name).toBe("0005-identity.sql");
     const driver = sqliteDriver(":memory:");
-    await driver.batch(
-      (migration?.statements ?? []).map((statement) => ({ sql: statement })),
-    );
+    await driver.batch((migration?.statements ?? []).map((statement) => ({ sql: statement })));
 
     const clock = { now: NOW };
     const service = createIdentityService({

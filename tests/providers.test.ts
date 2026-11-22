@@ -158,10 +158,7 @@ describe("providers: the rows", () => {
       clientId: "x",
     });
     expect(still?.issuer).toBe("https://idp.example");
-    expect((await service.listProviders()).map((entry) => entry.id)).toEqual([
-      "default",
-      "okta",
-    ]);
+    expect((await service.listProviders()).map((entry) => entry.id)).toEqual(["default", "okta"]);
   });
 
   test("the per-provider sign-in URL carries that provider's callback and PKCE", async () => {
@@ -215,9 +212,7 @@ describe("providers: the rows", () => {
     const location = new URL(response.headers.get("location") as string);
     expect(location.origin).toBe("https://idp.example");
     expect(location.searchParams.get("client_id")).toBe("korrekt-client");
-    expect(location.searchParams.get("redirect_uri")).toBe(
-      `${ORIGIN}/auth/oidc/okta/callback`,
-    );
+    expect(location.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/auth/oidc/okta/callback`);
     expect(location.searchParams.get("code_challenge_method")).toBe("S256");
     expect(location.searchParams.get("state")).toBeTruthy();
     expect(response.headers.get("set-cookie")).toContain("korrekt_identity_oidc=");
@@ -233,7 +228,11 @@ describe("providers: the rows", () => {
 });
 
 describe("providers: admin routes", () => {
-  function mount(store: Store, service: ReturnType<typeof createIdentityService>, groups: string[]) {
+  function mount(
+    store: Store,
+    service: ReturnType<typeof createIdentityService>,
+    groups: string[],
+  ) {
     attachIdentity(store, service);
     const deps: ApiDeps = {
       enroute: {} as EnrouteClient,
@@ -394,9 +393,7 @@ describe("providers: identity resolution", () => {
     const { service, store } = setup();
     await person(store, "alice", "alice@example.com");
     await service.saveProvider(provider());
-    const error = await refusal(
-      service.resolveOidcLogin("okta", identity({ email: undefined })),
-    );
+    const error = await refusal(service.resolveOidcLogin("okta", identity({ email: undefined })));
     expect(error.code).toBe("email_required");
   });
 
@@ -460,10 +457,7 @@ describe("providers: identity resolution", () => {
         unmappedGroups: "drop",
       }),
     );
-    const mapped = await service.resolveOidcLogin(
-      "okta",
-      identity({ groups: ["eng", "sales"] }),
-    );
+    const mapped = await service.resolveOidcLogin("okta", identity({ groups: ["eng", "sales"] }));
     expect(mapped.groups).toEqual(["widgets"]);
 
     await service.saveProvider(

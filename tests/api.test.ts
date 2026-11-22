@@ -270,9 +270,7 @@ describe("REST tier 1", () => {
     expect(contents.status).toBe(200);
     const file = await json(contents);
     expect(file.type).toBe("file");
-    expect(Uint8Array.fromBase64(file.content)).toEqual(
-      new TextEncoder().encode("# widgets\n"),
-    );
+    expect(Uint8Array.fromBase64(file.content)).toEqual(new TextEncoder().encode("# widgets\n"));
 
     const tag = contents.headers.get("etag");
     expect(tag).toBeTruthy();
@@ -343,21 +341,16 @@ describe("REST tier 1", () => {
   test("renames a file in one commit, and refuses a rename of something gone", async () => {
     const { request } = await fixture();
 
-    const renamed = await request(
-      "/api/v3/repos/acme/widgets/contents/NOTES.md",
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          message: "docs: rename the readme",
-          content: Uint8Array.from(
-            new TextEncoder().encode("# widgets\n"),
-          ).toBase64(),
-          sha: README,
-          previous_path: "README.md",
-        }),
-      },
-    );
+    const renamed = await request("/api/v3/repos/acme/widgets/contents/NOTES.md", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        message: "docs: rename the readme",
+        content: Uint8Array.from(new TextEncoder().encode("# widgets\n")).toBase64(),
+        sha: README,
+        previous_path: "README.md",
+      }),
+    });
     expect(renamed.status).toBe(200);
     const answer = await json(renamed);
     expect(answer.content.path).toBe("NOTES.md");
@@ -377,18 +370,15 @@ describe("REST tier 1", () => {
     });
     expect(gone.status).toBe(409);
 
-    const directory = await request(
-      "/api/v3/repos/acme/widgets/contents/NOTES.md",
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          message: "docs: rename",
-          content: Uint8Array.from(new TextEncoder().encode("x\n")).toBase64(),
-          previous_path: "src",
-        }),
-      },
-    );
+    const directory = await request("/api/v3/repos/acme/widgets/contents/NOTES.md", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        message: "docs: rename",
+        content: Uint8Array.from(new TextEncoder().encode("x\n")).toBase64(),
+        previous_path: "src",
+      }),
+    });
     expect(directory.status).toBe(422);
     expect((await json(directory)).message).toContain("directory");
   });
@@ -396,37 +386,28 @@ describe("REST tier 1", () => {
   test("deletes a file as one commit, but only with the blob that was read", async () => {
     const { request } = await fixture();
 
-    const noSha = await request(
-      "/api/v3/repos/acme/widgets/contents/README.md",
-      {
-        method: "DELETE",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ message: "docs: drop the readme" }),
-      },
-    );
+    const noSha = await request("/api/v3/repos/acme/widgets/contents/README.md", {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "docs: drop the readme" }),
+    });
     expect(noSha.status).toBe(422);
 
-    const stale = await request(
-      "/api/v3/repos/acme/widgets/contents/README.md",
-      {
-        method: "DELETE",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          message: "docs: drop the readme",
-          sha: "f".repeat(40),
-        }),
-      },
-    );
+    const stale = await request("/api/v3/repos/acme/widgets/contents/README.md", {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        message: "docs: drop the readme",
+        sha: "f".repeat(40),
+      }),
+    });
     expect(stale.status).toBe(409);
 
-    const deleted = await request(
-      "/api/v3/repos/acme/widgets/contents/README.md",
-      {
-        method: "DELETE",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ message: "docs: drop the readme", sha: README }),
-      },
-    );
+    const deleted = await request("/api/v3/repos/acme/widgets/contents/README.md", {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "docs: drop the readme", sha: README }),
+    });
     expect(deleted.status).toBe(200);
     const answer = await json(deleted);
     expect(answer.content).toBeNull();
@@ -437,9 +418,7 @@ describe("REST tier 1", () => {
     const { request } = await fixture();
     const file = (path: string) => ({
       path,
-      content: Uint8Array.from(
-        new TextEncoder().encode(`${path}\n`),
-      ).toBase64(),
+      content: Uint8Array.from(new TextEncoder().encode(`${path}\n`)).toBase64(),
     });
 
     const uploaded = await request("/api/v3/repos/acme/widgets/contents", {
@@ -452,10 +431,7 @@ describe("REST tier 1", () => {
     });
     expect(uploaded.status).toBe(201);
     const answer = await json(uploaded);
-    expect(answer.files).toEqual([
-      { path: "docs/a.png" },
-      { path: "docs/b.png" },
-    ]);
+    expect(answer.files).toEqual([{ path: "docs/a.png" }, { path: "docs/b.png" }]);
     expect(answer.commit.message).toBe("feat: add diagrams");
 
     const doubled = await request("/api/v3/repos/acme/widgets/contents", {
@@ -467,9 +443,7 @@ describe("REST tier 1", () => {
       }),
     });
     expect(doubled.status).toBe(422);
-    expect((await json(doubled)).message).toContain(
-      "Two files are named a.png",
-    );
+    expect((await json(doubled)).message).toContain("Two files are named a.png");
 
     const empty = await request("/api/v3/repos/acme/widgets/contents", {
       method: "POST",
@@ -488,9 +462,7 @@ describe("REST tier 1", () => {
     const ref = await request("/api/v3/repos/acme/widgets/git/refs/heads/main");
     expect((await json(ref)).ref).toBe("refs/heads/main");
 
-    const tree = await request(
-      "/api/v3/repos/acme/widgets/git/trees/main?recursive=1",
-    );
+    const tree = await request("/api/v3/repos/acme/widgets/git/trees/main?recursive=1");
     expect((await json(tree)).tree.map((entry: { path: string }) => entry.path)).toEqual([
       "README.md",
       "src",
@@ -553,7 +525,7 @@ describe("GraphQL", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         query:
-          "query RepositoryList { repositoryOwner(login: \"acme\") { login repositories(first: 30) { nodes { nameWithOwner isPrivate } totalCount pageInfo { hasNextPage endCursor } } } }",
+          'query RepositoryList { repositoryOwner(login: "acme") { login repositories(first: 30) { nodes { nameWithOwner isPrivate } totalCount pageInfo { hasNextPage endCursor } } } }',
       }),
     });
     expect(await json(list)).toEqual({
@@ -570,7 +542,6 @@ describe("GraphQL", () => {
     });
   });
 });
-
 
 describe("sessions", () => {
   test("round-trips, refuses a tampered token, and expires", async () => {
@@ -814,9 +785,7 @@ describe("repository routes", () => {
       body: new URLSearchParams({ title: "A bug", body: "It broke." }).toString(),
     });
 
-    const page = await (
-      await app.request("/acme/widgets/issues", { headers: { cookie } })
-    ).text();
+    const page = await (await app.request("/acme/widgets/issues", { headers: { cookie } })).text();
 
     // Three panes and a status line, all on one screen.
     expect(page).toMatch(/class="console(?: console--wide)?"/);
@@ -864,9 +833,7 @@ describe("repository routes", () => {
     });
     const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
 
-    const first = await (
-      await app.request("/acme/widgets/issues", { headers: { cookie } })
-    ).text();
+    const first = await (await app.request("/acme/widgets/issues", { headers: { cookie } })).text();
     expect(first).toContain("Showing 10 of 11 open issues");
     expect(first).toContain("Load more");
     // The closed row is not in the open list, but the rail still counts it.
@@ -920,9 +887,7 @@ describe("repository routes", () => {
     issue = await json<typeof issue>(await request(`${base}/issues/1`));
     expect(issue.labels).toEqual([]);
 
-    expect(
-      (await post("/acme/widgets/issues/1/assignees", "assignees=octocat")).status,
-    ).toBe(303);
+    expect((await post("/acme/widgets/issues/1/assignees", "assignees=octocat")).status).toBe(303);
     issue = await json<typeof issue>(await request(`${base}/issues/1`));
     expect(issue.assignees.map((assignee) => assignee.login)).toEqual(["octocat"]);
 
@@ -1050,16 +1015,10 @@ describe("repository routes", () => {
       redirect: "manual",
     });
     expect(proposed.status).toBe(303);
-    expect(proposed.headers.get("location")).toBe(
-      "/acme/widgets/compare/main...edit/octocat-1",
-    );
+    expect(proposed.headers.get("location")).toBe("/acme/widgets/compare/main...edit/octocat-1");
     // The proposal is a real branch, readable by the next request.
-    const branches = await json(
-      await app.request("/api/v3/repos/acme/widgets/branches"),
-    );
-    expect(branches.map((branch: { name: string }) => branch.name)).toContain(
-      "edit/octocat-1",
-    );
+    const branches = await json(await app.request("/api/v3/repos/acme/widgets/branches"));
+    expect(branches.map((branch: { name: string }) => branch.name)).toContain("edit/octocat-1");
   });
 
   test("the editor creates a new file at a path it is given", async () => {
@@ -1086,9 +1045,7 @@ describe("repository routes", () => {
       redirect: "manual",
     });
     expect(created.status).toBe(303);
-    expect(created.headers.get("location")).toBe(
-      "/acme/widgets/blob/main/docs/notes.md",
-    );
+    expect(created.headers.get("location")).toBe("/acme/widgets/blob/main/docs/notes.md");
 
     const nameless = await app.request("/acme/widgets/new/main", {
       method: "POST",
@@ -1119,9 +1076,7 @@ describe("repository routes", () => {
       redirect: "manual",
     });
     expect(renamed.status).toBe(303);
-    expect(renamed.headers.get("location")).toBe(
-      "/acme/widgets/blob/main/NOTES.md",
-    );
+    expect(renamed.headers.get("location")).toBe("/acme/widgets/blob/main/NOTES.md");
   });
 
   test("deleting a file asks first, then commits the removal", async () => {
@@ -1137,20 +1092,17 @@ describe("repository routes", () => {
     expect(html).toContain('name="sha" value="' + README + '"');
     expect(html).toContain("Keep the file");
 
-    const unconfirmed = await app.request(
-      "/acme/widgets/delete/main/README.md",
-      {
-        method: "POST",
-        headers: {
-          cookie,
-          "content-type": "application/x-www-form-urlencoded",
-        },
-        body: new URLSearchParams({
-          message: "docs: drop",
-          sha: README,
-        }).toString(),
+    const unconfirmed = await app.request("/acme/widgets/delete/main/README.md", {
+      method: "POST",
+      headers: {
+        cookie,
+        "content-type": "application/x-www-form-urlencoded",
       },
-    );
+      body: new URLSearchParams({
+        message: "docs: drop",
+        sha: README,
+      }).toString(),
+    });
     expect(unconfirmed.status).toBe(422);
 
     const deleted = await app.request("/acme/widgets/delete/main/README.md", {
@@ -1205,9 +1157,7 @@ describe("repository routes", () => {
       redirect: "manual",
     });
     expect(proposed.status).toBe(303);
-    expect(proposed.headers.get("location")).toBe(
-      "/acme/widgets/compare/main...delete/octocat-1",
-    );
+    expect(proposed.headers.get("location")).toBe("/acme/widgets/compare/main...delete/octocat-1");
   });
 
   test("the uploader commits every chosen file in one commit", async () => {
@@ -1234,9 +1184,7 @@ describe("repository routes", () => {
       redirect: "manual",
     });
     expect(uploaded.status).toBe(303);
-    expect(uploaded.headers.get("location")).toBe(
-      "/acme/widgets/tree/main/docs",
-    );
+    expect(uploaded.headers.get("location")).toBe("/acme/widgets/tree/main/docs");
 
     const none = await app.request("/acme/widgets/upload/main/docs", {
       method: "POST",
@@ -1314,9 +1262,7 @@ describe("repository routes", () => {
       redirect: "manual",
     });
     expect(proposed.status).toBe(303);
-    expect(proposed.headers.get("location")).toBe(
-      "/acme/widgets/compare/main...upload/octocat-1",
-    );
+    expect(proposed.headers.get("location")).toBe("/acme/widgets/compare/main...upload/octocat-1");
   });
 
   test("blame stays in the console instead of becoming a page", async () => {
@@ -1350,9 +1296,7 @@ describe("repository routes", () => {
     const html = await page.text();
     expect(html).toContain('class="code__line"');
     expect(html).toContain('href="/acme/widgets/tree/main/src"');
-    expect(html).toContain(
-      'href="/acme/widgets/blob/main/src/index.ts" aria-current="page"',
-    );
+    expect(html).toContain('href="/acme/widgets/blob/main/src/index.ts" aria-current="page"');
   });
 
   test("the stylesheet URL is the content hash, not a number", async () => {
@@ -1653,9 +1597,7 @@ describe("issues", () => {
     expect(closedIssue.closed_at).not.toBeNull();
 
     expect(
-      (await store.notifications.list()).some(
-        (notification) => notification.login === "reviewer",
-      ),
+      (await store.notifications.list()).some((notification) => notification.login === "reviewer"),
     ).toBe(true);
   });
 
@@ -1704,7 +1646,6 @@ describe("issues", () => {
     expect(response.status).toBe(403);
   });
 });
-
 
 describe("team approval rules", () => {
   test("a merge waits for one approval from each named team", async () => {
@@ -1787,9 +1728,7 @@ describe("team approval rules", () => {
       );
     }
 
-    const blocked = await json(
-      await request("/api/v3/repos/acme/widgets/pulls/1/merge"),
-    );
+    const blocked = await json(await request("/api/v3/repos/acme/widgets/pulls/1/merge"));
     expect(blocked.mergeable).toBe(false);
     expect(blocked.message).toContain("@acme/security");
     expect(blocked.requirements).toContainEqual(
@@ -1841,19 +1780,16 @@ describe("team approval rules", () => {
 
   test("the API refuses a rule that names a team that does not exist", async () => {
     const { request } = await fixture();
-    const response = await request(
-      "/api/v3/repos/acme/widgets/branches/main/protection",
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          required_pull_request_reviews: {
-            required_approving_review_count: 1,
-            approval_rules: [{ teams: ["acme/ghosts"], min_approvals: 1 }],
-          },
-        }),
-      },
-    );
+    const response = await request("/api/v3/repos/acme/widgets/branches/main/protection", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        required_pull_request_reviews: {
+          required_approving_review_count: 1,
+          approval_rules: [{ teams: ["acme/ghosts"], min_approvals: 1 }],
+        },
+      }),
+    });
     expect(response.status).toBe(422);
   });
 });
@@ -1922,10 +1858,9 @@ describe("groups and teams", () => {
     expect(teamMarkup).toContain("hubot");
     expect(teamMarkup).toContain("Add member");
 
-    const confirm = await app.request(
-      "/groups/acme/teams/security/members/hubot/remove",
-      { headers: { cookie } },
-    );
+    const confirm = await app.request("/groups/acme/teams/security/members/hubot/remove", {
+      headers: { cookie },
+    });
     expect(confirm.status).toBe(200);
     const confirmMarkup = await confirm.text();
     expect(confirmMarkup).toContain("Remove hubot");
@@ -2253,7 +2188,10 @@ describe("the footer", () => {
 });
 
 describe("header and creation entry points", () => {
-  async function signIn(app: Awaited<ReturnType<typeof fixture>>["app"], groups = "korrekt:acme:write") {
+  async function signIn(
+    app: Awaited<ReturnType<typeof fixture>>["app"],
+    groups = "korrekt:acme:write",
+  ) {
     const login = await app.request("/login", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -2313,7 +2251,9 @@ describe("header and creation entry points", () => {
     expect(form).toContain('name="key"');
 
     const writer = await signIn(app, "korrekt:acme:write");
-    const refused = await (await app.request("/groups/new", { headers: { cookie: writer } })).text();
+    const refused = await (
+      await app.request("/groups/new", { headers: { cookie: writer } })
+    ).text();
     expect(refused).not.toContain("Create group");
     expect(refused).toContain("administrator");
 
@@ -2484,9 +2424,7 @@ describe("OAuth device flow", () => {
 
     // The form posts eight boxes, not the dash-separated string.
     const digits = code.user_code.replace("-", "").split("");
-    const boxes = Object.fromEntries(
-      digits.map((char, index) => [`c${index + 1}`, char]),
-    );
+    const boxes = Object.fromEntries(digits.map((char, index) => [`c${index + 1}`, char]));
     const approved = await app.request("/login/device", {
       method: "POST",
       headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
@@ -2643,14 +2581,11 @@ describe("requested reviewers", () => {
       0,
     );
 
-    const response = await request(
-      "/api/v3/repos/acme/widgets/pulls/1/requested_reviewers",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ team_reviewers: ["acme/ghosts"] }),
-      },
-    );
+    const response = await request("/api/v3/repos/acme/widgets/pulls/1/requested_reviewers", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ team_reviewers: ["acme/ghosts"] }),
+    });
     expect(response.status).toBe(422);
   });
 });
@@ -2768,9 +2703,7 @@ describe("issue board filters", () => {
       body: JSON.stringify({ title: "Nobody's" }),
     });
 
-    const mine = await json(
-      await request(`${base}/issues?creator=octocat&assignee=octocat`),
-    );
+    const mine = await json(await request(`${base}/issues?creator=octocat&assignee=octocat`));
     expect(mine.map((issue: { title: string }) => issue.title)).toEqual(["Mine"]);
 
     const unassigned = await json(await request(`${base}/issues?assignee=none`));
@@ -2802,9 +2735,7 @@ describe("issue board filters", () => {
       body: JSON.stringify({ body: "One" }),
     });
 
-    const sorted = await json(
-      await request(`${base}/issues?sort=comments&direction=desc`),
-    );
+    const sorted = await json(await request(`${base}/issues?sort=comments&direction=desc`));
     expect(sorted[0].title).toBe("Busy");
   });
 });
@@ -2940,14 +2871,11 @@ describe("GraphQL issues", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        query:
-          "mutation($input: CloseIssueInput!){closeIssue(input:$input){issue{id state}}}",
+        query: "mutation($input: CloseIssueInput!){closeIssue(input:$input){issue{id state}}}",
         variables: { input: { issueId } },
       }),
     });
-    const closedBody = await json<{ data: { closeIssue: { issue: { state: string } } } }>(
-      closed,
-    );
+    const closedBody = await json<{ data: { closeIssue: { issue: { state: string } } } }>(closed);
     expect(closedBody.data.closeIssue.issue.state).toBe("CLOSED");
   });
 
@@ -2958,13 +2886,12 @@ describe("GraphQL issues", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        query:
-          "mutation($input: CreateIssueInput!){createIssue(input:$input){issue{id number}}}",
+        query: "mutation($input: CreateIssueInput!){createIssue(input:$input){issue{id number}}}",
         variables: { input: { repositoryId: repoNodeId, title: "Lookup" } },
       }),
     });
-    const issueId = (await json<{ data: { createIssue: { issue: { id: string } } } }>(created))
-      .data.createIssue.issue.id;
+    const issueId = (await json<{ data: { createIssue: { issue: { id: string } } } }>(created)).data
+      .createIssue.issue.id;
 
     const view = await request("/graphql", {
       method: "POST",
@@ -3343,9 +3270,7 @@ describe("gh gaps: delete, lock, refs, topics, commit search", () => {
       body: JSON.stringify({ locked: true }),
     });
     expect(locked.status).toBe(204);
-    const after = await json(
-      await request(`/api/v3/repos/acme/widgets/issues/${issue.number}`),
-    );
+    const after = await json(await request(`/api/v3/repos/acme/widgets/issues/${issue.number}`));
     expect(after.locked).toBe(true);
 
     const unlocked = await request(`/api/v3/repos/acme/widgets/issues/${issue.number}/lock`, {
@@ -3495,14 +3420,11 @@ describe("checks and statuses (D38)", () => {
     );
     expect(listed.total_count).toBe(1);
 
-    const updated = await request(
-      `/api/v3/repos/acme/widgets/check-runs/${run.id}`,
-      {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ status: "completed", conclusion: "failure" }),
-      },
-    );
+    const updated = await request(`/api/v3/repos/acme/widgets/check-runs/${run.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status: "completed", conclusion: "failure" }),
+    });
     expect(updated.status).toBe(200);
     expect((await json(updated)).conclusion).toBe("failure");
 
@@ -3630,7 +3552,11 @@ describe("checks and statuses (D38)", () => {
 });
 
 describe("group-wide issue board", () => {
-  async function signIn(app: Awaited<ReturnType<typeof fixture>>["app"], login: string, groups: string) {
+  async function signIn(
+    app: Awaited<ReturnType<typeof fixture>>["app"],
+    login: string,
+    groups: string,
+  ) {
     const response = await app.request("/login", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -3710,13 +3636,19 @@ describe("group-wide issue board", () => {
       } as never,
       0,
     );
-    const withoutPulls = await (await app.request("/groups/acme/issues", { headers: { cookie } })).text();
+    const withoutPulls = await (
+      await app.request("/groups/acme/issues", { headers: { cookie } })
+    ).text();
     expect(withoutPulls).not.toContain("A pull request");
   });
 });
 
 describe("profile and account depth", () => {
-  async function signIn(app: Awaited<ReturnType<typeof fixture>>["app"], login: string, groups = "") {
+  async function signIn(
+    app: Awaited<ReturnType<typeof fixture>>["app"],
+    login: string,
+    groups = "",
+  ) {
     const response = await app.request("/login", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },

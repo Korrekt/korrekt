@@ -163,7 +163,10 @@ export function createSessionService(input: {
 
       const policy = await resolveLifetime();
       const signedInAt = claims.signedInAt ?? now;
-      const window = Math.min(maxAgeSeconds ?? policy.idleSeconds, signedInAt + policy.absoluteSeconds - now);
+      const window = Math.min(
+        maxAgeSeconds ?? policy.idleSeconds,
+        signedInAt + policy.absoluteSeconds - now,
+      );
       if (window <= 0) return undefined;
 
       const payload: SessionClaims = {
@@ -273,9 +276,7 @@ export function createSessionService(input: {
     },
 
     clearCookie() {
-      return `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${
-        secure ? "; Secure" : ""
-      }`;
+      return `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`;
     },
   };
 }

@@ -90,7 +90,10 @@ function job(overrides: Partial<WebhookJob> = {}): WebhookJob {
   };
 }
 
-function failure(status: number, extra: Partial<WebhookDeliveryRecord> = {}): WebhookDeliveryRecord {
+function failure(
+  status: number,
+  extra: Partial<WebhookDeliveryRecord> = {},
+): WebhookDeliveryRecord {
   return {
     id: `attempt-${status}`,
     webhookId: "1",
@@ -247,10 +250,7 @@ describe("the webhook queue (0025)", () => {
 
     await build("replica-a").enqueue(job());
 
-    const [a, b] = await Promise.all([
-      build("replica-a").drain(1),
-      build("replica-b").drain(1),
-    ]);
+    const [a, b] = await Promise.all([build("replica-a").drain(1), build("replica-b").drain(1)]);
 
     expect(sent).toHaveLength(1);
     expect(a.delivered + b.delivered).toBe(1);
@@ -371,7 +371,11 @@ describe("webhook delivery through the queue", () => {
 
     const metadata = (await sql.repositories.get(REPO))!;
     await sql.repositories.put(
-      { ...metadata, description: "changed while the delivery was retrying", version: metadata.version + 1 },
+      {
+        ...metadata,
+        description: "changed while the delivery was retrying",
+        version: metadata.version + 1,
+      },
       metadata.version,
     );
 

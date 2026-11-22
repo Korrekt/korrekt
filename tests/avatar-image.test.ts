@@ -23,9 +23,9 @@ describe("avatar images", () => {
   });
 
   test("refuses bytes that are not an image", async () => {
-    await expect(normaliseAvatar(new TextEncoder().encode("<html>nope</html>"))).rejects.toBeInstanceOf(
-      AvatarImageError,
-    );
+    await expect(
+      normaliseAvatar(new TextEncoder().encode("<html>nope</html>")),
+    ).rejects.toBeInstanceOf(AvatarImageError);
   });
 
   test("refuses an empty file", async () => {

@@ -60,6 +60,7 @@ docker compose up -d  # the whole development stack, and the only command for it
 bun install
 bun test              # must pass before every commit
 bun check             # must be clean before every commit (`tsc --noEmit`, built in)
+bun fmt               # the formatter; must leave no diff (`bun fmt --check`)
 ```
 
 `docker compose up -d` brings up every service — Enroute, rqlite, the app, Caddy,
@@ -82,6 +83,10 @@ Dependencies are deliberately minimal — Hono and `graphql` are the runtime
 dependencies. Before adding one, check whether Bun already ships the API:
 `Bun.CryptoHasher`, `crypto.subtle`, `Bun.file`, `Bun.serve`,
 `Uint8Array.fromBase64`, `bun:sqlite`, `bun check`, `bun fmt`.
+
+Formatting is `bun fmt` and nothing else. `bunfig.toml` sets `printWidth = 100`, the
+only deviation from the tool's defaults; do not hand-wrap against it, and do not add a
+second formatter.
 
 Protobuf is decoded by hand in `src/enroute/hooks/wire.ts` — no protobuf package,
 no codegen. When the contract changes, update the field numbers in
@@ -136,7 +141,8 @@ The hook path is security-critical. Tests are not optional there.
 - Name the governing decision (`0007`, `0012`) when code implements one.
 - Failures should be legible: 500 for "I cannot check", 401 for "you are not who
   you say you are", 403 for "known and not allowed".
-- Run `bun test` and `bun check` before committing.
+- Run `bun test`, `bun check` and `bun fmt` before committing; the formatter must leave
+  no diff, which is why its settings live in `bunfig.toml` rather than in habit.
 
 ## Commits
 

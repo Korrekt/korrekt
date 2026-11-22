@@ -50,9 +50,8 @@ export function AdminIdentityPage(props: {
 
       <SettingsCard title="Providers">
         <p class="muted">
-          A disabled provider keeps its configuration and stops offering sign-in. Removing
-          one does not unlink the accounts it created: they keep working with an emailed
-          code or a passkey.
+          A disabled provider keeps its configuration and stops offering sign-in. Removing one does
+          not unlink the accounts it created: they keep working with an emailed code or a passkey.
         </p>
         {props.providers.length === 0 ? (
           <p class="muted">No providers configured. Sign-in is by emailed code or passkey.</p>
@@ -88,69 +87,67 @@ export function AdminIdentityPage(props: {
             ))}
           </ul>
         )}
-
       </SettingsCard>
 
       <SettingsCard title="Add a provider">
-          <form method="post" action="/admin/identity/providers" class="form">
-            <div class="field-row">
-              <label class="field">
-                <span class="field__label">Name</span>
-                <input class="input" name="name" required placeholder="Example SSO" />
-              </label>
-              <label class="field">
-                <span class="field__label">Issuer</span>
-                <input class="input" name="issuer" required placeholder="https://idp.example.com" />
-              </label>
-            </div>
-            <div class="field-row">
-              <label class="field">
-                <span class="field__label">Client ID</span>
-                <input class="input" name="clientId" required />
-              </label>
-              <label class="field">
-                <span class="field__label">Client secret</span>
-                <input class="input" name="clientSecret" type="password" autocomplete="off" />
-              </label>
-            </div>
-            <div class="field-row">
-              <label class="field">
-                <span class="field__label">Groups claim</span>
-                <input class="input" name="groupsClaim" placeholder="groups" />
-              </label>
-              <label class="field">
-                <span class="field__label">Unmapped groups</span>
-                <select class="select" name="unmappedGroups">
-                  <option value="drop">Drop</option>
-                  <option value="keep">Keep</option>
-                </select>
-              </label>
-            </div>
-            <label class="check-row">
-              <input type="checkbox" name="enabled" value="1" checked />
-              <span>Enabled</span>
+        <form method="post" action="/admin/identity/providers" class="form">
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">Name</span>
+              <input class="input" name="name" required placeholder="Example SSO" />
             </label>
-            <label class="check-row">
-              <input type="checkbox" name="autoProvision" value="1" checked />
-              <span>Create an account the first time someone signs in</span>
+            <label class="field">
+              <span class="field__label">Issuer</span>
+              <input class="input" name="issuer" required placeholder="https://idp.example.com" />
             </label>
-            <div class="form__actions">
-              <button class="btn btn--primary" type="submit">
-                Add provider
-              </button>
-            </div>
-            <p class="field__hint">
-              The redirect URI to register with the provider is
-              <code>/auth/oidc/&lt;provider-id&gt;/callback</code> on this instance's public
-              address.
-            </p>
-          </form>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">Client ID</span>
+              <input class="input" name="clientId" required />
+            </label>
+            <label class="field">
+              <span class="field__label">Client secret</span>
+              <input class="input" name="clientSecret" type="password" autocomplete="off" />
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">Groups claim</span>
+              <input class="input" name="groupsClaim" placeholder="groups" />
+            </label>
+            <label class="field">
+              <span class="field__label">Unmapped groups</span>
+              <select class="select" name="unmappedGroups">
+                <option value="drop">Drop</option>
+                <option value="keep">Keep</option>
+              </select>
+            </label>
+          </div>
+          <label class="check-row">
+            <input type="checkbox" name="enabled" value="1" checked />
+            <span>Enabled</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" name="autoProvision" value="1" checked />
+            <span>Create an account the first time someone signs in</span>
+          </label>
+          <div class="form__actions">
+            <button class="btn btn--primary" type="submit">
+              Add provider
+            </button>
+          </div>
+          <p class="field__hint">
+            The redirect URI to register with the provider is
+            <code>/auth/oidc/&lt;provider-id&gt;/callback</code> on this instance's public address.
+          </p>
+        </form>
       </SettingsCard>
 
       <SettingsCard title="Account recovery">
         <p class="muted">
-          When someone has lost their authenticator and their mailbox, mint a one-time code
-          and hand it over through a channel you both trust. It is shown once.
+          When someone has lost their authenticator and their mailbox, mint a one-time code and hand
+          it over through a channel you both trust. It is shown once.
         </p>
         {props.minted ? (
           <div class="notice">

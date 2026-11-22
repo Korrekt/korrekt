@@ -7,9 +7,7 @@ import { Hono } from "hono";
 import { registerApprovalRuleRoutes, type ApprovalRuleDeps } from "../src/api/v3/approval-rules";
 import type { ApiDeps, ApiEnv } from "../src/api/v3/helpers";
 import type { EnrouteClient } from "../src/enroute/api/client";
-import {
-  approvalRefusal,
-} from "../src/policy/merge";
+import { approvalRefusal } from "../src/policy/merge";
 import {
   createApprovalRuleStore,
   dismissOnPush,
@@ -27,12 +25,7 @@ import {
 import { loadMigrations, migrate } from "../src/store/migrate";
 import { sqliteDriver } from "../src/store/sql";
 import { createJsonlStore } from "../src/store/store";
-import type {
-  PullRecord,
-  Store,
-  TeamRecord,
-  UserRecord,
-} from "../src/store/types";
+import type { PullRecord, Store, TeamRecord, UserRecord } from "../src/store/types";
 
 const NOW = 1_700_000_000;
 const BASE = "a".repeat(40);
@@ -206,10 +199,14 @@ describe("the four rules from the decision", () => {
       }),
     ];
 
-    const result = evaluate(rules, ["tofu/backend/main.go"], [
-      satisfaction({ approver: "bob", capacity: "rule:backend", ruleId: "backend" }),
-      satisfaction({ approver: "lena", capacity: "rule:lead", ruleId: "lead" }),
-    ]);
+    const result = evaluate(
+      rules,
+      ["tofu/backend/main.go"],
+      [
+        satisfaction({ approver: "bob", capacity: "rule:backend", ruleId: "backend" }),
+        satisfaction({ approver: "lena", capacity: "rule:lead", ruleId: "lead" }),
+      ],
+    );
 
     expect(result.satisfied).toBe(true);
     expect(keys(result).sort()).toEqual(["rule:backend", "rule:infosec", "rule:lead"]);
@@ -339,9 +336,11 @@ describe("fallback, the floor and stale approvals", () => {
       }),
     ];
 
-    const docs = evaluate(rules, ["docs/readme.md"], [
-      satisfaction({ approver: "mira", capacity: "rule:fallback", ruleId: "fallback" }),
-    ]);
+    const docs = evaluate(
+      rules,
+      ["docs/readme.md"],
+      [satisfaction({ approver: "mira", capacity: "rule:fallback", ruleId: "fallback" })],
+    );
     expect(keys(docs)).toEqual(["rule:fallback"]);
     expect(docs.satisfied).toBe(true);
 
@@ -359,10 +358,14 @@ describe("fallback, the floor and stale approvals", () => {
         approvers: [{ kind: "team", subject: "acme/backend" }],
       }),
     ];
-    const result = evaluate(rules, ["tofu/backend/main.go"], [
-      satisfaction({ approver: "bob", capacity: "rule:backend", ruleId: "backend" }),
-      satisfaction({ approver: "dana", capacity: "floor" }),
-    ]);
+    const result = evaluate(
+      rules,
+      ["tofu/backend/main.go"],
+      [
+        satisfaction({ approver: "bob", capacity: "rule:backend", ruleId: "backend" }),
+        satisfaction({ approver: "dana", capacity: "floor" }),
+      ],
+    );
     expect(result.satisfied).toBe(true);
     expect(result.requirements.find((item) => item.key === "floor")).toMatchObject({
       need: 2,
@@ -421,10 +424,7 @@ describe("validation refuses what cannot work", () => {
   });
 
   test("a pattern that can never match", async () => {
-    const refusals = await validateApprovalRule(
-      { ...base, pattern: "../secrets/**" },
-      context,
-    );
+    const refusals = await validateApprovalRule({ ...base, pattern: "../secrets/**" }, context);
     expect(refusals.join(" ")).toContain("cannot match any path");
   });
 
@@ -705,7 +705,12 @@ describe("the SQL store", () => {
       expect(await store.listSatisfactions("acme/widgets", 7)).toEqual([]);
 
       await store.putSatisfaction(
-        satisfaction({ approver: "carl", capacity: "rule:frontend", ruleId: "frontend", headSha: BASE }),
+        satisfaction({
+          approver: "carl",
+          capacity: "rule:frontend",
+          ruleId: "frontend",
+          headSha: BASE,
+        }),
       );
       expect(await store.carrySatisfactions("acme/widgets", 7, HEAD)).toBe(1);
       expect((await store.listSatisfactions("acme/widgets", 7))[0]?.headSha).toBe(HEAD);
@@ -870,9 +875,7 @@ describe("the REST surface", () => {
 
       const read = await api.request("/repos/acme/widgets/approval-rules");
       expect(read.status).toBe(200);
-      expect(((await read.json()) as any).rules[0].capacity).toBe(
-        body.rules[0].capacity,
-      );
+      expect(((await read.json()) as any).rules[0].capacity).toBe(body.rules[0].capacity);
 
       const removed = await api.request("/repos/acme/widgets/approval-rules", {
         method: "DELETE",
@@ -906,9 +909,7 @@ describe("the REST surface", () => {
         })
       ).json()) as any;
 
-      const requirement = await api.request(
-        "/repos/acme/widgets/pulls/1/requirements",
-      );
+      const requirement = await api.request("/repos/acme/widgets/pulls/1/requirements");
       expect(requirement.status).toBe(200);
       const before = (await requirement.json()) as any;
       expect(before.configured).toBe(true);
@@ -930,9 +931,9 @@ describe("the REST surface", () => {
         satisfiedAt: NOW,
       });
 
-      const after = (await (await api.request(
-        "/repos/acme/widgets/pulls/1/requirements",
-      )).json()) as any;
+      const after = (await (
+        await api.request("/repos/acme/widgets/pulls/1/requirements")
+      ).json()) as any;
       expect(after.satisfied).toBe(true);
       expect(after.requirements.find((item: any) => item.key === "floor")).toMatchObject({
         have: 1,

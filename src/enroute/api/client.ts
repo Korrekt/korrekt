@@ -2,7 +2,12 @@ import { createGrpcChannel, type GrpcCallOptions } from "../grpc/client";
 import { EnrouteError } from "../grpc/status";
 import { expectWire, Reader, Writer } from "../hooks/wire";
 import { decodeObjectId, encodeRepoKey } from "./common";
-import { decodeCreateCommitResponse, encodeCreateCommitRequest, type CreateCommitInput, type CreateCommitResult } from "./commits";
+import {
+  decodeCreateCommitResponse,
+  encodeCreateCommitRequest,
+  type CreateCommitInput,
+  type CreateCommitResult,
+} from "./commits";
 import {
   decodeGetObjectResponse,
   decodeListCommitsResponse,
@@ -50,10 +55,7 @@ export interface GetObjectResult {
 
 /** `RefFetchOutcome.Status` in `sync.proto`. */
 export type RefFetchStatus =
-  | "STATUS_UNSPECIFIED"
-  | "STATUS_UPDATED"
-  | "STATUS_DELETED"
-  | "STATUS_REJECTED";
+  "STATUS_UNSPECIFIED" | "STATUS_UPDATED" | "STATUS_DELETED" | "STATUS_REJECTED";
 
 const FETCH_STATUSES: Record<number, RefFetchStatus> = {
   0: "STATUS_UNSPECIFIED",
@@ -132,10 +134,7 @@ export interface RefPushOutcome {
   message?: string;
 }
 
-function encodeRemote(
-  upstream: string,
-  credentials: PushToRemoteInput["credentials"],
-): Writer {
+function encodeRemote(upstream: string, credentials: PushToRemoteInput["credentials"]): Writer {
   const remote = new Writer().string(1, upstream);
   if (credentials) {
     if ("token" in credentials) {
@@ -143,9 +142,7 @@ function encodeRemote(
     } else {
       remote.message(
         2,
-        new Writer()
-          .string(1, credentials.username)
-          .string(2, credentials.password),
+        new Writer().string(1, credentials.username).string(2, credentials.password),
       );
     }
   }
@@ -335,11 +332,7 @@ export interface EnrouteClient {
   deleteRepository(key: string): Promise<void>;
 
   listRefs(key: string, prefixes?: string[]): Promise<ListRefsResult>;
-  updateRefs(
-    key: string,
-    updates: RefUpdate[],
-    atomic?: boolean,
-  ): Promise<RefUpdateOutcome[]>;
+  updateRefs(key: string, updates: RefUpdate[], atomic?: boolean): Promise<RefUpdateOutcome[]>;
   isAncestor(key: string, ancestor: string, descendant: string): Promise<boolean>;
 
   getObject(

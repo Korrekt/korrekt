@@ -54,9 +54,7 @@ export function runnerScopeOf(
 }
 
 /** The job a capability is bound to, or `undefined` for a person or an ordinary runner. */
-export function capabilityOf(
-  scope: RunnerScope,
-): JobCapabilityClaim | undefined {
+export function capabilityOf(scope: RunnerScope): JobCapabilityClaim | undefined {
   return scope.kind === "runner" ? scope.capability : undefined;
 }
 
@@ -94,10 +92,7 @@ export function mintRunnerToken(input: MintRunnerInput): MintedRunnerToken {
 
   const jti = input.jti ?? crypto.randomUUID();
   const requested = input.lifetimeSeconds ?? RUNNER_TOKEN_LIFETIME_SECONDS;
-  const lifetime = Math.min(
-    RUNNER_TOKEN_MAX_LIFETIME_SECONDS,
-    Math.max(60, Math.floor(requested)),
-  );
+  const lifetime = Math.min(RUNNER_TOKEN_MAX_LIFETIME_SECONDS, Math.max(60, Math.floor(requested)));
 
   const claims = {
     // The subject names the repository, so an audit line says what the credential was for.

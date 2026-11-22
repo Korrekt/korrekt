@@ -134,16 +134,20 @@ describe("jwt verification", () => {
     const base = { issuer, audience: CLIENT_ID, jwks: { keys: [publicJwk] }, now: NOW };
     expect((await verifyJwt(tampered, base)).ok).toBe(false);
     expect(
-      (await verifyJwt(
-        await sign({ iss: issuer, aud: "other", sub: "u", exp: NOW + 60, nonce: "n" }),
-        base,
-      )).ok,
+      (
+        await verifyJwt(
+          await sign({ iss: issuer, aud: "other", sub: "u", exp: NOW + 60, nonce: "n" }),
+          base,
+        )
+      ).ok,
     ).toBe(false);
     expect(
-      (await verifyJwt(
-        await sign({ iss: issuer, aud: CLIENT_ID, sub: "u", exp: NOW - 1, nonce: "n" }),
-        base,
-      )).ok,
+      (
+        await verifyJwt(
+          await sign({ iss: issuer, aud: CLIENT_ID, sub: "u", exp: NOW - 1, nonce: "n" }),
+          base,
+        )
+      ).ok,
     ).toBe(false);
     expect((await verifyJwt(valid, { ...base, nonce: "different" })).ok).toBe(false);
   });

@@ -111,9 +111,7 @@ function fixture() {
     },
     async diffCommit() {
       return {
-        changes: [
-          { path: "a.ts", oldObjectId: B1, newObjectId: B2 },
-        ],
+        changes: [{ path: "a.ts", oldObjectId: B1, newObjectId: B2 }],
         truncated: false,
       };
     },
@@ -155,9 +153,7 @@ function request(path: string, headers: Record<string, string> = {}): Request {
 describe("blame", () => {
   test("attributes unchanged lines to the older commit", async () => {
     const api = fixture();
-    const response = await api.request(
-      request("/repos/acme/widgets/blame/main/a.ts"),
-    );
+    const response = await api.request(request("/repos/acme/widgets/blame/main/a.ts"));
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
       lines: Array<{ line_number: number; content: string; commit_sha: string }>;
@@ -174,9 +170,7 @@ describe("blame", () => {
 describe("commit diffs", () => {
   test("serves a unified diff for a commit suffix", async () => {
     const api = fixture();
-    const response = await api.request(
-      request(`/repos/acme/widgets/commits/${C2}.diff`),
-    );
+    const response = await api.request(request(`/repos/acme/widgets/commits/${C2}.diff`));
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/plain");
     const body = await response.text();
@@ -199,9 +193,7 @@ describe("commit diffs", () => {
 
   test("serves a mailbox patch with a subject", async () => {
     const api = fixture();
-    const response = await api.request(
-      request(`/repos/acme/widgets/commits/${C2}.patch`),
-    );
+    const response = await api.request(request(`/repos/acme/widgets/commits/${C2}.patch`));
     const body = await response.text();
     expect(body).toContain("From: Second <second@example.com>");
     expect(body).toContain("Subject: [PATCH] Second");

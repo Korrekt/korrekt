@@ -29,8 +29,7 @@ const HELP =
   "Use it as the password, and any username:\n" +
   "  git clone https://token@github.localhost/owner/repo.git\n";
 
-const HELP_MISCONFIGURED =
-  "korrekt has no token secret configured; nobody can authenticate.\n";
+const HELP_MISCONFIGURED = "korrekt has no token secret configured; nobody can authenticate.\n";
 
 export interface AuthorizeDeps {
   /** HMAC secret for access tokens. Without it, every request is refused. */
@@ -63,7 +62,10 @@ export interface AuthorizeDeps {
    * claims alone, which is what a hook-only test wants and what a Korrekt-managed group
    * must not rely on: its roster lives in the store.
    */
-  accessFor?: (claims: { login: string; groups: string[] }) =>
+  accessFor?: (claims: {
+    login: string;
+    groups: string[];
+  }) =>
     | { writes: Set<string>; reads: Set<string>; admin: boolean }
     | undefined
     | Promise<{ writes: Set<string>; reads: Set<string>; admin: boolean } | undefined>;

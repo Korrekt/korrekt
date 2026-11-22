@@ -106,9 +106,7 @@ export function parseCiPushPolicy(value: unknown): CiPushPolicy | undefined {
 }
 
 function matches(pattern: string, refname: string): boolean {
-  return pattern.endsWith("*")
-    ? refname.startsWith(pattern.slice(0, -1))
-    : pattern === refname;
+  return pattern.endsWith("*") ? refname.startsWith(pattern.slice(0, -1)) : pattern === refname;
 }
 
 /**
@@ -124,9 +122,7 @@ export function isProtectedRef(
   defaultBranch?: string,
 ): boolean {
   if (defaultBranch !== undefined) {
-    const asRef = defaultBranch.startsWith("refs/")
-      ? defaultBranch
-      : `refs/heads/${defaultBranch}`;
+    const asRef = defaultBranch.startsWith("refs/") ? defaultBranch : `refs/heads/${defaultBranch}`;
     if (refname === asRef) return true;
   }
   return rules.some((rule) => matches(rule.pattern, refname));
@@ -229,7 +225,12 @@ export class CiPushPolicyStore {
     const policy = parseCiPushPolicy(parsed);
     if (!policy) return undefined;
 
-    return { repo: row.repo, version: Number(row.version), policy, updatedAt: Number(row.updated_at) };
+    return {
+      repo: row.repo,
+      version: Number(row.version),
+      policy,
+      updatedAt: Number(row.updated_at),
+    };
   }
 
   async get(repo: string): Promise<CiPushPolicy | undefined> {

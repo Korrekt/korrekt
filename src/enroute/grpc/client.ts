@@ -188,16 +188,14 @@ export function createGrpcChannel(address: string): GrpcChannel {
       request.on("end", () => {
         try {
           const status =
-            headerValue(trailers, "grpc-status") ??
-            headerValue(responseHeaders, "grpc-status");
+            headerValue(trailers, "grpc-status") ?? headerValue(responseHeaders, "grpc-status");
 
           if (status === undefined) {
             throw new EnrouteError(13, "response carried no grpc-status");
           }
           if (status !== "0") {
             const message =
-              headerValue(trailers, "grpc-message") ??
-              headerValue(responseHeaders, "grpc-message");
+              headerValue(trailers, "grpc-message") ?? headerValue(responseHeaders, "grpc-message");
             throw new EnrouteError(Number(status), decodeGrpcMessage(message));
           }
           if (pending.length !== 0) {

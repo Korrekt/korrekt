@@ -18,7 +18,13 @@ import type {
   Versioned,
 } from "../../store/types";
 import type { SqlStatement } from "../../store/sql";
-import { buildAuditRecord, clientIp, clientUserAgent, recordAudit, type AuditInput } from "../../lib/audit";
+import {
+  buildAuditRecord,
+  clientIp,
+  clientUserAgent,
+  recordAudit,
+  type AuditInput,
+} from "../../lib/audit";
 import { auditStatement } from "../../store/sql-store";
 import { log } from "../../lib/logger";
 import type { EnrouteRepository } from "../../enroute/api/repository";
@@ -223,9 +229,7 @@ export async function auditRequest(
     ...(input.scope ? { scope: input.scope } : {}),
     ...(input.target ? { target: input.target } : {}),
     ...(clientIp({ get: header }) ? { ip: clientIp({ get: header }) } : {}),
-    ...(clientUserAgent({ get: header })
-      ? { userAgent: clientUserAgent({ get: header }) }
-      : {}),
+    ...(clientUserAgent({ get: header }) ? { userAgent: clientUserAgent({ get: header }) } : {}),
     ...(input.detail ? { detail: input.detail } : {}),
   });
 }
@@ -563,8 +567,12 @@ export async function viewerJson(
     twitter_username: null,
     public_repos: 0,
     public_gists: 0,
-    followers: (await deps.store.follows?.list())?.filter((edge) => edge.followee === claims.login).length ?? 0,
-    following: (await deps.store.follows?.list())?.filter((edge) => edge.follower === claims.login).length ?? 0,
+    followers:
+      (await deps.store.follows?.list())?.filter((edge) => edge.followee === claims.login).length ??
+      0,
+    following:
+      (await deps.store.follows?.list())?.filter((edge) => edge.follower === claims.login).length ??
+      0,
     created_at: iso(claims.iat ?? deps.now()),
     updated_at: iso(claims.iat ?? deps.now()),
     private_gists: 0,
@@ -705,11 +713,7 @@ export async function repositoryJson(
   };
 }
 
-export function sendJson(
-  c: ApiContext,
-  value: unknown,
-  status = 200,
-): Response {
+export function sendJson(c: ApiContext, value: unknown, status = 200): Response {
   const body = JSON.stringify(value);
   const tag = `"${new Bun.CryptoHasher("sha256").update(body).digest("hex").slice(0, 32)}"`;
 
@@ -763,17 +767,8 @@ export function unauthorized(c: ApiContext): Response {
   return apiError(c, 401, "Requires authentication");
 }
 
-export function forbidden(
-  c: ApiContext,
-  message = "Forbidden",
-  permission?: string,
-): Response {
-  return apiError(
-    c,
-    403,
-    message,
-    permission === undefined ? {} : { permission },
-  );
+export function forbidden(c: ApiContext, message = "Forbidden", permission?: string): Response {
+  return apiError(c, 403, message, permission === undefined ? {} : { permission });
 }
 
 export function notFound(c: ApiContext, message = "Not Found"): Response {
@@ -836,8 +831,7 @@ export async function resolveRef(
 
   const found = refs.find(
     (candidate) =>
-      candidate.name === `refs/heads/${wanted}` ||
-      candidate.name === `refs/tags/${wanted}`,
+      candidate.name === `refs/heads/${wanted}` || candidate.name === `refs/tags/${wanted}`,
   );
   if (found) return { name: wanted, sha: found.objectId };
 
@@ -848,20 +842,12 @@ export async function resolveRef(
   return undefined;
 }
 
-export async function readCommit(
-  deps: ApiDeps,
-  key: string,
-  sha: string,
-) {
+export async function readCommit(deps: ApiDeps, key: string, sha: string) {
   const result = await deps.enroute.listCommits(key, sha, { limit: 1 });
   return result.commits[0];
 }
 
-export async function readTree(
-  deps: ApiDeps,
-  key: string,
-  sha: string,
-) {
+export async function readTree(deps: ApiDeps, key: string, sha: string) {
   return deps.enroute.listTree(key, sha);
 }
 
@@ -876,11 +862,11 @@ export function commitMessage(commit: { summary: string; body: string }): string
   return commit.body ? `${commit.summary}\n\n${commit.body}` : commit.summary;
 }
 
-export function identityJson(identity: {
+export function identityJson(identity: { name: string; email: string; timestamp?: number }): {
   name: string;
   email: string;
-  timestamp?: number;
-}): { name: string; email: string; date: string } {
+  date: string;
+} {
   return {
     name: identity.name,
     email: identity.email,

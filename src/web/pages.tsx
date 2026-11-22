@@ -47,24 +47,21 @@ export function SiteFooter(props: { docsUrl?: string; contactUrl?: string }) {
 export function TermsPage() {
   return (
     <>
-      <PageHeader
-        title="Terms"
-        description="What running this instance means, in plain words."
-      />
+      <PageHeader title="Terms" description="What running this instance means, in plain words." />
       <div class="markdown-body prose-page">
         <p>
-          Korrekt is free software, provided as it is. There is no warranty, and no promise
-          that a repository, an issue or a build survives anything. Keep your own backups:
-          the operations runbook describes how.
+          Korrekt is free software, provided as it is. There is no warranty, and no promise that a
+          repository, an issue or a build survives anything. Keep your own backups: the operations
+          runbook describes how.
         </p>
         <p>
-          The person who runs this instance decides who may read what, and may remove
-          content or accounts. That operator's terms apply to this instance; this page only
-          describes the software.
+          The person who runs this instance decides who may read what, and may remove content or
+          accounts. That operator's terms apply to this instance; this page only describes the
+          software.
         </p>
         <p>
-          Content you create stays yours. The software claims no licence over it, and the
-          data stays on the operator's own storage.
+          Content you create stays yours. The software claims no licence over it, and the data stays
+          on the operator's own storage.
         </p>
       </div>
     </>
@@ -82,8 +79,8 @@ export function SecurityPage(props: { contactUrl: string }) {
       <div class="markdown-body prose-page">
         <p>
           Report a vulnerability privately rather than in a public issue —{" "}
-          <a href={props.contactUrl}>this is where reports go</a>. Include the version, the
-          request that reproduces it, and what you expected instead.
+          <a href={props.contactUrl}>this is where reports go</a>. Include the version, the request
+          that reproduces it, and what you expected instead.
         </p>
         <p>In scope, because these are the paths that decide who may do what:</p>
         <ul>
@@ -93,8 +90,8 @@ export function SecurityPage(props: { contactUrl: string }) {
           <li>Rendered user content: markdown, avatars, and uploaded files.</li>
         </ul>
         <p>
-          Out of scope: a Git implementation of our own (there is none — Enroute serves
-          Git), and anything that requires an already-compromised host.
+          Out of scope: a Git implementation of our own (there is none — Enroute serves Git), and
+          anything that requires an already-compromised host.
         </p>
       </div>
     </>
@@ -105,17 +102,10 @@ export function SecurityPage(props: { contactUrl: string }) {
  * A public status page. It answers the two questions a visitor has — is the app up, can
  * it reach the Git storage — and nothing else: no versions, no counts, no internals.
  */
-export function StatusPage(props: {
-  ready: boolean;
-  gitReady: boolean;
-  detail: string | null;
-}) {
+export function StatusPage(props: { ready: boolean; gitReady: boolean; detail: string | null }) {
   const row = (label: string, ok: boolean, note?: string | null) => (
     <li class="list__row">
-      <span
-        class={`state ${ok ? "state--open" : "state--fail"} state__icon`}
-        aria-hidden="true"
-      >
+      <span class={`state ${ok ? "state--open" : "state--fail"} state__icon`} aria-hidden="true">
         <Icon name={ok ? "open" : "x"} size={20} />
       </span>
       <div class="list__main">
@@ -429,11 +419,7 @@ export function DiffLines(props: { lines: DiffLine[] }) {
     <div class="diff">
       {props.lines.map((line) => {
         const tone =
-          line.kind === "add"
-            ? " diffline--add"
-            : line.kind === "del"
-              ? " diffline--del"
-              : "";
+          line.kind === "add" ? " diffline--add" : line.kind === "del" ? " diffline--del" : "";
         // A hunk header names the range the rows after it cover, so it is drawn as a band
         // across the diff rather than as a row indented past two empty number columns.
         if (line.kind === "hunk") {
@@ -521,11 +507,7 @@ export function DiffView(props: { text?: string; empty?: string; emptyFile?: str
  * under it, and the page's actions on the right edge. Pages never set their own margins —
  * the head owns its rhythm, so two pages cannot drift apart.
  */
-export function PageHeader(props: {
-  title: string;
-  description?: string;
-  actions?: Child;
-}) {
+export function PageHeader(props: { title: string; description?: string; actions?: Child }) {
   return (
     <div class="page__head">
       <div>
@@ -811,8 +793,7 @@ export function ProfilePage(props: {
           <li>
             <Icon name="issue" size={18} />
             <span>
-              {props.stats.openIssues} open{" "}
-              {props.stats.openIssues === 1 ? "issue" : "issues"}
+              {props.stats.openIssues} open {props.stats.openIssues === 1 ? "issue" : "issues"}
             </span>
           </li>
           <li>
@@ -871,9 +852,7 @@ export function ProfilePage(props: {
                     <div class="list__title">
                       <a href={`/${repo.full_name}`}>{repo.full_name}</a>
                     </div>
-                    {repo.description ? (
-                      <div class="list__meta">{repo.description}</div>
-                    ) : null}
+                    {repo.description ? <div class="list__meta">{repo.description}</div> : null}
                     {repo.topics && repo.topics.length > 0 ? (
                       <div class="list__meta">
                         {repo.topics.map((topic) => (
@@ -922,12 +901,7 @@ export function SettingsProfilePage(props: {
       <SettingsCard title="Avatar">
         <div class="cluster avatar-settings">
           <Avatar login={props.user.login} size={72} version={props.avatar?.version} />
-          <form
-            method="post"
-            action="/settings/avatar"
-            enctype="multipart/form-data"
-            class="stack"
-          >
+          <form method="post" action="/settings/avatar" enctype="multipart/form-data" class="stack">
             <label class="field">
               <span class="field__label">New avatar</span>
               <input
@@ -938,8 +912,8 @@ export function SettingsProfilePage(props: {
                 required
               />
               <span class="field__hint">
-                PNG, JPEG or WebP, up to 1 MiB. The type is read from the bytes, and SVG is
-                refused: an SVG served from this origin can run script.
+                PNG, JPEG or WebP, up to 1 MiB. The type is read from the bytes, and SVG is refused:
+                an SVG served from this origin can run script.
               </span>
             </label>
             <div class="form__actions">
@@ -955,12 +929,7 @@ export function SettingsProfilePage(props: {
         <form method="post" action="/settings/profile" class="form">
           <label class="field">
             <span class="field__label">Display name</span>
-            <input
-              class="input"
-              name="displayName"
-              value={props.user.name ?? ""}
-              maxlength={80}
-            />
+            <input class="input" name="displayName" value={props.user.name ?? ""} maxlength={80} />
           </label>
           <label class="field">
             <span class="field__label">Bio</span>
@@ -971,12 +940,7 @@ export function SettingsProfilePage(props: {
           </label>
           <label class="field">
             <span class="field__label">Pronouns</span>
-            <input
-              class="input"
-              name="pronouns"
-              value={props.user.pronouns ?? ""}
-              maxlength={40}
-            />
+            <input class="input" name="pronouns" value={props.user.pronouns ?? ""} maxlength={40} />
           </label>
           <label class="field">
             <span class="field__label">Location</span>
@@ -1071,8 +1035,8 @@ export function AppearancePage(props: {
             {option("light", "Light", "White field, black chrome.")}
             {option("dusk", "Dusk", "The dark field, with the same black chrome.")}
             <p class="field__hint">
-              The switch in the header flips between light and dusk on any page. Choose
-              System when you would rather Korrekt followed your operating system again.
+              The switch in the header flips between light and dusk on any page. Choose System when
+              you would rather Korrekt followed your operating system again.
             </p>
           </fieldset>
           <div class="form__actions">
@@ -1092,8 +1056,8 @@ export function AppearancePage(props: {
             {densityOption("dense", "Dense", "36px rows, for scanning")}
             {densityOption("comfortable", "Comfortable", "44px rows, for reading")}
             <p class="field__hint">
-              Dense fits more on the screen; comfortable is easier to read. The console view
-              keeps dense rows either way.
+              Dense fits more on the screen; comfortable is easier to read. The console view keeps
+              dense rows either way.
             </p>
           </fieldset>
           <input type="hidden" name="next" value="/settings/appearance" />
@@ -1157,8 +1121,8 @@ export function PickIssueRepoPage(props: {
       )}
       {props.archived > 0 ? (
         <p class="muted">
-          {props.archived} archived {props.archived === 1 ? "repository is" : "repositories are"} left
-          out: an archived repository is read-only.
+          {props.archived} archived {props.archived === 1 ? "repository is" : "repositories are"}{" "}
+          left out: an archived repository is read-only.
         </p>
       ) : null}
     </>
@@ -1188,8 +1152,8 @@ export function NewGroupPage(props: { canCreate: boolean; login: string | null }
                   aria-describedby="group-key-hint"
                 />
                 <span class="field__hint" id="group-key-hint">
-                  One path segment, and it becomes the owner in every clone URL: lowercase
-                  letters, digits, dots and dashes.
+                  One path segment, and it becomes the owner in every clone URL: lowercase letters,
+                  digits, dots and dashes.
                 </span>
               </label>
               <label class="field">
@@ -1362,8 +1326,7 @@ export function GroupPage(props: {
                   </div>
                   <div class="list__meta">
                     <span>
-                      {team.members.length}{" "}
-                      {team.members.length === 1 ? "member" : "members"}
+                      {team.members.length} {team.members.length === 1 ? "member" : "members"}
                     </span>
                     {team.description ? <span>{team.description}</span> : null}
                   </div>
@@ -1389,9 +1352,7 @@ export function GroupPage(props: {
                   <div class="list__title">
                     <a href={`/${repo.full_name}`}>{repo.full_name}</a>
                   </div>
-                  {repo.description ? (
-                    <div class="list__meta">{repo.description}</div>
-                  ) : null}
+                  {repo.description ? <div class="list__meta">{repo.description}</div> : null}
                   {repo.topics && repo.topics.length > 0 ? (
                     <div class="list__meta">
                       {repo.topics.map((topic) => (
@@ -1487,8 +1448,7 @@ export function GroupTeamsPage(props: {
                   </div>
                   <div class="list__meta">
                     <span>
-                      {team.members.length}{" "}
-                      {team.members.length === 1 ? "member" : "members"}
+                      {team.members.length} {team.members.length === 1 ? "member" : "members"}
                     </span>
                     {team.maintainers.length > 0 ? (
                       <span>maintainers: {team.maintainers.join(", ")}</span>
@@ -1559,9 +1519,7 @@ export function TeamPage(props: {
       {props.repositories.length === 0 ? (
         <Empty>
           <p>This team has no repositories yet.</p>
-          <p class="muted">
-            A grant adds access for every team member; it never takes any away.
-          </p>
+          <p class="muted">A grant adds access for every team member; it never takes any away.</p>
         </Empty>
       ) : (
         <section class="card">
@@ -1599,13 +1557,17 @@ export function TeamPage(props: {
             <p class="muted">Every repository this group owns is already granted.</p>
           ) : (
             <form method="post" action={`${base}/repositories`} class="inline-form">
-              <label class="visually-hidden" for="team-repo">Repository</label>
+              <label class="visually-hidden" for="team-repo">
+                Repository
+              </label>
               <select id="team-repo" name="repo" required>
                 {props.available.map((repo) => (
                   <option value={repo}>{repo}</option>
                 ))}
               </select>
-              <label class="visually-hidden" for="team-permission">Access</label>
+              <label class="visually-hidden" for="team-permission">
+                Access
+              </label>
               <select id="team-permission" name="permission">
                 <option value="read">read</option>
                 <option value="write">write</option>
@@ -1694,7 +1656,13 @@ export function GroupSettingsPage(props: {
         { key: "general", label: "General", href: `/groups/${props.group.login}/settings` },
         { key: "teams", label: "Teams", href: `/groups/${props.group.login}/teams` },
         ...(props.canAdmin
-          ? [{ key: "webhooks", label: "Webhooks", href: `/groups/${props.group.login}/settings#webhooks` }]
+          ? [
+              {
+                key: "webhooks",
+                label: "Webhooks",
+                href: `/groups/${props.group.login}/settings#webhooks`,
+              },
+            ]
           : []),
         ...(props.canAdmin
           ? [
@@ -1783,8 +1751,8 @@ export function GroupSettingsPage(props: {
             <label class="check-row">
               <input type="radio" name="membership_source" value="korrekt" checked={korrekt} />
               <span>
-                <b>Korrekt</b> — manage the roster here. Works with no identity provider, and
-                with one that sends no groups.
+                <b>Korrekt</b> — manage the roster here. Works with no identity provider, and with
+                one that sends no groups.
               </span>
             </label>
             <label class="check-row">
@@ -1835,8 +1803,7 @@ export function GroupSettingsPage(props: {
           )
         ) : (
           <p class="muted">
-            Changing this roster here would change nothing: switch the source to Korrekt
-            first.
+            Changing this roster here would change nothing: switch the source to Korrekt first.
           </p>
         )}
       </SettingsCard>
@@ -1871,9 +1838,9 @@ export function GroupSettingsPage(props: {
         <div class="stack" id="webhooks">
           <SettingsCard title="Webhooks">
             <p class="muted">
-              One hook here receives the events of every repository this group owns, instead
-              of one hook per repository. Deliveries are signed with the secret you give, and
-              the same delivery log is kept.
+              One hook here receives the events of every repository this group owns, instead of one
+              hook per repository. Deliveries are signed with the secret you give, and the same
+              delivery log is kept.
             </p>
 
             {(props.webhooks ?? []).length === 0 ? (
@@ -1954,11 +1921,7 @@ export function GroupSettingsPage(props: {
           </SettingsCard>
 
           <SettingsCard title="Add a webhook">
-            <form
-              method="post"
-              action={`/groups/${props.group.login}/settings/hooks`}
-              class="form"
-            >
+            <form method="post" action={`/groups/${props.group.login}/settings/hooks`} class="form">
               <label class="field">
                 <span class="field__label">Payload URL</span>
                 <input
@@ -1982,12 +1945,7 @@ export function GroupSettingsPage(props: {
                 <legend class="field__label">Events</legend>
                 {["push", "issues", "issue_comment", "pull_request", "release"].map((event) => (
                   <label class="check-row">
-                    <input
-                      type="checkbox"
-                      name="events"
-                      value={event}
-                      checked={event === "push"}
-                    />
+                    <input type="checkbox" name="events" value={event} checked={event === "push"} />
                     <span>{event}</span>
                   </label>
                 ))}
@@ -2009,9 +1967,8 @@ export function GroupSettingsPage(props: {
       {props.canAdmin ? (
         <SettingsCard title="Delete this group">
           <p class="muted">
-            Deleting a group removes its roster and its teams. It is refused while the group
-            still owns repositories: delete those first, or they become state nobody
-            administers.
+            Deleting a group removes its roster and its teams. It is refused while the group still
+            owns repositories: delete those first, or they become state nobody administers.
           </p>
           <form method="post" action={`/groups/${props.group.login}/delete`} class="form">
             <label class="check-row">
@@ -2144,17 +2101,15 @@ export function DevicePage(props: {
           </form>
         ) : (
           <p>
-            <a href={`/login?next=${encodeURIComponent(props.next ?? "/login/device")}`}>
-              Sign in
-            </a>{" "}
+            <a href={`/login?next=${encodeURIComponent(props.next ?? "/login/device")}`}>Sign in</a>{" "}
             to approve this device, or <a href="/">cancel</a>.
           </p>
         )}
 
         <p class="muted">
-          A device token carries your groups, so it can read and write everything you can.
-          Revoke it under <a href="/settings/tokens">Access tokens</a> by rotating the
-          signing secret, or ask an administrator to revoke its identifier.
+          A device token carries your groups, so it can read and write everything you can. Revoke it
+          under <a href="/settings/tokens">Access tokens</a> by rotating the signing secret, or ask
+          an administrator to revoke its identifier.
         </p>
       </div>
     </div>
@@ -2212,9 +2167,7 @@ export function HomePage(props: { repos: RepoSummary[]; viewer: string | null })
                       {repo.private ? "Private" : "Public"}
                     </span>
                   </div>
-                  {repo.description ? (
-                    <div class="list__meta">{repo.description}</div>
-                  ) : null}
+                  {repo.description ? <div class="list__meta">{repo.description}</div> : null}
                 </div>
                 <div class="list__end">
                   <RelativeTime value={repo.pushed_at ?? repo.updated_at} />
@@ -2287,12 +2240,19 @@ export function LoginPage(props: {
             <span class="brand-badge">ALPHA</span>
           </div>
           <div class="auth-hero">
-            <div class="huge-k" aria-hidden="true">K</div>
+            <div class="huge-k" aria-hidden="true">
+              K
+            </div>
             <h2 aria-label="Correct, we build.">
-              Correct,<br />we <em class="rotor" id="slogan-rotor">build</em>
+              Correct,
+              <br />
+              we{" "}
+              <em class="rotor" id="slogan-rotor">
+                build
+              </em>
             </h2>
             <p>
-              A self-hosted secure Git forge built on {" "}
+              A self-hosted secure Git forge built on{" "}
               <a href="https://enroute.sh" rel="noreferrer noopener">
                 Enroute
               </a>
@@ -2325,7 +2285,10 @@ export function LoginPage(props: {
                 <span class="method-icon">
                   <Icon name="globe" size={14} />
                 </span>
-                Continue with SSO <span class="arrow" aria-hidden="true">→</span>
+                Continue with SSO{" "}
+                <span class="arrow" aria-hidden="true">
+                  →
+                </span>
               </a>
             ) : null}
 
@@ -2337,7 +2300,10 @@ export function LoginPage(props: {
                   <span class="method-icon">
                     <Icon name="key" size={15} />
                   </span>
-                  Use a passkey <span class="arrow" aria-hidden="true">→</span>
+                  Use a passkey{" "}
+                  <span class="arrow" aria-hidden="true">
+                    →
+                  </span>
                 </button>
                 <p class="muted" id="passkey-signin-status" role="status"></p>
               </>
@@ -2491,11 +2457,7 @@ export function LoginPage(props: {
   );
 }
 
-export function TokensPage(props: {
-  viewer: string;
-  token?: string;
-  flash?: string;
-}) {
+export function TokensPage(props: { viewer: string; token?: string; flash?: string }) {
   return (
     <SettingsLayout
       title="Settings"
@@ -2507,8 +2469,8 @@ export function TokensPage(props: {
       {props.token ? (
         <SettingsCard title="Your new token">
           <p class="muted">
-            This is the only time it is shown. Copy it into the client now; revoking it
-            later records its identifier and nothing else.
+            This is the only time it is shown. Copy it into the client now; revoking it later
+            records its identifier and nothing else.
           </p>
           <pre class="token-box">
             <code>{props.token}</code>
@@ -2581,7 +2543,10 @@ export function RepoPage(props: {
   branches: Array<{ name: string }>;
   tags?: Array<{ name: string }>;
   entries?: Array<{ name: string; path: string; type: string }>;
-  head?: { sha: string; commit: { message: string; author: { name: string; date: string } } } | null;
+  head?: {
+    sha: string;
+    commit: { message: string; author: { name: string; date: string } };
+  } | null;
   latestRelease?: { name: string | null; tag_name: string; published_at: string | null } | null;
   contributors?: Array<{ login: string; contributions: number }>;
 }) {
@@ -2596,7 +2561,6 @@ export function RepoPage(props: {
 
   return (
     <>
-
       <div class="page__head">
         <div>
           <h1 class="crumbs crumbs--lg">
@@ -2615,7 +2579,10 @@ export function RepoPage(props: {
         <div class="cluster">
           {typeof props.repo.viewer_starred === "boolean" ? (
             <>
-              <form method="post" action={`${base}/${props.repo.viewer_watching ? "unwatch" : "watch"}`}>
+              <form
+                method="post"
+                action={`${base}/${props.repo.viewer_watching ? "unwatch" : "watch"}`}
+              >
                 <button
                   class="btn btn--count"
                   type="submit"
@@ -2625,7 +2592,10 @@ export function RepoPage(props: {
                   {props.repo.viewer_watching ? "Watching" : "Watch"}
                 </button>
               </form>
-              <form method="post" action={`${base}/${props.repo.viewer_starred ? "unstar" : "star"}`}>
+              <form
+                method="post"
+                action={`${base}/${props.repo.viewer_starred ? "unstar" : "star"}`}
+              >
                 <button
                   class="btn btn--count"
                   type="submit"
@@ -2735,9 +2705,7 @@ export function RepoPage(props: {
               </ul>
             ) : (
               <div class="card__body">
-                <Empty>
-                  This repository is empty. Push a branch and it will appear here.
-                </Empty>
+                <Empty>This repository is empty. Push a branch and it will appear here.</Empty>
               </div>
             )}
           </section>
@@ -2747,7 +2715,10 @@ export function RepoPage(props: {
               <div class="card__head">
                 <span class="card__title">{props.readmeName ?? "README.md"}</span>
                 <div class="cluster">
-                  <a class="btn btn--sm" href={`${base}/blob/${ref}/${props.readmeName ?? "README.md"}`}>
+                  <a
+                    class="btn btn--sm"
+                    href={`${base}/blob/${ref}/${props.readmeName ?? "README.md"}`}
+                  >
                     <Icon name="file" size={15} />
                     View
                   </a>
@@ -2921,10 +2892,7 @@ export function RefsPage(props: {
           </a>
         ) : null}
         {props.canWrite && !ref.isDefault ? (
-          <a
-            class="btn btn--sm"
-            href={`${base}/${area}/${refPath(ref.name)}/delete`}
-          >
+          <a class="btn btn--sm" href={`${base}/${area}/${refPath(ref.name)}/delete`}>
             Delete
           </a>
         ) : null}
@@ -2961,20 +2929,20 @@ export function RefsPage(props: {
         <>
           <h2 class="section-heading">Proposal branches</h2>
           <p class="muted">
-            Branches under <code>pr/</code> come from contributors outside the write team.
-            Each one belongs to one account and one pull request, and is an ordinary branch
-            otherwise: fetch and check it out like any other.
+            Branches under <code>pr/</code> come from contributors outside the write team. Each one
+            belongs to one account and one pull request, and is an ordinary branch otherwise: fetch
+            and check it out like any other.
           </p>
           {card(proposalRefs.map(row))}
         </>
       ) : null}
       {otherRefs.length === 0 ? (
-        proposalRefs.length > 0 ? null : <Empty>Nothing here yet.</Empty>
+        proposalRefs.length > 0 ? null : (
+          <Empty>Nothing here yet.</Empty>
+        )
       ) : proposalRefs.length > 0 ? (
         <>
-          <h2 class="section-heading">
-            {props.kind === "branch" ? "Other branches" : "Tags"}
-          </h2>
+          <h2 class="section-heading">{props.kind === "branch" ? "Other branches" : "Tags"}</h2>
           {card(otherRefs.map(row))}
         </>
       ) : (
@@ -3076,22 +3044,18 @@ export function DeleteRefPage(props: {
       {props.ref.isDefault ? (
         <StatusMessage tone="fail">
           <span role="alert">
-            This is the default branch. It cannot be deleted while it is the default: choose
-            another default branch first.
+            This is the default branch. It cannot be deleted while it is the default: choose another
+            default branch first.
           </span>
         </StatusMessage>
       ) : null}
       {props.ref.protected && !props.ref.isDefault ? (
         <p class="muted">
-          A protection rule covers this {noun}. If it blocks deletions, the API will refuse
-          and this page will say so — nothing is deleted quietly.
+          A protection rule covers this {noun}. If it blocks deletions, the API will refuse and this
+          page will say so — nothing is deleted quietly.
         </p>
       ) : null}
-      <form
-        method="post"
-        action={`${base}/${area}/${refPath(props.ref.name)}/delete`}
-        class="form"
-      >
+      <form method="post" action={`${base}/${area}/${refPath(props.ref.name)}/delete`} class="form">
         <label class="check-row">
           <input type="checkbox" name="confirm" value="1" required />
           <span>I understand this deletes the {noun}</span>
@@ -3252,8 +3216,7 @@ export function ComparePage(props: {
             <h2 class="card__title">Commits</h2>
             <div class="cluster">
               <span class="muted small">
-                {props.commits.length}{" "}
-                {props.commits.length === 1 ? "commit" : "commits"}
+                {props.commits.length} {props.commits.length === 1 ? "commit" : "commits"}
               </span>
             </div>
           </div>
@@ -3333,8 +3296,8 @@ export function NewRepoPage(props: { viewer: string }) {
           <span class="field__label">Name</span>
           <input class="input input--narrow" name="name" required placeholder="widgets" />
           <span class="field__hint">
-            Lowercase letters, digits, dots, dashes and underscores. It becomes the path in
-            every clone URL, and it cannot be renamed later.
+            Lowercase letters, digits, dots, dashes and underscores. It becomes the path in every
+            clone URL, and it cannot be renamed later.
           </span>
         </label>
         <label class="field">
@@ -3384,18 +3347,11 @@ export interface IssueSummary {
   pull_request?: unknown;
 }
 
-export function IssueNav(props: {
-  base: string;
-  active: "issues" | "labels" | "milestones";
-}) {
+export function IssueNav(props: { base: string; active: "issues" | "labels" | "milestones" }) {
   const link = (key: "issues" | "labels" | "milestones", label: string, href: string) => {
     const active = props.active === key;
     return (
-      <a
-        class="subtab"
-        href={href}
-        aria-current={active ? "page" : undefined}
-      >
+      <a class="subtab" href={href} aria-current={active ? "page" : undefined}>
         {label}
       </a>
     );
@@ -3683,12 +3639,7 @@ export function IssueEditPage(props: {
           <label class="field__label" for="issue-edit-body">
             Description
           </label>
-          <MarkdownEditor
-            id="issue-edit-body"
-            name="body"
-            rows={10}
-            value={props.issue.body}
-          />
+          <MarkdownEditor id="issue-edit-body" name="body" rows={10} value={props.issue.body} />
         </div>
         <div class="field-row">
           <label class="field">
@@ -3776,7 +3727,12 @@ export function LabelsPage(props: {
             </label>
             <label class="field">
               <span class="field__label">Colour</span>
-              <input class="input mono" name="color" placeholder="d73a4a" pattern="#?[0-9a-fA-F]{6}" />
+              <input
+                class="input mono"
+                name="color"
+                placeholder="d73a4a"
+                pattern="#?[0-9a-fA-F]{6}"
+              />
             </label>
             <label class="field">
               <span class="field__label">Description</span>
@@ -3801,9 +3757,7 @@ export function LabelsPage(props: {
                   {label.name}
                 </span>
                 <div class="list__main">
-                  {label.description ? (
-                    <div class="list__meta">{label.description}</div>
-                  ) : null}
+                  {label.description ? <div class="list__meta">{label.description}</div> : null}
                 </div>
                 {props.canWrite ? (
                   <div class="list__end">
@@ -3817,7 +3771,12 @@ export function LabelsPage(props: {
                         </label>
                         <label class="field">
                           <span class="field__label">Colour</span>
-                          <input class="input mono" name="color" value={label.color} pattern="#?[0-9a-fA-F]{6}" />
+                          <input
+                            class="input mono"
+                            name="color"
+                            value={label.color}
+                            pattern="#?[0-9a-fA-F]{6}"
+                          />
                         </label>
                         <label class="field">
                           <span class="field__label">Description</span>
@@ -3896,7 +3855,12 @@ export function MilestonesPage(props: {
             </label>
             <label class="field">
               <span class="field__label">Description</span>
-              <textarea class="input" name="description" rows={3} placeholder="What ships in this one?" />
+              <textarea
+                class="input"
+                name="description"
+                rows={3}
+                placeholder="What ships in this one?"
+              />
             </label>
             <label class="field">
               <span class="field__label">Due date</span>
@@ -3922,9 +3886,7 @@ export function MilestonesPage(props: {
                 <li class="list__row">
                   <div class="list__main">
                     <div class="list__title">
-                      <a href={`${base}/issues?milestone=${milestone.number}`}>
-                        {milestone.title}
-                      </a>
+                      <a href={`${base}/issues?milestone=${milestone.number}`}>{milestone.title}</a>
                     </div>
                     {milestone.description ? (
                       <div class="list__meta">{milestone.description}</div>
@@ -3999,12 +3961,7 @@ export function NewIssuePage(props: {
           <label class="field__label" for="new-issue-body">
             Description
           </label>
-          <MarkdownEditor
-            id="new-issue-body"
-            name="body"
-            rows={10}
-            placeholder="What happened?"
-          />
+          <MarkdownEditor id="new-issue-body" name="body" rows={10} placeholder="What happened?" />
         </div>
         <div class="field-row">
           <label class="field">
@@ -4214,7 +4171,11 @@ function RequirementList(props: {
 
 export function PullPage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
-  pull: PullSummary & { body: string; merged_by?: { login: string } | null; merge_commit_sha?: string | null };
+  pull: PullSummary & {
+    body: string;
+    merged_by?: { login: string } | null;
+    merge_commit_sha?: string | null;
+  };
   files: Array<{ filename: string; status: string; additions: number; deletions: number }>;
   reviews: Array<{
     id: number;
@@ -4290,8 +4251,7 @@ export function PullPage(props: {
   const capacities =
     props.requirementsConfigured === true
       ? (props.requirements ?? []).filter(
-          (requirement) =>
-            requirement.kind !== "floor" && requirement.viewerCanApproveAs === true,
+          (requirement) => requirement.kind !== "floor" && requirement.viewerCanApproveAs === true,
         )
       : [];
   /**
@@ -4300,11 +4260,8 @@ export function PullPage(props: {
    * what makes the two options tell apart for the person choosing.
    */
   const capacityLabel = (capacity: RequirementRow): string => {
-    const repeated =
-      capacities.filter((other) => other.label === capacity.label).length > 1;
-    return repeated && capacity.path
-      ? `${capacity.label} (${capacity.path})`
-      : capacity.label;
+    const repeated = capacities.filter((other) => other.label === capacity.label).length > 1;
+    return repeated && capacity.path ? `${capacity.label} (${capacity.path})` : capacity.label;
   };
 
   return (
@@ -4320,11 +4277,7 @@ export function PullPage(props: {
           <div class="cluster row-gap">
             <span
               class={
-                merged
-                  ? "state state--merged"
-                  : open
-                    ? "state state--open"
-                    : "state state--shut"
+                merged ? "state state--merged" : open ? "state state--open" : "state state--shut"
               }
             >
               <span class="dot"></span>
@@ -4351,7 +4304,8 @@ export function PullPage(props: {
           // A head in another repository is the fact a reviewer needs before anything else:
           // the branch they are reading does not exist in this repository.
           <>
-            {" "}from <a href={`/${props.pull.head.repo.full_name}`}>{props.pull.head.repo.full_name}</a>
+            {" "}
+            from <a href={`/${props.pull.head.repo.full_name}`}>{props.pull.head.repo.full_name}</a>
           </>
         ) : null}
       </p>
@@ -4421,7 +4375,9 @@ export function PullPage(props: {
                 <div class="timeline__body">
                   <div class="timeline__head">
                     <b>{review.user?.login ?? "unknown"}</b>
-                    <span class={`state ${review.state === "APPROVED" ? "state--open" : review.state === "CHANGES_REQUESTED" ? "state--fail" : "state--shut"}`}>
+                    <span
+                      class={`state ${review.state === "APPROVED" ? "state--open" : review.state === "CHANGES_REQUESTED" ? "state--fail" : "state--shut"}`}
+                    >
                       {review.state.toLowerCase()}
                     </span>
                     <RelativeTime value={review.submitted_at} />
@@ -4445,7 +4401,10 @@ export function PullPage(props: {
                   <div class="timeline__body">
                     <div class="timeline__head">
                       <b>{comment.user?.login ?? "unknown"}</b>
-                      <code>{comment.path}{comment.line ? `:${comment.line}` : ""}</code>
+                      <code>
+                        {comment.path}
+                        {comment.line ? `:${comment.line}` : ""}
+                      </code>
                       <RelativeTime value={comment.created_at} />
                     </div>
                     <div class="timeline__text prose">
@@ -4467,53 +4426,48 @@ export function PullPage(props: {
                 <span class="card__title">Leave a review</span>
               </div>
               <div class="card__body">
-              <MarkdownEditor
-                id="review-body"
-                name="body"
-                label="Review"
-                rows={5}
-                placeholder="Explain your review"
-              />
-              {capacities.length > 0 ? (
-                <>
-                  {capacities.length > 1 ? (
-                    <label>
-                      Approving as
-                      <select name="capacity">
-                        {capacities.map((capacity) => (
-                          <option value={capacity.key}>{capacityLabel(capacity)}</option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : (
-                    <input type="hidden" name="capacity" value={capacities[0]?.key} />
-                  )}
-                  <p class="hint">
-                    One approval answers one requirement (0030). The approval still counts
-                    toward the floor.
-                  </p>
-                </>
-              ) : null}
-              <div class="form__actions row-gap">
-                <button class="btn" name="event" value="COMMENT" type="submit">
-                  Comment
-                </button>
-                <button class="btn btn--primary" name="event" value="APPROVE" type="submit">
-                  Approve
-                </button>
-                <button
-                  class="btn"
-                  name="event"
-                  value="REQUEST_CHANGES"
-                  type="submit"
-                >
-                  Request changes
-                </button>
-              </div>
-              {/* 0035: authorship is not a review gate, so the author may approve too. */}
-              {props.viewer === props.pull.user?.login ? (
-                <p class="muted">Your own approval counts like anyone else's.</p>
-              ) : null}
+                <MarkdownEditor
+                  id="review-body"
+                  name="body"
+                  label="Review"
+                  rows={5}
+                  placeholder="Explain your review"
+                />
+                {capacities.length > 0 ? (
+                  <>
+                    {capacities.length > 1 ? (
+                      <label>
+                        Approving as
+                        <select name="capacity">
+                          {capacities.map((capacity) => (
+                            <option value={capacity.key}>{capacityLabel(capacity)}</option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : (
+                      <input type="hidden" name="capacity" value={capacities[0]?.key} />
+                    )}
+                    <p class="hint">
+                      One approval answers one requirement (0030). The approval still counts toward
+                      the floor.
+                    </p>
+                  </>
+                ) : null}
+                <div class="form__actions row-gap">
+                  <button class="btn" name="event" value="COMMENT" type="submit">
+                    Comment
+                  </button>
+                  <button class="btn btn--primary" name="event" value="APPROVE" type="submit">
+                    Approve
+                  </button>
+                  <button class="btn" name="event" value="REQUEST_CHANGES" type="submit">
+                    Request changes
+                  </button>
+                </div>
+                {/* 0035: authorship is not a review gate, so the author may approve too. */}
+                {props.viewer === props.pull.user?.login ? (
+                  <p class="muted">Your own approval counts like anyone else's.</p>
+                ) : null}
               </div>
             </form>
           ) : null}
@@ -4541,11 +4495,7 @@ export function PullPage(props: {
                   method="post"
                   action={`/repos/${props.repo.full_name}/proposals/${props.pull.number}`}
                 >
-                  <input
-                    type="hidden"
-                    name="draft"
-                    value={props.proposal.draft ? "0" : "1"}
-                  />
+                  <input type="hidden" name="draft" value={props.proposal.draft ? "0" : "1"} />
                   <button class="btn" type="submit">
                     {props.proposal.draft ? "Mark ready for review" : "Convert to draft"}
                   </button>
@@ -4641,9 +4591,7 @@ export function PullPage(props: {
             <p class="muted">This pull request is closed.</p>
           ) : props.viewer ? (
             <>
-              <p class={props.mergeable ? "merge-ready" : "merge-blocked"}>
-                {props.mergeMessage}
-              </p>
+              <p class={props.mergeable ? "merge-ready" : "merge-blocked"}>{props.mergeMessage}</p>
               <RequirementList requirements={props.requirements ?? []} teams={props.teams} />
               {props.queue ? (
                 <div class="merge-queue-state">
@@ -4653,7 +4601,9 @@ export function PullPage(props: {
                   </p>
                   {props.queue.state === "queued" || props.queue.state === "failed" ? (
                     <form method="post" action={`${base}/pull/${props.pull.number}/dequeue`}>
-                      <button class="btn" type="submit">Remove from queue</button>
+                      <button class="btn" type="submit">
+                        Remove from queue
+                      </button>
                     </form>
                   ) : null}
                 </div>
@@ -4673,15 +4623,21 @@ export function PullPage(props: {
               </form>
               <form method="post" action={`${base}/pull/${props.pull.number}/state`}>
                 <input type="hidden" name="state" value="closed" />
-                <button class="btn" type="submit">Close pull request</button>
+                <button class="btn" type="submit">
+                  Close pull request
+                </button>
               </form>
             </>
           ) : (
-            <p class="muted"><a href="/login">Sign in</a> to merge.</p>
+            <p class="muted">
+              <a href="/login">Sign in</a> to merge.
+            </p>
           )}
 
           <h2 class="facts__title">Commits</h2>
-          <p class="muted">{props.pull.head.sha.slice(0, 7)} → {props.pull.base.sha.slice(0, 7)}</p>
+          <p class="muted">
+            {props.pull.head.sha.slice(0, 7)} → {props.pull.base.sha.slice(0, 7)}
+          </p>
         </aside>
       </div>
     </>
@@ -4789,9 +4745,7 @@ export function MergeQueuePage(props: {
                     <a href={`${base}/pull/${entry.pull_number}`}>#{entry.pull_number}</a>
                   </div>
                   <div class="list__meta">
-                    <span
-                      class={`pill ${entry.state === "failed" ? "pill--fail" : "pill--open"}`}
-                    >
+                    <span class={`pill ${entry.state === "failed" ? "pill--fail" : "pill--open"}`}>
                       {entry.state}
                     </span>
                     <RelativeTime value={entry.enqueued_at} />
@@ -4871,11 +4825,10 @@ export function MirrorCard(props: { repository: string; mirror?: MirrorSummary |
     <>
       <SettingsCard title="Mirror">
         <p class="muted">
-          A pull mirror copies an upstream repository into this one on a timer, and runs no
-          hooks: the fetch is Korrekt acting as an administrator, not a client pushing.
-          While a mirror is set this repository is read-only for clients — a push is refused
-          and names the upstream, rather than being accepted and then rewound by the next
-          fetch.
+          A pull mirror copies an upstream repository into this one on a timer, and runs no hooks:
+          the fetch is Korrekt acting as an administrator, not a client pushing. While a mirror is
+          set this repository is read-only for clients — a push is refused and names the upstream,
+          rather than being accepted and then rewound by the next fetch.
         </p>
 
         {mirror ? (
@@ -4893,7 +4846,9 @@ export function MirrorCard(props: { repository: string; mirror?: MirrorSummary |
               <dd>{Math.round(mirror.interval_seconds / 60)} minutes</dd>
               <dt>Credentials</dt>
               <dd>
-                {mirror.has_credentials ? "configured, never shown again" : "none — anonymous fetch"}
+                {mirror.has_credentials
+                  ? "configured, never shown again"
+                  : "none — anonymous fetch"}
               </dd>
               <dt>Last fetch</dt>
               <dd>
@@ -4962,7 +4917,11 @@ export function MirrorCard(props: { repository: string; mirror?: MirrorSummary |
           </label>
           <label class="field">
             <span class="field__label">Prefixes</span>
-            <input class="input" name="prefixes" value={(mirror?.prefixes ?? defaults).join(", ")} />
+            <input
+              class="input"
+              name="prefixes"
+              value={(mirror?.prefixes ?? defaults).join(", ")}
+            />
             <span class="field__hint">Which refs the fetch may write.</span>
           </label>
           <label class="field">
@@ -4977,7 +4936,12 @@ export function MirrorCard(props: { repository: string; mirror?: MirrorSummary |
           </label>
           <label class="field">
             <span class="field__label">Username</span>
-            <input class="input" name="username" autocomplete="off" placeholder="any, for a token" />
+            <input
+              class="input"
+              name="username"
+              autocomplete="off"
+              placeholder="any, for a token"
+            />
           </label>
           <label class="field">
             <span class="field__label">Password or token</span>
@@ -5039,11 +5003,7 @@ export function RepoSettingsPage(props: {
             <form method="post" action={`${base}/settings`} class="form">
               <label class="field">
                 <span class="field__label">Description</span>
-                <input
-                  class="input"
-                  name="description"
-                  value={props.repo.description ?? ""}
-                />
+                <input class="input" name="description" value={props.repo.description ?? ""} />
               </label>
               <label class="field">
                 <span class="field__label">Website</span>
@@ -5102,9 +5062,9 @@ export function RepoSettingsPage(props: {
               ) : null}
             </dl>
             <p class="muted">
-              Renaming is not supported: Enroute keys a repository by its path, and moving a
-              key would break every clone URL. Create a new repository and push to it if the
-              name mattered.
+              Renaming is not supported: Enroute keys a repository by its path, and moving a key
+              would break every clone URL. Create a new repository and push to it if the name
+              mattered.
             </p>
           </SettingsCard>
 
@@ -5132,10 +5092,7 @@ export function RepoSettingsPage(props: {
                             : "no approvals required"}
                         </span>
                         <span>
-                          ·{" "}
-                          {rule.allow_direct_push
-                            ? "direct pushes allowed"
-                            : "pull request only"}
+                          · {rule.allow_direct_push ? "direct pushes allowed" : "pull request only"}
                         </span>
                         {rule.block_force ? <span>· no force-push</span> : null}
                         {rule.block_delete ? <span>· no delete</span> : null}
@@ -5216,8 +5173,8 @@ export function RepoSettingsPage(props: {
               <fieldset class="field field--group">
                 <legend class="field__label">Team approvals</legend>
                 <p class="field__hint">
-                  Every row must be satisfied on top of the count above. A team is one of
-                  this group's teams, and its members are the people the rule counts.
+                  Every row must be satisfied on top of the count above. A team is one of this
+                  group's teams, and its members are the people the rule counts.
                 </p>
                 {[0, 1, 2].map((index) => {
                   const existing = props.approvalRules[index];
@@ -5315,11 +5272,7 @@ export function RepoSettingsPage(props: {
           </SettingsCard>
 
           <SettingsCard title="Add a webhook">
-            <form
-              method="post"
-              action={`${base}/settings/hooks`}
-              class="form"
-            >
+            <form method="post" action={`${base}/settings/hooks`} class="form">
               <label class="field">
                 <span class="field__label">Payload URL</span>
                 <input
@@ -5332,8 +5285,15 @@ export function RepoSettingsPage(props: {
               </label>
               <label class="field">
                 <span class="field__label">Events</span>
-                <input class="input" name="events" value="push" placeholder="push, issues, pull_request" />
-                <span class="field__hint">Comma separated. Deliveries are signed with a secret.</span>
+                <input
+                  class="input"
+                  name="events"
+                  value="push"
+                  placeholder="push, issues, pull_request"
+                />
+                <span class="field__hint">
+                  Comma separated. Deliveries are signed with a secret.
+                </span>
               </label>
               <label class="field">
                 <span class="field__label">Secret</span>
@@ -5358,8 +5318,8 @@ export function RepoSettingsPage(props: {
       {props.section === "danger" ? (
         <SettingsCard title="Delete this repository">
           <p class="muted">
-            Deleting removes Korrekt's review state and asks Enroute to drop the repository
-            and its objects. It cannot be undone.
+            Deleting removes Korrekt's review state and asks Enroute to drop the repository and its
+            objects. It cannot be undone.
           </p>
           <form method="post" action={`${base}/settings/delete`} class="form">
             <label class="field">
@@ -5403,9 +5363,7 @@ export function HookDeliveriesPage(props: {
           <ul class="list">
             {props.deliveries.map((delivery) => (
               <li class="list__row">
-                <span
-                  class={`pill ${delivery.status === "OK" ? "pill--open" : "pill--fail"}`}
-                >
+                <span class={`pill ${delivery.status === "OK" ? "pill--open" : "pill--fail"}`}>
                   {delivery.status === "OK"
                     ? `${delivery.status_code} OK`
                     : `${delivery.status_code || "no response"} failed`}
@@ -5456,7 +5414,9 @@ export function NotificationsPage(props: { threads: NotificationThread[] }) {
         description="Assignments, reviews, mentions and merges that involve you."
         actions={
           <form method="post" action="/notifications/read-all">
-            <button class="btn" type="submit">Mark all as read</button>
+            <button class="btn" type="submit">
+              Mark all as read
+            </button>
           </form>
         }
       />
@@ -5536,9 +5496,7 @@ export function ExplorePage(props: {
                   <div class="list__title">
                     <a href={`/${repo.full_name}`}>{repo.full_name}</a>
                   </div>
-                  {repo.description ? (
-                    <div class="list__meta">{repo.description}</div>
-                  ) : null}
+                  {repo.description ? <div class="list__meta">{repo.description}</div> : null}
                   <div class="list__meta">
                     Updated <RelativeTime value={repo.pushed_at ?? repo.updated_at ?? ""} />
                   </div>
@@ -5637,9 +5595,7 @@ export function SearchPage(props: {
                   <div class="list__title">
                     <a href={`/${repo.full_name}`}>{repo.full_name}</a>
                   </div>
-                  {repo.description ? (
-                    <div class="list__meta">{repo.description}</div>
-                  ) : null}
+                  {repo.description ? <div class="list__meta">{repo.description}</div> : null}
                 </div>
               </li>
             ))}
@@ -5965,9 +5921,7 @@ function uptimeLabel(seconds: number): string {
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
   const hours = Math.floor(seconds / 3600);
   const days = Math.floor(hours / 24);
-  return days > 0
-    ? `${days}d ${hours % 24}h`
-    : `${hours}h ${Math.floor((seconds % 3600) / 60)}m`;
+  return days > 0 ? `${days}d ${hours % 24}h` : `${hours}h ${Math.floor((seconds % 3600) / 60)}m`;
 }
 
 /**
@@ -6025,12 +5979,13 @@ export function AdminPage(props: {
   const [, runRepo, runNumber] =
     (queue.oldest_queued_run ? /^(.+)#(\d+)$/.exec(queue.oldest_queued_run) : null) ?? [];
   const queuedRunHref = runRepo && runNumber ? `/${runRepo}/runs/${runNumber}` : undefined;
-  const queuedRunLabel = runRepo && runNumber ? `${runRepo} #${runNumber}` : queue.oldest_queued_run;
+  const queuedRunLabel =
+    runRepo && runNumber ? `${runRepo} #${runNumber}` : queue.oldest_queued_run;
 
   const unavailable = (what: string) => (
     <p class="notice notice--warn">
-      Unavailable — the admin API did not answer for {what}. Every other panel still shows
-      what it could read.
+      Unavailable — the admin API did not answer for {what}. Every other panel still shows what it
+      could read.
     </p>
   );
 
@@ -6072,21 +6027,39 @@ export function AdminPage(props: {
 
       <SettingsCard title="Overview">
         <div class="stats">
-          <div class="stat"><div class="stat__n">{uptimeLabel(overview.application.uptime_seconds)}</div><div class="stat__k">up · version {overview.version}</div></div>
-          <div class="stat"><div class="stat__n">{overview.store.corruption ? "yes" : "none"}</div><div class="stat__k">store corruption</div></div>
-          <div class="stat"><div class="stat__n">{overview.registry.ready ? "yes" : "no"}</div><div class="stat__k">registry ready</div></div>
-          <div class="stat"><div class="stat__n">{overview.enroute.reachable ? "yes" : "no"}</div><div class="stat__k">
+          <div class="stat">
+            <div class="stat__n">{uptimeLabel(overview.application.uptime_seconds)}</div>
+            <div class="stat__k">up · version {overview.version}</div>
+          </div>
+          <div class="stat">
+            <div class="stat__n">{overview.store.corruption ? "yes" : "none"}</div>
+            <div class="stat__k">store corruption</div>
+          </div>
+          <div class="stat">
+            <div class="stat__n">{overview.registry.ready ? "yes" : "no"}</div>
+            <div class="stat__k">registry ready</div>
+          </div>
+          <div class="stat">
+            <div class="stat__n">{overview.enroute.reachable ? "yes" : "no"}</div>
+            <div class="stat__k">
               Enroute reachable
               {overview.enroute.reachable && overview.enroute.latency_ms !== null
                 ? ` · ${overview.enroute.latency_ms} ms`
                 : ""}
-            </div></div>
-          <div class="stat"><div class="stat__n">{grouped(counts.repositories)}</div><div class="stat__k">
+            </div>
+          </div>
+          <div class="stat">
+            <div class="stat__n">{grouped(counts.repositories)}</div>
+            <div class="stat__k">
               repositories · {grouped(overview.registry.repositories)} in the registry
-            </div></div>
-          <div class="stat"><div class="stat__n">{grouped(queue.queued)}</div><div class="stat__k">
+            </div>
+          </div>
+          <div class="stat">
+            <div class="stat__n">{grouped(queue.queued)}</div>
+            <div class="stat__k">
               queued · {grouped(queue.running)} running · {grouped(queue.stalled)} stalled
-            </div></div>
+            </div>
+          </div>
         </div>
 
         <p class="muted">
@@ -6098,8 +6071,8 @@ export function AdminPage(props: {
           drift.map((line) => <p class="console-warning">{line}</p>)
         ) : (
           <p class="muted">
-            The store and the registry agree on the repository list (
-            {grouped(counts.repositories)} either way).
+            The store and the registry agree on the repository list ({grouped(counts.repositories)}{" "}
+            either way).
           </p>
         )}
 
@@ -6117,9 +6090,9 @@ export function AdminPage(props: {
 
         {props.maintenance ? (
           <div class="notice notice--brand">
-            Maintenance pass: {grouped(props.maintenance.runs)} runs, {grouped(props.maintenance.jobs)}{" "}
-            jobs, {grouped(props.maintenance.artifacts)} artifacts and{" "}
-            {grouped(props.maintenance.notifications)} notifications pruned;{" "}
+            Maintenance pass: {grouped(props.maintenance.runs)} runs,{" "}
+            {grouped(props.maintenance.jobs)} jobs, {grouped(props.maintenance.artifacts)} artifacts
+            and {grouped(props.maintenance.notifications)} notifications pruned;{" "}
             {grouped(props.maintenance.requeued)} jobs re-queued and{" "}
             {grouped(props.maintenance.failed)} failed.
           </div>
@@ -6201,8 +6174,12 @@ export function AdminPage(props: {
               <thead>
                 <tr>
                   <th scope="col">Collection</th>
-                  <th scope="col" class="col-number">Records</th>
-                  <th scope="col" class="col-number">Size</th>
+                  <th scope="col" class="col-number">
+                    Records
+                  </th>
+                  <th scope="col" class="col-number">
+                    Size
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -6230,9 +6207,8 @@ export function AdminPage(props: {
           ))}
         {overview.store.bytes > DATA_DIR_WARNING ? (
           <p class="console-warning">
-            The data directory is {sizeLabel(overview.store.bytes)}. D7 names 1 GiB as the
-            other point to reconsider a database: the projection holds every record in
-            memory.
+            The data directory is {sizeLabel(overview.store.bytes)}. D7 names 1 GiB as the other
+            point to reconsider a database: the projection holds every record in memory.
           </p>
         ) : null}
       </SettingsCard>
@@ -6247,25 +6223,35 @@ export function AdminPage(props: {
           <dd>{overview.enroute.reachable ? "yes" : "no"}</dd>
           <dt>Latency</dt>
           <dd>
-            {overview.enroute.latency_ms === null
-              ? "—"
-              : `${overview.enroute.latency_ms} ms`}
+            {overview.enroute.latency_ms === null ? "—" : `${overview.enroute.latency_ms} ms`}
           </dd>
           <dt>Last error</dt>
           <dd>{overview.enroute.error ?? "none"}</dd>
         </dl>
         <p class="muted">
-          Enroute serves Git and holds the refs; this panel only asks whether it answers,
-          because the registry's own cache can be older than that answer.
+          Enroute serves Git and holds the refs; this panel only asks whether it answers, because
+          the registry's own cache can be older than that answer.
         </p>
       </SettingsCard>
 
       <SettingsCard title="Queue and runs">
         <div class="stats">
-          <div class="stat"><div class="stat__n">{grouped(queue.queued)}</div><div class="stat__k">jobs queued</div></div>
-          <div class="stat"><div class="stat__n">{grouped(queue.running)}</div><div class="stat__k">jobs running</div></div>
-          <div class="stat"><div class="stat__n">{grouped(counts.runs.failed)}</div><div class="stat__k">runs failed</div></div>
-          <div class="stat"><div class="stat__n">{grouped(queue.stalled)}</div><div class="stat__k">stalled</div></div>
+          <div class="stat">
+            <div class="stat__n">{grouped(queue.queued)}</div>
+            <div class="stat__k">jobs queued</div>
+          </div>
+          <div class="stat">
+            <div class="stat__n">{grouped(queue.running)}</div>
+            <div class="stat__k">jobs running</div>
+          </div>
+          <div class="stat">
+            <div class="stat__n">{grouped(counts.runs.failed)}</div>
+            <div class="stat__k">runs failed</div>
+          </div>
+          <div class="stat">
+            <div class="stat__n">{grouped(queue.stalled)}</div>
+            <div class="stat__k">stalled</div>
+          </div>
         </div>
         <p class="muted">
           {grouped(counts.runs.total)} runs and {grouped(counts.jobs.total)} jobs recorded;{" "}
@@ -6274,10 +6260,10 @@ export function AdminPage(props: {
         </p>
         {queue.stalled > 0 ? (
           <p class="console-warning">
-            {grouped(queue.stalled)} {queue.stalled === 1 ? "job is" : "jobs are"} stalled:
-            the lease expired and no worker renewed it. The next worker that asks for work
-            re-queues {queue.stalled === 1 ? "it" : "them"} (three attempts, then the run
-            fails), so a count that does not fall means no worker is asking — start one with{" "}
+            {grouped(queue.stalled)} {queue.stalled === 1 ? "job is" : "jobs are"} stalled: the
+            lease expired and no worker renewed it. The next worker that asks for work re-queues{" "}
+            {queue.stalled === 1 ? "it" : "them"} (three attempts, then the run fails), so a count
+            that does not fall means no worker is asking — start one with{" "}
             <code>docker compose up -d runner</code>.
           </p>
         ) : (
@@ -6292,25 +6278,33 @@ export function AdminPage(props: {
           unavailable("the user list")
         ) : props.users.users.length === 0 ? (
           <p class="muted">
-            Nobody recorded yet. A login appears here as soon as it owns something — a
-            repository, an issue, a session.
+            Nobody recorded yet. A login appears here as soon as it owns something — a repository,
+            an issue, a session.
           </p>
         ) : (
           <div class="table-scroll">
             <table class="table">
               <caption class="visually-hidden">
-                {plural(props.users.total_count, "user", "users")}, with the groups and teams
-                that grant them access
+                {plural(props.users.total_count, "user", "users")}, with the groups and teams that
+                grant them access
               </caption>
               <thead>
                 <tr>
                   <th scope="col">Login</th>
                   <th scope="col">Name</th>
                   <th scope="col">Email</th>
-                  <th scope="col" class="drop-md">Groups</th>
-                  <th scope="col" class="drop-md">Teams</th>
-                  <th scope="col" class="col-number">Repositories</th>
-                  <th scope="col" class="drop-sm col-number">Sessions</th>
+                  <th scope="col" class="drop-md">
+                    Groups
+                  </th>
+                  <th scope="col" class="drop-md">
+                    Teams
+                  </th>
+                  <th scope="col" class="col-number">
+                    Repositories
+                  </th>
+                  <th scope="col" class="drop-sm col-number">
+                    Sessions
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -6326,17 +6320,17 @@ export function AdminPage(props: {
                         <div class="muted">
                           {user.verified ? "verified" : "not verified"}
                           {user.emails > 1 ? ` · ${grouped(user.emails)} addresses` : ""}
-          </div>
-                    ) : null}
-                  </td>
-                  <td class="drop-md">{someNames(user.groups)}</td>
-                  <td class="drop-md">{someNames(user.teams)}</td>
-                  <td class="col-number">{grouped(user.repositories)}</td>
-                  <td class="drop-sm col-number">{grouped(user.sessions)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                        </div>
+                      ) : null}
+                    </td>
+                    <td class="drop-md">{someNames(user.groups)}</td>
+                    <td class="drop-md">{someNames(user.teams)}</td>
+                    <td class="col-number">{grouped(user.repositories)}</td>
+                    <td class="drop-sm col-number">{grouped(user.sessions)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </SettingsCard>
@@ -6356,11 +6350,21 @@ export function AdminPage(props: {
                 <tr>
                   <th scope="col">Key</th>
                   <th scope="col">Name</th>
-                  <th scope="col" class="drop-md">Membership</th>
-                  <th scope="col" class="col-number">Members</th>
-                  <th scope="col" class="col-number">Admins</th>
-                  <th scope="col" class="drop-sm col-number">Teams</th>
-                  <th scope="col" class="drop-sm col-number">Repositories</th>
+                  <th scope="col" class="drop-md">
+                    Membership
+                  </th>
+                  <th scope="col" class="col-number">
+                    Members
+                  </th>
+                  <th scope="col" class="col-number">
+                    Admins
+                  </th>
+                  <th scope="col" class="drop-sm col-number">
+                    Teams
+                  </th>
+                  <th scope="col" class="drop-sm col-number">
+                    Repositories
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -6401,8 +6405,12 @@ export function AdminPage(props: {
                   <th scope="col">Repository</th>
                   <th scope="col">Visibility</th>
                   <th scope="col">In Git</th>
-                  <th scope="col" class="drop-md">Created by</th>
-                  <th scope="col" class="drop-md">Updated</th>
+                  <th scope="col" class="drop-md">
+                    Created by
+                  </th>
+                  <th scope="col" class="drop-md">
+                    Updated
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -6450,8 +6458,8 @@ export function AdminPage(props: {
 
       <SettingsCard title="Revoked tokens">
         <p class="muted">
-          A revoked token is refused even if it has not expired. Un-revoking puts it back in
-          use until its own expiry.
+          A revoked token is refused even if it has not expired. Un-revoking puts it back in use
+          until its own expiry.
         </p>
         {props.revocations === undefined ? (
           unavailable("the revocation list")
@@ -6507,7 +6515,9 @@ export function AdminPage(props: {
             <input type="checkbox" name="confirm" value="1" required />
             <span>I understand this token stops working immediately.</span>
           </label>
-          <button class="btn btn--danger" type="submit">Revoke token</button>
+          <button class="btn btn--danger" type="submit">
+            Revoke token
+          </button>
         </form>
       </SettingsCard>
     </div>
@@ -6582,7 +6592,12 @@ export function AuditLogPage(props: {
             <div class="field-row">
               <label class="field">
                 <span class="field__label">Actor</span>
-                <input class="input" name="actor" value={props.filters.actor ?? ""} placeholder="anyone" />
+                <input
+                  class="input"
+                  name="actor"
+                  value={props.filters.actor ?? ""}
+                  placeholder="anyone"
+                />
               </label>
               <label class="field">
                 <span class="field__label">Action</span>
@@ -6620,8 +6635,7 @@ export function AuditLogPage(props: {
         <Empty>
           <p>No records match this view.</p>
           <p class="muted">
-            The log is append-only: entries appear as people act, and never change
-            afterwards.
+            The log is append-only: entries appear as people act, and never change afterwards.
           </p>
         </Empty>
       ) : (
@@ -6634,11 +6648,19 @@ export function AuditLogPage(props: {
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col" class="col-when">When</th>
-                    <th scope="col" class="col-actor">Actor</th>
+                    <th scope="col" class="col-when">
+                      When
+                    </th>
+                    <th scope="col" class="col-actor">
+                      Actor
+                    </th>
                     <th scope="col">Action</th>
-                    <th scope="col" class="col-scope">Scope</th>
-                    <th scope="col" class="col-address">From</th>
+                    <th scope="col" class="col-scope">
+                      Scope
+                    </th>
+                    <th scope="col" class="col-address">
+                      From
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -6658,9 +6680,7 @@ export function AuditLogPage(props: {
                       </td>
                       <td>
                         <code>{entry.action}</code>
-                        {entry.target ? (
-                          <div class="audit-target muted">{entry.target}</div>
-                        ) : null}
+                        {entry.target ? <div class="audit-target muted">{entry.target}</div> : null}
                         {entry.detail ? (
                           <div class="audit-detail muted">
                             {Object.entries(entry.detail)
@@ -6707,11 +6727,23 @@ export function AuditLogPage(props: {
 }
 
 const NOTIFICATION_REASONS: Array<{ key: string; label: string; detail: string }> = [
-  { key: "assign", label: "Assigned to me", detail: "Someone puts an issue or pull request on you." },
-  { key: "review_requested", label: "Review requested", detail: "You are asked to review a pull request." },
+  {
+    key: "assign",
+    label: "Assigned to me",
+    detail: "Someone puts an issue or pull request on you.",
+  },
+  {
+    key: "review_requested",
+    label: "Review requested",
+    detail: "You are asked to review a pull request.",
+  },
   { key: "mention", label: "Mentions", detail: "Your handle appears in a comment." },
   { key: "comment", label: "Comments", detail: "Someone comments after you." },
-  { key: "state_change", label: "Closed or reopened", detail: "Something you follow changes state." },
+  {
+    key: "state_change",
+    label: "Closed or reopened",
+    detail: "Something you follow changes state.",
+  },
   { key: "merge", label: "Merged", detail: "A pull request you opened is merged." },
 ];
 
@@ -6733,8 +6765,8 @@ export function NotificationSettingsPage(props: {
 
       <SettingsCard title="In-app">
         <p class="muted">
-          Notifications always appear in <a href="/notifications">your list</a>. There is
-          nothing to configure.
+          Notifications always appear in <a href="/notifications">your list</a>. There is nothing to
+          configure.
         </p>
       </SettingsCard>
 
@@ -6857,11 +6889,21 @@ export function GroupIssuesPage(props: {
               </label>
               <label class="field">
                 <span class="field__label">Assignee</span>
-                <input class="input" name="assignee" value={props.filters.assignee ?? ""} placeholder="anyone" />
+                <input
+                  class="input"
+                  name="assignee"
+                  value={props.filters.assignee ?? ""}
+                  placeholder="anyone"
+                />
               </label>
               <label class="field">
                 <span class="field__label">Label</span>
-                <input class="input" name="label" value={props.filters.label ?? ""} placeholder="any label" />
+                <input
+                  class="input"
+                  name="label"
+                  value={props.filters.label ?? ""}
+                  placeholder="any label"
+                />
               </label>
             </div>
             <div class="form__actions">
@@ -6878,10 +6920,7 @@ export function GroupIssuesPage(props: {
 
       <div class="cluster filters-bar">
         <div class="seg" role="group" aria-label="Filter by state">
-          <a
-            href={stateHref("open")}
-            aria-current={props.state === "open" ? "true" : undefined}
-          >
+          <a href={stateHref("open")} aria-current={props.state === "open" ? "true" : undefined}>
             Open
           </a>
           <a
@@ -6916,10 +6955,18 @@ export function GroupIssuesPage(props: {
                       <span class="visually-hidden">State</span>
                     </th>
                     <th scope="col">Issue</th>
-                    <th scope="col" class="col-repo">Repository</th>
-                    <th scope="col" class="col-assignee">Assignee</th>
-                    <th scope="col" class="col-comments">Comments</th>
-                    <th scope="col" class="col-updated">Updated</th>
+                    <th scope="col" class="col-repo">
+                      Repository
+                    </th>
+                    <th scope="col" class="col-assignee">
+                      Assignee
+                    </th>
+                    <th scope="col" class="col-comments">
+                      Comments
+                    </th>
+                    <th scope="col" class="col-updated">
+                      Updated
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -6948,8 +6995,8 @@ export function GroupIssuesPage(props: {
                           ))}
                         </div>
                         <div class="board-mobile-meta muted">
-                          {issue.repo} · {issue.user?.login ?? "unknown"} ·{" "}
-                          {issue.comments} comments
+                          {issue.repo} · {issue.user?.login ?? "unknown"} · {issue.comments}{" "}
+                          comments
                         </div>
                       </td>
                       <td class="col-repo">
@@ -6993,9 +7040,7 @@ export function EmailSettingsPage(props: {
     >
       <SettingsCard title="Addresses">
         {props.emails.length === 0 ? (
-          <p class="muted">
-            No address yet. Sign in through an identity provider that sends one.
-          </p>
+          <p class="muted">No address yet. Sign in through an identity provider that sends one.</p>
         ) : (
           <ul class="list">
             {props.emails.map((entry) => (
@@ -7038,13 +7083,7 @@ export function EmailSettingsPage(props: {
         <form method="post" action="/settings/emails" class="form">
           <label class="field">
             <span class="field__label">Email address</span>
-            <input
-              class="input"
-              name="email"
-              type="email"
-              required
-              placeholder="you@example.com"
-            />
+            <input class="input" name="email" type="email" required placeholder="you@example.com" />
             <span class="field__hint">
               {props.mailAvailable
                 ? "A verification link is emailed to the new address. Until it is used, the address cannot become primary and is never mailed notifications."
@@ -7115,9 +7154,7 @@ export function SessionsPage(props: {
     >
       <SettingsCard title="Signed-in browsers">
         {props.sessions.length === 0 ? (
-          <p class="muted">
-            Nothing recorded yet. Signing in again creates a session record.
-          </p>
+          <p class="muted">Nothing recorded yet. Signing in again creates a session record.</p>
         ) : (
           <ul class="list">
             {props.sessions.map((session) => (
@@ -7145,8 +7182,8 @@ export function SessionsPage(props: {
 
       <SettingsCard title="Sign out everywhere">
         <p class="muted">
-          Every session for this account is revoked immediately, including this one. Access
-          tokens are separate: revoke those under Access tokens.
+          Every session for this account is revoked immediately, including this one. Access tokens
+          are separate: revoke those under Access tokens.
         </p>
         <div class="form__actions row-gap">
           <a class="btn" href="/settings/sessions/revoke">
@@ -7277,8 +7314,7 @@ export function RunsPage(props: {
                         </div>
                       </td>
                       <td class="col-repo">
-                        <code>{run.sha.slice(0, 7)}</code>{" "}
-                        {run.ref.replace("refs/heads/", "")}
+                        <code>{run.sha.slice(0, 7)}</code> {run.ref.replace("refs/heads/", "")}
                       </td>
                       <td class="col-assignee">{run.event}</td>
                       <td class="col-updated">
@@ -7343,8 +7379,7 @@ export function RunPage(props: {
           <h2 class="card__title">Jobs</h2>
           <div class="cluster">
             <span class="muted small">
-              {(props.run.jobs ?? []).length}{" "}
-              {(props.run.jobs ?? []).length === 1 ? "job" : "jobs"}
+              {(props.run.jobs ?? []).length} {(props.run.jobs ?? []).length === 1 ? "job" : "jobs"}
             </span>
           </div>
         </div>
@@ -7461,8 +7496,8 @@ export function RunPage(props: {
         ) : (
           <div class="card__body">
             <p class="muted">
-              Nothing yet. A leased job writes its log here in chunks; the worker that holds
-              it is {props.accent}.
+              Nothing yet. A leased job writes its log here in chunks; the worker that holds it is{" "}
+              {props.accent}.
             </p>
           </div>
         )}
@@ -7569,8 +7604,12 @@ export function DashboardPage(props: {
                       <span class="visually-hidden">State</span>
                     </th>
                     <th scope="col">{props.kind === "issues" ? "Issue" : "Pull request"}</th>
-                    <th scope="col" class="col-repo">Repository</th>
-                    <th scope="col" class="col-updated">Updated</th>
+                    <th scope="col" class="col-repo">
+                      Repository
+                    </th>
+                    <th scope="col" class="col-updated">
+                      Updated
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -7798,8 +7837,8 @@ export function ApprovalRulesPage(props: {
           placeholder="@dana, acme/frontend"
         />
         <span class="hint">
-          Comma separated. A login with no slash is a person; <code>group/team</code> names
-          a team. Any user or team may approve, with or without write access (0029).
+          Comma separated. A login with no slash is a person; <code>group/team</code> names a team.
+          Any user or team may approve, with or without write access (0029).
         </span>
       </label>
       <label class="check">
@@ -7829,10 +7868,9 @@ export function ApprovalRulesPage(props: {
           ) : null}
           {props.saved ? <StatusMessage>Approval rules saved.</StatusMessage> : null}
           <p class="muted">
-            One rule set governs every protected branch (0033). Rules stack from broad to
-            specific, and a rule marked exclusive stops broader rules for the paths it
-            claims. Every write is validated and audited; a rule that could never be
-            satisfied cannot be saved.
+            One rule set governs every protected branch (0033). Rules stack from broad to specific,
+            and a rule marked exclusive stops broader rules for the paths it claims. Every write is
+            validated and audited; a rule that could never be satisfied cannot be saved.
           </p>
 
           <h3>Floor</h3>
@@ -7843,8 +7881,8 @@ export function ApprovalRulesPage(props: {
               Approvals required on every pull request
               <input name="floor" type="number" min="0" max="10" value={props.floor} />
               <span class="hint">
-                Counts distinct people across the pull request. An approval that satisfies a
-                path rule counts here too, so the floor is not an extra pool (0036).
+                Counts distinct people across the pull request. An approval that satisfies a path
+                rule counts here too, so the floor is not an extra pool (0036).
               </span>
             </label>
             <div class="cluster">
@@ -7956,9 +7994,9 @@ export function ProposalSettingsPage(props: {
         <SettingsCard title="Outside contributions">
           {props.saved ? <StatusMessage>Proposal settings saved.</StatusMessage> : null}
           <p class="muted">
-            A proposal is a branch under <code>pr/&lt;account&gt;/…</code> belonging to one
-            pull request (0050). This switch decides whether people who can read this
-            repository but hold no write access may create one.
+            A proposal is a branch under <code>pr/&lt;account&gt;/…</code> belonging to one pull
+            request (0050). This switch decides whether people who can read this repository but hold
+            no write access may create one.
           </p>
           <form
             method="post"
@@ -7975,9 +8013,9 @@ export function ProposalSettingsPage(props: {
               Accept proposals from readers without write access
             </label>
             <p class="hint">
-              On by default (0052). Turning it off does not delete existing proposal
-              branches; it stops new ones. A private repository's readers are the people it
-              was granted to, so "on" is not an invitation to strangers there.
+              On by default (0052). Turning it off does not delete existing proposal branches; it
+              stops new ones. A private repository's readers are the people it was granted to, so
+              "on" is not an invitation to strangers there.
             </p>
             <div class="cluster">
               <button class="btn btn--primary" type="submit">

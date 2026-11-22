@@ -43,9 +43,7 @@ export interface DispatchDeps {
 }
 
 function matches(pattern: string, refname: string): boolean {
-  return pattern.endsWith("*")
-    ? refname.startsWith(pattern.slice(0, -1))
-    : pattern === refname;
+  return pattern.endsWith("*") ? refname.startsWith(pattern.slice(0, -1)) : pattern === refname;
 }
 
 function judge(
@@ -158,9 +156,7 @@ export async function dispatchHook(call: HookCall, deps: DispatchDeps): Promise<
       }
 
       const capability = parseCapabilityActor(call.actor);
-      const ciPolicy = capability
-        ? await deps.policy.ciPushPolicy?.(call.repoKey)
-        : undefined;
+      const ciPolicy = capability ? await deps.policy.ciPushPolicy?.(call.repoKey) : undefined;
 
       return encodePreReceiveResponse(
         call.commands.map((command) => {

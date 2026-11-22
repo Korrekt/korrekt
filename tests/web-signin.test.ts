@@ -199,10 +199,7 @@ describe("signing in without a password", () => {
 
   test("the passkey ceremony is reachable from the browser, and answers JSON", async () => {
     const { app } = await fixture();
-    const response = await app.request(
-      "/login/passkey/options",
-      form({}),
-    );
+    const response = await app.request("/login/passkey/options", form({}));
     expect(response.status).toBe(200);
     const body = (await response.json()) as { challengeId?: string; options?: unknown };
     expect(typeof body.challengeId).toBe("string");

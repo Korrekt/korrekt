@@ -256,8 +256,7 @@ function imageSize(
       if (bytes[offset] !== 0xff) return undefined;
       const marker = bytes[offset + 1] ?? 0;
       // SOF0–SOF15 carry the frame size, except DHT (C4), JPG (C8) and DAC (CC).
-      const frame =
-        marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
+      const frame = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
       if (frame) {
         return { height: view.getUint16(offset + 5), width: view.getUint16(offset + 7) };
       }
@@ -408,11 +407,10 @@ interface RequirementsJson {
  * an answer and could not understand it. None of the 5xx copy may suggest the repository
  * does not exist, because none of them knows.
  */
-function errorCopy(input: {
+function errorCopy(input: { status: number; message?: string; permission?: string }): {
   status: number;
-  message?: string;
-  permission?: string;
-}): { status: number; message: string } {
+  message: string;
+} {
   const detail = input.message?.trim();
 
   switch (input.status) {
@@ -543,9 +541,7 @@ export function createWeb(deps: WebDeps): Hono {
         // it must still render a page, so a failed read simply means no avatar.
         const viewerAvatar = props.viewer ? avatarByRequest.get(c.req.raw) : undefined;
         // Same rule for the unread dot: absent means "no dot", never a failed page.
-        const viewerUnread = props.viewer
-          ? unreadByRequest.get(c.req.raw) === true
-          : false;
+        const viewerUnread = props.viewer ? unreadByRequest.get(c.req.raw) === true : false;
         const repo = repoByRequest.get(c.req.raw);
         return (
           <Layout
@@ -736,11 +732,9 @@ export function createWeb(deps: WebDeps): Hono {
       return;
     }
 
-    c.header(
-      "Set-Cookie",
-      deps.session.cookie(renewed.token, renewed.claims.exp - now),
-      { append: true },
-    );
+    c.header("Set-Cookie", deps.session.cookie(renewed.token, renewed.claims.exp - now), {
+      append: true,
+    });
   });
 
   /**
@@ -783,20 +777,14 @@ export function createWeb(deps: WebDeps): Hono {
     { status: number; message?: string; permission?: string }
   >();
 
-  async function apiCall(
-    c: WebContext,
-    path: string,
-    init: RequestInit = {},
-  ): Promise<Response> {
+  async function apiCall(c: WebContext, path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers);
     const cookie = c.req.header("cookie");
     if (cookie) headers.set("cookie", cookie);
 
     let response: Response;
     try {
-      response = await deps.api.fetch(
-        new Request(`http://internal${path}`, { ...init, headers }),
-      );
+      response = await deps.api.fetch(new Request(`http://internal${path}`, { ...init, headers }));
     } catch (error) {
       // The API is in-process, so a throw here is a call that never answered at all —
       // an outage, not a missing thing. 502 is the honest answer, and it keeps the page
@@ -877,10 +865,7 @@ export function createWeb(deps: WebDeps): Hono {
    * A 5xx throws, because "the forge could not answer" must never reach a route that
    * would turn it into "not found".
    */
-  async function apiJson<T>(
-    c: WebContext,
-    path: string,
-  ): Promise<T | undefined> {
+  async function apiJson<T>(c: WebContext, path: string): Promise<T | undefined> {
     const answer = await apiAnswer<T>(c, path);
     if (answer.ok) return answer.data;
     if (answer.status >= 500) throw new UpstreamAnswer(answer);
@@ -1067,7 +1052,9 @@ export function createWeb(deps: WebDeps): Hono {
           login: claims.login,
           createdAt: deps.now(),
           lastSeenAt: deps.now(),
-          ...(c.req.header("user-agent") ? { userAgent: c.req.header("user-agent")!.slice(0, 200) } : {}),
+          ...(c.req.header("user-agent")
+            ? { userAgent: c.req.header("user-agent")!.slice(0, 200) }
+            : {}),
           ...(clientIp({ get: (name) => c.req.header(name) })
             ? { ip: clientIp({ get: (name) => c.req.header(name) }) }
             : {}),
@@ -1361,10 +1348,11 @@ export function createWeb(deps: WebDeps): Hono {
     const next = safeNext(String(form.next ?? ""));
 
     const showLogin = (error?: string) =>
-      c.render(
-        <LoginPage passkey emailSignIn devLogin={false} error={error} next={next} />,
-        { title: "Sign in", viewer: null, bare: true },
-      );
+      c.render(<LoginPage passkey emailSignIn devLogin={false} error={error} next={next} />, {
+        title: "Sign in",
+        viewer: null,
+        bare: true,
+      });
 
     if (!login) return showLogin("An email address or login is required.");
 
@@ -1522,9 +1510,7 @@ export function createWeb(deps: WebDeps): Hono {
 
   web.post("/login/oauth/access_token", async (c) => {
     const body = await readDeviceBody(c);
-    if (
-      body.grant_type !== "urn:ietf:params:oauth:grant-type:device_code"
-    ) {
+    if (body.grant_type !== "urn:ietf:params:oauth:grant-type:device_code") {
       return c.json({ error: "unsupported_grant_type" });
     }
 
@@ -1568,9 +1554,7 @@ export function createWeb(deps: WebDeps): Hono {
 
     const form = await c.req.parseBody();
     // Eight boxes are the form; `user_code` stays accepted for scripts and old links.
-    const boxes = [1, 2, 3, 4, 5, 6, 7, 8]
-      .map((index) => String(form[`c${index}`] ?? ""))
-      .join("");
+    const boxes = [1, 2, 3, 4, 5, 6, 7, 8].map((index) => String(form[`c${index}`] ?? "")).join("");
     const userCode = normaliseUserCode(boxes || String(form.user_code ?? ""));
     const record = (await deps.deps.store.deviceCodes.list()).find(
       (candidate) =>
@@ -1683,9 +1667,7 @@ export function createWeb(deps: WebDeps): Hono {
    * the same path. Previewing writes nothing, so it needs no session.
    */
   web.post("/markdown/preview", async (c) => {
-    const body = await c.req
-      .json<{ text?: string }>()
-      .catch(() => ({ text: undefined }));
+    const body = await c.req.json<{ text?: string }>().catch(() => ({ text: undefined }));
     return c.html(renderMarkdown(typeof body.text === "string" ? body.text : ""));
   });
 
@@ -1748,7 +1730,8 @@ export function createWeb(deps: WebDeps): Hono {
     upload: unknown,
   ): Promise<{ ok: true; contentType: string; bytes: number } | { ok: false; message: string }> {
     if (!(upload instanceof File)) return { ok: false, message: "Choose an image to upload." };
-    if (upload.size > 1024 * 1024) return { ok: false, message: "An avatar must be 1 MiB or smaller." };
+    if (upload.size > 1024 * 1024)
+      return { ok: false, message: "An avatar must be 1 MiB or smaller." };
 
     const original = new Uint8Array(await upload.arrayBuffer());
 
@@ -1761,7 +1744,8 @@ export function createWeb(deps: WebDeps): Hono {
     } catch (error) {
       return {
         ok: false,
-        message: error instanceof AvatarImageError ? error.message : "That image could not be processed.",
+        message:
+          error instanceof AvatarImageError ? error.message : "That image could not be processed.",
       };
     }
 
@@ -1933,11 +1917,7 @@ export function createWeb(deps: WebDeps): Hono {
         : "system";
     const density = parseDensity(cookieValue(c.req.header("cookie"), DENSITY_COOKIE));
     return c.render(
-      <AppearancePage
-        theme={theme}
-        density={density}
-        saved={c.req.query("status") === "saved"}
-      />,
+      <AppearancePage theme={theme} density={density} saved={c.req.query("status") === "saved"} />,
       { title: "Appearance", viewer: { login } },
     );
   });
@@ -2117,7 +2097,9 @@ export function createWeb(deps: WebDeps): Hono {
 
     const blocking = (await deps.deps.store.groups.list()).filter((group) => {
       const source = group.membershipSource === "korrekt";
-      return source && (group.admins ?? []).includes(claims.login) && (group.admins ?? []).length === 1;
+      return (
+        source && (group.admins ?? []).includes(claims.login) && (group.admins ?? []).length === 1
+      );
     });
     if (blocking.length > 0) {
       return c.text(
@@ -2177,15 +2159,11 @@ export function createWeb(deps: WebDeps): Hono {
     const claims = await sessionClaims(c);
     if (!claims) return c.redirect("/login", 303);
 
-    const revoked = new Set(
-      (await deps.deps.store.revocations.list()).map((record) => record.id),
-    );
+    const revoked = new Set((await deps.deps.store.revocations.list()).map((record) => record.id));
     const active = (await deps.deps.store.sessions.list())
       .filter(
         (record) =>
-          record.login === claims.login &&
-          record.endedAt === undefined &&
-          !revoked.has(record.id),
+          record.login === claims.login && record.endedAt === undefined && !revoked.has(record.id),
       )
       .sort((left, right) => right.lastSeenAt - left.lastSeenAt);
 
@@ -2289,17 +2267,22 @@ export function createWeb(deps: WebDeps): Hono {
       (await apiJson<
         Array<{ email: string; primary: boolean; verified: boolean; visibility: string }>
       >(c, "/user/emails")) ?? [];
-    return c.render(<EmailSettingsPage emails={emails} mailAvailable={Boolean(deps.deps.mailFrom)} />, {
-      title: "Emails",
-      viewer: { login },
-    });
+    return c.render(
+      <EmailSettingsPage emails={emails} mailAvailable={Boolean(deps.deps.mailFrom)} />,
+      {
+        title: "Emails",
+        viewer: { login },
+      },
+    );
   });
 
   web.post("/settings/emails", async (c) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const form = await c.req.parseBody();
-    const address = String(form.email ?? "").trim().toLowerCase();
+    const address = String(form.email ?? "")
+      .trim()
+      .toLowerCase();
 
     const added = await apiCall(c, "/user/emails", {
       method: "POST",
@@ -2457,10 +2440,7 @@ export function createWeb(deps: WebDeps): Hono {
     if (!deps.tokenSecret) return c.text("KORREKT_TOKEN_SECRET is not configured\n", 500);
 
     const form = await c.req.parseBody();
-    const days = Math.min(
-      365,
-      Math.max(1, Math.floor(Number(form.days ?? "30")) || 30),
-    );
+    const days = Math.min(365, Math.max(1, Math.floor(Number(form.days ?? "30")) || 30));
     const token = mintAccessToken(claims, days);
     if (!token) return c.text("KORREKT_TOKEN_SECRET is not configured\n", 500);
 
@@ -2697,9 +2677,7 @@ export function createWeb(deps: WebDeps): Hono {
           // With `?v=<hash>` the bytes behind a URL never change; without it they can, so
           // the browser has to ask again — otherwise removing an avatar leaves the old
           // face on screen for minutes.
-          "cache-control": c.req.query("v")
-            ? "public, max-age=31536000, immutable"
-            : "no-cache",
+          "cache-control": c.req.query("v") ? "public, max-age=31536000, immutable" : "no-cache",
         });
       }
     }
@@ -2796,32 +2774,38 @@ export function createWeb(deps: WebDeps): Hono {
     }
 
     const repos =
-      (await apiJson<{ items: RepoJson[] }>(
-        c,
-        `/search/repositories?q=${encodeURIComponent(query)}&per_page=50`,
-      ))?.items ?? [];
+      (
+        await apiJson<{ items: RepoJson[] }>(
+          c,
+          `/search/repositories?q=${encodeURIComponent(query)}&per_page=50`,
+        )
+      )?.items ?? [];
     const issues =
-      (await apiJson<{
-        items: Array<{
-          number: number;
-          title: string;
-          state: string;
-          html_url: string;
-          repository_url: string;
-          user?: { login: string } | null;
-          pull_request?: unknown;
-        }>;
-      }>(c, `/search/issues?q=${encodeURIComponent(query)}&per_page=50`))?.items ?? [];
+      (
+        await apiJson<{
+          items: Array<{
+            number: number;
+            title: string;
+            state: string;
+            html_url: string;
+            repository_url: string;
+            user?: { login: string } | null;
+            pull_request?: unknown;
+          }>;
+        }>(c, `/search/issues?q=${encodeURIComponent(query)}&per_page=50`)
+      )?.items ?? [];
     const code =
-      (await apiJson<{
-        items: Array<{
-          name: string;
-          path: string;
-          html_url: string;
-          repository: { full_name: string };
-          text_matches?: Array<{ fragment: string }>;
-        }>;
-      }>(c, `/search/code?q=${encodeURIComponent(query)}&per_page=50`))?.items ?? [];
+      (
+        await apiJson<{
+          items: Array<{
+            name: string;
+            path: string;
+            html_url: string;
+            repository: { full_name: string };
+            text_matches?: Array<{ fragment: string }>;
+          }>;
+        }>(c, `/search/code?q=${encodeURIComponent(query)}&per_page=50`)
+      )?.items ?? [];
 
     return c.render(
       <SearchPage query={query} repos={repos} issues={issues} code={code} viewer={login} />,
@@ -2831,7 +2815,6 @@ export function createWeb(deps: WebDeps): Hono {
       },
     );
   });
-
 
   /**
    * The personal dashboards (P14). Read from the store rather than by looping over the
@@ -2845,7 +2828,8 @@ export function createWeb(deps: WebDeps): Hono {
     login: string,
   ): Promise<Response | undefined> {
     const repos =
-      (await apiJson<RepoJson[]>(c, "/user/repos?per_page=100"))?.map((repo) => repo.full_name) ?? [];
+      (await apiJson<RepoJson[]>(c, "/user/repos?per_page=100"))?.map((repo) => repo.full_name) ??
+      [];
     const state = c.req.query("state") === "closed" ? "closed" : "open";
     const defaultView = kind === "issues" ? "assigned" : "review";
     const view = c.req.query("view") ?? defaultView;
@@ -2864,9 +2848,7 @@ export function createWeb(deps: WebDeps): Hono {
 
     for (const repoKey of repos) {
       const repo = deps.deps.store.repo(repoKey);
-      const labels = new Map(
-        (await repo.labels.list()).map((label) => [label.name, label.color]),
-      );
+      const labels = new Map((await repo.labels.list()).map((label) => [label.name, label.color]));
       const milestones = new Map(
         (await repo.milestones.list()).map((item) => [item.number, item.title]),
       );
@@ -2903,7 +2885,8 @@ export function createWeb(deps: WebDeps): Hono {
         // Review comments are comments on the pull request, so a mention there is a
         // mention here as well.
         if (subjectType === "pull") {
-          for (const comment of reviewComments.get(number) ?? []) record(comment.body, comment.login);
+          for (const comment of reviewComments.get(number) ?? [])
+            record(comment.body, comment.login);
         }
         return { texts, mentions };
       };
@@ -2922,7 +2905,8 @@ export function createWeb(deps: WebDeps): Hono {
                 author: issue.author.login,
                 assignees: issue.assignees,
                 labels: issue.labels,
-                milestone: issue.milestone === undefined ? "" : (milestones.get(issue.milestone) ?? ""),
+                milestone:
+                  issue.milestone === undefined ? "" : (milestones.get(issue.milestone) ?? ""),
                 milestoneNumber: issue.milestone ?? 0,
                 mentions: discussion.mentions,
                 createdAt: issue.createdAt,
@@ -3029,7 +3013,12 @@ export function createWeb(deps: WebDeps): Hono {
           ];
 
     const filter = (
-      <form class="search search--page dashboard-search" role="search" method="get" action={`/${kind}`}>
+      <form
+        class="search search--page dashboard-search"
+        role="search"
+        method="get"
+        action={`/${kind}`}
+      >
         <input
           type="search"
           name="q"
@@ -3100,7 +3089,6 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect("/notifications", 303);
   });
 
-
   // The three pages the footer links to. They are public on purpose: a person deciding
   // whether to trust an instance should not have to sign in to read them.
   // Documentation (0063). Public by design: it describes the software, not the instance,
@@ -3135,9 +3123,7 @@ export function createWeb(deps: WebDeps): Hono {
   web.get("/security", (c) =>
     c.render(
       <SecurityPage
-        contactUrl={
-          deps.contactUrl ?? "https://github.com/Korrekt/korrekt/security/advisories/new"
-        }
+        contactUrl={deps.contactUrl ?? "https://github.com/Korrekt/korrekt/security/advisories/new"}
       />,
       { title: "Security", viewer: null },
     ),
@@ -3306,10 +3292,7 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
 
-    const answer = await apiAnswer<{ providers: AdminProvider[] }>(
-      c,
-      "/admin/identity/providers",
-    );
+    const answer = await apiAnswer<{ providers: AdminProvider[] }>(c, "/admin/identity/providers");
     // The admin namespace answers a non-administrator with 404, so no answer here means
     // "not you" before it means "not now".
     if (!answer.ok) {
@@ -3379,8 +3362,8 @@ export function createWeb(deps: WebDeps): Hono {
     if (!login) return c.redirect("/login", 303);
     const id = (c.req.query("id") ?? "").trim();
     const providers =
-      (await apiJson<{ providers: AdminProvider[] }>(c, "/admin/identity/providers"))
-        ?.providers ?? [];
+      (await apiJson<{ providers: AdminProvider[] }>(c, "/admin/identity/providers"))?.providers ??
+      [];
     const provider = providers.find((entry) => entry.id === id);
     if (!provider) return c.notFound();
     return c.render(
@@ -3428,10 +3411,7 @@ export function createWeb(deps: WebDeps): Hono {
     const answer = await apiCall(c, `/admin/identity/providers/${encodeURIComponent(id)}`, {
       method: "DELETE",
     });
-    return c.redirect(
-      `/admin/identity${answer.ok ? "?status=removed" : "?status=refused"}`,
-      303,
-    );
+    return c.redirect(`/admin/identity${answer.ok ? "?status=removed" : "?status=refused"}`, 303);
   });
 
   web.post("/admin/identity/recovery", async (c) => {
@@ -3583,11 +3563,9 @@ export function createWeb(deps: WebDeps): Hono {
   const accessOf = async (claims: { login: string; groups: string[] }): Promise<Access> =>
     accessFromClaims(deps.deps.store, claims);
   const isAdminClaims = (access: Access) => isAdminAccess(access);
-  const isGroupAdminClaims = (access: Access, group: string) =>
-    isGroupAdminAccess(access, group);
+  const isGroupAdminClaims = (access: Access, group: string) => isGroupAdminAccess(access, group);
 
-  const groupClaims = async (c: WebContext) =>
-    (await sessionClaims(c)) ?? ANONYMOUS_CLAIMS;
+  const groupClaims = async (c: WebContext) => (await sessionClaims(c)) ?? ANONYMOUS_CLAIMS;
 
   const loadGroup = async (c: WebContext, group: string) => {
     const org = await apiJson<OrgJson>(c, `/orgs/${group}`);
@@ -3600,19 +3578,27 @@ export function createWeb(deps: WebDeps): Hono {
     const groups = await Promise.all(
       ((await apiJson<OrgJson[]>(c, "/user/orgs")) ?? []).map(withAvatar),
     );
-    return c.render(<GroupsPage groups={groups} canCreate={isAdminClaims(await accessOf(claims))} />, {
-      title: "Groups",
-      viewer: login ? { login } : null,
-    });
+    return c.render(
+      <GroupsPage groups={groups} canCreate={isAdminClaims(await accessOf(claims))} />,
+      {
+        title: "Groups",
+        viewer: login ? { login } : null,
+      },
+    );
   });
 
   web.post("/groups", async (c) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const form = await c.req.parseBody();
-    const key = String(form.key ?? "").trim().toLowerCase();
+    const key = String(form.key ?? "")
+      .trim()
+      .toLowerCase();
     if (!/^[a-z0-9][a-z0-9._-]{0,62}$/.test(key)) {
-      return c.text("A group key must be one path segment: lowercase letters, digits, dots, dashes.\n", 422);
+      return c.text(
+        "A group key must be one path segment: lowercase letters, digits, dots, dashes.\n",
+        422,
+      );
     }
     const response = await apiCall(c, `/orgs/${key}`, {
       method: "PATCH",
@@ -3647,12 +3633,8 @@ export function createWeb(deps: WebDeps): Hono {
         teams={teams}
         repos={repos}
         canAdmin={isGroupAdminClaims(await accessOf(claims), group)}
-        membershipSource={
-          source?.membership_source === "korrekt" ? "korrekt" : "idp"
-        }
-        memberCount={
-          source ? new Set([...source.members, ...source.admins]).size : undefined
-        }
+        membershipSource={source?.membership_source === "korrekt" ? "korrekt" : "idp"}
+        memberCount={source ? new Set([...source.members, ...source.admins]).size : undefined}
       />,
       { title: org.name || group, viewer: login ? { login } : null },
     );
@@ -3674,8 +3656,7 @@ export function createWeb(deps: WebDeps): Hono {
     const assignee = c.req.query("assignee")?.trim().toLowerCase();
     const label = c.req.query("label")?.trim();
 
-    const repos =
-      (await apiJson<RepoJson[]>(c, `/users/${group}/repos?per_page=100`)) ?? [];
+    const repos = (await apiJson<RepoJson[]>(c, `/users/${group}/repos?per_page=100`)) ?? [];
     const repoNames = repos.map((repo) => repo.full_name).sort();
 
     const rows: Array<{
@@ -3810,9 +3791,7 @@ export function createWeb(deps: WebDeps): Hono {
         team={team}
         canManage={canManage}
         repositories={granted}
-        available={groupRepos.filter(
-          (repo) => !granted.some((grant) => grant.repo === repo),
-        )}
+        available={groupRepos.filter((repo) => !granted.some((grant) => grant.repo === repo))}
       />,
       { title: team.name, viewer: login ? { login } : null },
     );
@@ -3914,7 +3893,10 @@ export function createWeb(deps: WebDeps): Hono {
     });
     if (!response.ok) {
       const body = (await response.json().catch(() => ({}))) as { message?: string };
-      return c.text(`${body.message ?? "Could not change team access."}\n`, response.status as never);
+      return c.text(
+        `${body.message ?? "Could not change team access."}\n`,
+        response.status as never,
+      );
     }
     return c.redirect(`/groups/${group}/teams/${slug}`, 303);
   });
@@ -3966,11 +3948,15 @@ export function createWeb(deps: WebDeps): Hono {
     const group = (c.req.param("group") ?? "").toLowerCase();
     const org = await loadGroup(c, group);
     if (!org) return c.notFound();
-    const source =
-      (await apiJson<{ membership_source: string; members: string[]; admins: string[] }>(
-        c,
-        `/orgs/${group}/membership-source`,
-      )) ?? { membership_source: "idp", members: [], admins: [] };
+    const source = (await apiJson<{
+      membership_source: string;
+      members: string[];
+      admins: string[];
+    }>(c, `/orgs/${group}/membership-source`)) ?? {
+      membership_source: "idp",
+      members: [],
+      admins: [],
+    };
     const canAdmin = isGroupAdminClaims(await accessOf(claims), group);
 
     // The hooks routes answer 403 to anyone but a group admin; an ordinary member sees the
@@ -3991,9 +3977,7 @@ export function createWeb(deps: WebDeps): Hono {
       error?: string;
     }
 
-    const hooks = canAdmin
-      ? ((await apiJson<HookJson[]>(c, `/orgs/${group}/hooks`)) ?? [])
-      : [];
+    const hooks = canAdmin ? ((await apiJson<HookJson[]>(c, `/orgs/${group}/hooks`)) ?? []) : [];
 
     const deliveries: GroupDeliverySummary[] = [];
     for (const hook of hooks.slice(0, 20)) {
@@ -4104,15 +4088,11 @@ export function createWeb(deps: WebDeps): Hono {
       return c.text("Confirm the removal first. Nothing was changed.\n", 422);
     }
     const role = form.role === "admin" ? "admin" : "member";
-    const response = await apiCall(
-      c,
-      `/orgs/${group}/memberships/${encodeURIComponent(handle)}`,
-      {
-        method: action === "remove" ? "DELETE" : "PUT",
-        headers: { "content-type": "application/json" },
-        body: action === "remove" ? undefined : JSON.stringify({ role }),
-      },
-    );
+    const response = await apiCall(c, `/orgs/${group}/memberships/${encodeURIComponent(handle)}`, {
+      method: action === "remove" ? "DELETE" : "PUT",
+      headers: { "content-type": "application/json" },
+      body: action === "remove" ? undefined : JSON.stringify({ role }),
+    });
     if (!response.ok) {
       const message =
         response.status === 409 || response.status === 422
@@ -4127,11 +4107,12 @@ export function createWeb(deps: WebDeps): Hono {
     if (!(await viewer(c))) return c.redirect("/login", 303);
     const group = (c.req.param("group") ?? "").toLowerCase();
     const form = await c.req.parseBody();
-    const events = form.events === undefined
-      ? ["push"]
-      : Array.isArray(form.events)
-        ? form.events.map(String)
-        : [String(form.events)];
+    const events =
+      form.events === undefined
+        ? ["push"]
+        : Array.isArray(form.events)
+          ? form.events.map(String)
+          : [String(form.events)];
 
     const response = await apiCall(c, `/orgs/${group}/hooks`, {
       method: "POST",
@@ -4148,7 +4129,10 @@ export function createWeb(deps: WebDeps): Hono {
     });
     if (!response.ok) {
       const body = (await response.json().catch(() => ({}))) as { message?: string };
-      return c.newResponse(`${body.message ?? "Could not add the webhook"}\n`, response.status as never);
+      return c.newResponse(
+        `${body.message ?? "Could not add the webhook"}\n`,
+        response.status as never,
+      );
     }
     return c.redirect(`/groups/${group}/settings#webhooks`, 303);
   });
@@ -4218,7 +4202,10 @@ export function createWeb(deps: WebDeps): Hono {
     });
     if (!response.ok) {
       const body = (await response.json().catch(() => ({}))) as { message?: string };
-      return c.newResponse(`${body.message ?? "Could not send the ping"}\n`, response.status as never);
+      return c.newResponse(
+        `${body.message ?? "Could not send the ping"}\n`,
+        response.status as never,
+      );
     }
     return c.redirect(`/groups/${group}/settings#webhooks`, 303);
   });
@@ -4252,7 +4239,10 @@ export function createWeb(deps: WebDeps): Hono {
     const response = await apiCall(c, `/orgs/${group}`, { method: "DELETE" });
     if (!response.ok) {
       const body = (await response.json().catch(() => ({}))) as { message?: string };
-      return c.newResponse(`${body.message ?? "Could not delete the group"}\n`, response.status as never);
+      return c.newResponse(
+        `${body.message ?? "Could not delete the group"}\n`,
+        response.status as never,
+      );
     }
     return c.redirect("/groups", 303);
   });
@@ -4282,10 +4272,7 @@ export function createWeb(deps: WebDeps): Hono {
       return csvProxy(c, `/orgs/${group}/audit-log?${forwarded.toString()}`);
     }
 
-    const result = await apiJson<AuditJson>(
-      c,
-      `/orgs/${group}/audit-log?${forwarded.toString()}`,
-    );
+    const result = await apiJson<AuditJson>(c, `/orgs/${group}/audit-log?${forwarded.toString()}`);
 
     return c.render(
       <AuditLogPage
@@ -4321,8 +4308,7 @@ export function createWeb(deps: WebDeps): Hono {
       pronouns?: string;
     }>(c, `/users/${target}`);
     if (!user) return c.notFound();
-    const repos =
-      (await apiJson<RepoJson[]>(c, `/users/${target}/repos?per_page=100`)) ?? [];
+    const repos = (await apiJson<RepoJson[]>(c, `/users/${target}/repos?per_page=100`)) ?? [];
 
     // Counts come from the projection: a profile is a view of records Korrekt already
     // owns, not a second index to keep in sync.
@@ -4334,16 +4320,15 @@ export function createWeb(deps: WebDeps): Hono {
       if (!meta || !canReadAccess(await accessOf(claims), key, meta)) continue;
       if (key.split("/")[0] === target) repositories += 1;
       const bucket = deps.deps.store.repo(key);
-      openIssues += (await bucket.issues.list())
-        .filter((issue) => issue.author.login === target && issue.state === "open").length;
-      openPulls += (await bucket.pulls.list())
-        .filter((pull) => pull.author.login === target && pull.state === "open").length;
+      openIssues += (await bucket.issues.list()).filter(
+        (issue) => issue.author.login === target && issue.state === "open",
+      ).length;
+      openPulls += (await bucket.pulls.list()).filter(
+        (pull) => pull.author.login === target && pull.state === "open",
+      ).length;
     }
 
-    const social = await apiJson<{ followers?: number; following?: number }>(
-      c,
-      `/users/${target}`,
-    );
+    const social = await apiJson<{ followers?: number; following?: number }>(c, `/users/${target}`);
     const follows =
       viewerLogin && viewerLogin !== target
         ? await apiCall(c, `/user/following/${encodeURIComponent(target)}`)
@@ -4408,9 +4393,7 @@ export function createWeb(deps: WebDeps): Hono {
 
   web.get("/:login", (c) => profilePage(c, c.req.param("login")));
 
-
-  const issueRepo = async (c: WebContext, key: string) =>
-    apiJson<RepoJson>(c, `/repos/${key}`);
+  const issueRepo = async (c: WebContext, key: string) => apiJson<RepoJson>(c, `/repos/${key}`);
 
   web.get("/:owner/:repo/issues", async (c) => {
     const login = await viewer(c);
@@ -4537,7 +4520,8 @@ export function createWeb(deps: WebDeps): Hono {
       }),
     });
 
-    if (!response.ok) return c.newResponse("Could not create the issue\n", response.status as never);
+    if (!response.ok)
+      return c.newResponse("Could not create the issue\n", response.status as never);
     const issue = (await response.json()) as { number: number };
     return c.redirect(`/${key}/issues/${issue.number}`, 303);
   });
@@ -4606,21 +4590,19 @@ export function createWeb(deps: WebDeps): Hono {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const number = Number(c.req.param("number"));
     const repo = await issueRepo(c, key);
-    const issue = await apiJson<
-      {
-        number: number;
-        title: string;
-        state: string;
-        body: string;
-        created_at: string;
-        user?: { login: string } | null;
-        labels: Array<{ name: string; color: string }>;
-        assignees: Array<{ login: string }>;
-        comments: number;
-        updated_at: string;
-        milestone?: { title: string } | null;
-      }
-    >(c, `/repos/${key}/issues/${number}`);
+    const issue = await apiJson<{
+      number: number;
+      title: string;
+      state: string;
+      body: string;
+      created_at: string;
+      user?: { login: string } | null;
+      labels: Array<{ name: string; color: string }>;
+      assignees: Array<{ login: string }>;
+      comments: number;
+      updated_at: string;
+      milestone?: { title: string } | null;
+    }>(c, `/repos/${key}/issues/${number}`);
 
     if (!repo || !issue) {
       return fail(c, 404, "Issue not found.", {
@@ -4645,10 +4627,7 @@ export function createWeb(deps: WebDeps): Hono {
         `/repos/${key}/labels?per_page=100`,
       )) ?? [];
     const assignees =
-      (await apiJson<Array<{ login: string }>>(
-        c,
-        `/repos/${key}/assignees?per_page=100`,
-      )) ?? [];
+      (await apiJson<Array<{ login: string }>>(c, `/repos/${key}/assignees?per_page=100`)) ?? [];
 
     return c.render(
       <IssuePage
@@ -4791,7 +4770,6 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/${key}/issues/${number}`, 303);
   });
 
-
   web.get("/:owner/:repo/labels", async (c) => {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
@@ -4880,19 +4858,15 @@ export function createWeb(deps: WebDeps): Hono {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const form = await c.req.parseBody();
     const original = String(form.original ?? "");
-    const response = await apiCall(
-      c,
-      `/repos/${key}/labels/${encodeURIComponent(original)}`,
-      {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          new_name: String(form.name ?? ""),
-          color: String(form.color ?? ""),
-          description: String(form.description ?? ""),
-        }),
-      },
-    );
+    const response = await apiCall(c, `/repos/${key}/labels/${encodeURIComponent(original)}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        new_name: String(form.name ?? ""),
+        color: String(form.color ?? ""),
+        description: String(form.description ?? ""),
+      }),
+    });
     if (!response.ok) {
       return c.newResponse("Could not update the label\n", response.status as never);
     }
@@ -4907,11 +4881,9 @@ export function createWeb(deps: WebDeps): Hono {
       return c.text("Confirm the deletion first. Nothing was deleted.\n", 422);
     }
     const name = String(form.name ?? "");
-    const response = await apiCall(
-      c,
-      `/repos/${key}/labels/${encodeURIComponent(name)}`,
-      { method: "DELETE" },
-    );
+    const response = await apiCall(c, `/repos/${key}/labels/${encodeURIComponent(name)}`, {
+      method: "DELETE",
+    });
     if (!response.ok) {
       return c.newResponse("Could not delete the label\n", response.status as never);
     }
@@ -4948,9 +4920,7 @@ export function createWeb(deps: WebDeps): Hono {
       closed: allPulls.filter((pull) => pull.state !== "open").length,
     };
     const recordsFailure =
-      !pullsAnswer.ok && pullsAnswer.status >= 500
-        ? { message: pullsAnswer.message }
-        : undefined;
+      !pullsAnswer.ok && pullsAnswer.status >= 500 ? { message: pullsAnswer.message } : undefined;
 
     const wanted = Number(c.req.query("selected"));
     const number = Number.isFinite(wanted) && wanted > 0 ? wanted : pulls[0]?.number;
@@ -5015,8 +4985,7 @@ export function createWeb(deps: WebDeps): Hono {
     if (!login) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
-    const branches =
-      (await apiJson<Array<{ name: string }>>(c, `/repos/${key}/branches`)) ?? [];
+    const branches = (await apiJson<Array<{ name: string }>>(c, `/repos/${key}/branches`)) ?? [];
     if (!repo) return c.notFound();
     return c.render(<NewPullPage repo={repo} branches={branches} />, {
       title: "New pull request",
@@ -5081,10 +5050,7 @@ export function createWeb(deps: WebDeps): Hono {
 
     const owner = c.req.param("owner") ?? "";
     const reviewTeams =
-      (await apiJson<Array<{ slug: string; name: string }>>(
-        c,
-        `/orgs/${owner}/teams`,
-      )) ?? [];
+      (await apiJson<Array<{ slug: string; name: string }>>(c, `/orgs/${owner}/teams`)) ?? [];
 
     const files =
       (await apiJson<
@@ -5111,17 +5077,16 @@ export function createWeb(deps: WebDeps): Hono {
           user?: { login: string } | null;
         }>
       >(c, `/repos/${key}/pulls/${number}/comments`)) ?? [];
-    const status =
-      (await apiJson<{
-        mergeable: boolean;
-        mergeable_state: string;
-        message: string;
-        requirements?: RequirementJson[];
-      }>(c, `/repos/${key}/pulls/${number}/merge`)) ?? {
-        mergeable: false,
-        mergeable_state: "unknown",
-        message: "Unknown",
-      };
+    const status = (await apiJson<{
+      mergeable: boolean;
+      mergeable_state: string;
+      message: string;
+      requirements?: RequirementJson[];
+    }>(c, `/repos/${key}/pulls/${number}/merge`)) ?? {
+      mergeable: false,
+      mergeable_state: "unknown",
+      message: "Unknown",
+    };
     // The evaluator's full answer: what the merge box lists, and which capacities this
     // viewer may choose in the review form (0034). Legacy protection still answers in the
     // same envelope, so one shape renders both.
@@ -5135,8 +5100,7 @@ export function createWeb(deps: WebDeps): Hono {
       []
     ).map((requirement) => ({
       key: String(requirement.key ?? requirement.label),
-      kind:
-        requirement.kind === "floor" || requirement.kind === "count" ? "floor" : "rule",
+      kind: requirement.kind === "floor" || requirement.kind === "count" ? "floor" : "rule",
       ...(requirement.mode ? { mode: requirement.mode } : {}),
       label: requirement.label,
       ...(requirement.path ? { path: requirement.path } : {}),
@@ -5148,16 +5112,14 @@ export function createWeb(deps: WebDeps): Hono {
       approvers: requirement.approvers ?? [],
       satisfiedBy: requirement.satisfiedBy ?? [],
       viewerCanApproveAs:
-        requirement.viewer_can_approve_as === true ||
-        requirement.viewerEligible === true,
+        requirement.viewer_can_approve_as === true || requirement.viewerEligible === true,
     }));
 
     // 0050: the owner is in the branch name; the API lifts it out so this page does not
     // have to parse a ref, and the draft state it returns is the one the control changes.
-    const proposalBranches =
-      pull.head.ref.startsWith("pr/")
-        ? ((await apiJson<ProposalsJson>(c, `/repos/${key}/proposals`))?.proposals ?? [])
-        : [];
+    const proposalBranches = pull.head.ref.startsWith("pr/")
+      ? ((await apiJson<ProposalsJson>(c, `/repos/${key}/proposals`))?.proposals ?? [])
+      : [];
     const proposalRecord = proposalBranches.find((candidate) => candidate.number === number);
     const proposalOwner = proposalRecord?.owner ?? pull.head.ref.split("/")[1];
     const proposal =
@@ -5166,28 +5128,35 @@ export function createWeb(deps: WebDeps): Hono {
             owner: proposalOwner,
             draft: proposalRecord?.draft ?? pull.draft,
             canManage:
-              login !== null &&
-              (login === pull.user?.login || repo.permissions?.push === true),
+              login !== null && (login === pull.user?.login || repo.permissions?.push === true),
           }
         : null;
     const checks =
-      (await apiJson<{
-        total_count: number;
-        check_runs: Array<{
-          name: string;
-          status: string;
-          conclusion: string | null;
-          details_url: string | null;
-        }>;
-      }>(c, `/repos/${key}/commits/${pull.head.sha}/check-runs`))?.check_runs ?? [];
+      (
+        await apiJson<{
+          total_count: number;
+          check_runs: Array<{
+            name: string;
+            status: string;
+            conclusion: string | null;
+            details_url: string | null;
+          }>;
+        }>(c, `/repos/${key}/commits/${pull.head.sha}/check-runs`)
+      )?.check_runs ?? [];
     const statuses =
       (await apiJson<
-        Array<{ context: string; state: string; description: string | null; target_url: string | null }>
+        Array<{
+          context: string;
+          state: string;
+          description: string | null;
+          target_url: string | null;
+        }>
       >(c, `/repos/${key}/commits/${pull.head.sha}/statuses`)) ?? [];
     const queueEntry = (
-      (await apiJson<
-        Array<{ pull_number: number; state: string; error?: string | null }>
-      >(c, `/repos/${key}/merge-queue`)) ?? []
+      (await apiJson<Array<{ pull_number: number; state: string; error?: string | null }>>(
+        c,
+        `/repos/${key}/merge-queue`,
+      )) ?? []
     ).find((entry) => entry.pull_number === number);
     const diffResponse = await apiCall(c, `/repos/${key}/pulls/${number}.diff`);
     const diff = diffResponse.ok ? await diffResponse.text() : "";
@@ -5211,11 +5180,7 @@ export function createWeb(deps: WebDeps): Hono {
         checks={checks}
         statuses={statuses}
         diff={diff}
-        queue={
-          queueEntry
-            ? { state: queueEntry.state, error: queueEntry.error }
-            : undefined
-        }
+        queue={queueEntry ? { state: queueEntry.state, error: queueEntry.error } : undefined}
       />,
       { title: `#${number} ${pull.title}`, viewer: login ? { login } : null },
     );
@@ -5254,16 +5219,12 @@ export function createWeb(deps: WebDeps): Hono {
     >(c, `/repos/${key}/pulls/${number}/files`);
 
     return c.render(
-      <PullFilesPage
-        repo={repo}
-        pull={pull}
-        files={answer ?? []}
-        refused={answer === undefined}
-      />,
+      <PullFilesPage repo={repo} pull={pull} files={answer ?? []} refused={answer === undefined} />,
       {
-      title: `Files in #${number}`,
-      viewer: login ? { login } : null,
-    });
+        title: `Files in #${number}`,
+        viewer: login ? { login } : null,
+      },
+    );
   });
 
   web.post("/:owner/:repo/pull/:number/enqueue", async (c) => {
@@ -5293,10 +5254,15 @@ export function createWeb(deps: WebDeps): Hono {
     });
     if (!response.ok) {
       const error = (await response.json().catch(() => ({}))) as { message?: string };
-      return fail(c, response.status, error.message ?? "Could not remove the pull request from the queue.", {
-        title: "Merge queue",
-        viewer: null,
-      });
+      return fail(
+        c,
+        response.status,
+        error.message ?? "Could not remove the pull request from the queue.",
+        {
+          title: "Merge queue",
+          viewer: null,
+        },
+      );
     }
     return c.redirect(`/${key}/pull/${number}`, 303);
   });
@@ -5307,8 +5273,7 @@ export function createWeb(deps: WebDeps): Hono {
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) return c.notFound();
 
-    const runs =
-      (await apiJson<{ runs: RunSummary[] }>(c, `/repos/${key}/runs`))?.runs ?? [];
+    const runs = (await apiJson<{ runs: RunSummary[] }>(c, `/repos/${key}/runs`))?.runs ?? [];
     const claims = (await sessionClaims(c)) ?? ANONYMOUS_CLAIMS;
 
     return c.render(
@@ -5346,7 +5311,10 @@ export function createWeb(deps: WebDeps): Hono {
         errors?: string[];
       };
       const detail = body.errors?.length ? `\n${body.errors.join("\n")}` : "";
-      return c.text(`${body.message ?? "Could not start the pipeline."}${detail}\n`, response.status as never);
+      return c.text(
+        `${body.message ?? "Could not start the pipeline."}${detail}\n`,
+        response.status as never,
+      );
     }
     return c.redirect(`/${key}/runs?status=queued`, 303);
   };
@@ -5389,9 +5357,7 @@ export function createWeb(deps: WebDeps): Hono {
     // The log is read straight off the data volume: the API has no streaming endpoint yet,
     // and a tail is what a person looks at first.
     const store = deps.deps.store.repo(key);
-    const record = (await store.runs.list()).find(
-      (candidate) => candidate.number === run.number,
-    );
+    const record = (await store.runs.list()).find((candidate) => candidate.number === run.number);
     let log = "";
     if (record) {
       const dir = store.runDir(record.id);
@@ -5411,10 +5377,12 @@ export function createWeb(deps: WebDeps): Hono {
       expired: boolean;
     }
     const artifacts =
-      (await apiJson<{ artifacts: ArtifactJson[] }>(
-        c,
-        `/repos/${key}/actions/runs/${run.number}/artifacts`,
-      ))?.artifacts ?? [];
+      (
+        await apiJson<{ artifacts: ArtifactJson[] }>(
+          c,
+          `/repos/${key}/actions/runs/${run.number}/artifacts`,
+        )
+      )?.artifacts ?? [];
 
     return c.render(
       <RunPage
@@ -5529,7 +5497,6 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/${key}/pull/${number}`, 303);
   });
 
-
   web.get("/:owner/:repo/settings", (c) =>
     c.redirect(`/${c.req.param("owner")}/${c.req.param("repo")}/settings/general`, 303),
   );
@@ -5628,9 +5595,7 @@ export function createWeb(deps: WebDeps): Hono {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const section = c.req.param("section") ?? "general";
     if (
-      !["general", "branches", "approvals", "proposals", "webhooks", "danger"].includes(
-        section,
-      )
+      !["general", "branches", "approvals", "proposals", "webhooks", "danger"].includes(section)
     ) {
       return c.notFound();
     }
@@ -5639,28 +5604,30 @@ export function createWeb(deps: WebDeps): Hono {
     // Settings is administration, so the tab is not offered to anyone else and the address
     // answers the same way whether it was typed or followed from a stale link.
     if (repo.permissions?.admin !== true) {
-      return fail(c, 403, "Repository settings are for the people who administer this repository.", {
-        title: "Settings",
-        viewer: login ? { login } : null,
-      });
+      return fail(
+        c,
+        403,
+        "Repository settings are for the people who administer this repository.",
+        {
+          title: "Settings",
+          viewer: login ? { login } : null,
+        },
+      );
     }
 
     const owner = c.req.param("owner") ?? "";
     const teams =
-      (await apiJson<Array<{ slug: string; name: string }>>(
-        c,
-        `/orgs/${owner}/teams`,
-      )) ?? [];
+      (await apiJson<Array<{ slug: string; name: string }>>(c, `/orgs/${owner}/teams`)) ?? [];
     const teamOptions = teams.map((team) => ({
       id: `${owner}/${team.slug}`,
       name: team.name,
     }));
 
     if (section === "approvals") {
-      const rules = (await apiJson<ApprovalRulesJson>(
-        c,
-        `/repos/${key}/approval-rules`,
-      )) ?? { floor: 0, rules: [] };
+      const rules = (await apiJson<ApprovalRulesJson>(c, `/repos/${key}/approval-rules`)) ?? {
+        floor: 0,
+        rules: [],
+      };
       return c.render(
         <ApprovalRulesPage
           repo={repo}
@@ -5695,18 +5662,19 @@ export function createWeb(deps: WebDeps): Hono {
     }
 
     const protections =
-      (await apiJson<Array<{
-        pattern: string;
-        allow_direct_push: boolean;
-        block_force: boolean;
-        block_delete: boolean;
-        required_approvals: number;
-        dismiss_stale: boolean;
-        approval_rules?: Array<{ teams: string[]; min_approvals: number }>;
-      }>>(c, `/repos/${key}/protections`)) ?? [];
+      (await apiJson<
+        Array<{
+          pattern: string;
+          allow_direct_push: boolean;
+          block_force: boolean;
+          block_delete: boolean;
+          required_approvals: number;
+          dismiss_stale: boolean;
+          approval_rules?: Array<{ teams: string[]; min_approvals: number }>;
+        }>
+      >(c, `/repos/${key}/protections`)) ?? [];
 
-    const webhooks =
-      (await apiJson<WebhookSummary[]>(c, `/repos/${key}/hooks`)) ?? [];
+    const webhooks = (await apiJson<WebhookSummary[]>(c, `/repos/${key}/hooks`)) ?? [];
 
     // A 404 is the API saying "not mirrored", which is a state and not a failure (D44).
     const mirror = await apiJson<MirrorSummary>(c, `/repos/${key}/mirror`);
@@ -5749,9 +5717,7 @@ export function createWeb(deps: WebDeps): Hono {
   }
 
   /** The other rules ride along as JSON; a hand-edited value is dropped, not trusted. */
-  function parseCarriedRules(
-    value: unknown,
-  ): Array<{
+  function parseCarriedRules(value: unknown): Array<{
     id?: string;
     pattern: string;
     mode: string;
@@ -5817,10 +5783,10 @@ export function createWeb(deps: WebDeps): Hono {
   ): Promise<Response> {
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) return c.notFound();
-    const rules = (await apiJson<ApprovalRulesJson>(
-      c,
-      `/repos/${key}/approval-rules`,
-    )) ?? { floor: 0, rules: [] };
+    const rules = (await apiJson<ApprovalRulesJson>(c, `/repos/${key}/approval-rules`)) ?? {
+      floor: 0,
+      rules: [],
+    };
     const owner = key.split("/")[0] ?? "";
     const teams =
       (await apiJson<Array<{ slug: string; name: string }>>(c, `/orgs/${owner}/teams`)) ?? [];
@@ -5843,10 +5809,10 @@ export function createWeb(deps: WebDeps): Hono {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const id = (c.req.query("id") ?? "").trim();
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
-    const rules = (await apiJson<ApprovalRulesJson>(
-      c,
-      `/repos/${key}/approval-rules`,
-    )) ?? { floor: 0, rules: [] };
+    const rules = (await apiJson<ApprovalRulesJson>(c, `/repos/${key}/approval-rules`)) ?? {
+      floor: 0,
+      rules: [],
+    };
     const rule = rules.rules.find((entry) => entry.id === id);
     if (!repo || !rule) return c.notFound();
     return c.render(
@@ -5920,12 +5886,10 @@ export function createWeb(deps: WebDeps): Hono {
       // Only a refused rule set belongs in the form. A refusal of the caller, or a forge
       // that could not answer, is not something the editor can fix by retyping.
       if (answer.status >= 500 || answer.status === 401 || answer.status === 403) {
-        return fail(
-          c,
-          answer.status,
-          answer.message ?? "The approval rules could not be saved.",
-          { title: "Settings", viewer: { login } },
-        );
+        return fail(c, answer.status, answer.message ?? "The approval rules could not be saved.", {
+          title: "Settings",
+          viewer: { login },
+        });
       }
       return showApprovalRules(c, login, key, {
         error: answer.message ?? "The approval rules were refused.",
@@ -5962,12 +5926,10 @@ export function createWeb(deps: WebDeps): Hono {
       }),
     });
     if (!answer.ok) {
-      return fail(
-        c,
-        answer.status,
-        answer.message ?? "The proposal settings could not be saved.",
-        { title: "Settings", viewer: { login } },
-      );
+      return fail(c, answer.status, answer.message ?? "The proposal settings could not be saved.", {
+        title: "Settings",
+        viewer: { login },
+      });
     }
     return c.redirect(`/${key}/settings/proposals?status=saved`, 303);
   });
@@ -6033,8 +5995,7 @@ export function createWeb(deps: WebDeps): Hono {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           required_pull_request_reviews: {
-            required_approving_review_count:
-              Number(form.required_approvals ?? "0") || 0,
+            required_approving_review_count: Number(form.required_approvals ?? "0") || 0,
             dismiss_stale_reviews: form.dismiss_stale === "1",
             approval_rules: [1, 2, 3]
               .map((row) => ({
@@ -6101,11 +6062,9 @@ export function createWeb(deps: WebDeps): Hono {
     }
     const pattern = String(form.pattern ?? "");
     const branch = pattern.replace(/^refs\/heads\//, "");
-    await apiCall(
-      c,
-      `/repos/${key}/branches/${encodeURIComponent(branch)}/protection`,
-      { method: "DELETE" },
-    );
+    await apiCall(c, `/repos/${key}/branches/${encodeURIComponent(branch)}/protection`, {
+      method: "DELETE",
+    });
     return c.redirect(`/${key}/settings/branches`, 303);
   });
 
@@ -6124,7 +6083,6 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect("/", 303);
   });
 
-
   interface ReleaseJson {
     id: number;
     tag_name: string;
@@ -6142,8 +6100,7 @@ export function createWeb(deps: WebDeps): Hono {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     if (!repo) return c.notFound();
-    const releases =
-      (await apiJson<ReleaseJson[]>(c, `/repos/${key}/releases?per_page=100`)) ?? [];
+    const releases = (await apiJson<ReleaseJson[]>(c, `/repos/${key}/releases?per_page=100`)) ?? [];
     return c.render(<ReleasesPage repo={repo} releases={releases} />, {
       title: "Releases",
       viewer: login ? { login } : null,
@@ -6255,17 +6212,23 @@ export function createWeb(deps: WebDeps): Hono {
     // An empty repository has no commit to show, which is different from a failed read:
     // the API answers 409 there and the page says "empty" rather than "not found".
     const head =
-      (await apiJson<
-        Array<{ sha: string; commit: { message: string; author: { name: string; date: string } } }>
-      >(c, `/repos/${key}/commits?sha=${encodeURIComponent(ref)}&per_page=1`))?.[0] ?? null;
+      (
+        await apiJson<
+          Array<{
+            sha: string;
+            commit: { message: string; author: { name: string; date: string } };
+          }>
+        >(c, `/repos/${key}/commits?sha=${encodeURIComponent(ref)}&per_page=1`)
+      )?.[0] ?? null;
 
     // The facts rail carries the latest release when there is one; a repository without
     // releases simply has no block, rather than a block that says "none".
     const latestRelease =
-      (await apiJson<Array<{ name: string | null; tag_name: string; published_at: string | null }>>(
-        c,
-        `/repos/${key}/releases?per_page=1`,
-      ))?.[0] ?? null;
+      (
+        await apiJson<
+          Array<{ name: string | null; tag_name: string; published_at: string | null }>
+        >(c, `/repos/${key}/releases?per_page=1`)
+      )?.[0] ?? null;
 
     return c.render(
       <RepoPage
@@ -6313,9 +6276,7 @@ export function createWeb(deps: WebDeps): Hono {
   web.post("/:owner/:repo/watch", socialAction("watch"));
   web.post("/:owner/:repo/unwatch", socialAction("unwatch"));
 
-  const asTreeEntries = (
-    rows: Array<{ name: string; path: string; type: string }>,
-  ): TreeEntry[] =>
+  const asTreeEntries = (rows: Array<{ name: string; path: string; type: string }>): TreeEntry[] =>
     rows.map((entry) => ({
       name: entry.name,
       path: entry.path,
@@ -6389,16 +6350,17 @@ export function createWeb(deps: WebDeps): Hono {
     const marker = `/${owner}/${name}/${mode}/`;
     const at = c.req.path.indexOf(marker);
     const rest = at === -1 ? "" : c.req.path.slice(at + marker.length);
-    const segments = rest.split("/").filter(Boolean).map((part) => decodeURIComponent(part));
+    const segments = rest
+      .split("/")
+      .filter(Boolean)
+      .map((part) => decodeURIComponent(part));
     if (segments.length === 0) return { ref: "main", path: "" };
     const first = { ref: segments[0]!, path: segments.slice(1).join("/") };
     if (segments.length === 1) return first;
 
     const refs = await apiJson<Array<{ ref: string }>>(c, `/repos/${key}/git/refs`);
     if (!refs) return first;
-    const names = new Set(
-      refs.map((entry) => entry.ref.replace(/^refs\/(?:heads|tags)\//, "")),
-    );
+    const names = new Set(refs.map((entry) => entry.ref.replace(/^refs\/(?:heads|tags)\//, "")));
     for (let count = segments.length; count >= 1; count -= 1) {
       const candidate = segments.slice(0, count).join("/");
       if (names.has(candidate)) {
@@ -6478,9 +6440,7 @@ export function createWeb(deps: WebDeps): Hono {
       `/repos/${key}/blame/${encodeURIComponent(ref)}/${contents.path}`,
     );
     const blameFailure =
-      !blameAnswer.ok && blameAnswer.status >= 500
-        ? { message: blameAnswer.message }
-        : undefined;
+      !blameAnswer.ok && blameAnswer.status >= 500 ? { message: blameAnswer.message } : undefined;
     const blame = blameAnswer.ok ? (blameAnswer.data.ranges ?? []) : [];
     return c.render(
       <BlobConsolePage
@@ -6496,7 +6456,11 @@ export function createWeb(deps: WebDeps): Hono {
         blameFailure={blameFailure}
         canWrite={repo.permissions?.push === true}
       />,
-      { title: `${repo.full_name}/${contents.path}`, viewer: login ? { login } : null, console: true },
+      {
+        title: `${repo.full_name}/${contents.path}`,
+        viewer: login ? { login } : null,
+        console: true,
+      },
     );
   };
 
@@ -6542,10 +6506,7 @@ export function createWeb(deps: WebDeps): Hono {
     );
     if (!tip) return { message: `The tip of ${input.ref} could not be read.` };
     const branches =
-      (await apiJson<RefJson[]>(
-        c,
-        `/repos/${input.key}/branches?per_page=100`,
-      )) ?? [];
+      (await apiJson<RefJson[]>(c, `/repos/${input.key}/branches?per_page=100`)) ?? [];
     const taken = new Set(branches.map((entry) => entry.name));
     let name = "";
     for (let attempt = 1; attempt <= 50 && name === ""; attempt += 1) {
@@ -6605,52 +6566,32 @@ export function createWeb(deps: WebDeps): Hono {
       // file decoded as text and saved would replace its bytes with U+FFFD, so it is
       // refused before the form is drawn instead of after the damage.
       if (bytes.length > 1024 * 1024) {
-        return fail(
-          c,
-          413,
-          "This file is too large to edit in the browser (limit 1 MiB).",
-          {
-            title: "Too large",
-            viewer: { login },
-          },
-        );
+        return fail(c, 413, "This file is too large to edit in the browser (limit 1 MiB).", {
+          title: "Too large",
+          viewer: { login },
+        });
       }
       let decoded: string;
       try {
         decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
       } catch {
-        return fail(
-          c,
-          422,
-          "This file is not text, so it cannot be edited as one.",
-          {
-            title: "Not editable",
-            viewer: { login },
-          },
-        );
+        return fail(c, 422, "This file is not text, so it cannot be edited as one.", {
+          title: "Not editable",
+          viewer: { login },
+        });
       }
       if (decoded.includes("\u0000")) {
-        return fail(
-          c,
-          422,
-          "This file is binary, so it cannot be edited as text.",
-          {
-            title: "Not editable",
-            viewer: { login },
-          },
-        );
+        return fail(c, 422, "This file is binary, so it cannot be edited as text.", {
+          title: "Not editable",
+          viewer: { login },
+        });
       }
       text = decoded;
       sha = contents.sha;
       target = contents.path;
     }
 
-    const { levels, treeFailure, partialTree } = await readTreeLevels(
-      c,
-      key,
-      ref,
-      target,
-    );
+    const { levels, treeFailure, partialTree } = await readTreeLevels(c, key, ref, target);
     return c.render(
       <EditFileConsolePage
         repo={repo}
@@ -6732,15 +6673,12 @@ export function createWeb(deps: WebDeps): Hono {
     const sha = String(form.sha ?? "");
     // The name is editable: changing it on an existing file is a rename, and on a new file
     // it is the only place the name exists.
-    const path =
-      String(form.path ?? "").trim() || (mode === "edit" ? original : "");
+    const path = String(form.path ?? "").trim() || (mode === "edit" ? original : "");
     const encoded = new TextEncoder().encode(content).toBase64();
     const rename = mode === "edit" && path !== original;
 
     const rule = await editRefusal(c, key, ref);
-    const propose =
-      String(form.mode ?? "") === "propose" ||
-      (rule ? !rule.allowDirectPush : false);
+    const propose = String(form.mode ?? "") === "propose" || (rule ? !rule.allowDirectPush : false);
 
     if (!path) {
       return renderEditorError(c, {
@@ -6781,22 +6719,18 @@ export function createWeb(deps: WebDeps): Hono {
 
     const answer = refused
       ? { ok: false as const, status: 422, message: refused }
-      : await apiAnswer<unknown>(
-          c,
-          `/repos/${key}/contents/${pathHref(path)}`,
-          {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              message,
-              content: encoded,
-              // A file that does not exist yet has no blob to name.
-              sha: mode === "new" ? "" : sha,
-              branch,
-              ...(rename ? { previous_path: original } : {}),
-            }),
-          },
-        );
+      : await apiAnswer<unknown>(c, `/repos/${key}/contents/${pathHref(path)}`, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            message,
+            content: encoded,
+            // A file that does not exist yet has no blob to name.
+            sha: mode === "new" ? "" : sha,
+            branch,
+            ...(rename ? { previous_path: original } : {}),
+          }),
+        });
     if (answer.ok) {
       return c.redirect(
         propose
@@ -6872,22 +6806,17 @@ export function createWeb(deps: WebDeps): Hono {
         consequence={
           propose ? (
             <>
-              <code>{path}</code> is removed on a new branch, and a pull request
-              against {ref} opens with that change. {ref} keeps the file until
-              the pull request merges.
+              <code>{path}</code> is removed on a new branch, and a pull request against {ref} opens
+              with that change. {ref} keeps the file until the pull request merges.
             </>
           ) : (
             <>
-              <code>{path}</code> is removed from {ref}. Anyone using this
-              branch loses the file at its tip.
+              <code>{path}</code> is removed from {ref}. Anyone using this branch loses the file at
+              its tip.
             </>
           )
         }
-        stays={
-          <p>
-            Every earlier commit still holds the file; nothing is rewritten.
-          </p>
-        }
+        stays={<p>Every earlier commit still holds the file; nothing is rewritten.</p>}
         action={`/${key}/delete/${refPath(ref)}/${pathHref(path)}`}
         submit={propose ? "Propose deletion" : "Delete file"}
         cancelHref={blob}
@@ -6933,35 +6862,23 @@ export function createWeb(deps: WebDeps): Hono {
 
     const answer = refused
       ? { ok: false as const, status: 422, message: refused }
-      : await apiAnswer<unknown>(
-          c,
-          `/repos/${key}/contents/${pathHref(path)}`,
-          {
-            method: "DELETE",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              message: String(form.message ?? `Delete ${path}`),
-              sha: String(form.sha ?? ""),
-              branch,
-            }),
-          },
-        );
+      : await apiAnswer<unknown>(c, `/repos/${key}/contents/${pathHref(path)}`, {
+          method: "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            message: String(form.message ?? `Delete ${path}`),
+            sha: String(form.sha ?? ""),
+            branch,
+          }),
+        });
     if (!answer.ok) {
-      return fail(
-        c,
-        answer.status,
-        answer.message ?? "The file could not be deleted.",
-        {
-          title: "Delete file",
-          viewer: { login },
-        },
-      );
+      return fail(c, answer.status, answer.message ?? "The file could not be deleted.", {
+        title: "Delete file",
+        viewer: { login },
+      });
     }
     if (propose) {
-      return c.redirect(
-        `/${key}/compare/${refPath(ref)}...${refPath(branch)}`,
-        303,
-      );
+      return c.redirect(`/${key}/compare/${refPath(ref)}...${refPath(branch)}`, 303);
     }
     const parent = path.split("/").slice(0, -1).join("/");
     return c.redirect(treeHref(key, ref, parent), 303);
@@ -6971,10 +6888,7 @@ export function createWeb(deps: WebDeps): Hono {
   web.post("/:owner/:repo/delete/:ref/*", deleteFile);
 
   /** Uploading files: one form, one commit, all files in it. */
-  const showUpload = async (
-    c: WebContext,
-    input: { error?: string; status?: number } = {},
-  ) => {
+  const showUpload = async (c: WebContext, input: { error?: string; status?: number } = {}) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
@@ -7011,27 +6925,15 @@ export function createWeb(deps: WebDeps): Hono {
             {input.error}
           </p>
         ) : null}
-        <form
-          method="post"
-          action={selfUrl(c)}
-          enctype="multipart/form-data"
-          class="form"
-        >
+        <form method="post" action={selfUrl(c)} enctype="multipart/form-data" class="form">
           <div class="field">
             <label class="field__label" for="upload-files">
               Files
             </label>
-            <input
-              class="input"
-              id="upload-files"
-              type="file"
-              name="files"
-              multiple
-              required
-            />
+            <input class="input" id="upload-files" type="file" name="files" multiple required />
             <p class="field__hint">
-              One commit for the whole selection, up to 32 MiB. A file with an
-              existing name is replaced.
+              One commit for the whole selection, up to 32 MiB. A file with an existing name is
+              replaced.
             </p>
           </div>
           <div class="field">
@@ -7066,9 +6968,9 @@ export function createWeb(deps: WebDeps): Hono {
 
     const form = await c.req.parseBody({ all: true });
     const raw = form.files;
-    const chosen = (
-      Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]
-    ).filter((value): value is File => value instanceof File && value.size > 0);
+    const chosen = (Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]).filter(
+      (value): value is File => value instanceof File && value.size > 0,
+    );
     const message = String(form.message ?? "").trim();
     if (chosen.length === 0) {
       return showUpload(c, { error: "Choose at least one file." });
@@ -7117,10 +7019,7 @@ export function createWeb(deps: WebDeps): Hono {
     });
     if (answer.ok) {
       if (branch !== ref) {
-        return c.redirect(
-          `/${key}/compare/${refPath(ref)}...${refPath(branch)}`,
-          303,
-        );
+        return c.redirect(`/${key}/compare/${refPath(ref)}...${refPath(branch)}`, 303);
       }
       return c.redirect(treeHref(key, ref, dir), 303);
     }
@@ -7289,29 +7188,24 @@ export function createWeb(deps: WebDeps): Hono {
         `/repos/${key}/hooks/${id}/deliveries?per_page=50`,
       )) ?? [];
 
-    return c.render(
-      <HookDeliveriesPage repo={repo} hook={hook} deliveries={deliveries} />,
-      {
-        title: "Webhook deliveries",
-        viewer: login ? { login } : null,
-      },
-    );
+    return c.render(<HookDeliveriesPage repo={repo} hook={hook} deliveries={deliveries} />, {
+      title: "Webhook deliveries",
+      viewer: login ? { login } : null,
+    });
   });
 
-  web.post(
-    "/:owner/:repo/settings/hooks/:id/deliveries/:delivery/redeliver",
-    async (c) => {
-      const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-      const id = c.req.param("id");
-      const response = await apiCall(
-        c,
-        `/repos/${key}/hooks/${id}/deliveries/${c.req.param("delivery")}/attempts`,
-        { method: "POST" },
-      );
-      if (!response.ok) return c.text("The delivery could not be retried\n", response.status as never);
-      return c.redirect(`/${key}/settings/hooks/${id}`, 303);
-    },
-  );
+  web.post("/:owner/:repo/settings/hooks/:id/deliveries/:delivery/redeliver", async (c) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const id = c.req.param("id");
+    const response = await apiCall(
+      c,
+      `/repos/${key}/hooks/${id}/deliveries/${c.req.param("delivery")}/attempts`,
+      { method: "POST" },
+    );
+    if (!response.ok)
+      return c.text("The delivery could not be retried\n", response.status as never);
+    return c.redirect(`/${key}/settings/hooks/${id}`, 303);
+  });
 
   // A history is addressed by a ref and nothing else, so the whole remainder is the ref:
   // `commits/edit/octocat-1` names the branch, not the branch `edit` and a path.
@@ -7406,8 +7300,7 @@ export function createWeb(deps: WebDeps): Hono {
     const branches = (await apiJson<RefJson[]>(c, `/repos/${key}/branches`)) ?? [];
     // 0050: a proposal is an ordinary branch, so the list has to say which refs belong to
     // a contributor's proposal rather than letting them read as team branches.
-    const proposals =
-      (await apiJson<ProposalsJson>(c, `/repos/${key}/proposals`))?.proposals ?? [];
+    const proposals = (await apiJson<ProposalsJson>(c, `/repos/${key}/proposals`))?.proposals ?? [];
 
     if (!repo) return c.notFound();
     return c.render(
@@ -7532,173 +7425,162 @@ export function createWeb(deps: WebDeps): Hono {
     return undefined;
   }
 
-  const showNewRef =
-    (kind: "branch" | "tag") => async (c: WebContext) => {
-      const login = await viewer(c);
-      if (!login) return c.redirect("/login", 303);
-      const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-      const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
-      if (!repo) {
-        return fail(c, 404, "Repository not found.", {
-          title: "Not found",
-          viewer: { login },
-        });
-      }
-      const { sources } = await refSources(c, key);
-      const source = c.req.query("source");
+  const showNewRef = (kind: "branch" | "tag") => async (c: WebContext) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) {
+      return fail(c, 404, "Repository not found.", {
+        title: "Not found",
+        viewer: { login },
+      });
+    }
+    const { sources } = await refSources(c, key);
+    const source = c.req.query("source");
+    return c.render(
+      <NewRefPage repo={repo} kind={kind} sources={sources} {...(source ? { source } : {})} />,
+      { title: `New ${kind}`, viewer: { login } },
+    );
+  };
+
+  const createRef = (kind: "branch" | "tag") => async (c: WebContext) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const area = kind === "branch" ? "branches" : "tags";
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) {
+      return fail(c, 404, "Repository not found.", {
+        title: "Not found",
+        viewer: { login },
+      });
+    }
+
+    const form = await c.req.parseBody();
+    const name = String(form.name ?? "").trim();
+    const source = String(form.source ?? "").trim();
+    const { sources } = await refSources(c, key);
+
+    const refuse = (error: string) => {
+      // 422, not 500 and not a stack trace: the name was wrong, and the form says how.
+      c.status(422);
       return c.render(
         <NewRefPage
           repo={repo}
           kind={kind}
           sources={sources}
-          {...(source ? { source } : {})}
+          name={name}
+          source={source}
+          error={error}
         />,
         { title: `New ${kind}`, viewer: { login } },
       );
     };
 
-  const createRef =
-    (kind: "branch" | "tag") => async (c: WebContext) => {
-      const login = await viewer(c);
-      if (!login) return c.redirect("/login", 303);
-      const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-      const area = kind === "branch" ? "branches" : "tags";
-      const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
-      if (!repo) {
-        return fail(c, 404, "Repository not found.", {
-          title: "Not found",
-          viewer: { login },
-        });
-      }
+    const problem = refNameProblem(kind, name);
+    if (problem) return refuse(problem);
 
-      const form = await c.req.parseBody();
-      const name = String(form.name ?? "").trim();
-      const source = String(form.source ?? "").trim();
-      const { sources } = await refSources(c, key);
+    const from = sources.find((candidate) => candidate.name === source);
+    if (!from) {
+      return refuse(`There is no branch or tag called "${source}" in this repository.`);
+    }
 
-      const refuse = (error: string) => {
-        // 422, not 500 and not a stack trace: the name was wrong, and the form says how.
-        c.status(422);
-        return c.render(
-          <NewRefPage
-            repo={repo}
-            kind={kind}
-            sources={sources}
-            name={name}
-            source={source}
-            error={error}
-          />,
-          { title: `New ${kind}`, viewer: { login } },
-        );
-      };
-
-      const problem = refNameProblem(kind, name);
-      if (problem) return refuse(problem);
-
-      const from = sources.find((candidate) => candidate.name === source);
-      if (!from) {
-        return refuse(`There is no branch or tag called "${source}" in this repository.`);
-      }
-
-      const refname = `refs/${kind === "branch" ? "heads" : "tags"}/${name}`;
-      const response = await apiCall(c, `/repos/${key}/git/refs`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ref: refname, sha: from.sha }),
+    const refname = `refs/${kind === "branch" ? "heads" : "tags"}/${name}`;
+    const response = await apiCall(c, `/repos/${key}/git/refs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ref: refname, sha: from.sha }),
+    });
+    if (!response.ok) {
+      const answer = (await response.json().catch(() => ({}))) as { message?: string };
+      return fail(c, response.status, answer.message ?? `Could not create the ${kind}.`, {
+        title: `New ${kind}`,
+        viewer: { login },
       });
-      if (!response.ok) {
-        const answer = (await response.json().catch(() => ({}))) as { message?: string };
-        return fail(c, response.status, answer.message ?? `Could not create the ${kind}.`, {
-          title: `New ${kind}`,
-          viewer: { login },
-        });
-      }
-      return c.redirect(`/${key}/${area}`, 303);
-    };
+    }
+    return c.redirect(`/${key}/${area}`, 303);
+  };
 
-  const showDeleteRef =
-    (kind: "branch" | "tag") => async (c: WebContext) => {
-      const login = await viewer(c);
-      if (!login) return c.redirect("/login", 303);
-      const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-      const area = kind === "branch" ? "branches" : "tags";
-      const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
-      if (!repo) {
-        return fail(c, 404, "Repository not found.", {
-          title: "Not found",
-          viewer: { login },
-        });
-      }
+  const showDeleteRef = (kind: "branch" | "tag") => async (c: WebContext) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const area = kind === "branch" ? "branches" : "tags";
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) {
+      return fail(c, 404, "Repository not found.", {
+        title: "Not found",
+        viewer: { login },
+      });
+    }
 
-      const suffix = refSuffix(c, area);
-      const name = suffix.endsWith("/delete")
-        ? suffix.slice(0, -"/delete".length)
-        : "";
-      if (name === "") return c.notFound();
+    const suffix = refSuffix(c, area);
+    const name = suffix.endsWith("/delete") ? suffix.slice(0, -"/delete".length) : "";
+    if (name === "") return c.notFound();
 
-      const refs = await refSources(c, key);
-      const row = (kind === "branch" ? refs.branches : refs.tags).find(
-        (candidate) => candidate.name === name,
-      );
-      if (!row) {
-        return fail(c, 404, `There is no ${kind} called "${name}".`, {
-          title: "Not found",
-          viewer: { login },
-        });
-      }
+    const refs = await refSources(c, key);
+    const row = (kind === "branch" ? refs.branches : refs.tags).find(
+      (candidate) => candidate.name === name,
+    );
+    if (!row) {
+      return fail(c, 404, `There is no ${kind} called "${name}".`, {
+        title: "Not found",
+        viewer: { login },
+      });
+    }
 
-      return c.render(
-        <DeleteRefPage
-          repo={repo}
-          kind={kind}
-          ref={{
-            name: row.name,
-            sha: row.commit.sha,
-            isDefault: kind === "branch" && row.name === repo.default_branch,
-            protected: row.protected === true,
-          }}
-        />,
-        { title: `Delete ${kind}`, viewer: { login } },
-      );
-    };
+    return c.render(
+      <DeleteRefPage
+        repo={repo}
+        kind={kind}
+        ref={{
+          name: row.name,
+          sha: row.commit.sha,
+          isDefault: kind === "branch" && row.name === repo.default_branch,
+          protected: row.protected === true,
+        }}
+      />,
+      { title: `Delete ${kind}`, viewer: { login } },
+    );
+  };
 
-  const deleteRef =
-    (kind: "branch" | "tag") => async (c: WebContext) => {
-      const login = await viewer(c);
-      if (!login) return c.redirect("/login", 303);
-      const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-      const area = kind === "branch" ? "branches" : "tags";
+  const deleteRef = (kind: "branch" | "tag") => async (c: WebContext) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const area = kind === "branch" ? "branches" : "tags";
 
-      const suffix = refSuffix(c, area);
-      const name = suffix.endsWith("/delete") ? suffix.slice(0, -"/delete".length) : "";
-      if (name === "") return c.notFound();
+    const suffix = refSuffix(c, area);
+    const name = suffix.endsWith("/delete") ? suffix.slice(0, -"/delete".length) : "";
+    if (name === "") return c.notFound();
 
-      const form = await c.req.parseBody();
-      if (String(form.confirm ?? "") !== "1") {
-        // A delete that arrived without the confirmation is a mistake, not an outage:
-        // nothing was attempted, and the status says the request was incomplete.
-        return fail(c, 422, "Confirm the deletion first. Nothing was deleted.", {
-          title: `Delete ${kind}`,
-          viewer: { login },
-        });
-      }
+    const form = await c.req.parseBody();
+    if (String(form.confirm ?? "") !== "1") {
+      // A delete that arrived without the confirmation is a mistake, not an outage:
+      // nothing was attempted, and the status says the request was incomplete.
+      return fail(c, 422, "Confirm the deletion first. Nothing was deleted.", {
+        title: `Delete ${kind}`,
+        viewer: { login },
+      });
+    }
 
-      // `/git/refs/heads/x`: the API takes the name without the leading `refs/`, exactly as
-      // GitHub spells the endpoint, and rebuilds it for Enroute.
-      const response = await apiCall(
-        c,
-        `/repos/${key}/git/refs/${kind === "branch" ? "heads" : "tags"}/${refPath(name)}`,
-        { method: "DELETE" },
-      );
-      if (!response.ok) {
-        const answer = (await response.json().catch(() => ({}))) as { message?: string };
-        return fail(c, response.status, answer.message ?? `Could not delete the ${kind}.`, {
-          title: `Delete ${kind}`,
-          viewer: { login },
-        });
-      }
-      return c.redirect(`/${key}/${area}`, 303);
-    };
+    // `/git/refs/heads/x`: the API takes the name without the leading `refs/`, exactly as
+    // GitHub spells the endpoint, and rebuilds it for Enroute.
+    const response = await apiCall(
+      c,
+      `/repos/${key}/git/refs/${kind === "branch" ? "heads" : "tags"}/${refPath(name)}`,
+      { method: "DELETE" },
+    );
+    if (!response.ok) {
+      const answer = (await response.json().catch(() => ({}))) as { message?: string };
+      return fail(c, response.status, answer.message ?? `Could not delete the ${kind}.`, {
+        title: `Delete ${kind}`,
+        viewer: { login },
+      });
+    }
+    return c.redirect(`/${key}/${area}`, 303);
+  };
 
   for (const kind of ["branch", "tag"] as const) {
     const area = kind === "branch" ? "branches" : "tags";
@@ -7730,8 +7612,7 @@ export function createWeb(deps: WebDeps): Hono {
       return c.redirect(`/${key}/compare/${refPath(base)}...${refPath(head)}`, 303);
     }
 
-    const branches =
-      (await apiJson<Array<{ name: string }>>(c, `/repos/${key}/branches`)) ?? [];
+    const branches = (await apiJson<Array<{ name: string }>>(c, `/repos/${key}/branches`)) ?? [];
     return c.render(
       <ComparePage
         repo={repo}

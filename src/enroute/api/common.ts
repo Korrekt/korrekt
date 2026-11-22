@@ -88,9 +88,7 @@ export function decodeTimestamp(bytes: Uint8Array): number | undefined {
 }
 
 export function encodeIdentity(identity: EnrouteIdentity): Writer {
-  const writer = new Writer()
-    .string(1, identity.name)
-    .string(2, identity.email);
+  const writer = new Writer().string(1, identity.name).string(2, identity.email);
 
   if (identity.timestamp !== undefined) {
     writer.message(3, encodeTimestamp(identity.timestamp));

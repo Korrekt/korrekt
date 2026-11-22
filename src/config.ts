@@ -14,8 +14,7 @@ export const config = {
   hooksUrl: process.env.ENROUTE_HOOKS_URL ?? "http://app:3000/api/enroute/hooks",
 
   /** SPKI PEM of the deployment's hook signing key. */
-  hookPublicKeyPath:
-    process.env.ENROUTE_HOOK_PUBKEY ?? "/keys/hooks-signing-key.pub.pem",
+  hookPublicKeyPath: process.env.ENROUTE_HOOK_PUBKEY ?? "/keys/hooks-signing-key.pub.pem",
 
   /**
    * HMAC secret for access tokens (D4). Unset means nobody can authenticate,
@@ -120,4 +119,3 @@ export const config = {
   /** How often the queue is drained, in seconds. Zero disables the timer. */
   mailInterval: Number(process.env.KORREKT_MAIL_INTERVAL ?? "15"),
 } as const;
-

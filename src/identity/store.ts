@@ -107,11 +107,7 @@ export interface IdentityStore {
     purpose: "sign-in" | "recovery";
   }): Promise<EmailCodeRecord | undefined>;
   consumeEmailCode(id: string, at: number): Promise<boolean>;
-  countEmailCodesSince(input: {
-    login?: string;
-    address?: string;
-    since: number;
-  }): Promise<number>;
+  countEmailCodesSince(input: { login?: string; address?: string; since: number }): Promise<number>;
   incrementEmailCodeAttempts(id: string): Promise<number>;
 
   listProviders(): Promise<ProviderRecord[]>;
@@ -458,9 +454,7 @@ export function createSqlIdentityStore(driver: SqlDriver): IdentityStore {
     },
 
     async listProviders() {
-      const rows = await driver.query<ProviderRow>(
-        "SELECT * FROM identity_providers ORDER BY id",
-      );
+      const rows = await driver.query<ProviderRow>("SELECT * FROM identity_providers ORDER BY id");
       return rows.map(provider);
     },
 

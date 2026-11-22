@@ -136,16 +136,20 @@ describe("accessFromClaims", () => {
       admins: ["owner"],
     });
 
-    expect(canRead(await accessFromClaims(db, { login: "alice", groups: [] }), "acme/x", {
-      private: true,
-    })).toBe(true);
+    expect(
+      canRead(await accessFromClaims(db, { login: "alice", groups: [] }), "acme/x", {
+        private: true,
+      }),
+    ).toBe(true);
 
     const record = (await db.groups.get("acme"))!;
     await db.groups.put({ ...record, members: [], version: record.version + 1 }, record.version);
 
-    expect(canRead(await accessFromClaims(db, { login: "alice", groups: [] }), "acme/x", {
-      private: true,
-    })).toBe(false);
+    expect(
+      canRead(await accessFromClaims(db, { login: "alice", groups: [] }), "acme/x", {
+        private: true,
+      }),
+    ).toBe(false);
   });
 });
 

@@ -10,10 +10,7 @@ import { createGraphQLSchema } from "../src/api/graphql/schema";
 import { registerProposalRoutes } from "../src/api/v3/proposals";
 import { registerPullRoutes } from "../src/api/v3/pulls";
 import type { EnrouteClient } from "../src/enroute/api/client";
-import {
-  decideAuthorize,
-  type AuthorizeDeps,
-} from "../src/enroute/hooks/authorize";
+import { decideAuthorize, type AuthorizeDeps } from "../src/enroute/hooks/authorize";
 import type { AuthorizeCall } from "../src/enroute/hooks/codec";
 import { dispatchHook, type DispatchDeps } from "../src/enroute/hooks/dispatch";
 import { mintToken, verifyToken } from "../src/enroute/hooks/token";
@@ -66,8 +63,7 @@ function fakeEnroute() {
       return {
         refs: [...refs.entries()]
           .filter(
-            ([name]) =>
-              prefixes.length === 0 || prefixes.some((prefix) => name.startsWith(prefix)),
+            ([name]) => prefixes.length === 0 || prefixes.some((prefix) => name.startsWith(prefix)),
           )
           .map(([name, objectId]) => ({ name, objectId, updatedAt: NOW })),
         defaultBranch: "refs/heads/main",
@@ -325,10 +321,7 @@ describe("proposal push authorization", () => {
 
   test("a reader is refused when the repository does not accept contributions", async () => {
     const { store, authorizeWrite } = await fixture();
-    await store.repositories.put(
-      { ...meta, acceptOutsideContributions: false, version: 2 },
-      1,
-    );
+    await store.repositories.put({ ...meta, acceptOutsideContributions: false, version: 2 }, 1);
 
     const grant = await authorizeWrite("dana", ["korrekt:acme:read"]);
     expect(grant.kind).toBe("denied");
@@ -477,7 +470,10 @@ describe("proposal lifecycle on post_receive", () => {
 
     const repo = store.repo("acme/widgets");
     const created = (await repo.pulls.list())[0] as PullRecord;
-    await repo.pulls.put({ ...created, draft: false, version: created.version + 1 }, created.version);
+    await repo.pulls.put(
+      { ...created, draft: false, version: created.version + 1 },
+      created.version,
+    );
 
     await postReceive(hooks(), grant.context, [
       { refname: "refs/heads/pr/dana/fix", oldObjectId: FIRST, newObjectId: SECOND },
@@ -596,11 +592,16 @@ describe("proposals over REST", () => {
       { refname: "refs/heads/pr/dana/fix", newObjectId: FIRST },
     ]);
 
-    const response = await request("octocat", ["korrekt:acme:write"], "/repos/acme/widgets/pulls/1", {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ state: "closed" }),
-    });
+    const response = await request(
+      "octocat",
+      ["korrekt:acme:write"],
+      "/repos/acme/widgets/pulls/1",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ state: "closed" }),
+      },
+    );
 
     expect(response.status).toBe(200);
     expect((await bodyOf(response)).state).toBe("closed");
@@ -625,7 +626,12 @@ describe("proposals over REST", () => {
       variableValues: { id: nodeId("PullRequest", "acme/widgets#1") },
       contextValue: {
         deps,
-        claims: { sub: "user-octocat", login: "octocat", groups: ["korrekt:acme:write"], exp: NOW + 3600 },
+        claims: {
+          sub: "user-octocat",
+          login: "octocat",
+          groups: ["korrekt:acme:write"],
+          exp: NOW + 3600,
+        },
       },
     });
 
@@ -643,11 +649,16 @@ describe("proposals over REST", () => {
       .repo("acme/widgets")
       .pulls.put({ ...pull(1, "pr/dana/fix", "closed"), closedAt: NOW }, 0);
 
-    const response = await request("octocat", ["korrekt:acme:write"], "/repos/acme/widgets/pulls/1", {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ state: "open" }),
-    });
+    const response = await request(
+      "octocat",
+      ["korrekt:acme:write"],
+      "/repos/acme/widgets/pulls/1",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ state: "open" }),
+      },
+    );
 
     expect(response.status).toBe(422);
   });
@@ -655,22 +666,36 @@ describe("proposals over REST", () => {
   test("the switch is readable, writable and audited", async () => {
     const { store, authorizeWrite, request } = await service();
 
-    const before = await request("dana", ["korrekt:acme:read"], "/repos/acme/widgets/proposals/settings");
+    const before = await request(
+      "dana",
+      ["korrekt:acme:read"],
+      "/repos/acme/widgets/proposals/settings",
+    );
     expect(before.status).toBe(200);
     expect((await bodyOf(before)).accept_outside_contributions).toBe(true);
 
-    const refused = await request("dana", ["korrekt:acme:read"], "/repos/acme/widgets/proposals/settings", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ accept_outside_contributions: false }),
-    });
+    const refused = await request(
+      "dana",
+      ["korrekt:acme:read"],
+      "/repos/acme/widgets/proposals/settings",
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ accept_outside_contributions: false }),
+      },
+    );
     expect(refused.status).toBe(403);
 
-    const updated = await request("octocat", ["korrekt:acme:write"], "/repos/acme/widgets/proposals/settings", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ accept_outside_contributions: false }),
-    });
+    const updated = await request(
+      "octocat",
+      ["korrekt:acme:write"],
+      "/repos/acme/widgets/proposals/settings",
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ accept_outside_contributions: false }),
+      },
+    );
     expect(updated.status).toBe(200);
     expect(await bodyOf(updated)).toEqual({ accept_outside_contributions: false });
     expect((await store.repositories.get("acme/widgets"))?.acceptOutsideContributions).toBe(false);
@@ -707,11 +732,16 @@ describe("proposals over REST", () => {
     const { store, request } = await service();
     await store.repo("acme/widgets").pulls.put(pull(1, "pr/dana/fix"), 0);
 
-    const promoted = await request("dana", ["korrekt:acme:read"], "/repos/acme/widgets/proposals/1", {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ draft: false }),
-    });
+    const promoted = await request(
+      "dana",
+      ["korrekt:acme:read"],
+      "/repos/acme/widgets/proposals/1",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ draft: false }),
+      },
+    );
     expect(promoted.status).toBe(200);
     expect((await bodyOf(promoted)).draft).toBe(false);
     expect((await store.repo("acme/widgets").pulls.list())[0]?.draft).toBe(false);
@@ -721,11 +751,16 @@ describe("proposals over REST", () => {
     const { store, request } = await service();
     await store.repo("acme/widgets").pulls.put(pull(1, "pr/dana/fix"), 0);
 
-    const refused = await request("erin", ["korrekt:acme:read"], "/repos/acme/widgets/proposals/1", {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ draft: false }),
-    });
+    const refused = await request(
+      "erin",
+      ["korrekt:acme:read"],
+      "/repos/acme/widgets/proposals/1",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ draft: false }),
+      },
+    );
     expect(refused.status).toBe(403);
   });
 });

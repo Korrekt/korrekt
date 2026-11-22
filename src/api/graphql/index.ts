@@ -74,9 +74,7 @@ export function createGraphQLRouter(deps: ApiDeps): Hono<ApiEnv> {
         ...(body.variables && typeof body.variables === "object"
           ? { variables: body.variables as Record<string, unknown> }
           : {}),
-        ...(typeof body.operationName === "string"
-          ? { operationName: body.operationName }
-          : {}),
+        ...(typeof body.operationName === "string" ? { operationName: body.operationName } : {}),
       },
       {
         deps,

@@ -196,18 +196,12 @@ describe("labels and assignees on a pull request", () => {
     });
     expect(added.status).toBe(200);
     const addedLabels = await json(added);
-    expect(addedLabels.map((label: { name: string }) => label.name)).toEqual([
-      "bug",
-      "triage",
-    ]);
+    expect(addedLabels.map((label: { name: string }) => label.name)).toEqual(["bug", "triage"]);
 
     const pull = await request(`${base}/pulls/${PULL_NUMBER}`);
     expect(pull.status).toBe(200);
     const pullBody = await json(pull);
-    expect(pullBody.labels.map((label: { name: string }) => label.name)).toEqual([
-      "bug",
-      "triage",
-    ]);
+    expect(pullBody.labels.map((label: { name: string }) => label.name)).toEqual(["bug", "triage"]);
     // Shaped like the issue endpoints' labels, so both halves of the API agree.
     expect(pullBody.labels[0]).toMatchObject({
       name: "bug",
@@ -248,9 +242,7 @@ describe("labels and assignees on a pull request", () => {
     expect(removed.status).toBe(204);
 
     const after = await json(await request(`${base}/pulls/${PULL_NUMBER}`));
-    expect(after.labels.map((label: { name: string }) => label.name)).toEqual([
-      "enhancement",
-    ]);
+    expect(after.labels.map((label: { name: string }) => label.name)).toEqual(["enhancement"]);
 
     // Every write went through the store's compare-and-set (D7).
     const stored = await store.repo("acme/widgets").pulls.get(String(PULL_NUMBER));
@@ -287,9 +279,9 @@ describe("labels and assignees on a pull request", () => {
       body: JSON.stringify({ assignees: ["octocat"] }),
     });
     expect(unassigned.status).toBe(200);
-    expect(
-      (await json(unassigned)).assignees.map((user: { login: string }) => user.login),
-    ).toEqual(["hubot"]);
+    expect((await json(unassigned)).assignees.map((user: { login: string }) => user.login)).toEqual(
+      ["hubot"],
+    );
 
     const stored = await store.repo("acme/widgets").pulls.get(String(PULL_NUMBER));
     expect(stored?.assignees).toEqual(["hubot"]);
@@ -301,7 +293,11 @@ describe("labels and assignees on a pull request", () => {
     const edited = await request(`${base}/pulls/${PULL_NUMBER}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: "Add a widget, revised", labels: ["bug"], assignees: ["hubot"] }),
+      body: JSON.stringify({
+        title: "Add a widget, revised",
+        labels: ["bug"],
+        assignees: ["hubot"],
+      }),
     });
     expect(edited.status).toBe(200);
     const body = await json(edited);

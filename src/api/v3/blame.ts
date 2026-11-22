@@ -101,9 +101,7 @@ export function registerBlameRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return c.json({ message: "File has too many lines to blame" }, 422);
     }
 
-    const commits = new Map<string, EnrouteCommit>([
-      [head.id, head],
-    ]);
+    const commits = new Map<string, EnrouteCommit>([[head.id, head]]);
     const result = headFile.lines.map((content, index) => ({
       content,
       lineNumber: index + 1,
@@ -112,9 +110,7 @@ export function registerBlameRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     let current = head;
     let currentLines = headFile.lines;
-    let tracked = new Map<number, number[]>(
-      currentLines.map((_, index) => [index, [index]]),
-    );
+    let tracked = new Map<number, number[]>(currentLines.map((_, index) => [index, [index]]));
 
     for (let depth = 0; depth < MAX_COMMITS && tracked.size > 0; depth++) {
       const parentId = current.parentIds[0];

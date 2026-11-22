@@ -99,7 +99,7 @@ describe("the design file icon library", () => {
     const stale = pathData(product).filter((d) => !known.has(d));
     expect(stale).toEqual([]);
     // The colours travel with the drawing, so the mirror must not have grown a palette.
-    expect(product).toContain('fill=\\"#');
+    expect(product).toMatch(/fill=\\?"#/);
   });
 
   test("every name, extension and folder the product maps has a drawing", async () => {
@@ -127,10 +127,7 @@ describe("the design file icon library", () => {
   });
 
   test("the licence ships with the library", () => {
-    const licence = readFileSync(
-      join(design, "MATERIAL-ICON-THEME-LICENSE.txt"),
-      "utf8",
-    );
+    const licence = readFileSync(join(design, "MATERIAL-ICON-THEME-LICENSE.txt"), "utf8");
     expect(licence).toContain("MIT License");
     expect(licence).toContain("Material Extensions");
   });

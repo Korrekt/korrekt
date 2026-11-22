@@ -55,8 +55,5 @@ function sanitize(html: string): string {
       "",
     )
     .replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(
-      /(href|src)\s*=\s*(?:"|')\s*(?:javascript|data):[^"']*(?:"|')/gi,
-      '$1="#"',
-    );
+    .replace(/(href|src)\s*=\s*(?:"|')\s*(?:javascript|data):[^"']*(?:"|')/gi, '$1="#"');
 }

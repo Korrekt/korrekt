@@ -27,20 +27,13 @@ import {
 async function readJson(c: ApiContext): Promise<Record<string, any> | undefined> {
   try {
     const value = (await c.req.json()) as unknown;
-    return typeof value === "object" && value !== null
-      ? (value as Record<string, any>)
-      : undefined;
+    return typeof value === "object" && value !== null ? (value as Record<string, any>) : undefined;
   } catch {
     return undefined;
   }
 }
 
-async function assetJson(
-  deps: ApiDeps,
-  key: string,
-  release: ReleaseRecord,
-  asset: ReleaseAsset,
-) {
+async function assetJson(deps: ApiDeps, key: string, release: ReleaseRecord, asset: ReleaseAsset) {
   return {
     url: apiUrl(deps, `/repos/${key}/releases/assets/${numericId(asset.id)}`),
     browser_download_url: `${htmlUrl(deps, `/${key}/releases/download/${release.tagName}`)}/${encodeURIComponent(asset.name)}`,
@@ -61,10 +54,7 @@ async function assetJson(
 async function releaseJson(deps: ApiDeps, key: string, release: ReleaseRecord) {
   return {
     url: apiUrl(deps, `/repos/${key}/releases/${numericId(release.id)}`),
-    assets_url: apiUrl(
-      deps,
-      `/repos/${key}/releases/${numericId(release.id)}/assets`,
-    ),
+    assets_url: apiUrl(deps, `/repos/${key}/releases/${numericId(release.id)}/assets`),
     upload_url: `${apiUrl(deps, `/repos/${key}/releases/${numericId(release.id)}/assets`)}{?name,label}`,
     html_url: htmlUrl(deps, `/${key}/releases/tag/${release.tagName}`),
     id: numericId(release.id),
@@ -77,9 +67,7 @@ async function releaseJson(deps: ApiDeps, key: string, release: ReleaseRecord) {
     prerelease: release.prerelease,
     created_at: iso(release.createdAt),
     published_at: release.publishedAt ? iso(release.publishedAt) : null,
-    assets: await Promise.all(
-      release.assets.map((asset) => assetJson(deps, key, release, asset)),
-    ),
+    assets: await Promise.all(release.assets.map((asset) => assetJson(deps, key, release, asset))),
     tarball_url: null,
     zipball_url: null,
     body: release.body,
@@ -136,7 +124,10 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       ]);
       const rejection = outcomes[0]?.rejection;
       if (rejection) {
-        return unprocessable(c, `Could not create the tag: ${rejection.message || rejection.reason}`);
+        return unprocessable(
+          c,
+          `Could not create the tag: ${rejection.message || rejection.reason}`,
+        );
       }
     }
 
@@ -201,8 +192,7 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       ...release,
       name: typeof body.name === "string" ? body.name : release.name,
       body: typeof body.body === "string" ? body.body : release.body,
-      prerelease:
-        typeof body.prerelease === "boolean" ? body.prerelease : release.prerelease,
+      prerelease: typeof body.prerelease === "boolean" ? body.prerelease : release.prerelease,
       draft,
       ...(!draft && !release.publishedAt ? { publishedAt: deps.now() } : {}),
       version: release.version + 1,
@@ -293,9 +283,7 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const updated: ReleaseRecord = {
       ...found.release,
       assets: found.release.assets.map((asset) =>
-        asset.id === found?.asset.id
-          ? { ...asset, downloadCount: asset.downloadCount + 1 }
-          : asset,
+        asset.id === found?.asset.id ? { ...asset, downloadCount: asset.downloadCount + 1 } : asset,
       ),
       version: found.release.version + 1,
     };

@@ -23,9 +23,7 @@ import {
 async function readJson(c: ApiContext): Promise<Record<string, any> | undefined> {
   try {
     const value = (await c.req.json()) as unknown;
-    return typeof value === "object" && value !== null
-      ? (value as Record<string, any>)
-      : undefined;
+    return typeof value === "object" && value !== null ? (value as Record<string, any>) : undefined;
   } catch {
     return undefined;
   }
@@ -119,9 +117,7 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       .sort();
     return sendJson(
       c,
-      await Promise.all(
-        followers.map((follower) => userJson(deps, follower, c.get("claims"))),
-      ),
+      await Promise.all(followers.map((follower) => userJson(deps, follower, c.get("claims")))),
     );
   });
 
@@ -133,9 +129,7 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       .sort();
     return sendJson(
       c,
-      await Promise.all(
-        following.map((followee) => userJson(deps, followee, c.get("claims"))),
-      ),
+      await Promise.all(following.map((followee) => userJson(deps, followee, c.get("claims")))),
     );
   });
 

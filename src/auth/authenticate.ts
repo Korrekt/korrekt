@@ -14,9 +14,7 @@ export const ANONYMOUS_CLAIMS: TokenClaims = {
   exp: 0,
 };
 
-export type AuthResult =
-  | { ok: true; claims: TokenClaims }
-  | { ok: false; reason: string };
+export type AuthResult = { ok: true; claims: TokenClaims } | { ok: false; reason: string };
 
 export interface AuthenticateOptions {
   tokenSecret: string | undefined;

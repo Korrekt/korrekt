@@ -123,8 +123,7 @@ function memoryApprovalStore(): ApprovalRuleStore {
     },
     async deleteSatisfaction(scope, pullNumber, approver) {
       const index = satisfactions.findIndex(
-        (row) =>
-          row.scope === scope && row.pullNumber === pullNumber && row.approver === approver,
+        (row) => row.scope === scope && row.pullNumber === pullNumber && row.approver === approver,
       );
       if (index >= 0) satisfactions.splice(index, 1);
     },
@@ -448,22 +447,19 @@ describe("the approvals UI", () => {
     const { app, signedIn, approvalRules } = await fixture();
     const cookie = await signedIn("octocat", ["korrekt:acme:write"]);
 
-    const response = await app.request(
-      "/repos/acme/widgets/approval-rules",
-      {
-        ...form({
-          intent: "add",
-          floor: "0",
-          carried: "[]",
-          pattern: "src/**",
-          mode: "path",
-          count: "0",
-          label: "",
-          approvers: "@dana",
-        }),
-        headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
-      },
-    );
+    const response = await app.request("/repos/acme/widgets/approval-rules", {
+      ...form({
+        intent: "add",
+        floor: "0",
+        carried: "[]",
+        pattern: "src/**",
+        mode: "path",
+        count: "0",
+        label: "",
+        approvers: "@dana",
+      }),
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+    });
 
     expect(response.status).toBe(422);
     const page = await response.text();
@@ -478,22 +474,19 @@ describe("the approvals UI", () => {
     const { app, signedIn, approvalRules } = await fixture();
     const cookie = await signedIn("octocat", ["korrekt:acme:write"]);
 
-    const saved = await app.request(
-      "/repos/acme/widgets/approval-rules",
-      {
-        ...form({
-          intent: "add",
-          floor: "1",
-          carried: "[]",
-          pattern: "src/**",
-          mode: "path",
-          count: "2",
-          label: "Frontend",
-          approvers: "@alice, acme/frontend",
-        }),
-        headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
-      },
-    );
+    const saved = await app.request("/repos/acme/widgets/approval-rules", {
+      ...form({
+        intent: "add",
+        floor: "1",
+        carried: "[]",
+        pattern: "src/**",
+        mode: "path",
+        count: "2",
+        label: "Frontend",
+        approvers: "@alice, acme/frontend",
+      }),
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+    });
     expect(saved.status).toBe(303);
     expect(saved.headers.get("location")).toBe("/acme/widgets/settings/approvals?status=saved");
 
@@ -544,10 +537,10 @@ describe("the proposals UI", () => {
     expect(page).toContain("owns pr/dana/fix-widgets");
     expect(page).toContain("Mark ready for review");
 
-    const promoted = await app.request(
-      "/repos/acme/widgets/proposals/1",
-      { ...form({ draft: "0" }), headers: { cookie: dana, "content-type": "application/x-www-form-urlencoded" } },
-    );
+    const promoted = await app.request("/repos/acme/widgets/proposals/1", {
+      ...form({ draft: "0" }),
+      headers: { cookie: dana, "content-type": "application/x-www-form-urlencoded" },
+    });
     expect(promoted.status).toBe(303);
     expect((await store.repo("acme/widgets").pulls.get("1"))?.draft).toBe(false);
 
@@ -580,10 +573,10 @@ describe("the proposals UI", () => {
     expect(before).toContain("Accept proposals from readers without write access");
     expect(before).toContain("checked");
 
-    const saved = await app.request(
-      "/repos/acme/widgets/proposals/settings",
-      { ...form({}), headers: { cookie, "content-type": "application/x-www-form-urlencoded" } },
-    );
+    const saved = await app.request("/repos/acme/widgets/proposals/settings", {
+      ...form({}),
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+    });
     expect(saved.status).toBe(303);
     expect(saved.headers.get("location")).toBe("/acme/widgets/settings/proposals?status=saved");
 
@@ -599,5 +592,3 @@ describe("the proposals UI", () => {
     expect(after).not.toContain("checked");
   });
 });
-
-

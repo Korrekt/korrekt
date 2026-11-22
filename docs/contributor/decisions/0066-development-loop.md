@@ -7,7 +7,7 @@
 
 `compose.yaml` is the development environment: `docker compose up -d` mounts this
 checkout into the app container and runs it under `bun --watch`, so a saved file
-restarts the server. That restarts the *process*. The tab in front of you keeps the
+restarts the server. That restarts the _process_. The tab in front of you keeps the
 document it already has, so the page on screen is the page from before the edit. It
 reads as "the change did nothing", and the next hour goes into caches, image tags and
 `--build` rather than the work.

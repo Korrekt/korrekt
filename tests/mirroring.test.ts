@@ -5,11 +5,7 @@ import { join } from "node:path";
 
 import { createApp } from "../src/app";
 import type { ApiDeps } from "../src/api/v3/helpers";
-import {
-  MIRROR_TICK_SECONDS,
-  mirrorPushRefusal,
-  runDueMirrors,
-} from "../src/api/v3/mirror";
+import { MIRROR_TICK_SECONDS, mirrorPushRefusal, runDueMirrors } from "../src/api/v3/mirror";
 import type {
   EnrouteClient,
   FetchFromRemoteInput,
@@ -391,10 +387,16 @@ describe("pull mirroring (D44)", () => {
       body: JSON.stringify({ ...CONFIGURE, interval_seconds: 3600 }),
     });
 
-    const deps = { enroute: { fetchFromRemote: async (input: FetchFromRemoteInput) => {
-      calls.push(input);
-      return [{ ref: "refs/heads/main", status: "STATUS_UPDATED" as const }];
-    } } as unknown as EnrouteClient, store, now: () => NOW };
+    const deps = {
+      enroute: {
+        fetchFromRemote: async (input: FetchFromRemoteInput) => {
+          calls.push(input);
+          return [{ ref: "refs/heads/main", status: "STATUS_UPDATED" as const }];
+        },
+      } as unknown as EnrouteClient,
+      store,
+      now: () => NOW,
+    };
 
     // Configured and never run: due immediately, so setting a mirror and waiting a minute is
     // enough to learn whether it works.

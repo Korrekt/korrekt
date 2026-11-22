@@ -42,7 +42,10 @@ async function signingKey(): Promise<{ pem: string; publicJwk: Record<string, un
   const pkcs8 = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
   const body = (new Uint8Array(pkcs8).toBase64().match(/.{1,64}/g) ?? []).join("\n");
   const pem = `-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----`;
-  return { pem, publicJwk: (await crypto.subtle.exportKey("jwk", pair.publicKey)) as Record<string, unknown> };
+  return {
+    pem,
+    publicJwk: (await crypto.subtle.exportKey("jwk", pair.publicKey)) as Record<string, unknown>,
+  };
 }
 
 function personToken(): string {
@@ -115,9 +118,9 @@ async function fixture(): Promise<Fixture> {
   return { store, job: leased, capability: minted.token };
 }
 
-async function harness(options: { ttlSeconds?: number; keys?: string[] } = {}): Promise<
-  Fixture & { app: Hono; pem: string; secondPem: string }
-> {
+async function harness(
+  options: { ttlSeconds?: number; keys?: string[] } = {},
+): Promise<Fixture & { app: Hono; pem: string; secondPem: string }> {
   const base = await fixture();
   const first = await signingKey();
   const second = await signingKey();
@@ -143,11 +146,7 @@ async function jwks(app: Hono): Promise<JwkSet> {
   return (await response.json()) as JwkSet;
 }
 
-function mintRequest(
-  app: Hono,
-  capability: string,
-  body?: unknown,
-): Promise<Response> {
+function mintRequest(app: Hono, capability: string, body?: unknown): Promise<Response> {
   return Promise.resolve(
     app.request(`${OIDC_TOKEN_PATH}`, {
       method: "POST",
@@ -241,7 +240,9 @@ describe("a job's OIDC token (0047)", () => {
 
   test("the audience is the job's, and a verifier expecting another refuses it", async () => {
     const { app, capability } = await harness();
-    const body = (await (await mintRequest(app, capability, { audience: "vault.example" })).json()) as {
+    const body = (await (
+      await mintRequest(app, capability, { audience: "vault.example" })
+    ).json()) as {
       value: string;
     };
 
@@ -266,7 +267,9 @@ describe("a job's OIDC token (0047)", () => {
 
   test("expiry is enforced, and the lifetime is capped", async () => {
     const { app, capability } = await harness({ ttlSeconds: 120 });
-    const body = (await (await mintRequest(app, capability, { audience: "vault.example" })).json()) as {
+    const body = (await (
+      await mintRequest(app, capability, { audience: "vault.example" })
+    ).json()) as {
       value: string;
       expires_in: number;
       claims: { exp: number; iat: number };
@@ -407,9 +410,8 @@ describe("signing key rotation (0047)", () => {
       audience: "vault.example",
     });
     const published = (await jwks(rotated)).keys as Array<Record<string, unknown>>;
-    const oldKid = (await jwks(rotated)).keys.find(
-      (key) => key.x === oldKey.publicJwk.x,
-    )?.kid as string | undefined;
+    const oldKid = (await jwks(rotated)).keys.find((key) => key.x === oldKey.publicJwk.x)?.kid as
+      string | undefined;
     expect(minted.kid).toBe(published[0]?.kid as string);
     expect(oldKid).toBeDefined();
     expect(minted.kid).not.toBe(oldKid);

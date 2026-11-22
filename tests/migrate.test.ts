@@ -78,7 +78,14 @@ describe("migrations", () => {
       waitMs: 100,
     });
     await expect(
-      migrate({ driver, owner: "b", now: NOW + 1, expectedVersion: 1, migrations: MIGRATIONS, waitMs: 100 }),
+      migrate({
+        driver,
+        owner: "b",
+        now: NOW + 1,
+        expectedVersion: 1,
+        migrations: MIGRATIONS,
+        waitMs: 100,
+      }),
     ).rejects.toBeInstanceOf(SchemaMismatchError);
     driver.close();
   });
@@ -138,10 +145,10 @@ describe("migrations", () => {
       migrations: MIGRATIONS,
       waitMs: 100,
     });
-    await driver.execute(
-      "INSERT INTO schema_lock (id, holder, expires_at) VALUES (1, ?, ?)",
-      ["other", Math.floor(Date.now() / 1000) + 3600],
-    );
+    await driver.execute("INSERT INTO schema_lock (id, holder, expires_at) VALUES (1, ?, ?)", [
+      "other",
+      Math.floor(Date.now() / 1000) + 3600,
+    ]);
     await expect(
       migrate({
         driver,

@@ -37,9 +37,9 @@ export function SecuritySettingsPage(props: {
 
       <SettingsCard title="Passkeys">
         <p class="muted">
-          A passkey uses the unlock on this device and is bound to this forge's address, so
-          a stolen copy cannot be replayed against another site. Adding one is also the
-          quickest way back in when email is slow.
+          A passkey uses the unlock on this device and is bound to this forge's address, so a stolen
+          copy cannot be replayed against another site. Adding one is also the quickest way back in
+          when email is slow.
         </p>
         {props.passkeys.length === 0 ? (
           <p class="muted">No passkeys yet.</p>
@@ -83,9 +83,7 @@ export function SecuritySettingsPage(props: {
         </div>
         <p class="muted" id="passkey-status" role="status"></p>
         <noscript>
-          <p class="muted">
-            Adding a passkey needs JavaScript: the ceremony runs on this device.
-          </p>
+          <p class="muted">Adding a passkey needs JavaScript: the ceremony runs on this device.</p>
         </noscript>
         <script
           dangerouslySetInnerHTML={{
@@ -157,15 +155,15 @@ export function SecuritySettingsPage(props: {
             <div class="list__main">
               <div class="list__title">Identity provider</div>
               <div class="list__meta">
-                When this instance offers single sign-on, the provider link on the sign-in
-                page links your account the first time you use it.
+                When this instance offers single sign-on, the provider link on the sign-in page
+                links your account the first time you use it.
               </div>
             </div>
           </li>
         </ul>
         <p class="muted">
-          Removing your last passkey is allowed: an emailed code still gets you in, and an
-          account whose address stopped working is what account recovery exists for.
+          Removing your last passkey is allowed: an emailed code still gets you in, and an account
+          whose address stopped working is what account recovery exists for.
         </p>
       </SettingsCard>
     </SettingsLayout>

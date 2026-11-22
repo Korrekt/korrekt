@@ -17,9 +17,7 @@ import {
 async function readJson(c: ApiContext): Promise<Record<string, any> | undefined> {
   try {
     const value = (await c.req.json()) as unknown;
-    return typeof value === "object" && value !== null
-      ? (value as Record<string, any>)
-      : undefined;
+    return typeof value === "object" && value !== null ? (value as Record<string, any>) : undefined;
   } catch {
     return undefined;
   }
@@ -29,9 +27,7 @@ function branchFromPath(c: ApiContext): string {
   const marker = `/repos/${c.req.param("owner")}/${c.req.param("repo")}/branches/`;
   const index = c.req.path.indexOf(marker);
   if (index === -1) return "";
-  return decodeURIComponent(
-    c.req.path.slice(index + marker.length).replace(/\/protection$/, ""),
-  );
+  return decodeURIComponent(c.req.path.slice(index + marker.length).replace(/\/protection$/, ""));
 }
 
 interface Projection {
@@ -95,9 +91,7 @@ async function projectionFor(deps: ApiDeps, key: string): Promise<Projection | u
   const rules = await store.loadRules(key);
   return {
     floor: rules.find((rule) => rule.mode === "floor")?.count ?? 0,
-    hasPathRules: rules.some(
-      (rule) => rule.mode === "path" || rule.mode === "exclusive",
-    ),
+    hasPathRules: rules.some((rule) => rule.mode === "path" || rule.mode === "exclusive"),
   };
 }
 
@@ -111,7 +105,9 @@ function parseApprovalRules(
     if (typeof entry !== "object" || entry === null) continue;
     const candidate = entry as { teams?: unknown; min_approvals?: unknown };
     const teams = Array.isArray(candidate.teams)
-      ? candidate.teams.filter((team): team is string => typeof team === "string" && team.length > 0)
+      ? candidate.teams.filter(
+          (team): team is string => typeof team === "string" && team.length > 0,
+        )
       : [];
     const min = Number(candidate.min_approvals);
     if (teams.length === 0 || !Number.isInteger(min) || min < 1) continue;
@@ -146,7 +142,10 @@ function parseRequiredChecks(
   return clean.length > 0 ? clean : undefined;
 }
 
-function applyBody(existing: ProtectionRecord | undefined, body: Record<string, any>): ProtectionRecord {
+function applyBody(
+  existing: ProtectionRecord | undefined,
+  body: Record<string, any>,
+): ProtectionRecord {
   const reviews = body.required_pull_request_reviews;
   const force = body.allow_force_pushes;
   const deletions = body.allow_deletions;
@@ -160,9 +159,7 @@ function applyBody(existing: ProtectionRecord | undefined, body: Record<string, 
         ? body.allow_direct_push
         : (existing?.allowDirectPush ?? false),
     blockForce:
-      force && typeof force.enabled === "boolean"
-        ? !force.enabled
-        : (existing?.blockForce ?? true),
+      force && typeof force.enabled === "boolean" ? !force.enabled : (existing?.blockForce ?? true),
     blockDelete:
       deletions && typeof deletions.enabled === "boolean"
         ? !deletions.enabled

@@ -85,9 +85,10 @@ function acquireWriterLock(dataDir: string): () => void {
         alive = processStart(pid) === rawStart;
       } catch (failure) {
         // EPERM means the process exists but belongs to someone else.
-        alive = (failure as NodeJS.ErrnoException).code === "EPERM"
-          ? processStart(pid) === rawStart
-          : false;
+        alive =
+          (failure as NodeJS.ErrnoException).code === "EPERM"
+            ? processStart(pid) === rawStart
+            : false;
       }
     }
 
@@ -181,10 +182,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
   const avatars = global.add<AvatarRecord>("avatars", "avatars.jsonl");
   const sessions = global.add<SessionRecord>("sessions", "sessions.jsonl");
   const follows = global.add<FollowRecord>("follows", "follows.jsonl");
-  const groupWebhooks = global.add<GroupWebhookRecord>(
-    "groupWebhooks",
-    "group-webhooks.jsonl",
-  );
+  const groupWebhooks = global.add<GroupWebhookRecord>("groupWebhooks", "group-webhooks.jsonl");
   const groupWebhookDeliveries = global.add<GroupWebhookDeliveryRecord>(
     "groupWebhookDeliveries",
     "group-webhook-deliveries.jsonl",
@@ -210,10 +208,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     );
     const labels = bucket.add<LabelRecord>("labels", "labels.jsonl");
     const milestones = bucket.add<MilestoneRecord>("milestones", "milestones.jsonl");
-    const protections = bucket.add<ProtectionRecord>(
-      "protections",
-      "protections.jsonl",
-    );
+    const protections = bucket.add<ProtectionRecord>("protections", "protections.jsonl");
     const stars = bucket.add<StarRecord>("stars", "stars.jsonl");
     const watches = bucket.add<WatchRecord>("watches", "watches.jsonl");
     const releases = bucket.add<ReleaseRecord>("releases", "releases.jsonl");
@@ -366,11 +361,6 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
   return store;
 }
 
-export type {
-  Collection,
-  RepoStore,
-  RepositoryMeta,
-  Store,
-} from "./types";
+export type { Collection, RepoStore, RepositoryMeta, Store } from "./types";
 
 export { ConflictError, CorruptStoreError, NotFoundError } from "./jsonl";

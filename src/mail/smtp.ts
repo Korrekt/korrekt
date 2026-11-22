@@ -40,9 +40,7 @@ export interface OutgoingMail {
   references?: string[];
 }
 
-export type SendResult =
-  | { ok: true }
-  | { ok: false; retryable: boolean; error: string };
+export type SendResult = { ok: true } | { ok: false; retryable: boolean; error: string };
 
 /** `smtp://user:pass@relay:25`, `smtps://relay:465`, or a bare `relay:2525`. */
 export function parseSmtpUrl(value: string | undefined): SmtpConfig | undefined {
@@ -132,9 +130,7 @@ class Session {
   #socket: Socket;
   #host: string;
   #buffer = "";
-  #pending:
-    | { resolve: (reply: Reply) => void; reject: (error: Error) => void }
-    | undefined;
+  #pending: { resolve: (reply: Reply) => void; reject: (error: Error) => void } | undefined;
 
   constructor(socket: Socket, host: string) {
     this.#socket = socket;

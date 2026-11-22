@@ -177,7 +177,7 @@ describe("the admin identity page", () => {
       form(cookie, { name: "Broken", issuer: "", clientId: "korrekt" }),
     );
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('notice notice--fail');
+    expect(await response.text()).toContain("notice notice--fail");
   });
 
   test("a recovery code is shown once, in the redirect that carries it", async () => {
@@ -205,7 +205,12 @@ describe("the audit log's action filter", () => {
 
     // The filter used to be a second, shorter copy of the action list, so the identity
     // actions could be recorded but never filtered for.
-    for (const action of ["identity.recovery", "identity.email_code", "passkey.register", "mirror.push"]) {
+    for (const action of [
+      "identity.recovery",
+      "identity.email_code",
+      "passkey.register",
+      "mirror.push",
+    ]) {
       expect(page).toContain(`value="${action}"`);
     }
   });

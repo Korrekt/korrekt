@@ -45,10 +45,7 @@ function readDoc(relative: string): string | undefined {
  * against the area that page lives in. Anything outside user/ and admin/ resolves to
  * nothing, which is how a link to the decision records stops at the door.
  */
-function resolveTarget(
-  href: string,
-  area: string,
-): { area: string; slug: string } | undefined {
+function resolveTarget(href: string, area: string): { area: string; slug: string } | undefined {
   if (!href.endsWith(".md")) return undefined;
   const parts: string[] = area === "" ? [] : [area];
   for (const segment of href.replace(/^\.\//, "").split("/")) {

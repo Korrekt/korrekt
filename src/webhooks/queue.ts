@@ -140,8 +140,7 @@ export function createWebhookQueue(deps: WebhookQueueDeps): WebhookQueue {
     record: WebhookDeliveryRecord | undefined,
     error?: unknown,
   ): Promise<"retried" | "failed"> {
-    const permanent =
-      record !== undefined ? !retryableDelivery(record) : false;
+    const permanent = record !== undefined ? !retryableDelivery(record) : false;
     const exhausted = row.attempts >= maxAttempts;
 
     if (permanent || exhausted) {

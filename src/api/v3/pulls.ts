@@ -169,9 +169,7 @@ async function pullJson(
       (pull.assignees ?? []).map((login) => userJson(deps, login, undefined, cache)),
     ),
     requested_reviewers: await Promise.all(
-      (pull.requestedReviewers ?? []).map((login) =>
-        userJson(deps, login, undefined, cache),
-      ),
+      (pull.requestedReviewers ?? []).map((login) => userJson(deps, login, undefined, cache)),
     ),
     requested_teams: (pull.requestedTeams ?? []).map((id) => {
       const slash = id.indexOf("/");
@@ -253,10 +251,7 @@ async function pullJson(
   };
 }
 
-async function findPull(
-  repo: RepoStore,
-  number: number,
-): Promise<PullRecord | undefined> {
+async function findPull(repo: RepoStore, number: number): Promise<PullRecord | undefined> {
   return await repo.pulls.get(String(number));
 }
 
@@ -274,9 +269,7 @@ async function reviewCapacity(
   pull: PullRecord,
   login: string,
   requested: string | undefined,
-): Promise<
-  { ok: true; capacity?: string; ruleId?: string } | { ok: false; message: string }
-> {
+): Promise<{ ok: true; capacity?: string; ruleId?: string } | { ok: false; message: string }> {
   const store = approvalStoreFor(deps);
   if (!store) return { ok: true };
 
@@ -298,9 +291,7 @@ async function reviewCapacity(
   });
 
   if (requested !== undefined) {
-    const requirement = evaluation.requirements.find(
-      (candidate) => candidate.key === requested,
-    );
+    const requirement = evaluation.requirements.find((candidate) => candidate.key === requested);
     if (!requirement) {
       return { ok: false, message: "That requirement does not apply to this pull request." };
     }
@@ -388,11 +379,7 @@ async function mutatePullWithAudit(
   throw new ConflictError(`pull ${number} kept changing`);
 }
 
-async function branchSha(
-  deps: ApiDeps,
-  key: string,
-  branch: string,
-): Promise<string | undefined> {
+async function branchSha(deps: ApiDeps, key: string, branch: string): Promise<string | undefined> {
   const { refs } = await deps.enroute.listRefs(key, [`refs/heads/${branch}`]);
   return refs.find((ref) => ref.name === `refs/heads/${branch}`)?.objectId;
 }
@@ -405,8 +392,7 @@ export interface PullHead {
 }
 
 export type PullHeadOutcome =
-  | { ok: true; head: PullHead }
-  | { ok: false; status: number; message: string };
+  { ok: true; head: PullHead } | { ok: false; status: number; message: string };
 
 type RepositoryProbe = { ok: true; key: string } | { ok: false; status: number; message: string };
 
@@ -681,8 +667,7 @@ export interface MergeRequestOptions {
 }
 
 export type MergeOutcome =
-  | { ok: true; commitId: string; pull: PullRecord }
-  | { ok: false; status: number; message: string };
+  { ok: true; commitId: string; pull: PullRecord } | { ok: false; status: number; message: string };
 
 /**
  * The one squash-merge implementation, shared by the REST endpoint and the
@@ -864,9 +849,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const direction = c.req.query("direction") === "asc" ? 1 : -1;
     items.sort((left, right) => {
       const value =
-        sort === "updated"
-          ? left.updatedAt - right.updatedAt
-          : left.createdAt - right.createdAt;
+        sort === "updated" ? left.updatedAt - right.updatedAt : left.createdAt - right.createdAt;
       return value === 0 ? 0 : value > 0 ? direction : -direction;
     });
 
@@ -878,9 +861,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(
       c,
       await Promise.all(
-        paginate(items, page).map((pull) =>
-          pullJson(deps, loaded.key, pull, repo, cache),
-        ),
+        paginate(items, page).map((pull) => pullJson(deps, loaded.key, pull, repo, cache)),
       ),
     );
   });
@@ -1075,11 +1056,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (format) {
       const refused = crossRepositoryRefusal(c, loaded.key, pull);
       if (refused) return refused;
-      const bases = await deps.enroute.findMergeBases(
-        loaded.key,
-        pull.headSha,
-        pull.baseSha,
-      );
+      const bases = await deps.enroute.findMergeBases(loaded.key, pull.headSha, pull.baseSha);
       const base = bases.baseCommitIds[0] ?? pull.baseSha;
       const diff = await deps.enroute.diffCommit(loaded.key, pull.headSha, base);
       const rendered = await renderChanges(deps, loaded.key, diff.changes);
@@ -1135,7 +1112,8 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
 
     const newBase = typeof body.base === "string" ? body.base : current.baseRef;
-    const baseSha = newBase !== current.baseRef ? await branchSha(deps, loaded.key, newBase) : current.baseSha;
+    const baseSha =
+      newBase !== current.baseRef ? await branchSha(deps, loaded.key, newBase) : current.baseSha;
     if (!baseSha) return unprocessable(c, "The base branch does not exist.");
 
     const now = deps.now();
@@ -1217,11 +1195,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         return {
           sha: change.newObjectId ?? change.oldObjectId ?? "",
           filename: change.path,
-          status: change.oldObjectId
-            ? change.newObjectId
-              ? "modified"
-              : "removed"
-            : "added",
+          status: change.oldObjectId ? (change.newObjectId ? "modified" : "removed") : "added",
           additions: stat?.additions ?? 0,
           deletions: stat?.deletions ?? 0,
           changes: (stat?.additions ?? 0) + (stat?.deletions ?? 0),
@@ -1352,7 +1326,10 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         : review.state === "changes_requested"
           ? "CHANGES_REQUESTED"
           : "COMMENTED",
-    html_url: htmlUrl(deps, `/${key}/pull/${pullNumberValue}#pullrequestreview-${numericId(review.id)}`),
+    html_url: htmlUrl(
+      deps,
+      `/${key}/pull/${pullNumberValue}#pullrequestreview-${numericId(review.id)}`,
+    ),
     pull_request_url: apiUrl(deps, `/repos/${key}/pulls/${pullNumberValue}`),
     submitted_at: iso(review.submittedAt),
     commit_id: review.commitId,
@@ -1370,9 +1347,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       .sort((left, right) => left.submittedAt - right.submittedAt);
     return sendJson(
       c,
-      await Promise.all(
-        items.map((review) => reviewJson(deps, loaded.key, number, review)),
-      ),
+      await Promise.all(items.map((review) => reviewJson(deps, loaded.key, number, review))),
     );
   });
 
@@ -1527,9 +1502,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
           author: actor,
           path: record.path,
           ...(typeof record.line === "number" ? { line: record.line } : {}),
-          ...(record.side === "LEFT" || record.side === "RIGHT"
-            ? { side: record.side }
-            : {}),
+          ...(record.side === "LEFT" || record.side === "RIGHT" ? { side: record.side } : {}),
           body: record.body,
           createdAt: now,
         };
@@ -1568,15 +1541,14 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, await reviewJson(deps, loaded.key, number, review), 201);
   });
 
-  const reviewCommentJson = async (
-    deps: ApiDeps,
-    key: string,
-    comment: ReviewCommentRecord,
-  ) => ({
+  const reviewCommentJson = async (deps: ApiDeps, key: string, comment: ReviewCommentRecord) => ({
     id: numericId(comment.id),
     node_id: nodeId("PullRequestReviewComment", comment.id),
     url: apiUrl(deps, `/repos/${key}/pulls/comments/${numericId(comment.id)}`),
-    html_url: htmlUrl(deps, `/${key}/pull/${comment.pullNumber}#discussion_r${numericId(comment.id)}`),
+    html_url: htmlUrl(
+      deps,
+      `/${key}/pull/${comment.pullNumber}#discussion_r${numericId(comment.id)}`,
+    ),
     pull_request_url: apiUrl(deps, `/repos/${key}/pulls/${comment.pullNumber}`),
     user: await userJson(deps, comment.author.login),
     body: comment.body,
@@ -1598,9 +1570,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       .sort((left, right) => left.createdAt - right.createdAt);
     return sendJson(
       c,
-      await Promise.all(
-        items.map((comment) => reviewCommentJson(deps, loaded.key, comment)),
-      ),
+      await Promise.all(items.map((comment) => reviewCommentJson(deps, loaded.key, comment))),
     );
   });
 

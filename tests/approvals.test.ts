@@ -12,7 +12,11 @@ const pull = {
   headSha: HEAD,
 };
 
-function review(login: string, commitId = HEAD, state: "approved" | "changes_requested" = "approved"): ReviewRecord {
+function review(
+  login: string,
+  commitId = HEAD,
+  state: "approved" | "changes_requested" = "approved",
+): ReviewRecord {
   return {
     id: `review-${login}`,
     version: 1,

@@ -132,7 +132,11 @@ describe("recovery: administrator-minted codes", () => {
   test("a minted code is single use", async () => {
     const { store, service } = setup();
     await person(store, "alice", "alice@example.com");
-    const minted = await service.mintRecoveryCode({ login: "alice", actor: ADMIN, reason: "lost phone" });
+    const minted = await service.mintRecoveryCode({
+      login: "alice",
+      actor: ADMIN,
+      reason: "lost phone",
+    });
     expect(minted.code).toMatch(/^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/);
     expect(minted.expiresAt).toBe(NOW + RECOVERY_CODE_TTL_SECONDS);
 
@@ -171,9 +175,7 @@ describe("recovery: administrator-minted codes", () => {
 
   test("minting for an account that does not exist is a 404, not a code", async () => {
     const { service } = setup();
-    const error = await refusal(
-      service.mintRecoveryCode({ login: "ghost", actor: ADMIN }),
-    );
+    const error = await refusal(service.mintRecoveryCode({ login: "ghost", actor: ADMIN }));
     expect(error.code).toBe("unknown_account");
     expect(error.status).toBe(404);
   });
@@ -183,7 +185,11 @@ describe("recovery: audit", () => {
   test("minting and redeeming are both recorded", async () => {
     const { store, service } = setup();
     await person(store, "alice", "alice@example.com");
-    const minted = await service.mintRecoveryCode({ login: "alice", actor: ADMIN, reason: "lost phone" });
+    const minted = await service.mintRecoveryCode({
+      login: "alice",
+      actor: ADMIN,
+      reason: "lost phone",
+    });
     await service.redeemRecovery({ login: "alice", code: minted.code });
 
     const records = (await store.audit.list()).filter(

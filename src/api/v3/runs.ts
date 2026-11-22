@@ -40,19 +40,13 @@ import {
   recordJobCheck,
   LEASE_SECONDS,
 } from "../../ci/queue";
-import type {
-  ArtifactRecord,
-  JobRecord as Job,
-  RunRecord as Run,
-} from "../../store/types";
+import type { ArtifactRecord, JobRecord as Job, RunRecord as Run } from "../../store/types";
 import { log } from "../../lib/logger";
 
 async function readJson(c: ApiContext): Promise<Record<string, any> | undefined> {
   try {
     const value = (await c.req.json()) as unknown;
-    return typeof value === "object" && value !== null
-      ? (value as Record<string, any>)
-      : undefined;
+    return typeof value === "object" && value !== null ? (value as Record<string, any>) : undefined;
   } catch {
     return undefined;
   }
@@ -97,9 +91,7 @@ function runJson(deps: ApiDeps, run: Run): Record<string, unknown> {
     completed_at: run.completedAt ? iso(run.completedAt) : null,
     created_by: run.createdBy,
     job_count: run.jobCount,
-    ...(pull
-      ? { pull_number: pull.number, base_ref: pull.baseRef, base_sha: pull.baseSha }
-      : {}),
+    ...(pull ? { pull_number: pull.number, base_ref: pull.baseRef, base_sha: pull.baseSha } : {}),
     html_url: `${deps.publicUrl}/${run.repo}/runs/${run.number}`,
   };
 }
@@ -278,7 +270,9 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const body = (await readJson(c)) ?? {};
     const ref =
-      typeof body.ref === "string" && body.ref ? body.ref : `refs/heads/${loaded.meta.defaultBranch}`;
+      typeof body.ref === "string" && body.ref
+        ? body.ref
+        : `refs/heads/${loaded.meta.defaultBranch}`;
     const event =
       body.event === "pull_request" || body.event === "workflow_dispatch" ? body.event : "push";
     return queueRun(c, loaded, ref, event);
@@ -446,9 +440,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const entries: Array<{ name: string; data: Uint8Array }> = [];
     const encoder = new TextEncoder();
-    for (const job of (await store.jobs.list()).filter(
-      (candidate) => candidate.runId === run.id,
-    )) {
+    for (const job of (await store.jobs.list()).filter((candidate) => candidate.runId === run.id)) {
       const file = Bun.file(`${store.runDir(run.id)}/${job.id}.log`);
       const body = (await file.exists()) ? await file.text() : "";
 
@@ -464,15 +456,12 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         if (line.startsWith("$ ")) {
           firstHeader ??= line.slice(2);
           sections.push([]);
-        }
-        else if (sections.length === 0) preamble.push(line);
+        } else if (sections.length === 0) preamble.push(line);
         else sections[sections.length - 1]!.push(line);
       }
       const checkout = firstHeader?.startsWith("checkout ") ? sections.shift() : undefined;
       // The checkout line is worth keeping (it names the commit), so it survives as text.
-      const head = checkout
-        ? [...preamble, `$ ${firstHeader}`, ...checkout]
-        : preamble;
+      const head = checkout ? [...preamble, `$ ${firstHeader}`, ...checkout] : preamble;
 
       const steps = job.steps.length > 0 ? job.steps : [{ run: "run" }];
       const name = `${job.name.replace(/\//g, "")}`;
@@ -508,8 +497,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!isThisWorkflow(wanted)) return c.json({ message: "Not Found" }, 404);
 
     const body = (await readJson(c)) ?? {};
-    const branch =
-      typeof body.ref === "string" && body.ref ? body.ref : loaded.meta.defaultBranch;
+    const branch = typeof body.ref === "string" && body.ref ? body.ref : loaded.meta.defaultBranch;
     // GitHub answers 204 with no body; an id is additive, and `gh` ignores what it does
     // not need, so the created run is named here rather than left for a second request.
     return queueRun(c, loaded, `refs/heads/${branch}`, "workflow_dispatch");
@@ -612,8 +600,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   const MAX_ARTIFACT_BYTES = 100 * 1024 * 1024;
   const MAX_ARTIFACTS_PER_JOB = 20;
   /** How long a build's output is kept. GitHub's free default is 90 days; 30 is honest. */
-  const ARTIFACT_RETENTION_DAYS =
-    Number(process.env.KORREKT_ARTIFACT_RETENTION_DAYS ?? "30") || 30;
+  const ARTIFACT_RETENTION_DAYS = Number(process.env.KORREKT_ARTIFACT_RETENTION_DAYS ?? "30") || 30;
 
   /** `gh` decodes ids as integers, so the public id is derived from the stored uuid. */
   const publicArtifactId = (artifact: ArtifactRecord): number =>
@@ -646,9 +633,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     wanted: string,
   ): Promise<ArtifactRecord | undefined> => {
     const id = Number(wanted);
-    return (await store.artifacts.list()).find(
-      (candidate) => publicArtifactId(candidate) === id,
-    );
+    return (await store.artifacts.list()).find((candidate) => publicArtifactId(candidate) === id);
   };
 
   const runFromParam = async (
@@ -735,10 +720,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
 
-    const artifact = await findArtifact(
-      repoStore(loaded.key),
-      c.req.param("artifact_id") ?? "",
-    );
+    const artifact = await findArtifact(repoStore(loaded.key), c.req.param("artifact_id") ?? "");
     if (!artifact) return c.json({ message: "Not Found" }, 404);
     return sendJson(c, artifactJson(deps, loaded.key, artifact));
   });
@@ -833,7 +815,10 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
 
     const body = (await readJson(c)) ?? {};
-    const runner = typeof body.runner === "string" && body.runner ? body.runner.slice(0, 80) : loaded.claims.login;
+    const runner =
+      typeof body.runner === "string" && body.runner
+        ? body.runner.slice(0, 80)
+        : loaded.claims.login;
     const store = repoStore(loaded.key);
 
     // Claim time is also the moment to hand back anything whose worker went quiet.
@@ -850,8 +835,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     // job and expiring with its timeout. The worker stops using its own credential for
     // everything the untrusted build can see.
     let capability:
-      | { token: string; expiresAt: number; ref: string; refProtected: boolean }
-      | undefined;
+      { token: string; expiresAt: number; ref: string; refProtected: boolean } | undefined;
     if (deps.tokenSecret) {
       const rules = await store.protections.list();
       const refProtected = isProtectedRef(rules, job.ref, loaded.meta.defaultBranch);
@@ -925,7 +909,9 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (found instanceof Response) return found;
 
     const ok = await heartbeat(found.store, found.job.id, loaded.claims.login, deps.now());
-    return ok ? sendJson(c, { lease_seconds: LEASE_SECONDS }) : c.json({ message: "Not Found" }, 404);
+    return ok
+      ? sendJson(c, { lease_seconds: LEASE_SECONDS })
+      : c.json({ message: "Not Found" }, 404);
   });
 
   api.post("/repos/:owner/:repo/runner/jobs/:id/logs", async (c) => {
@@ -984,7 +970,9 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const body = (await readJson(c)) ?? {};
     const conclusion =
-      body.conclusion === "success" || body.conclusion === "failure" || body.conclusion === "cancelled"
+      body.conclusion === "success" ||
+      body.conclusion === "failure" ||
+      body.conclusion === "cancelled"
         ? body.conclusion
         : "failure";
 

@@ -347,14 +347,13 @@ class SqlCounters implements AsyncCollection<CounterRecord> {
     const current = await this.#row(id);
     if (!current) throw new NotFoundError(`${id} does not exist`);
     if (expectedVersion !== undefined && Number(current.value) !== expectedVersion) {
-      throw new ConflictError(
-        `${id} is at ${current.value}, expected ${expectedVersion}`,
-      );
+      throw new ConflictError(`${id} is at ${current.value}, expected ${expectedVersion}`);
     }
-    await this.#driver.execute(
-      "DELETE FROM counters WHERE kind = ? AND scope = ? AND name = ?",
-      [COUNTER_KIND, this.#scope, id],
-    );
+    await this.#driver.execute("DELETE FROM counters WHERE kind = ? AND scope = ? AND name = ?", [
+      COUNTER_KIND,
+      this.#scope,
+      id,
+    ]);
   }
 }
 
@@ -626,9 +625,8 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
   const sessions = globalCollection<SessionRecord>("sessions", undefined, true);
   const follows = globalCollection<FollowRecord>("follows");
   const groupWebhooks = globalCollection<GroupWebhookRecord>("groupWebhooks");
-  const groupWebhookDeliveries = globalCollection<GroupWebhookDeliveryRecord>(
-    "groupWebhookDeliveries",
-  );
+  const groupWebhookDeliveries =
+    globalCollection<GroupWebhookDeliveryRecord>("groupWebhookDeliveries");
   const audit = new SqlAuditCollection(driver);
   const leases = new LeaseTable(driver, now);
 
@@ -740,9 +738,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
       if (terms.length === 0) return [];
       // Prefix matching, because the caller's matcher is substring-based: without it a
       // search for "widg" would find nothing the scan would have found.
-      const match = terms
-        .map((term) => `"${term.replace(/"/g, '""')}"*`)
-        .join(" AND ");
+      const match = terms.map((term) => `"${term.replace(/"/g, '""')}"*`).join(" AND ");
       const where = ["search_fts MATCH ?"];
       const params: SqlValue[] = [match];
       if (input.kinds && input.kinds.length > 0) {

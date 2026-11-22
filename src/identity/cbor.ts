@@ -17,14 +17,7 @@ export class CborError extends Error {
 }
 
 export type CborValue =
-  | number
-  | bigint
-  | Uint8Array
-  | string
-  | boolean
-  | null
-  | CborValue[]
-  | Map<CborValue, CborValue>;
+  number | bigint | Uint8Array | string | boolean | null | CborValue[] | Map<CborValue, CborValue>;
 
 export interface CborRead {
   value: CborValue;

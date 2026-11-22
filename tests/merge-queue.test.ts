@@ -177,10 +177,12 @@ describe("merge queue", () => {
     await queue.enqueue("acme/widgets", pull, { sub: "user-1", login: "octocat" });
     const current = await store.repo("acme/widgets").pulls.get("7");
     if (current) {
-      await store.repo("acme/widgets").pulls.put(
-        { ...current, headSha: "9".repeat(40), version: current.version + 1 },
-        current.version,
-      );
+      await store
+        .repo("acme/widgets")
+        .pulls.put(
+          { ...current, headSha: "9".repeat(40), version: current.version + 1 },
+          current.version,
+        );
     }
 
     for (let attempt = 0; attempt < 50; attempt++) {

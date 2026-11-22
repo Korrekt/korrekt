@@ -608,11 +608,7 @@ export const RETENTION_DEFAULTS: RetentionPolicy = {
   intervalSeconds: 3600,
 };
 
-function envCount(
-  env: Record<string, string | undefined>,
-  name: string,
-  fallback: number,
-): number {
+function envCount(env: Record<string, string | undefined>, name: string, fallback: number): number {
   const raw = env[name]?.trim();
   if (raw === undefined || raw === "") return fallback;
   const value = Number(raw);
@@ -639,11 +635,7 @@ export function retentionFromEnv(
   return {
     keepRuns: envCount(env, "KORREKT_RUN_RETENTION_COUNT", RETENTION_DEFAULTS.keepRuns),
     runDays: envCount(env, "KORREKT_RUN_RETENTION_DAYS", RETENTION_DEFAULTS.runDays),
-    artifactDays: envCount(
-      env,
-      "KORREKT_ARTIFACT_RETENTION_DAYS",
-      RETENTION_DEFAULTS.artifactDays,
-    ),
+    artifactDays: envCount(env, "KORREKT_ARTIFACT_RETENTION_DAYS", RETENTION_DEFAULTS.artifactDays),
     notificationDays: envCount(
       env,
       "KORREKT_NOTIFICATION_RETENTION_DAYS",

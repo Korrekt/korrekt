@@ -36,7 +36,13 @@ function sink(options: { rejectWith?: number } = {}) {
   dirs.push(dir);
   const messages: string[] = [];
 
-  const listener = Bun.listen<{ buffer: string; inData: boolean; body: string; from: string; to: string[] }>({
+  const listener = Bun.listen<{
+    buffer: string;
+    inData: boolean;
+    body: string;
+    from: string;
+    to: string[];
+  }>({
     hostname: "127.0.0.1",
     port: 0,
     socket: {
@@ -250,7 +256,11 @@ describe("outbox", () => {
       at: now,
     });
 
-    const result = await drainOutbox({ store: db, config: configFor(failing.port), now: () => now });
+    const result = await drainOutbox({
+      store: db,
+      config: configFor(failing.port),
+      now: () => now,
+    });
     expect(result.failed).toBe(1);
     expect((await db.outbox.list())[0]!.status).toBe("failed");
   });

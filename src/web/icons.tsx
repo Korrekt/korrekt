@@ -341,9 +341,7 @@ const PATHS: Record<IconName, Child> = {
       <polyline points="12 6 12 12 16 14" />
     </>
   ),
-  comment: (
-    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-  ),
+  comment: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
   branch: (
     <>
       <line x1="6" x2="6" y1="3" y2="15" />

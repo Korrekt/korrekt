@@ -59,9 +59,7 @@ function offline(message = "connection refused"): EnrouteClient {
 }
 
 /** An Enroute that knows one repository, and fails the way `getRepository` does. */
-function lookup(
-  getRepository: (key: string) => Promise<EnrouteRepository>,
-): EnrouteClient {
+function lookup(getRepository: (key: string) => Promise<EnrouteRepository>): EnrouteClient {
   return {
     ...offline(),
     getRepository,
@@ -255,7 +253,10 @@ describe("the web tier keeps the status the API gave it", () => {
 
 describe("a session is never handed out unrecorded", () => {
   test("a sign-in that cannot be recorded leaves the browser signed out", async () => {
-    const { app } = fixture(lookup(async () => REPOSITORY), { brokenAudit: true });
+    const { app } = fixture(
+      lookup(async () => REPOSITORY),
+      { brokenAudit: true },
+    );
 
     const response = await app.request("/login", {
       method: "POST",

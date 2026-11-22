@@ -176,11 +176,16 @@ function normalise(name: string, source: string): Icon {
   for (const match of [...body.matchAll(/id="([^"]+)"/g)]) {
     const id = match[1]!;
     body = body.includes(`url(#${id})`)
-      ? body.replaceAll(`id="${id}"`, `id="${name}-${id}"`).replaceAll(`url(#${id})`, `url(#${name}-${id})`)
+      ? body
+          .replaceAll(`id="${id}"`, `id="${name}-${id}"`)
+          .replaceAll(`url(#${id})`, `url(#${name}-${id})`)
       : body.replaceAll(` id="${id}"`, "");
   }
 
-  body = body.replace(/\s*\n\s*/g, "").replace(/>\s+</g, "><").trim();
+  body = body
+    .replace(/\s*\n\s*/g, "")
+    .replace(/>\s+</g, "><")
+    .trim();
   return { viewBox, body };
 }
 
@@ -266,4 +271,18 @@ ${entries.map(([name, icon]) => `    ${JSON.stringify(name)}: ${JSON.stringify(i
 const root = new URL("..", import.meta.url).pathname;
 await Bun.write(`${root}src/web/file-icons.ts`, ts);
 await Bun.write(`${root}docs/contributor/design/file-icons.js`, js);
+// `JSON.stringify` quotes the way JSON does; the repository is formatted by `bun fmt`,
+// so the generated files are run through it rather than committed in a second style.
+const formatted = Bun.spawnSync(
+  [
+    process.execPath,
+    "fmt",
+    `${root}src/web/file-icons.ts`,
+    `${root}docs/contributor/design/file-icons.js`,
+  ],
+  { stdout: "inherit", stderr: "inherit" },
+);
+if (formatted.exitCode !== 0) {
+  throw new Error("bun fmt refused the generated icons");
+}
 console.log(`wrote ${entries.length} icons`);

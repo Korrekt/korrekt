@@ -74,10 +74,7 @@ export function diffText(files: FileDiffInput[]): string {
   return files.map((file) => unifiedDiff(file)).join("");
 }
 
-export function sendDiff(
-  c: ApiContext,
-  text: string,
-): Response {
+export function sendDiff(c: ApiContext, text: string): Response {
   return c.newResponse(text, 200, {
     "content-type": "text/plain; charset=utf-8",
     "cache-control": "no-cache",

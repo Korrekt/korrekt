@@ -49,7 +49,11 @@ const policy = (overrides: Partial<RetentionPolicy> = {}): RetentionPolicy => ({
 });
 
 /** A run that has finished, so retention is allowed to consider it. */
-async function finished(scope: ReturnType<ReturnType<typeof createJsonlStore>["repo"]>, run: RunRecord, at: number) {
+async function finished(
+  scope: ReturnType<ReturnType<typeof createJsonlStore>["repo"]>,
+  run: RunRecord,
+  at: number,
+) {
   const jobs = await scope.jobs.list();
   for (const job of jobs.filter((candidate) => candidate.runId === run.id)) {
     await scope.jobs.put(

@@ -36,9 +36,7 @@ export async function notify(
           login,
           repo: input.repo,
           subjectType: input.subjectType,
-          ...(input.subjectNumber !== undefined
-            ? { subjectNumber: input.subjectNumber }
-            : {}),
+          ...(input.subjectNumber !== undefined ? { subjectNumber: input.subjectNumber } : {}),
           reason: input.reason,
           title: input.title,
           url: input.url,
@@ -63,9 +61,7 @@ export async function notify(
             actor: input.actor,
             repo: input.repo,
             subjectType: input.subjectType,
-            ...(input.subjectNumber !== undefined
-              ? { subjectNumber: input.subjectNumber }
-              : {}),
+            ...(input.subjectNumber !== undefined ? { subjectNumber: input.subjectNumber } : {}),
             reason: input.reason,
             title: input.title,
             url: input.url,

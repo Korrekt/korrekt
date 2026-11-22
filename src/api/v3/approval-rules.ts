@@ -48,9 +48,7 @@ export interface ApprovalRuleDeps extends ApiDeps {
 async function readJson(c: ApiContext): Promise<Record<string, any> | undefined> {
   try {
     const value = (await c.req.json()) as unknown;
-    return typeof value === "object" && value !== null
-      ? (value as Record<string, any>)
-      : undefined;
+    return typeof value === "object" && value !== null ? (value as Record<string, any>) : undefined;
   } catch {
     return undefined;
   }
@@ -61,10 +59,7 @@ function pullNumber(c: ApiContext): number | undefined {
   return Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
-async function findPull(
-  repo: RepoStore,
-  number: number,
-): Promise<PullRecord | undefined> {
+async function findPull(repo: RepoStore, number: number): Promise<PullRecord | undefined> {
   return await repo.pulls.get(String(number));
 }
 
@@ -152,10 +147,7 @@ function floorFrom(body: Record<string, any>): number {
   return Number(value);
 }
 
-export function registerApprovalRuleRoutes(
-  api: Hono<ApiEnv>,
-  deps: ApprovalRuleDeps,
-): void {
+export function registerApprovalRuleRoutes(api: Hono<ApiEnv>, deps: ApprovalRuleDeps): void {
   const storeOf = (): ApprovalRuleStore | undefined => approvalStoreFor(deps);
   const missing = (c: ApiContext) =>
     apiError(c, 500, "Approval rules are not available in this deployment.");
@@ -309,9 +301,7 @@ export function registerApprovalRuleRoutes(
         ...requirement,
         capacity: requirement.key,
         viewer_can_approve_as:
-          requirement.kind === "floor"
-            ? true
-            : isEligibleFor(requirement, viewer, team),
+          requirement.kind === "floor" ? true : isEligibleFor(requirement, viewer, team),
       })),
     });
   });

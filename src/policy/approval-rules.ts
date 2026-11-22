@@ -181,7 +181,9 @@ function specificity(pattern: string): number {
 
 /** The most specific of several matching exclusive rules. */
 function mostSpecific(rules: ApprovalRule[]): ApprovalRule {
-  return [...rules].sort((left, right) => specificity(right.pattern) - specificity(left.pattern))[0]!;
+  return [...rules].sort(
+    (left, right) => specificity(right.pattern) - specificity(left.pattern),
+  )[0]!;
 }
 
 // ── evaluation ──────────────────────────────────────────────────────────────
@@ -254,11 +256,13 @@ function labelFor(
   // rules (0031); two requirements from one team stay distinguishable.
   const repeated = rule.approvers.some((approver) => {
     if (approver.kind !== "team") return false;
-    return applicable.filter((candidate) =>
-      candidate.approvers.some(
-        (other) => other.kind === "team" && other.subject === approver.subject,
-      ),
-    ).length > 1;
+    return (
+      applicable.filter((candidate) =>
+        candidate.approvers.some(
+          (other) => other.kind === "team" && other.subject === approver.subject,
+        ),
+      ).length > 1
+    );
   });
 
   const audience = names.join(", ");
@@ -308,9 +312,7 @@ export function evaluateApprovalRules(input: EvaluateOptions): ApprovalEvaluatio
   // for the paths it matches (0028, 0034).
   const byRule = new Map<string, string[]>();
   let anyPathRuleMatched = false;
-  const pathRules = input.rules.filter(
-    (rule) => rule.mode === "path" || rule.mode === "exclusive",
-  );
+  const pathRules = input.rules.filter((rule) => rule.mode === "path" || rule.mode === "exclusive");
 
   if (truncated) {
     anyPathRuleMatched = pathRules.length > 0;
@@ -323,9 +325,7 @@ export function evaluateApprovalRules(input: EvaluateOptions): ApprovalEvaluatio
       const chosen =
         exclusive.length > 0
           ? [mostSpecific(exclusive)]
-          : pathRules.filter(
-              (rule) => rule.mode === "path" && patternMatches(rule.pattern, path),
-            );
+          : pathRules.filter((rule) => rule.mode === "path" && patternMatches(rule.pattern, path));
       if (chosen.length > 0) anyPathRuleMatched = true;
       for (const rule of chosen) {
         const list = byRule.get(rule.id) ?? [];
@@ -389,7 +389,11 @@ export function evaluateApprovalRules(input: EvaluateOptions): ApprovalEvaluatio
       kind: "rule",
       ruleId: rule.id,
       mode: rule.mode,
-      label: labelFor(rule, applicable.map((entry) => entry.rule), team),
+      label: labelFor(
+        rule,
+        applicable.map((entry) => entry.rule),
+        team,
+      ),
       ...(rule.pattern ? { path: rule.pattern } : {}),
       need: rule.count,
       have: satisfiedBy.length,
@@ -513,7 +517,9 @@ export async function validateApprovalRule(
 
   if (mode === "exclusive") {
     if (draft.optional === true) {
-      refusals.push("An exclusive rule cannot be optional: the paths it claims would have no requirement.");
+      refusals.push(
+        "An exclusive rule cannot be optional: the paths it claims would have no requirement.",
+      );
     }
     if (approvers.length === 0) {
       refusals.push(
@@ -546,10 +552,7 @@ export async function validateApprovalRule(
   );
   for (const sibling of siblings) {
     const claim = literalPrefix(pattern);
-    if (
-      claim !== "" &&
-      literalPrefix(sibling.pattern) === claim
-    ) {
+    if (claim !== "" && literalPrefix(sibling.pattern) === claim) {
       refusals.push(
         `Two exclusive rules claim ${JSON.stringify(claim)}; only one can be the rule for those paths.`,
       );
@@ -578,9 +581,7 @@ export async function validateApprovalRuleSet(
       if (seen.has(draft.id)) refusals.push(`Rule id ${JSON.stringify(draft.id)} appears twice.`);
       seen.add(draft.id);
     }
-    refusals.push(
-      ...(await validateApprovalRule(draft, { ...context, rules: input.rules })),
-    );
+    refusals.push(...(await validateApprovalRule(draft, { ...context, rules: input.rules })));
   }
   return [...new Set(refusals)];
 }
@@ -600,21 +601,13 @@ export interface ApprovalRuleStore {
   putSatisfaction(satisfaction: ApprovalSatisfaction): Promise<void>;
   deleteSatisfaction(scope: string, pullNumber: number, approver: string): Promise<void>;
   /** Dismisses the named capacities and returns how many rows went away. */
-  dismissSatisfactions(
-    scope: string,
-    pullNumber: number,
-    capacities: string[],
-  ): Promise<number>;
+  dismissSatisfactions(scope: string, pullNumber: number, capacities: string[]): Promise<number>;
   /**
    * Moves the surviving satisfactions onto a new head after a push that did not
    * touch their paths. Being a statement about the same pull, the approval still
    * holds; without this every push would look stale (0037).
    */
-  carrySatisfactions(
-    scope: string,
-    pullNumber: number,
-    headSha: string,
-  ): Promise<number>;
+  carrySatisfactions(scope: string, pullNumber: number, headSha: string): Promise<number>;
 }
 
 interface RuleRow {
@@ -1033,9 +1026,7 @@ export async function dismissOnPush(
 
   const capacities = rules
     .filter((rule) => rule.mode === "path" || rule.mode === "exclusive")
-    .filter(
-      (rule) => diff.truncated || paths.some((path) => patternMatches(rule.pattern, path)),
-    )
+    .filter((rule) => diff.truncated || paths.some((path) => patternMatches(rule.pattern, path)))
     .map((rule) => capacityForRule(rule.id));
 
   const dismissed = await store.dismissSatisfactions(key, pull.number, capacities);

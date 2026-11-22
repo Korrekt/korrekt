@@ -55,9 +55,7 @@ export function queryFrom(query: Record<string, string | undefined>): AuditQuery
 async function readJson(c: ApiContext): Promise<Record<string, any> | undefined> {
   try {
     const value = (await c.req.json()) as unknown;
-    return typeof value === "object" && value !== null
-      ? (value as Record<string, any>)
-      : undefined;
+    return typeof value === "object" && value !== null ? (value as Record<string, any>) : undefined;
   } catch {
     return undefined;
   }
@@ -137,13 +135,29 @@ interface SizeRow {
 async function globalRows(deps: ApiDeps, dir: string): Promise<SizeRow[]> {
   const store = deps.store;
   return [
-    { name: "repositories", file: "repositories.jsonl", count: (await store.repositories.list()).length },
-    { name: "revocations", file: "revocations.jsonl", count: (await store.revocations.list()).length },
-    { name: "notifications", file: "notifications.jsonl", count: (await store.notifications.list()).length },
+    {
+      name: "repositories",
+      file: "repositories.jsonl",
+      count: (await store.repositories.list()).length,
+    },
+    {
+      name: "revocations",
+      file: "revocations.jsonl",
+      count: (await store.revocations.list()).length,
+    },
+    {
+      name: "notifications",
+      file: "notifications.jsonl",
+      count: (await store.notifications.list()).length,
+    },
     { name: "users", file: "users.jsonl", count: (await store.users.list()).length },
     { name: "groups", file: "groups.jsonl", count: (await store.groups.list()).length },
     { name: "teams", file: "teams.jsonl", count: (await store.teams.list()).length },
-    { name: "deviceCodes", file: "device-codes.jsonl", count: (await store.deviceCodes.list()).length },
+    {
+      name: "deviceCodes",
+      file: "device-codes.jsonl",
+      count: (await store.deviceCodes.list()).length,
+    },
     { name: "audit", file: "audit.jsonl", count: (await store.audit.list()).length },
     { name: "outbox", file: "outbox.jsonl", count: (await store.outbox.list()).length },
     { name: "avatars", file: "avatars.jsonl", count: (await store.avatars.list()).length },
@@ -163,39 +177,95 @@ async function globalRows(deps: ApiDeps, dir: string): Promise<SizeRow[]> {
 }
 
 /** The per-repository buckets `store.repo(key)` holds, aggregated across repositories. */
-const REPO_BUCKETS: Array<{ name: string; file: string; count: (repo: RepoStore) => Promise<number> }> = [
-  { name: "issues", file: "issues.jsonl", count: async (repo) => (await repo.issues.list()).length },
-  { name: "comments", file: "comments.jsonl", count: async (repo) => (await repo.comments.list()).length },
+const REPO_BUCKETS: Array<{
+  name: string;
+  file: string;
+  count: (repo: RepoStore) => Promise<number>;
+}> = [
+  {
+    name: "issues",
+    file: "issues.jsonl",
+    count: async (repo) => (await repo.issues.list()).length,
+  },
+  {
+    name: "comments",
+    file: "comments.jsonl",
+    count: async (repo) => (await repo.comments.list()).length,
+  },
   { name: "pulls", file: "pulls.jsonl", count: async (repo) => (await repo.pulls.list()).length },
-  { name: "reviews", file: "reviews.jsonl", count: async (repo) => (await repo.reviews.list()).length },
+  {
+    name: "reviews",
+    file: "reviews.jsonl",
+    count: async (repo) => (await repo.reviews.list()).length,
+  },
   {
     name: "reviewComments",
     file: "review-comments.jsonl",
     count: async (repo) => (await repo.reviewComments.list()).length,
   },
-  { name: "labels", file: "labels.jsonl", count: async (repo) => (await repo.labels.list()).length },
-  { name: "milestones", file: "milestones.jsonl", count: async (repo) => (await repo.milestones.list()).length },
+  {
+    name: "labels",
+    file: "labels.jsonl",
+    count: async (repo) => (await repo.labels.list()).length,
+  },
+  {
+    name: "milestones",
+    file: "milestones.jsonl",
+    count: async (repo) => (await repo.milestones.list()).length,
+  },
   {
     name: "protections",
     file: "protections.jsonl",
     count: async (repo) => (await repo.protections.list()).length,
   },
   { name: "stars", file: "stars.jsonl", count: async (repo) => (await repo.stars.list()).length },
-  { name: "watches", file: "watches.jsonl", count: async (repo) => (await repo.watches.list()).length },
-  { name: "releases", file: "releases.jsonl", count: async (repo) => (await repo.releases.list()).length },
-  { name: "webhooks", file: "webhooks.jsonl", count: async (repo) => (await repo.webhooks.list()).length },
+  {
+    name: "watches",
+    file: "watches.jsonl",
+    count: async (repo) => (await repo.watches.list()).length,
+  },
+  {
+    name: "releases",
+    file: "releases.jsonl",
+    count: async (repo) => (await repo.releases.list()).length,
+  },
+  {
+    name: "webhooks",
+    file: "webhooks.jsonl",
+    count: async (repo) => (await repo.webhooks.list()).length,
+  },
   {
     name: "webhookDeliveries",
     file: "webhook-deliveries.jsonl",
     count: async (repo) => (await repo.webhookDeliveries.list()).length,
   },
-  { name: "mergeQueue", file: "merge-queue.jsonl", count: async (repo) => (await repo.mergeQueue.list()).length },
-  { name: "checkRuns", file: "check-runs.jsonl", count: async (repo) => (await repo.checkRuns.list()).length },
-  { name: "statuses", file: "statuses.jsonl", count: async (repo) => (await repo.statuses.list()).length },
+  {
+    name: "mergeQueue",
+    file: "merge-queue.jsonl",
+    count: async (repo) => (await repo.mergeQueue.list()).length,
+  },
+  {
+    name: "checkRuns",
+    file: "check-runs.jsonl",
+    count: async (repo) => (await repo.checkRuns.list()).length,
+  },
+  {
+    name: "statuses",
+    file: "statuses.jsonl",
+    count: async (repo) => (await repo.statuses.list()).length,
+  },
   { name: "runs", file: "runs.jsonl", count: async (repo) => (await repo.runs.list()).length },
   { name: "jobs", file: "jobs.jsonl", count: async (repo) => (await repo.jobs.list()).length },
-  { name: "artifacts", file: "artifacts.jsonl", count: async (repo) => (await repo.artifacts.list()).length },
-  { name: "counters", file: "counters.jsonl", count: async (repo) => (await repo.counters.list()).length },
+  {
+    name: "artifacts",
+    file: "artifacts.jsonl",
+    count: async (repo) => (await repo.artifacts.list()).length,
+  },
+  {
+    name: "counters",
+    file: "counters.jsonl",
+    count: async (repo) => (await repo.counters.list()).length,
+  },
 ];
 
 async function repoRows(dir: string, repos: RepoStore[]): Promise<SizeRow[]> {
@@ -293,17 +363,21 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/admin/diagnostics", async (c) => {
     const store = deps.store as {
       leases?: {
-        list(filter?: { state?: string }): Promise<
-          Array<{ kind: string; state: string; created_at: number }>
-        >;
+        list(filter?: {
+          state?: string;
+        }): Promise<Array<{ kind: string; state: string; created_at: number }>>;
       };
       schemaVersion?: () => Promise<number>;
     };
 
-    let queues: Array<{ kind: string; state: string; count: number; oldest_age_seconds: number }> = [];
+    let queues: Array<{ kind: string; state: string; count: number; oldest_age_seconds: number }> =
+      [];
     if (store.leases) {
       const rows = await store.leases.list();
-      const grouped = new Map<string, { kind: string; state: string; count: number; oldest: number }>();
+      const grouped = new Map<
+        string,
+        { kind: string; state: string; count: number; oldest: number }
+      >();
       for (const row of rows) {
         const key = `${row.kind}:${row.state}`;
         const entry = grouped.get(key) ?? {
@@ -411,9 +485,10 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       (total, items) => total + items.length,
       0,
     );
-    const repoWebhookCount = (
-      await Promise.all(repos.map((repo) => repo.webhooks.list()))
-    ).reduce((total, items) => total + items.length, 0);
+    const repoWebhookCount = (await Promise.all(repos.map((repo) => repo.webhooks.list()))).reduce(
+      (total, items) => total + items.length,
+      0,
+    );
 
     return sendJson(c, {
       version: deps.ghesVersion,
@@ -474,9 +549,8 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         // A job holding a lease that expired is the case the reaper will pick up; a
         // running job with no lease at all is one no worker will ever report, so both
         // are stalled from an operator's point of view.
-        stalled: jobs.filter(
-          (job) => job.status === "running" && (job.leaseExpiresAt ?? 0) <= now,
-        ).length,
+        stalled: jobs.filter((job) => job.status === "running" && (job.leaseExpiresAt ?? 0) <= now)
+          .length,
         oldest_queued_at: oldestQueued?.createdAt ?? null,
         oldest_queued_run: oldestQueued ? `${oldestQueued.repo}#${oldestQueued.number}` : null,
       },
@@ -549,10 +623,7 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const teamsByLogin = new Map<string, string[]>();
     for (const team of await store.teams.list()) {
       for (const login of new Set([...team.members, ...team.maintainers])) {
-        teamsByLogin.set(login, [
-          ...(teamsByLogin.get(login) ?? []),
-          `${team.group}/${team.slug}`,
-        ]);
+        teamsByLogin.set(login, [...(teamsByLogin.get(login) ?? []), `${team.group}/${team.slug}`]);
       }
     }
 

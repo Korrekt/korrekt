@@ -6,17 +6,8 @@ import type { PathChange } from "../../enroute/api/commits";
 import type { TokenClaims } from "../../enroute/hooks/token";
 import type { EnrouteRef } from "../../enroute/api/refs";
 import { EnrouteError } from "../../enroute/grpc/status";
-import {
-  CHECK_CONCLUSIONS,
-  combinedStatus,
-  type ContextResult,
-} from "../../policy/checks";
-import type {
-  CheckConclusion,
-  CheckRunRecord,
-  RepoStore,
-  StatusRecord,
-} from "../../store/types";
+import { CHECK_CONCLUSIONS, combinedStatus, type ContextResult } from "../../policy/checks";
+import type { CheckConclusion, CheckRunRecord, RepoStore, StatusRecord } from "../../store/types";
 import { readTreeModes, type GitFileMode } from "../../enroute/git/tree";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import {
@@ -53,9 +44,7 @@ function restAfterRepoPath(
   const marker = `/repos/${c.req.param("owner")}/${c.req.param("repo")}${suffix}`;
   const index = c.req.path.indexOf(marker);
   if (index === -1) return "";
-  return decodeURIComponent(
-    c.req.path.slice(index + marker.length).replace(/^\/+/, ""),
-  );
+  return decodeURIComponent(c.req.path.slice(index + marker.length).replace(/^\/+/, ""));
 }
 
 function loginFromEmail(email: string): string | null {
@@ -108,11 +97,7 @@ async function commitJson(
   };
 }
 
-function gitCommitJson(
-  deps: ApiDeps,
-  key: string,
-  commit: EnrouteCommit,
-): Record<string, unknown> {
+function gitCommitJson(deps: ApiDeps, key: string, commit: EnrouteCommit): Record<string, unknown> {
   return {
     sha: commit.id,
     node_id: nodeId("Commit", commit.id),
@@ -133,11 +118,7 @@ function gitCommitJson(
   };
 }
 
-function refJson(
-  deps: ApiDeps,
-  key: string,
-  ref: EnrouteRef,
-): Record<string, unknown> {
+function refJson(deps: ApiDeps, key: string, ref: EnrouteRef): Record<string, unknown> {
   return {
     ref: ref.name,
     node_id: nodeId("Ref", ref.name),
@@ -167,11 +148,7 @@ function fileUrl(deps: ApiDeps, key: string, ref: string, path: string): string 
   return htmlUrl(deps, `/${key}/blob/${ref}/${encoded}`);
 }
 
-function changeJson(
-  deps: ApiDeps,
-  key: string,
-  change: FileChange,
-): Record<string, unknown> {
+function changeJson(deps: ApiDeps, key: string, change: FileChange): Record<string, unknown> {
   return {
     filename: change.path,
     status: statusOf(change),
@@ -226,29 +203,20 @@ export function isValidRefName(name: string): boolean {
     .slice("refs/".length)
     .split("/")
     .every(
-      (segment) =>
-        segment.length > 0 &&
-        !segment.startsWith(".") &&
-        !segment.endsWith(".lock"),
+      (segment) => segment.length > 0 && !segment.startsWith(".") && !segment.endsWith(".lock"),
     );
 }
 
 async function readJson(c: Context): Promise<Record<string, any> | undefined> {
   try {
     const value = (await c.req.json()) as unknown;
-    return typeof value === "object" && value !== null
-      ? (value as Record<string, any>)
-      : undefined;
+    return typeof value === "object" && value !== null ? (value as Record<string, any>) : undefined;
   } catch {
     return undefined;
   }
 }
 
-function checkRunJson(
-  deps: ApiDeps,
-  key: string,
-  run: CheckRunRecord,
-): Record<string, unknown> {
+function checkRunJson(deps: ApiDeps, key: string, run: CheckRunRecord): Record<string, unknown> {
   return {
     id: numericId(run.id),
     node_id: nodeId("CheckRun", run.id),
@@ -379,7 +347,10 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
 
     const { refs } = await deps.enroute.listRefs(loaded.key);
-    return sendJson(c, refs.map((ref) => refJson(deps, loaded.key, ref)));
+    return sendJson(
+      c,
+      refs.map((ref) => refJson(deps, loaded.key, ref)),
+    );
   });
 
   const refHandler = async (c: Parameters<typeof loadRepo>[0]) => {
@@ -390,9 +361,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       ? restAfterRepoPath(c, "/git/ref")
       : restAfterRepoPath(c, "/git/refs");
     const { refs } = await deps.enroute.listRefs(loaded.key);
-    const matches = suffix
-      ? refs.filter((ref) => ref.name === `refs/${suffix}`)
-      : refs;
+    const matches = suffix ? refs.filter((ref) => ref.name === `refs/${suffix}`) : refs;
     const prefixed = suffix
       ? matches.length > 0
         ? matches
@@ -444,11 +413,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return apiError(c, status, outcome.rejection.message || outcome.rejection.reason);
     }
 
-    return sendJson(
-      c,
-      refJson(deps, loaded.key, { name: refname, objectId: sha }),
-      201,
-    );
+    return sendJson(c, refJson(deps, loaded.key, { name: refname, objectId: sha }), 201);
   });
 
   /**
@@ -531,13 +496,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!resolved) return c.json({ message: "Not Found" }, 404);
 
     const page = pagination(c);
-    const result = await commitsPage(
-      deps,
-      loaded.key,
-      resolved.sha,
-      page.page,
-      page.perPage,
-    );
+    const result = await commitsPage(deps, loaded.key, resolved.sha, page.page, page.perPage);
 
     if (result.nextPageToken) {
       const url = new URL(c.req.url);
@@ -558,11 +517,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const raw = c.req.param("sha");
     const accept = c.req.header("accept") ?? "";
-    const suffix = raw.endsWith(".patch")
-      ? "patch"
-      : raw.endsWith(".diff")
-        ? "diff"
-        : undefined;
+    const suffix = raw.endsWith(".patch") ? "patch" : raw.endsWith(".diff") ? "diff" : undefined;
     const format =
       suffix ??
       (accept.includes("vnd.github") && accept.includes("patch")
@@ -946,7 +901,10 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         type: entry.kind,
         sha: entry.objectId,
         size: entry.kind === "blob" ? 0 : undefined,
-        url: apiUrl(deps, `/repos/${loaded.key}/git/${entry.kind === "tree" ? "trees" : "blobs"}/${entry.objectId}`),
+        url: apiUrl(
+          deps,
+          `/repos/${loaded.key}/git/${entry.kind === "tree" ? "trees" : "blobs"}/${entry.objectId}`,
+        ),
       })),
       truncated: tree.truncated,
     });
@@ -1139,9 +1097,7 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       ahead_by: commits.length,
       behind_by: headIsAncestor && !same ? 1 : 0,
       total_commits: commits.length,
-      commits: await Promise.all(
-        commits.map((commit) => commitJson(deps, loaded.key, commit)),
-      ),
+      commits: await Promise.all(commits.map((commit) => commitJson(deps, loaded.key, commit))),
       files: diff.changes.map((change) => changeJson(deps, loaded.key, change)),
       truncated: diff.truncated,
     });
@@ -1182,10 +1138,8 @@ async function commitOnBranch(
 ): Promise<BranchWrite> {
   const requested = input.requestedBranch?.trim() ?? "";
   const { refs } = await deps.enroute.listRefs(target.key);
-  const recorded = (await deps.store.repositories.get(target.key))
-    ?.defaultBranch;
-  const wanted =
-    requested || (recorded ?? "refs/heads/main").replace(/^refs\/heads\//, "");
+  const recorded = (await deps.store.repositories.get(target.key))?.defaultBranch;
+  const wanted = requested || (recorded ?? "refs/heads/main").replace(/^refs\/heads\//, "");
   const refname = `refs/heads/${wanted}`;
   const tip = refs.find((ref) => ref.name === refname)?.objectId;
   // A tag names a commit too, but a commit cannot be written onto one: the branch is the
@@ -1236,8 +1190,7 @@ async function commitOnBranch(
         return {
           ok: false,
           status: 409,
-          message:
-            "The file has changed since it was read; reload and edit again.",
+          message: "The file has changed since it was read; reload and edit again.",
         };
       }
     } else if (input.expectSha) {
@@ -1268,9 +1221,7 @@ async function commitOnBranch(
     ? await readTreeModes(deps.enroute, target.key, tip).catch(() => undefined)
     : undefined;
   const movedFrom =
-    input.expectPath !== undefined && !byPath.has(input.expectPath)
-      ? undefined
-      : input.expectPath;
+    input.expectPath !== undefined && !byPath.has(input.expectPath) ? undefined : input.expectPath;
   const changes: PathChange[] = input.changes.map((change) =>
     "put" in change
       ? {
@@ -1279,9 +1230,7 @@ async function commitOnBranch(
             content: change.put.content,
             mode:
               modes?.get(change.path) ??
-              (movedFrom && movedFrom !== change.path
-                ? modes?.get(movedFrom)
-                : undefined) ??
+              (movedFrom && movedFrom !== change.path ? modes?.get(movedFrom) : undefined) ??
               change.put.mode ??
               "regular",
           },
@@ -1292,9 +1241,7 @@ async function commitOnBranch(
   const actor = actorFromClaims(target.claims, deps.publicUrl);
   // `actorFromClaims` always derives an address; the fallback is here because the shared
   // Actor type leaves it optional and an Enroute identity may not be empty.
-  const email =
-    actor.email ??
-    `${actor.login}@users.noreply.${new URL(deps.publicUrl).hostname}`;
+  const email = actor.email ?? `${actor.login}@users.noreply.${new URL(deps.publicUrl).hostname}`;
   const author = { name: actor.name || actor.login, email };
 
   let commit;
@@ -1454,8 +1401,7 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const message = typeof body.message === "string" ? body.message.trim() : "";
     if (!message) return unprocessable(c, "A commit message is required.");
     const encoded = typeof body.content === "string" ? body.content : "";
-    if (!encoded)
-      return unprocessable(c, "content is required, base64 encoded.");
+    if (!encoded) return unprocessable(c, "content is required, base64 encoded.");
 
     let content: Uint8Array;
     try {
@@ -1465,8 +1411,7 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return unprocessable(c, "content is not valid base64.");
     }
 
-    const previous =
-      typeof body.previous_path === "string" ? body.previous_path.trim() : "";
+    const previous = typeof body.previous_path === "string" ? body.previous_path.trim() : "";
     const rename = previous !== "" && previous !== path;
     const sha = typeof body.sha === "string" ? body.sha.trim() : "";
 
@@ -1474,8 +1419,7 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       deps,
       { key: loaded.key, claims: loaded.claims },
       {
-        requestedBranch:
-          typeof body.branch === "string" ? body.branch : undefined,
+        requestedBranch: typeof body.branch === "string" ? body.branch : undefined,
         message,
         changes: [
           ...(rename ? [{ path: previous, delete: true as const }] : []),
@@ -1486,26 +1430,17 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       },
     );
     if (!write.ok) {
-      return apiError(
-        c,
-        write.status as never,
-        write.message ?? "The commit was refused.",
-      );
+      return apiError(c, write.status as never, write.message ?? "The commit was refused.");
     }
 
     // `CreateCommit` answers the commit and its tree, not the blob it made. The written
     // entry is the sha the next edit has to send, so it is read back rather than guessed.
     const written = (
-      await deps.enroute
-        .listTree(loaded.key, write.commitId!)
-        .catch(() => undefined)
+      await deps.enroute.listTree(loaded.key, write.commitId!).catch(() => undefined)
     )?.entries.find((item) => item.path === path);
-    const existed =
-      write.entries?.some((entry) => entry.path === path) ?? false;
+    const existed = write.entries?.some((entry) => entry.path === path) ?? false;
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
-    const email =
-      actor.email ??
-      `${actor.login}@users.noreply.${new URL(deps.publicUrl).hostname}`;
+    const email = actor.email ?? `${actor.login}@users.noreply.${new URL(deps.publicUrl).hostname}`;
     const author = { name: actor.name || actor.login, email };
 
     return sendJson(
@@ -1543,18 +1478,14 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!message) return unprocessable(c, "A commit message is required.");
     const sha = typeof body.sha === "string" ? body.sha.trim() : "";
     if (!sha) {
-      return unprocessable(
-        c,
-        "sha is required to delete a file: send the blob you read.",
-      );
+      return unprocessable(c, "sha is required to delete a file: send the blob you read.");
     }
 
     const write = await commitOnBranch(
       deps,
       { key: loaded.key, claims: loaded.claims },
       {
-        requestedBranch:
-          typeof body.branch === "string" ? body.branch : undefined,
+        requestedBranch: typeof body.branch === "string" ? body.branch : undefined,
         message,
         changes: [{ path, delete: true }],
         expectPath: path,
@@ -1562,17 +1493,11 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       },
     );
     if (!write.ok) {
-      return apiError(
-        c,
-        write.status as never,
-        write.message ?? "The commit was refused.",
-      );
+      return apiError(c, write.status as never, write.message ?? "The commit was refused.");
     }
 
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
-    const email =
-      actor.email ??
-      `${actor.login}@users.noreply.${new URL(deps.publicUrl).hostname}`;
+    const email = actor.email ?? `${actor.login}@users.noreply.${new URL(deps.publicUrl).hostname}`;
     return sendJson(
       c,
       {
@@ -1600,8 +1525,7 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const message = typeof body.message === "string" ? body.message.trim() : "";
     if (!message) return unprocessable(c, "A commit message is required.");
     const files = Array.isArray(body.files) ? body.files : [];
-    if (files.length === 0)
-      return unprocessable(c, "files is required, with at least one.");
+    if (files.length === 0) return unprocessable(c, "files is required, with at least one.");
 
     const changes: PathChange[] = [];
     const seen = new Set<string>();
@@ -1628,24 +1552,17 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       deps,
       { key: loaded.key, claims: loaded.claims },
       {
-        requestedBranch:
-          typeof body.branch === "string" ? body.branch : undefined,
+        requestedBranch: typeof body.branch === "string" ? body.branch : undefined,
         message,
         changes,
       },
     );
     if (!write.ok) {
-      return apiError(
-        c,
-        write.status as never,
-        write.message ?? "The commit was refused.",
-      );
+      return apiError(c, write.status as never, write.message ?? "The commit was refused.");
     }
 
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
-    const email =
-      actor.email ??
-      `${actor.login}@users.noreply.${new URL(deps.publicUrl).hostname}`;
+    const email = actor.email ?? `${actor.login}@users.noreply.${new URL(deps.publicUrl).hostname}`;
     return sendJson(
       c,
       {

@@ -23,9 +23,7 @@ const flag = (name: string): string | undefined => {
 
 const from = flag("from");
 if (!from) {
-  console.error(
-    "usage: bun run restore --from <snapshot directory> [--s3-url s3://bucket/key]",
-  );
+  console.error("usage: bun run restore --from <snapshot directory> [--s3-url s3://bucket/key]");
   process.exit(1);
 }
 

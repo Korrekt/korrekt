@@ -411,7 +411,10 @@ async function runStep(
     }
   };
 
-  await Promise.all([pump(container.stdout as ReadableStream<Uint8Array>), pump(container.stderr as ReadableStream<Uint8Array>)]);
+  await Promise.all([
+    pump(container.stdout as ReadableStream<Uint8Array>),
+    pump(container.stderr as ReadableStream<Uint8Array>),
+  ]);
   const exitCode = await container.exited;
   onOutput(`\n`);
   return exitCode;
@@ -440,7 +443,9 @@ async function uploadArtifacts(
       continue;
     }
 
-    const glob = new Bun.Glob(pattern.endsWith("**") ? pattern : `${pattern}${pattern.includes("*") ? "" : "/**"}`);
+    const glob = new Bun.Glob(
+      pattern.endsWith("**") ? pattern : `${pattern}${pattern.includes("*") ? "" : "/**"}`,
+    );
     const entries: Array<{ name: string; data: Uint8Array }> = [];
     let total = 0;
     let skipped = 0;
@@ -559,9 +564,8 @@ async function runJob(repoKey: string, leaseResponse: LeaseResponse): Promise<bo
       await complete(jobCredential, repoKey, job.id, {
         conclusion: "failure",
         error: message.slice(0, 500),
-      }).catch(
-        (reportError: unknown) =>
-          console.error(`could not report the failure: ${(reportError as Error).message}`),
+      }).catch((reportError: unknown) =>
+        console.error(`could not report the failure: ${(reportError as Error).message}`),
       );
     }
     return false;

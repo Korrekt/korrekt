@@ -42,11 +42,13 @@ export function encodeRepoRequest(key: string): Uint8Array {
   return new Writer().message(1, encodeRepoKey(key)).finish();
 }
 
-export function encodeListRepositoriesRequest(input: {
-  limit?: number;
-  pageToken?: string;
-  prefix?: string;
-} = {}): Uint8Array {
+export function encodeListRepositoriesRequest(
+  input: {
+    limit?: number;
+    pageToken?: string;
+    prefix?: string;
+  } = {},
+): Uint8Array {
   return new Writer()
     .varint(1, input.limit ?? 0)
     .string(2, input.pageToken ?? "")

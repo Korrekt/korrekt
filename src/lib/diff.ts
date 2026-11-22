@@ -26,11 +26,7 @@ export function splitLines(text: string): string[] {
   return lines;
 }
 
-function backtrack(
-  trace: Array<Map<number, number>>,
-  a: string[],
-  b: string[],
-): DiffOp[] {
+function backtrack(trace: Array<Map<number, number>>, a: string[], b: string[]): DiffOp[] {
   let x = a.length;
   let y = b.length;
   const ops: DiffOp[] = [];
@@ -184,9 +180,7 @@ export function unifiedDiff(file: FileDiffInput): string {
 
   const hunks = toHunks(diffLines(oldText, newText));
   for (const hunk of hunks) {
-    lines.push(
-      `@@ -${hunk.oldStart},${hunk.oldCount} +${hunk.newStart},${hunk.newCount} @@`,
-    );
+    lines.push(`@@ -${hunk.oldStart},${hunk.oldCount} +${hunk.newStart},${hunk.newCount} @@`);
     lines.push(...hunk.lines);
   }
 

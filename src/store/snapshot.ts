@@ -96,7 +96,9 @@ export function verifySnapshot(
     if (!existsSync(path)) throw new SnapshotError(`missing ${entry.path} named by the manifest`);
     const bytes = readFileSync(path);
     if (bytes.length !== entry.size) {
-      throw new SnapshotError(`${entry.path} is ${bytes.length} bytes, manifest says ${entry.size}`);
+      throw new SnapshotError(
+        `${entry.path} is ${bytes.length} bytes, manifest says ${entry.size}`,
+      );
     }
     if (sha256(bytes) !== entry.sha256) {
       throw new SnapshotError(`${entry.path} does not match its checksum; refusing to restore`);
@@ -121,9 +123,9 @@ export function snapshotSchema(file: string): number {
   let db: Database | undefined;
   try {
     db = new Database(file, { readonly: true });
-    const row = db
-      .prepare("SELECT MAX(version) AS version FROM schema_migrations")
-      .get() as { version: number | null } | null;
+    const row = db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get() as {
+      version: number | null;
+    } | null;
     return Number(row?.version ?? 0);
   } catch (error) {
     throw new SnapshotError(

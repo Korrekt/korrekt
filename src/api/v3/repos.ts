@@ -38,7 +38,9 @@ import {
 } from "./mirror";
 import { log } from "../../lib/logger";
 
-async function readJson(c: Parameters<typeof apiError>[0]): Promise<Record<string, unknown> | undefined> {
+async function readJson(
+  c: Parameters<typeof apiError>[0],
+): Promise<Record<string, unknown> | undefined> {
   try {
     const value = (await c.req.json()) as unknown;
     return typeof value === "object" && value !== null
@@ -105,7 +107,10 @@ export async function listRepositoriesFor(
 
   const page = pagination(c);
   setLink(c, items.length, page);
-  return sendJson(c, paginate(items, page).map((item) => item.json));
+  return sendJson(
+    c,
+    paginate(items, page).map((item) => item.json),
+  );
 }
 
 async function createRepository(
@@ -253,7 +258,8 @@ async function bootstrapDefaultProtection(
 }
 
 /** `null` means the request is not a set of topics; an empty array is legitimate. */
-function normaliseTopics(input: unknown[]): string[] | null {  const topics = new Set<string>();
+function normaliseTopics(input: unknown[]): string[] | null {
+  const topics = new Set<string>();
   for (const value of input) {
     if (typeof value !== "string") return null;
     const topic = value.trim().toLowerCase().replace(/\s+/g, "-");
@@ -267,27 +273,18 @@ function normaliseTopics(input: unknown[]): string[] | null {  const topics = ne
 export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   // GitHub's public listing. Anonymous callers reach it without a credential, so it can
   // never include a private repository, whatever groups the caller holds.
-  api.get("/repositories", (c) =>
-    listRepositoriesFor(c, deps, undefined, { publicOnly: true }),
-  );
+  api.get("/repositories", (c) => listRepositoriesFor(c, deps, undefined, { publicOnly: true }));
 
   api.get("/user/repos", (c) => listRepositoriesFor(c, deps));
-  api.get("/users/:login/repos", (c) =>
-    listRepositoriesFor(c, deps, c.req.param("login")),
-  );
+  api.get("/users/:login/repos", (c) => listRepositoriesFor(c, deps, c.req.param("login")));
 
   api.post("/user/repos", (c) => createRepository(c, deps, c.get("claims").login));
-  api.post("/orgs/:org/repos", (c) =>
-    createRepository(c, deps, c.req.param("org")),
-  );
+  api.post("/orgs/:org/repos", (c) => createRepository(c, deps, c.req.param("org")));
 
   api.get("/repos/:owner/:repo", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
-    return sendJson(
-      c,
-      await repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims),
-    );
+    return sendJson(c, await repositoryJson(deps, loaded.meta, loaded.repo, loaded.claims));
   });
 
   api.patch("/repos/:owner/:repo", async (c) => {

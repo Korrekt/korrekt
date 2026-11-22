@@ -12,12 +12,7 @@
  * name is the one that decides.
  */
 
-import type {
-  CheckConclusion,
-  CheckRunRecord,
-  RepoStore,
-  StatusRecord,
-} from "../store/types";
+import type { CheckConclusion, CheckRunRecord, RepoStore, StatusRecord } from "../store/types";
 
 export interface ContextResult {
   context: string;
@@ -39,11 +34,7 @@ export async function contextResults(
     results.set(status.context, {
       context: status.context,
       state:
-        status.state === "success"
-          ? "success"
-          : status.state === "pending"
-            ? "pending"
-            : "failure",
+        status.state === "success" ? "success" : status.state === "pending" ? "pending" : "failure",
       ...(status.description ? { description: status.description } : {}),
     });
   }

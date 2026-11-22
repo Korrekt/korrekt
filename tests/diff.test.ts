@@ -51,8 +51,8 @@ describe("unified diff", () => {
   test("marks added, removed and binary files", () => {
     expect(unifiedDiff({ path: "a", newText: "x\n" })).toContain("new file mode 100644");
     expect(unifiedDiff({ path: "a", oldText: "x\n" })).toContain("deleted file mode 100644");
-    expect(
-      unifiedDiff({ path: "a", oldText: "x", newText: "y", binary: true }),
-    ).toContain("Binary files");
+    expect(unifiedDiff({ path: "a", oldText: "x", newText: "y", binary: true })).toContain(
+      "Binary files",
+    );
   });
 });

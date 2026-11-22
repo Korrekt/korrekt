@@ -6,11 +6,11 @@ no "forgot password" page to phish.
 An account is proved in one of three ways, and an instance may offer any
 combination of them. `/login` shows the ones this one has.
 
-| Method | What it needs | Where it is managed |
-| --- | --- | --- |
-| Single sign-on | An OIDC provider the operator configured | At the provider |
-| Emailed code | A mailbox the instance can send from, plus a verified address on your account | **Settings → Emails** |
-| Passkey | An authenticator: this device's unlock, a security key, or a synced passkey | **Settings → Security** |
+| Method         | What it needs                                                                 | Where it is managed     |
+| -------------- | ----------------------------------------------------------------------------- | ----------------------- |
+| Single sign-on | An OIDC provider the operator configured                                      | At the provider         |
+| Emailed code   | A mailbox the instance can send from, plus a verified address on your account | **Settings → Emails**   |
+| Passkey        | An authenticator: this device's unlock, a security key, or a synced passkey   | **Settings → Security** |
 
 ## Emailed code
 

@@ -18,13 +18,7 @@
           <p class="rail-title">
             Branch
             <span class="cluster"
-              ><span
-                class="mono"
-                style="
-                  font-size: 11.5px;
-                  text-transform: none;
-                  letter-spacing: 0;
-                "
+              ><span class="mono" style="font-size: 11.5px; text-transform: none; letter-spacing: 0"
                 >main</span
               ></span
             >
@@ -81,15 +75,11 @@
         </div>
         <div class="rail-section">
           <p class="rail-title">Branches <span class="n">4</span></p>
-          <a class="rail-link" href="#"
-            ><span data-icon="branch" data-icon-size="15"></span>main</a
-          >
+          <a class="rail-link" href="#"><span data-icon="branch" data-icon-size="15"></span>main</a>
           <a class="rail-link" href="#"
             ><span data-icon="branch" data-icon-size="15"></span>hook-warn</a
           >
-          <a class="rail-link" href="#"
-            ><span data-icon="branch" data-icon-size="15"></span>next</a
-          >
+          <a class="rail-link" href="#"><span data-icon="branch" data-icon-size="15"></span>next</a>
         </div>
       </aside>
 
@@ -123,82 +113,50 @@
 
         <div class="console-list code">
           <div class="code__line">
-            <span>1</span
-            ><code
-              >import { createHash, timingSafeEqual } from "node:crypto";</code
-            >
+            <span>1</span><code>import { createHash, timingSafeEqual } from "node:crypto";</code>
           </div>
           <div class="code__line">
-            <span>2</span
-            ><code>import { HOOK_COVERED, ALGORITHM } from "./codec";</code>
+            <span>2</span><code>import { HOOK_COVERED, ALGORITHM } from "./codec";</code>
           </div>
-          <div class="code__line">
-            <span>3</span><code>import { log } from "../log";</code>
-          </div>
+          <div class="code__line"><span>3</span><code>import { log } from "../log";</code></div>
           <div class="code__line"><span>4</span><code></code></div>
           <div class="code__line">
             <span>5</span
-            ><code
-              >// D6: the signature covers the Content-Digest header, never the
-              body.</code
-            >
+            ><code>// D6: the signature covers the Content-Digest header, never the body.</code>
           </div>
           <div class="code__line">
-            <span>6</span
-            ><code>export function digestOf(bytes: Uint8Array): string {</code>
+            <span>6</span><code>export function digestOf(bytes: Uint8Array): string {</code>
           </div>
           <div class="code__line">
             <span>7</span
-            ><code>
-              const h =
-              createHash("sha-256").update(bytes).digest("base64");</code
-            >
+            ><code> const h = createHash("sha-256").update(bytes).digest("base64");</code>
           </div>
-          <div class="code__line">
-            <span>8</span><code> return `sha-256=:${h}:`;</code>
-          </div>
+          <div class="code__line"><span>8</span><code> return `sha-256=:${h}:`;</code></div>
           <div class="code__line"><span>9</span><code>}</code></div>
           <div class="code__line"><span>10</span><code></code></div>
           <div class="code__line code__line--hit">
-            <span>11</span
-            ><code
-              >export function verify(input: HookInput): Refusal | null {</code
-            >
+            <span>11</span><code>export function verify(input: HookInput): Refusal | null {</code>
           </div>
           <div class="code__line code__line--hit">
             <span>12</span
-            ><code>
-              if (!isExactCovered(input.covered)) return
-              "covered-components";</code
-            >
+            ><code> if (!isExactCovered(input.covered)) return "covered-components";</code>
           </div>
           <div class="code__line code__line--hit">
-            <span>13</span
-            ><code>
-              log.warn("hook refused", { reason: "covered-components" });</code
-            >
+            <span>13</span><code> log.warn("hook refused", { reason: "covered-components" });</code>
           </div>
           <div class="code__line code__line--hit">
-            <span>14</span
-            ><code> if (input.alg !== ALGORITHM) return "algorithm";</code>
+            <span>14</span><code> if (input.alg !== ALGORITHM) return "algorithm";</code>
           </div>
           <div class="code__line code__line--hit">
-            <span>15</span
-            ><code> if (Math.abs(input.created - now()) &gt; SKEW_MS) {</code>
+            <span>15</span><code> if (Math.abs(input.created - now()) &gt; SKEW_MS) {</code>
           </div>
           <div class="code__line code__line--hit">
-            <span>16</span
-            ><code> log.warn("hook refused", { reason: "skew" });</code>
+            <span>16</span><code> log.warn("hook refused", { reason: "skew" });</code>
           </div>
-          <div class="code__line code__line--hit">
-            <span>17</span><code> return "skew";</code>
-          </div>
-          <div class="code__line code__line--hit">
-            <span>18</span><code> }</code>
-          </div>
+          <div class="code__line code__line--hit"><span>17</span><code> return "skew";</code></div>
+          <div class="code__line code__line--hit"><span>18</span><code> }</code></div>
           <div class="code__line">
-            <span>19</span
-            ><code> return checkSignature(input) ? null : "signature";</code>
+            <span>19</span><code> return checkSignature(input) ? null : "signature";</code>
           </div>
           <div class="code__line"><span>20</span><code>}</code></div>
         </div>
@@ -216,16 +174,14 @@
             <div class="cluster" style="align-items: flex-start">
               <span class="avatar avatar--sm" data-user="anner"></span>
               <p class="small" style="margin: 0">
-                <b>anner</b> <span class="muted">20 hours ago · c0ffee1</span
-                ><br />
+                <b>anner</b> <span class="muted">20 hours ago · c0ffee1</span><br />
                 <span class="muted">use a closed reason union</span>
               </p>
             </div>
             <div class="cluster" style="align-items: flex-start">
               <span class="avatar avatar--sm" data-user="bjorn"></span>
               <p class="small" style="margin: 0">
-                <b>bjorn</b> <span class="muted">4 days ago · 9ab3f20</span
-                ><br />
+                <b>bjorn</b> <span class="muted">4 days ago · 9ab3f20</span><br />
                 <span class="muted">log the refusal, keep the bytes out</span>
               </p>
             </div>
@@ -239,16 +195,20 @@
           </div>
           <div class="console-list" style="max-height: 190px">
             <a class="rail-link" href="#"
-              ><span class="sha" style="font-size: 11px">c0ffee1</span>closed
-              reason union<span class="n">20h</span></a
+              ><span class="sha" style="font-size: 11px">c0ffee1</span>closed reason union<span
+                class="n"
+                >20h</span
+              ></a
             >
             <a class="rail-link" href="#"
-              ><span class="sha" style="font-size: 11px">9ab3f20</span>log the
-              refusal<span class="n">4d</span></a
+              ><span class="sha" style="font-size: 11px">9ab3f20</span>log the refusal<span
+                class="n"
+                >4d</span
+              ></a
             >
             <a class="rail-link" href="#"
-              ><span class="sha" style="font-size: 11px">a41f0c9</span>verify
-              against the vector<span class="n">1w</span></a
+              ><span class="sha" style="font-size: 11px">a41f0c9</span>verify against the
+              vector<span class="n">1w</span></a
             >
           </div>
         </div>
@@ -260,20 +220,12 @@
           </div>
           <div class="con__sect-body" style="gap: var(--s2)">
             <p class="small" style="margin: 0">
-              <span
-                data-icon="issue"
-                data-icon-size="14"
-                style="vertical-align: -2px"
-              ></span>
+              <span data-icon="issue" data-icon-size="14" style="vertical-align: -2px"></span>
               <a href="console-issues.html">#41</a>
               <span class="muted">covered-component list</span>
             </p>
             <p class="small" style="margin: 0">
-              <span
-                data-icon="pull"
-                data-icon-size="14"
-                style="vertical-align: -2px"
-              ></span>
+              <span data-icon="pull" data-icon-size="14" style="vertical-align: -2px"></span>
               <a href="console-pull.html">#42</a>
               <span class="muted">warn on refusal</span>
             </p>
@@ -284,8 +236,8 @@
           <div class="con__sect-head">File</div>
           <div class="con__sect-body" style="gap: var(--s2)">
             <p class="small" style="margin: 0">
-              <span class="muted">Lines</span> <b>20</b> ·
-              <span class="muted">Size</span> <b>712 B</b>
+              <span class="muted">Lines</span> <b>20</b> · <span class="muted">Size</span>
+              <b>712 B</b>
             </p>
             <p class="small" style="margin: 0">
               <span class="muted">Last change</span> <b>20 hours ago</b>
@@ -301,9 +253,7 @@
         <span>main · no local changes</span>
         <span class="sep">|</span>
         <span>UTF-8 · LF · TypeScript</span>
-        <div class="cluster">
-          <span>b blame</span><span>y history</span><span>/ find</span>
-        </div>
+        <div class="cluster"><span>b blame</span><span>y history</span><span>/ find</span></div>
       </footer>
     </div>
   </body>

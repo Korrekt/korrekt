@@ -1,5 +1,11 @@
 import { expectWire, Reader, Writer } from "../hooks/wire";
-import { decodeObjectId, decodeRepoKey, decodeTimestamp, encodeObjectId, encodeRepoKey } from "./common";
+import {
+  decodeObjectId,
+  decodeRepoKey,
+  decodeTimestamp,
+  encodeObjectId,
+  encodeRepoKey,
+} from "./common";
 
 export interface EnrouteRef {
   name: string;

@@ -13,12 +13,7 @@
 
 import { log } from "../lib/logger";
 import { metrics } from "../lib/metrics";
-import type {
-  LeaseEntry,
-  LeaseQueue,
-  OutboxRecord,
-  Store,
-} from "../store/types";
+import type { LeaseEntry, LeaseQueue, OutboxRecord, Store } from "../store/types";
 import {
   DEFAULT_BASE_DELAY_SECONDS,
   DEFAULT_MAX_DELAY_SECONDS,
@@ -110,10 +105,7 @@ export function createMailQueue(deps: MailQueueDeps): MailQueue {
     return enqueueMailLease(deps.leases, record, deps.now());
   }
 
-  async function settle(
-    record: OutboxRecord,
-    changes: Partial<OutboxRecord>,
-  ): Promise<void> {
+  async function settle(record: OutboxRecord, changes: Partial<OutboxRecord>): Promise<void> {
     const next: OutboxRecord = {
       ...record,
       ...changes,
@@ -223,9 +215,7 @@ export function createMailQueue(deps: MailQueueDeps): MailQueue {
    * and is what makes the migration invisible.
    */
   async function adoptOrphans(): Promise<void> {
-    const queued = (await deps.store.outbox.list()).filter(
-      (record) => record.status === "queued",
-    );
+    const queued = (await deps.store.outbox.list()).filter((record) => record.status === "queued");
     if (queued.length === 0) return;
 
     const live = new Set(

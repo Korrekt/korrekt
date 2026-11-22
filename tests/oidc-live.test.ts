@@ -79,7 +79,15 @@ async function mount() {
 }
 
 /** Follows the login page → provider → callback round trip and returns the session cookie. */
-async function signIn(app: ReturnType<typeof mount> extends Promise<infer T> ? (T extends { app: infer A } ? A : never) : never, login: string, groups?: string) {
+async function signIn(
+  app: ReturnType<typeof mount> extends Promise<infer T>
+    ? T extends { app: infer A }
+      ? A
+      : never
+    : never,
+  login: string,
+  groups?: string,
+) {
   const start = await app.request("/login", { redirect: "manual" });
   expect(start.status).toBe(302);
 
@@ -201,9 +209,7 @@ describe("sign-in against a real provider", () => {
     expect(url).toBeDefined();
     const logout = new URL(url ?? "");
     expect(logout.pathname).toBe("/logout");
-    expect(logout.searchParams.get("post_logout_redirect_uri")).toBe(
-      "http://github.localhost/",
-    );
+    expect(logout.searchParams.get("post_logout_redirect_uri")).toBe("http://github.localhost/");
 
     const response = await fetch(logout, { redirect: "manual" });
     expect(response.status).toBe(302);

@@ -240,10 +240,7 @@ function fixture() {
   });
 
   async function signIn(groups: string[]): Promise<string> {
-    const token = await session.issue(
-      { sub: "user-1", login: "octocat", groups },
-      NOW,
-    );
+    const token = await session.issue({ sub: "user-1", login: "octocat", groups }, NOW);
     if (!token) throw new Error("the session service is not enabled");
     return `korrekt_session=${token}`;
   }

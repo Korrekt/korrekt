@@ -1,9 +1,6 @@
 import type { Hono } from "hono";
 
-import type {
-  WebhookDeliveryRecord,
-  WebhookRecord,
-} from "../../store/types";
+import type { WebhookDeliveryRecord, WebhookRecord } from "../../store/types";
 import {
   actorFromClaims,
   apiError,
@@ -232,14 +229,12 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       typeof body.config === "object" && body.config !== null
         ? (body.config as Record<string, unknown>)
         : undefined;
-    const url =
-      typeof config?.url === "string" ? config.url.trim() : current.url;
+    const url = typeof config?.url === "string" ? config.url.trim() : current.url;
     if (!url) return unprocessable(c, "config.url is required.");
     const refusal = await deps.webhooks.validateUrl(url);
     if (refusal) return unprocessable(c, refusal);
 
-    const events =
-      body.events === undefined ? current.events : eventsFrom(body.events);
+    const events = body.events === undefined ? current.events : eventsFrom(body.events);
     if (!events) return unprocessable(c, "events contains an unsupported value.");
 
     let secretCiphertext = current.secretCiphertext;
@@ -323,18 +318,14 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const hook = await hookFromParam(deps, loaded.key, c.req.param("hook_id"));
     if (!hook) return apiError(c, 404, "Not Found");
 
-    const deliveries = (
-      await deps.store.repo(loaded.key).webhookDeliveries.list()
-    )
+    const deliveries = (await deps.store.repo(loaded.key).webhookDeliveries.list())
       .filter((delivery) => delivery.webhookId === hook.id)
       .sort((a, b) => b.createdAt - a.createdAt);
     const page = pagination(c);
     setLink(c, deliveries.length, page);
     return sendJson(
       c,
-      paginate(deliveries, page).map((delivery) =>
-        deliveryJson(deps, loaded.key, delivery),
-      ),
+      paginate(deliveries, page).map((delivery) => deliveryJson(deps, loaded.key, delivery)),
     );
   });
 
@@ -350,35 +341,32 @@ export function registerHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, deliveryJson(deps, loaded.key, delivery));
   });
 
-  api.post(
-    "/repos/:owner/:repo/hooks/:hook_id/deliveries/:delivery_id/attempts",
-    async (c) => {
-      const loaded = await loadRepo(c, deps, "write");
-      if (loaded instanceof Response) return loaded;
-      if (!deps.webhooks) return apiError(c, 500, "Webhooks are not configured");
-      const hook = await hookFromParam(deps, loaded.key, c.req.param("hook_id"));
-      if (!hook) return apiError(c, 404, "Not Found");
-      const original = await deps.store
-        .repo(loaded.key)
-        .webhookDeliveries.get(c.req.param("delivery_id"));
-      if (!original || original.webhookId !== hook.id) return apiError(c, 404, "Not Found");
+  api.post("/repos/:owner/:repo/hooks/:hook_id/deliveries/:delivery_id/attempts", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    if (!deps.webhooks) return apiError(c, 500, "Webhooks are not configured");
+    const hook = await hookFromParam(deps, loaded.key, c.req.param("hook_id"));
+    if (!hook) return apiError(c, 404, "Not Found");
+    const original = await deps.store
+      .repo(loaded.key)
+      .webhookDeliveries.get(c.req.param("delivery_id"));
+    if (!original || original.webhookId !== hook.id) return apiError(c, 404, "Not Found");
 
-      const delivery = await deps.webhooks.deliver({
-        repo: loaded.key,
-        webhook: hook,
-        event: original.event,
-        ...(original.action ? { action: original.action } : {}),
-        rawBody: original.requestBody,
-        redeliveryOf: original.id,
-      });
-      await auditRequest(c, deps, {
-        action: "webhook.redeliver",
-        claims: loaded.claims,
-        scope: loaded.key,
-        target: `${loaded.key}#hook-${hook.id}`,
-        detail: { event: original.event, delivery: delivery.id },
-      });
-      return sendJson(c, deliveryJson(deps, loaded.key, delivery), 202);
-    },
-  );
+    const delivery = await deps.webhooks.deliver({
+      repo: loaded.key,
+      webhook: hook,
+      event: original.event,
+      ...(original.action ? { action: original.action } : {}),
+      rawBody: original.requestBody,
+      redeliveryOf: original.id,
+    });
+    await auditRequest(c, deps, {
+      action: "webhook.redeliver",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: `${loaded.key}#hook-${hook.id}`,
+      detail: { event: original.event, delivery: delivery.id },
+    });
+    return sendJson(c, deliveryJson(deps, loaded.key, delivery), 202);
+  });
 }

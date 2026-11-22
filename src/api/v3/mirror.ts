@@ -88,10 +88,7 @@ export function mirrorPushRefusal(upstream: string): string {
  */
 const inFlight = new Set<string>();
 
-export async function mirrorOf(
-  store: Store,
-  key: string,
-): Promise<MirrorRecord | undefined> {
+export async function mirrorOf(store: Store, key: string): Promise<MirrorRecord | undefined> {
   return (await store.repositories.get(key))?.mirror;
 }
 
@@ -111,8 +108,7 @@ export function mirrorJson(key: string, mirror: MirrorRecord): Record<string, un
     })),
     force: mirror.force === true,
     interval_seconds: mirror.intervalSeconds,
-    has_credentials:
-      mirror.credentials !== undefined || mirror.credentialsCiphertext !== undefined,
+    has_credentials: mirror.credentials !== undefined || mirror.credentialsCiphertext !== undefined,
     created_at: mirror.createdAt,
     updated_at: mirror.updatedAt,
     created_by: mirror.createdBy.login,
@@ -141,8 +137,7 @@ export function mirrorJson(key: string, mirror: MirrorRecord): Record<string, un
 }
 
 export type MirrorInput =
-  | { mirror: Omit<MirrorRecord, "lastRun" | "consecutiveFailures"> }
-  | { message: string };
+  { mirror: Omit<MirrorRecord, "lastRun" | "consecutiveFailures"> } | { message: string };
 
 /** A check that either produced the value or the sentence explaining the refusal. */
 type Parsed<T> = { value: T } | { error: string };
@@ -166,7 +161,7 @@ export function parseMirrorInput(
     };
   }
   if (body.direction !== undefined && body.direction !== "pull") {
-    return { message: "direction must be \"pull\" or \"push\"." };
+    return { message: 'direction must be "pull" or "push".' };
   }
   if (body.refs !== undefined) {
     return {
@@ -183,9 +178,7 @@ export function parseMirrorInput(
     };
   }
 
-  const upstream = parseUpstream(
-    body.upstream === undefined ? existing?.upstream : body.upstream,
-  );
+  const upstream = parseUpstream(body.upstream === undefined ? existing?.upstream : body.upstream);
   if ("error" in upstream) return { message: upstream.error };
 
   const prefixes = parsePrefixes(
@@ -235,7 +228,8 @@ function parseUpstream(value: unknown): Parsed<string> {
     url = new URL(raw);
   } catch {
     return {
-      error: "The upstream must be an absolute URL, for example https://github.com/acme/widgets.git.",
+      error:
+        "The upstream must be an absolute URL, for example https://github.com/acme/widgets.git.",
     };
   }
 
@@ -316,7 +310,8 @@ function parseCredentials(value: unknown): Parsed<MirrorCredentials> {
   }
 
   return {
-    error: "Credentials are { username, password } for basic auth, or { token } for a bearer token.",
+    error:
+      "Credentials are { username, password } for basic auth, or { token } for a bearer token.",
   };
 }
 
@@ -344,7 +339,7 @@ export async function parsePushMirrorInput(
     };
   }
   if (body.direction !== undefined && body.direction !== "push") {
-    return { message: "direction must be \"push\" for this configuration." };
+    return { message: 'direction must be "push" for this configuration.' };
   }
   if (
     body.prefixes !== undefined &&
@@ -431,8 +426,7 @@ export async function parsePushMirrorInput(
 function parsePushRefs(value: unknown): Parsed<MirrorRefSpec[]> {
   if (!Array.isArray(value)) {
     return {
-      error:
-        "A push mirror needs an explicit refs list, for example [\"refs/heads/main\"].",
+      error: 'A push mirror needs an explicit refs list, for example ["refs/heads/main"].',
     };
   }
 
@@ -481,9 +475,7 @@ function parsePushRefs(value: unknown): Parsed<MirrorRefSpec[]> {
     destinations.add(checkedDestination);
     refs.push({
       source: checkedSource.value,
-      ...(checkedDestination !== checkedSource.value
-        ? { destination: checkedDestination }
-        : {}),
+      ...(checkedDestination !== checkedSource.value ? { destination: checkedDestination } : {}),
     });
   }
 
@@ -499,7 +491,9 @@ function parsePushRefs(value: unknown): Parsed<MirrorRefSpec[]> {
 function checkRefName(value: string, role: string): Parsed<string> {
   const ref = value.trim();
   if (!ref.startsWith("refs/") || ref.length <= "refs/".length) {
-    return { error: `The ${role} "${value}" must be fully qualified, for example refs/heads/main.` };
+    return {
+      error: `The ${role} "${value}" must be fully qualified, for example refs/heads/main.`,
+    };
   }
   if (ref.includes("*") || ref.includes("..") || !/^refs\/[A-Za-z0-9._/-]+$/.test(ref)) {
     return { error: `The ${role} "${value}" is not a valid ref name.` };
@@ -607,7 +601,13 @@ async function runPushMirror(
   const pushToRemote = deps.enroute.pushToRemote;
 
   if (!pushToRemote) {
-    return await pushFailed(deps, key, mirror, startedAt, "this Enroute client cannot push to a remote");
+    return await pushFailed(
+      deps,
+      key,
+      mirror,
+      startedAt,
+      "this Enroute client cannot push to a remote",
+    );
   }
   const refs = mirror.refs ?? [];
   if (refs.length === 0) {
@@ -710,7 +710,15 @@ async function runPushMirror(
       error: message,
     });
     log.error("mirror push failed", { repo: key, upstream: mirror.upstream, error: message });
-    return { key, status: "failed", changes: [], rejected: [], error: message, startedAt, finishedAt };
+    return {
+      key,
+      status: "failed",
+      changes: [],
+      rejected: [],
+      error: message,
+      startedAt,
+      finishedAt,
+    };
   } finally {
     inFlight.delete(key);
   }

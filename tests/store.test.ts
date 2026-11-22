@@ -58,10 +58,7 @@ describe("jsonl store", () => {
     await first.close();
 
     const second = createJsonlStore({ dataDir: dir, lock: false });
-    expect((await second.repo("acme/widgets").issues.list()).map((i) => i.id)).toEqual([
-      "1",
-      "2",
-    ]);
+    expect((await second.repo("acme/widgets").issues.list()).map((i) => i.id)).toEqual(["1", "2"]);
     await second.close();
   });
 

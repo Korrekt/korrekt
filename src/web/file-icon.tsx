@@ -324,18 +324,28 @@ function Glyph(props: { name: string; icon: FileIconData; size: number }) {
   // The name is kept on the wrapper, as the design mocks keep it: it says which mark a
   // row drew without making a reader infer it from a fill colour.
   return (
-    <span class="file-glyph" data-file-icon={props.name} dangerouslySetInnerHTML={{ __html: markup }} />
+    <span
+      class="file-glyph"
+      data-file-icon={props.name}
+      dangerouslySetInnerHTML={{ __html: markup }}
+    />
   );
 }
 
 export function FileIcon(props: { name: string; size?: number }) {
   const key = fileIconKey(props.name);
-  return <Glyph name={key} icon={FILE_ICONS[key] ?? FILE_ICONS.document!} size={props.size ?? 18} />;
+  return (
+    <Glyph name={key} icon={FILE_ICONS[key] ?? FILE_ICONS.document!} size={props.size ?? 18} />
+  );
 }
 
 export function FolderIcon(props: { name?: string; size?: number }) {
   const key = folderIconKey(props.name ?? "");
   return (
-    <Glyph name={key} icon={FILE_ICONS[key] ?? FILE_ICONS["folder-base"]!} size={props.size ?? 18} />
+    <Glyph
+      name={key}
+      icon={FILE_ICONS[key] ?? FILE_ICONS["folder-base"]!}
+      size={props.size ?? 18}
+    />
   );
 }

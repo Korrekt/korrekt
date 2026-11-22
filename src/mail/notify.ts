@@ -66,7 +66,10 @@ export async function wantsEmail(
   return prefs.events?.[reason] !== false;
 }
 
-export function composeEmail(input: EmailCandidate, publicUrl: string): {
+export function composeEmail(
+  input: EmailCandidate,
+  publicUrl: string,
+): {
   subject: string;
   text: string;
 } {

@@ -376,10 +376,7 @@ export function createProposalPolicy(options: ProposalPolicyOptions): ProposalPo
       if (related.some((pull) => pull.state === "open")) continue;
 
       const last = related.length
-        ? related.reduce(
-            (latest, pull) => Math.max(latest, pull.lastPushAt ?? pull.updatedAt),
-            0,
-          )
+        ? related.reduce((latest, pull) => Math.max(latest, pull.lastPushAt ?? pull.updatedAt), 0)
         : (ref.updatedAt ?? 0);
       if (last === 0 || now - last < PROPOSAL_IDLE_SECONDS) continue;
 

@@ -29,10 +29,7 @@ export interface ObjectHeader {
 }
 
 export function encodeGetObjectRequest(key: string, objectId: string): Uint8Array {
-  return new Writer()
-    .message(1, encodeRepoKey(key))
-    .message(2, encodeObjectId(objectId))
-    .finish();
+  return new Writer().message(1, encodeRepoKey(key)).message(2, encodeObjectId(objectId)).finish();
 }
 
 /** `GetObjectResponse` is a header, then data chunks. */
@@ -92,10 +89,7 @@ export interface ListTreeResult {
 }
 
 export function encodeListTreeRequest(key: string, objectId: string): Uint8Array {
-  return new Writer()
-    .message(1, encodeRepoKey(key))
-    .message(2, encodeObjectId(objectId))
-    .finish();
+  return new Writer().message(1, encodeRepoKey(key)).message(2, encodeObjectId(objectId)).finish();
 }
 
 export function decodeListTreeResponse(bytes: Uint8Array): {

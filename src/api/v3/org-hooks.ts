@@ -99,13 +99,8 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   const canManage = async (c: ApiContext, group: string): Promise<boolean> =>
     isGroupAdmin(await accessOf(c), group);
 
-  const find = async (
-    group: string,
-    id: string,
-  ): Promise<GroupWebhookRecord | undefined> =>
-    (await deps.store.groupWebhooks.list()).find(
-      (hook) => hook.group === group && hook.id === id,
-    );
+  const find = async (group: string, id: string): Promise<GroupWebhookRecord | undefined> =>
+    (await deps.store.groupWebhooks.list()).find((hook) => hook.group === group && hook.id === id);
 
   api.get("/orgs/:org/hooks", async (c) => {
     const group = (c.req.param("org") ?? "").toLowerCase();
@@ -116,7 +111,10 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       .sort((left, right) => Number(right.id) - Number(left.id));
     const page = pagination(c);
     setLink(c, hooks.length, page);
-    return sendJson(c, paginate(hooks, page).map((hook) => hookJson(deps, hook)));
+    return sendJson(
+      c,
+      paginate(hooks, page).map((hook) => hookJson(deps, hook)),
+    );
   });
 
   api.post("/orgs/:org/hooks", async (c) => {
@@ -140,9 +138,7 @@ export function registerOrgHookRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const refusal = await deps.webhooks.validateUrl(url);
     if (refusal) return unprocessable(c, refusal);
 
-    const existing = (await deps.store.groupWebhooks.list()).filter(
-      (hook) => hook.group === group,
-    );
+    const existing = (await deps.store.groupWebhooks.list()).filter((hook) => hook.group === group);
     if (existing.length >= MAX_HOOKS) {
       return unprocessable(c, `A group may have at most ${MAX_HOOKS} webhooks.`);
     }

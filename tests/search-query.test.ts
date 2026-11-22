@@ -343,12 +343,14 @@ describe("REST search qualifiers", () => {
   test("author:, label:, milestone:, mentions: and review-requested: read the projection", async () => {
     const { search } = fixture();
 
-    expect((await search("issues", "author:octocat is:pr")).items.map((item) => item.number)).toEqual([
-      3,
-    ]);
+    expect(
+      (await search("issues", "author:octocat is:pr")).items.map((item) => item.number),
+    ).toEqual([3]);
     expect((await search("issues", "label:bug")).items.map((item) => item.number)).toEqual([1]);
     expect((await search("issues", "milestone:v1")).items.map((item) => item.number)).toEqual([1]);
-    expect((await search("issues", "mentions:octocat")).items.map((item) => item.number)).toEqual([1]);
+    expect((await search("issues", "mentions:octocat")).items.map((item) => item.number)).toEqual([
+      1,
+    ]);
     expect((await search("issues", "mentions:@me")).items.map((item) => item.number)).toEqual([1]);
     expect(
       (await search("issues", "review-requested:hubot is:pr")).items.map((item) => item.number),
@@ -359,9 +361,9 @@ describe("REST search qualifiers", () => {
     const { search } = fixture();
 
     expect((await search("issues", "diff in:title")).items.map((item) => item.number)).toEqual([3]);
-    expect((await search("issues", "is:issue sort:updated-asc")).items.map((item) => item.number)).toEqual([
-      2, 1,
-    ]);
+    expect(
+      (await search("issues", "is:issue sort:updated-asc")).items.map((item) => item.number),
+    ).toEqual([2, 1]);
     expect((await search("issues", "foo:bar")).total_count).toBe(0);
   });
 
@@ -391,7 +393,9 @@ describe("REST search qualifiers", () => {
     expect(login.status).toBe(303);
     const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
 
-    const assigned = await (await app.request("/issues?q=assignee:octocat", { headers: { cookie } })).text();
+    const assigned = await (
+      await app.request("/issues?q=assignee:octocat", { headers: { cookie } })
+    ).text();
     expect(assigned).toContain("Assigned bug");
     expect(assigned).not.toContain("Unassigned chore");
 
@@ -401,7 +405,9 @@ describe("REST search qualifiers", () => {
     expect(nothing).not.toContain("Assigned bug");
     expect(nothing).not.toContain("Unassigned chore");
 
-    const review = await (await app.request("/pulls?q=review-requested:hubot", { headers: { cookie } })).text();
+    const review = await (
+      await app.request("/pulls?q=review-requested:hubot", { headers: { cookie } })
+    ).text();
     expect(review).toContain("Change the diff");
   });
 

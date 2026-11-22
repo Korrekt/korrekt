@@ -153,9 +153,7 @@ describe("webhook API and delivery", () => {
     expect(lastHeaders.get("x-github-delivery")).toBe(delivery.guid);
     expect(lastHeaders.get("x-github-hook-id")).toBe(String(hook.id));
 
-    const expected = new Bun.CryptoHasher("sha256", "s3cret")
-      .update(lastBody)
-      .digest("hex");
+    const expected = new Bun.CryptoHasher("sha256", "s3cret").update(lastBody).digest("hex");
     expect(lastHeaders.get("x-hub-signature-256")).toBe(`sha256=${expected}`);
     const payload = JSON.parse(lastBody) as {
       repository: { full_name: string };
@@ -173,10 +171,9 @@ describe("webhook API and delivery", () => {
     expect(listed[0]?.guid).toBe(delivery.guid);
 
     const redelivered = await api.request(
-      request(
-        `/repos/acme/widgets/hooks/${hook.id}/deliveries/${delivery.guid}/attempts`,
-        { method: "POST" },
-      ),
+      request(`/repos/acme/widgets/hooks/${hook.id}/deliveries/${delivery.guid}/attempts`, {
+        method: "POST",
+      }),
     );
     expect(redelivered.status).toBe(202);
     expect(lastBody).toBe(JSON.stringify(payload));
@@ -309,15 +306,15 @@ describe("group webhooks", () => {
     await Bun.sleep(50);
     expect(await store.groupWebhookDeliveries.list()).toHaveLength(1);
 
-    const listed = (await (await api.request(request(`/orgs/acme/hooks/${hook.id}/deliveries`))).json()) as Array<{
+    const listed = (await (
+      await api.request(request(`/orgs/acme/hooks/${hook.id}/deliveries`))
+    ).json()) as Array<{
       status: string;
     }>;
     expect(listed).toHaveLength(1);
     expect(listed[0]!.status).toBe("OK");
 
-    const deleted = await api.request(
-      request(`/orgs/acme/hooks/${hook.id}`, { method: "DELETE" }),
-    );
+    const deleted = await api.request(request(`/orgs/acme/hooks/${hook.id}`, { method: "DELETE" }));
     expect(deleted.status).toBe(204);
     expect(await store.groupWebhooks.list()).toHaveLength(0);
     // Deleting a hook deletes its delivery log with it.
@@ -348,7 +345,9 @@ describe("group webhooks", () => {
       }),
     );
     const hook = (await created.json()) as { id: number };
-    const ping = await api.request(request(`/orgs/acme/hooks/${hook.id}/pings`, { method: "POST" }));
+    const ping = await api.request(
+      request(`/orgs/acme/hooks/${hook.id}/pings`, { method: "POST" }),
+    );
     expect(ping.status).toBe(422);
     expect(await ping.text()).toContain("no repository");
   });

@@ -21,18 +21,11 @@ import { loadHookKey } from "./keys";
  */
 
 /** The only component list we accept, verbatim as Enroute emits it. */
-const REQUIRED_COMPONENTS = [
-  "@method",
-  "@authority",
-  "@path",
-  "content-digest",
-] as const;
+const REQUIRED_COMPONENTS = ["@method", "@authority", "@path", "content-digest"] as const;
 
 const MAX_SKEW_SECONDS = 300;
 
-export type VerifyResult =
-  | { ok: true; keyid: string }
-  | { ok: false; reason: string };
+export type VerifyResult = { ok: true; keyid: string } | { ok: false; reason: string };
 
 export interface VerifyInput {
   /** The configured `hooks.endpoint_url` — never the arriving URL. */

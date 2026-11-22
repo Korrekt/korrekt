@@ -210,9 +210,7 @@ describe("push mirrors (0048)", () => {
     const body = await json(response);
     expect(body.direction).toBe("push");
     expect(body.upstream).toBe(UPSTREAM);
-    expect(body.refs).toEqual([
-      { source: "refs/heads/main", destination: "refs/heads/main" },
-    ]);
+    expect(body.refs).toEqual([{ source: "refs/heads/main", destination: "refs/heads/main" }]);
     expect(body.force).toBe(false);
     expect(body.has_credentials).toBe(true);
     // A push mirror is the source of truth for its own repository.

@@ -7,12 +7,7 @@
  * than from anything in the token.
  */
 
-import {
-  b64urlEncode,
-  createJwksFetcher,
-  verifyJwt,
-  type JwkSet,
-} from "./jwt";
+import { b64urlEncode, createJwksFetcher, verifyJwt, type JwkSet } from "./jwt";
 
 export interface OidcDiscovery {
   issuer: string;

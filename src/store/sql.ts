@@ -138,10 +138,7 @@ export function rqliteDriver(options: RqliteOptions): SqlDriver {
       throw new SqlError(`rqlite answered ${response.status}: ${text.slice(0, 200)}`, "");
     }
     if (!response.ok && !answer.results) {
-      throw new SqlError(
-        answer.error ?? `rqlite answered ${response.status}`,
-        "",
-      );
+      throw new SqlError(answer.error ?? `rqlite answered ${response.status}`, "");
     }
     return answer;
   }
