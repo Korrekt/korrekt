@@ -1,6 +1,6 @@
 # 0062 — The console is the record view
 
-- **Status:** Accepted; revised 2026-11-22
+- **Status:** Accepted; revised 2026-11-23
 - **Date:** 2026-11-21
 
 ## Context
@@ -31,6 +31,14 @@ the tree and puts the text where the code was. A commit is made by Korrekt throu
 Enroute's `CreateCommit`, never by a push, so a protected branch sends the edit to a
 new branch and a pull request instead of refusing it.
 
+Everything a tree can undergo happens in the same surface: the editor's file-name field
+renames, a directory offers New file and Upload to anyone who can push, and a blob offers
+Delete behind a confirmation. A rename is one commit holding a delete and a put, and one
+drop of files is one commit rather than one per file, because that is what the person did.
+The API enforces this — `previous_path` on `PUT /contents/*`, a required `sha` on
+`DELETE /contents/*`, and a batch `POST /contents` the web uploader needs — so a script
+gets the same policy without the console.
+
 The former Page/Console switch, `?view=console|page`, and the localStorage view
 preference are retired. They existed to choose between two renderings; there is now
 one. Below 75rem the record pane drops; below 54rem the rail drops. The console
@@ -41,5 +49,5 @@ does not turn back into a separate page view.
 - One rendering serves every record, so the page and console cannot disagree.
 - The selection is a URL, so a triage session is linkable and restorable.
 - Pagination is a link, not a client-side illusion: the address names the rows shown.
-- The design reference has only console mocks for issues, pulls, files, history, commits and editing.
+- The design reference has only console mocks for issues, pulls, files, history, commits, editing and uploading.
 - A directory listing uses the console's own dense row (`.crow--file`): glyph, name, kind.

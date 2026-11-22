@@ -67,6 +67,10 @@
 
         <div class="console-list editor">
           <form class="editor__form" method="post">
+            <label class="field editor__path">
+              <span class="field__label">File name</span>
+              <input class="input mono" name="path" value="compose.yaml" />
+            </label>
             <textarea class="editor__text" aria-label="Contents of compose.yaml">services:
   enroute:
     image: ghcr.io/enroute-sh/enroute:v0.4.1
@@ -116,6 +120,9 @@ volumes:
           <div class="con__sect-body" style="gap: var(--s2)">
             <a class="btn btn--sm" href="#">Cancel</a>
             <a class="btn btn--sm" href="#">Raw</a>
+            <a class="btn btn--sm btn--quiet" href="confirm.html"
+              ><span data-icon="trash" data-icon-size="15"></span>Delete file</a
+            >
           </div>
         </div>
       </aside>

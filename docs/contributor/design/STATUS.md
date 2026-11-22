@@ -44,7 +44,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Command palette                                             | Yes             | **Implemented**; `Ctrl/⌘ K`, `/`, local filter                                                                   |
 | Issues, console view                                        | Yes             | **Implemented**: `.console-rail`, `.crow`, `.con__sect`; both state counts, title count, ten rows then `Load more` |
 | Pull requests, console view                                 | Yes             | **Implemented**: `console--wide`, `.con__sect`, both state counts, title count and the same `Load more` footer   |
-| File browsing, console view                                   | Yes             | **Implemented**: listing, code or blame in the middle, the ref's tree in the rail expanded along the path  |
+| File browsing, console view                                   | Yes             | **Implemented**: listing, code, blame or editor in the middle; new file, upload, rename and delete in that view |
 | Row density (dense / comfortable)                           | Yes             | **Implemented**: cookie + `data-density`; 36px rows, 44px when chosen                                            |
 | Repository overview                                         | Yes             | **Implemented**: page head, commit card, tree list, README card, facts rail                                      |
 | Home / repository list                                      | Yes             | **Implemented**: page head, then one card of rows                                                                |
@@ -66,7 +66,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Unread dot in the header                                    | Yes             | **Implemented**: one unread read per request beside the avatar hash                                              |
 | Menus (clone, create, account)                              | No              | **Implemented** on tokens: the framework has no menu, so its row rhythm attached to `<details>`                  |
 | Code browser (tree, blob, blame, diff)                      | Yes             | **Implemented**: extension-coloured file icons and token colours in the code pane                                   |
-| Creation forms (new issue, repo, pull, release, group, ref) | Yes             | **Implemented**: `FormPage` — page head above, card of `.field`s below                                           |
+| Creation forms (new issue, repo, pull, release, group, ref) | Yes             | **Implemented**: `FormPage` — page head above, card of `.field`s below; file upload uses the same form          |
 | Destructive actions                                         | Yes             | **Implemented**: quiet named row actions; each opens `ConfirmPage` and the POST refuses without `confirm=1`       |
 | Sign-in                                                     | Closed surface  | **Implemented**; the approved original, yellow primary and method glyphs                                         |
 

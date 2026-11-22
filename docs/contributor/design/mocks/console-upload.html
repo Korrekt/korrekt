@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Upload files · console view — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../file-icons.js"></script>
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="repo" data-active="code">
+    <div id="site-header"></div>
+
+    <main class="wrap page">
+      <div class="page__head">
+        <div>
+          <h1 class="crumbs crumbs--lg"><span>Upload files</span></h1>
+          <p class="lede row-gap">
+            They are committed to <code>main</code> in one commit.
+          </p>
+        </div>
+        <div class="cluster">
+          <a class="btn" href="console-files.html">Cancel</a>
+        </div>
+      </div>
+
+      <section class="card form-page">
+        <div class="card__body">
+          <div class="form">
+            <div class="field">
+              <label class="field__label" for="up-files">Files</label>
+              <input class="input" id="up-files" type="file" multiple />
+              <p class="field__hint">
+                One commit for the whole selection, up to 32 MiB. A file with an
+                existing name is replaced.
+              </p>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="up-message"
+                >Commit message</label
+              >
+              <input
+                class="input"
+                id="up-message"
+                value="Add files to src"
+              />
+            </div>
+
+            <div class="form__actions">
+              <button class="btn btn--primary" type="submit">
+                <span data-icon="upload" data-icon-size="16"></span>Commit files
+              </button>
+              <a class="btn btn--quiet" href="console-files.html">Cancel</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
