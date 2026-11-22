@@ -1237,46 +1237,66 @@ export function GroupSettingsPage(props: {
           : []),
       ]}
     >
-      <form method="post" action={`/groups/${props.group.login}/settings`} class="stack">
-        <label>
-          Display name
-          <input name="name" value={props.group.name} disabled={!props.canAdmin} />
-        </label>
-        <label>
-          Description
-          <input name="description" value={props.group.description} disabled={!props.canAdmin} />
-        </label>
-        {props.canAdmin ? (
-          <button class="btn btn--primary" type="submit">
-            Save group
-          </button>
-        ) : (
-          <p class="muted">Only an administrator of this group can change these.</p>
-        )}
-      </form>
+      <SettingsCard title="Group profile">
+        <form method="post" action={`/groups/${props.group.login}/settings`} class="form">
+          <label class="field">
+            <span class="field__label">Display name</span>
+            <input class="input" name="name" value={props.group.name} disabled={!props.canAdmin} />
+          </label>
+          <label class="field">
+            <span class="field__label">Description</span>
+            <input
+              class="input"
+              name="description"
+              value={props.group.description}
+              disabled={!props.canAdmin}
+            />
+          </label>
+          {props.canAdmin ? (
+            <div class="form__actions">
+              <button class="btn btn--primary" type="submit">
+                Save group
+              </button>
+            </div>
+          ) : (
+            <p class="muted">Only an administrator of this group can change these.</p>
+          )}
+        </form>
+      </SettingsCard>
 
-      <section class="settings-section" aria-labelledby="avatar-heading">
-        <h2 id="avatar-heading">Avatar</h2>
-        <div class="avatar-row">
+      <SettingsCard title="Avatar">
+        <div class="cluster avatar-row">
           <Avatar login={props.group.login} size={64} version={props.group.avatar} />
           {props.canAdmin ? (
-            <form method="post" action={`/groups/${props.group.login}/avatar`} class="inline-form" encType="multipart/form-data">
-              <label class="visually-hidden" for="group-avatar">Avatar image</label>
-              <input id="group-avatar" type="file" name="avatar" accept="image/png,image/jpeg,image/webp" required />
+            <form
+              method="post"
+              action={`/groups/${props.group.login}/avatar`}
+              class="inline-form"
+              encType="multipart/form-data"
+            >
+              <label class="visually-hidden" for="group-avatar">
+                Avatar image
+              </label>
+              <input
+                class="input"
+                id="group-avatar"
+                type="file"
+                name="avatar"
+                accept="image/png,image/jpeg,image/webp"
+                required
+              />
               <button class="btn" type="submit">
                 Upload
               </button>
             </form>
           ) : null}
         </div>
-        <p class="hint" id="avatar-hint">
-          PNG, JPEG or WebP, 1 MiB or smaller. Without one, the group gets a generated
-          tile.
+        <p class="field__hint">
+          PNG, JPEG or WebP, 1 MiB or smaller. Without one, the group gets a generated tile.
         </p>
-      </section>
+      </SettingsCard>
 
-      <section class="settings-section" aria-labelledby="membership-heading">
-        <h2 id="membership-heading">Membership</h2>
+      <SettingsCard title="Membership">
         <p class="muted">
           {korrekt
             ? "Korrekt decides who is in this group. What the identity provider claims about it is ignored."
@@ -1286,59 +1306,51 @@ export function GroupSettingsPage(props: {
         <form
           method="post"
           action={`/groups/${props.group.login}/settings/membership`}
-          class="stack"
+          class="form"
         >
-          <fieldset class="radio-set" disabled={!props.canAdmin}>
-            <legend>Who decides membership</legend>
-            <label class="radio-row">
-              <input
-                type="radio"
-                name="membership_source"
-                value="korrekt"
-                checked={korrekt}
-              />
+          <fieldset class="field field--group" disabled={!props.canAdmin}>
+            <legend class="field__label">Who decides membership</legend>
+            <label class="check-row">
+              <input type="radio" name="membership_source" value="korrekt" checked={korrekt} />
               <span>
-                <strong>Korrekt</strong> — manage the roster here. Works with no identity
-                provider, and with one that sends no groups.
+                <b>Korrekt</b> — manage the roster here. Works with no identity provider, and
+                with one that sends no groups.
               </span>
             </label>
-            <label class="radio-row">
-              <input
-                type="radio"
-                name="membership_source"
-                value="idp"
-                checked={!korrekt}
-              />
+            <label class="check-row">
+              <input type="radio" name="membership_source" value="idp" checked={!korrekt} />
               <span>
-                <strong>Identity provider</strong> — <code>korrekt:{props.group.login}:read</code>{" "}
-                and <code>korrekt:{props.group.login}:write</code> decide. IdP groups win,
+                <b>Identity provider</b> — the read and write claims decide. IdP groups win,
                 including an empty list.
               </span>
             </label>
           </fieldset>
           {props.canAdmin ? (
-            <button class="btn btn--primary" type="submit">
-              Save membership source
-            </button>
+            <div class="form__actions">
+              <button class="btn btn--primary" type="submit">
+                Save membership source
+              </button>
+            </div>
           ) : null}
         </form>
 
         {korrekt ? (
-          <>
-            <h3>People</h3>
-            {roster.length === 0 ? (
-              <p class="muted">Nobody yet. The first person added as an admin can add others.</p>
-            ) : (
-              <ul class="simple-list">
-                {roster.map((login) => (
-                  <li>
-                    <div>
+          roster.length === 0 ? (
+            <p class="muted">Nobody yet. The first person added as an admin can add others.</p>
+          ) : (
+            <ul class="list">
+              {roster.map((login) => (
+                <li class="list__row">
+                  <div class="list__main">
+                    <div class="list__title">
                       <a href={`/users/${login}`}>{login}</a>
-                      <div class="muted">
-                        {props.membership.admins.includes(login) ? "admin" : "member"}
-                      </div>
                     </div>
-                    {props.canAdmin ? (
+                    <div class="list__meta">
+                      {props.membership.admins.includes(login) ? "admin" : "member"}
+                    </div>
+                  </div>
+                  {props.canAdmin ? (
+                    <div class="list__end">
                       <form
                         method="post"
                         action={`/groups/${props.group.login}/members`}
@@ -1346,122 +1358,128 @@ export function GroupSettingsPage(props: {
                       >
                         <input type="hidden" name="login" value={login} />
                         <input type="hidden" name="action" value="remove" />
-                        <button class="btn" type="submit">
+                        <button class="btn btn--sm" type="submit">
                           Remove
                         </button>
                       </form>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {props.canAdmin ? (
-              <form
-                method="post"
-                action={`/groups/${props.group.login}/members`}
-                class="board-filters"
-              >
-                <label>
-                  Login
-                  <input name="login" required placeholder="octocat" />
-                </label>
-                <label>
-                  Role
-                  <select name="role">
-                    <option value="member">member</option>
-                    <option value="admin">admin</option>
-                  </select>
-                </label>
-                <div class="board-filter-actions">
-                  <input type="hidden" name="action" value="add" />
-                  <button class="btn btn--primary" type="submit">
-                    Add
-                  </button>
-                </div>
-              </form>
-            ) : null}
-          </>
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )
         ) : (
           <p class="muted">
             Changing this roster here would change nothing: switch the source to Korrekt
             first.
           </p>
         )}
-      </section>
+      </SettingsCard>
+
+      {props.canAdmin && korrekt ? (
+        <SettingsCard title="Add someone">
+          <form method="post" action={`/groups/${props.group.login}/members`} class="form">
+            <div class="field-row">
+              <label class="field">
+                <span class="field__label">Login</span>
+                <input class="input" name="login" required placeholder="octocat" />
+              </label>
+              <label class="field">
+                <span class="field__label">Role</span>
+                <select class="select" name="role">
+                  <option value="member">member</option>
+                  <option value="admin">admin</option>
+                </select>
+              </label>
+            </div>
+            <input type="hidden" name="action" value="add" />
+            <div class="form__actions">
+              <button class="btn btn--primary" type="submit">
+                Add
+              </button>
+            </div>
+          </form>
+        </SettingsCard>
+      ) : null}
 
       {props.canAdmin ? (
-        <section class="settings-section" id="webhooks" aria-labelledby="group-hooks-heading">
-          <h2 id="group-hooks-heading">Webhooks</h2>
-          <p class="muted">
-            One hook here receives the events of every repository this group owns, instead
-            of one hook per repository. Deliveries are signed with the secret you give, and
-            the same delivery log is kept.
-          </p>
+        <div class="stack" id="webhooks">
+          <SettingsCard title="Webhooks">
+            <p class="muted">
+              One hook here receives the events of every repository this group owns, instead
+              of one hook per repository. Deliveries are signed with the secret you give, and
+              the same delivery log is kept.
+            </p>
 
-          {(props.webhooks ?? []).length === 0 ? (
-            <Empty>No webhooks yet.</Empty>
-          ) : (
-            <ul class="simple-list">
-              {(props.webhooks ?? []).map((hook) => (
-                <li>
-                  <div>
-                    <code>{hook.url}</code>
-                    <div class="muted">
-                      {hook.events.join(", ")}
-                      {hook.active ? "" : " · paused"}
-                      {hook.lastStatus === undefined
-                        ? " · never delivered"
-                        : ` · last response ${hook.lastStatus || "none"}`}
+            {(props.webhooks ?? []).length === 0 ? (
+              <p class="muted">No webhooks yet.</p>
+            ) : (
+              <ul class="list">
+                {(props.webhooks ?? []).map((hook) => (
+                  <li class="list__row">
+                    <div class="list__main">
+                      <div class="list__title">
+                        <code>{hook.url}</code>
+                      </div>
+                      <div class="list__meta">
+                        <span>{hook.events.join(", ")}</span>
+                        {hook.active ? null : <span>· paused</span>}
+                        <span>
+                          {hook.lastStatus === undefined
+                            ? "· never delivered"
+                            : `· last response ${hook.lastStatus || "none"}`}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <div class="hook-actions">
-                    <form method="post" action={`/groups/${props.group.login}/settings/hooks/${hook.id}/ping`}>
-                      <button class="btn" type="submit">
-                        Send a ping
-                      </button>
-                    </form>
-                    <form method="post" action={`/groups/${props.group.login}/settings/hooks/${hook.id}/delete`}>
-                      <button class="btn btn--sm btn--danger" type="submit">
-                        Delete
-                      </button>
-                    </form>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+                    <div class="list__end">
+                      <form
+                        method="post"
+                        action={`/groups/${props.group.login}/settings/hooks/${hook.id}/ping`}
+                      >
+                        <button class="btn btn--sm" type="submit">
+                          Send a ping
+                        </button>
+                      </form>
+                      <form
+                        method="post"
+                        action={`/groups/${props.group.login}/settings/hooks/${hook.id}/delete`}
+                      >
+                        <button class="btn btn--sm" type="submit">
+                          Delete
+                        </button>
+                      </form>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
 
-          {(props.deliveries ?? []).length > 0 ? (
-            <>
-              <h3>Recent deliveries</h3>
+            {(props.deliveries ?? []).length > 0 ? (
               <div class="table-scroll">
-                <table class="issue-board webhook-table">
-                  <caption class="visually-hidden">The last deliveries of this group's hooks</caption>
+                <table class="table">
+                  <caption class="visually-hidden">
+                    The last deliveries of this group's hooks
+                  </caption>
                   <thead>
                     <tr>
                       <th scope="col">Result</th>
                       <th scope="col">Event</th>
-                      <th scope="col" class="col-assignee">Response</th>
-                      <th scope="col" class="col-updated">When</th>
+                      <th scope="col">Response</th>
+                      <th scope="col">When</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(props.deliveries ?? []).map((delivery) => (
                       <tr>
-                        <td class="col-state">
-                          <span class={`issue-state ${delivery.ok ? "closed" : "open"}`}>
-                            <span aria-hidden="true">{delivery.ok ? "✓" : "✕"}</span>
-                            <span class="visually-hidden">{delivery.ok ? "delivered" : "failed"}</span>
-                          </span>
-                        </td>
+                        <td>{delivery.ok ? "delivered" : "failed"}</td>
                         <td>{delivery.event}</td>
-                        <td class="col-assignee">
+                        <td>
                           {/* The raw error is a sentence; a page of it helps nobody. */}
                           {delivery.status === 0
                             ? (delivery.error ?? "no response").slice(0, 90)
                             : delivery.status}
                         </td>
-                        <td class="col-updated">
+                        <td>
                           <RelativeTime value={delivery.at * 1000} />
                         </td>
                       </tr>
@@ -1469,55 +1487,81 @@ export function GroupSettingsPage(props: {
                   </tbody>
                 </table>
               </div>
-            </>
-          ) : null}
+            ) : null}
+          </SettingsCard>
 
-          <h3>Add a webhook</h3>
-          <form method="post" action={`/groups/${props.group.login}/settings/hooks`} class="stack narrow-form">
-            <label>
-              Payload URL
-              <input name="url" type="url" required placeholder="https://example.com/hook" />
-            </label>
-            <label>
-              Secret
-              <input name="secret" type="password" placeholder="used to sign each delivery" />
-            </label>
-            <fieldset class="check-group">
-              <legend>Events</legend>
-              {["push", "issues", "issue_comment", "pull_request", "release"].map((event) => (
-                <label class="check">
-                  <input type="checkbox" name="events" value={event} checked={event === "push"} /> {event}
-                </label>
-              ))}
-              <label class="check">
-                <input type="checkbox" name="events" value="*" /> everything
+          <SettingsCard title="Add a webhook">
+            <form
+              method="post"
+              action={`/groups/${props.group.login}/settings/hooks`}
+              class="form"
+            >
+              <label class="field">
+                <span class="field__label">Payload URL</span>
+                <input
+                  class="input"
+                  name="url"
+                  type="url"
+                  required
+                  placeholder="https://example.com/hook"
+                />
               </label>
-            </fieldset>
-            <button class="btn btn--primary" type="submit">
-              Add webhook
-            </button>
-          </form>
-        </section>
+              <label class="field">
+                <span class="field__label">Secret</span>
+                <input
+                  class="input"
+                  name="secret"
+                  type="password"
+                  placeholder="used to sign each delivery"
+                />
+              </label>
+              <fieldset class="field field--group">
+                <legend class="field__label">Events</legend>
+                {["push", "issues", "issue_comment", "pull_request", "release"].map((event) => (
+                  <label class="check-row">
+                    <input
+                      type="checkbox"
+                      name="events"
+                      value={event}
+                      checked={event === "push"}
+                    />
+                    <span>{event}</span>
+                  </label>
+                ))}
+                <label class="check-row">
+                  <input type="checkbox" name="events" value="*" />
+                  <span>everything</span>
+                </label>
+              </fieldset>
+              <div class="form__actions">
+                <button class="btn btn--primary" type="submit">
+                  Add webhook
+                </button>
+              </div>
+            </form>
+          </SettingsCard>
+        </div>
       ) : null}
 
       {props.canAdmin ? (
-        <section class="settings-section danger-zone" aria-labelledby="group-danger-heading">
-          <h2 id="group-danger-heading">Danger zone</h2>
+        <SettingsCard title="Delete this group">
           <p class="muted">
             Deleting a group removes its roster and its teams. It is refused while the group
             still owns repositories: delete those first, or they become state nobody
             administers.
           </p>
-          <form method="post" action={`/groups/${props.group.login}/delete`} class="inline-form">
-            <label class="check">
+          <form method="post" action={`/groups/${props.group.login}/delete`} class="form">
+            <label class="check-row">
               <input type="checkbox" name="confirm" value="1" required />
-              I understand this cannot be undone
+              <span>I understand this cannot be undone</span>
             </label>
-            <button class="btn btn--danger" type="submit">
-              Delete {props.group.name || props.group.login}
-            </button>
+            <div class="form__actions">
+              <button class="btn" type="submit">
+                Delete {props.group.name || props.group.login}
+              </button>
+            </div>
           </form>
-        </section>
+        </SettingsCard>
       ) : null}
     </SettingsLayout>
   );
