@@ -81,7 +81,7 @@ export function AdminIdentityPage(props: {
                     class="btn btn--sm btn--quiet"
                     href={`/admin/identity/providers/delete?id=${encodeURIComponent(provider.id)}`}
                   >
-                    Remove {provider.name}
+                    Remove {provider.name}…
                   </a>
                 </div>
               </li>

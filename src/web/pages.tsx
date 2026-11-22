@@ -1010,7 +1010,7 @@ export function SettingsProfilePage(props: {
           </p>
           <div class="form__actions row-gap">
             <a class="btn" href="/settings/avatar/delete">
-              Remove avatar
+              Remove avatar…
             </a>
           </div>
         </SettingsCard>
@@ -1532,7 +1532,7 @@ export function TeamPage(props: {
                   ) : null}
                   {props.canManage ? (
                     <a class="btn btn--sm btn--quiet" href={`${base}/members/${login}/remove`}>
-                      Remove {login}
+                      Remove {login}…
                     </a>
                   ) : null}
                 </div>
@@ -1569,7 +1569,7 @@ export function TeamPage(props: {
                       class="btn btn--sm btn--quiet"
                       href={`${base}/repositories/remove?repo=${encodeURIComponent(grant.repo)}`}
                     >
-                      Remove access
+                      Remove access…
                     </a>
                   </div>
                 ) : null}
@@ -1896,7 +1896,7 @@ export function GroupSettingsPage(props: {
                         class="btn btn--sm btn--quiet"
                         href={`/groups/${props.group.login}/settings/hooks/${hook.id}/delete`}
                       >
-                        Delete webhook
+                        Delete webhook…
                       </a>
                     </div>
                   </li>
@@ -2546,8 +2546,12 @@ export function TokensPage(props: {
               Revoking is immediate: the next request with this token is refused.
             </span>
           </label>
+          <label class="check-row">
+            <input type="checkbox" name="confirm" value="1" required />
+            <span>I understand this token stops working immediately.</span>
+          </label>
           <div class="form__actions">
-            <button class="btn" type="submit">
+            <button class="btn btn--danger" type="submit">
               Revoke
             </button>
           </div>
@@ -4272,7 +4276,7 @@ export function LabelsPage(props: {
                       class="btn btn--sm btn--quiet"
                       href={`${base}/labels/delete?name=${encodeURIComponent(label.name)}`}
                     >
-                      Delete {label.name}
+                      Delete {label.name}…
                     </a>
                   </div>
                 ) : null}
@@ -5474,7 +5478,7 @@ export function MirrorCard(props: { repository: string; mirror?: MirrorSummary |
                 </button>
               </form>
               <a class="btn" href={`${base}/settings/mirror/delete`}>
-                Stop mirroring
+                Stop mirroring…
               </a>
             </div>
           </>
@@ -5695,7 +5699,7 @@ export function RepoSettingsPage(props: {
                         class="btn btn--sm btn--quiet"
                         href={`/${props.repo.full_name}/settings/protection/delete?pattern=${encodeURIComponent(rule.pattern)}`}
                       >
-                        Remove rule
+                        Remove rule…
                       </a>
                     </div>
                   </li>
@@ -5841,7 +5845,7 @@ export function RepoSettingsPage(props: {
                         class="btn btn--sm btn--quiet"
                         href={`/${props.repo.full_name}/settings/hooks/${hook.id}/delete`}
                       >
-                        Delete webhook
+                        Delete webhook…
                       </a>
                     </div>
                   </li>
@@ -7006,12 +7010,12 @@ export function AdminPage(props: {
                   </div>
                 </div>
                 <div class="list__end">
-                  <form method="post" action="/admin/revocations/delete">
-                    <input type="hidden" name="jti" value={revocation.jti} />
-                    <button class="btn btn--sm" type="submit">
-                      Un-revoke
-                    </button>
-                  </form>
+                  <a
+                    class="btn btn--sm btn--quiet"
+                    href={`/admin/revocations/delete?jti=${encodeURIComponent(revocation.jti)}`}
+                  >
+                    Un-revoke…
+                  </a>
                 </div>
               </li>
             ))}
@@ -7032,7 +7036,11 @@ export function AdminPage(props: {
             Reason
             <input name="reason" placeholder="incident" />
           </label>
-          <button class="btn btn--primary" type="submit">Revoke</button>
+          <label class="check-row">
+            <input type="checkbox" name="confirm" value="1" required />
+            <span>I understand this token stops working immediately.</span>
+          </label>
+          <button class="btn btn--danger" type="submit">Revoke token</button>
         </form>
       </SettingsCard>
     </div>
@@ -7549,7 +7557,7 @@ export function EmailSettingsPage(props: {
                       class="btn btn--sm btn--quiet"
                       href={`/settings/emails/delete?email=${encodeURIComponent(entry.email)}`}
                     >
-                      Remove {entry.email}
+                      Remove {entry.email}…
                     </a>
                   ) : null}
                 </div>
@@ -7675,7 +7683,7 @@ export function SessionsPage(props: {
         </p>
         <div class="form__actions row-gap">
           <a class="btn" href="/settings/sessions/revoke">
-            Sign out everywhere
+            Sign out everywhere…
           </a>
         </div>
       </SettingsCard>
@@ -8420,9 +8428,9 @@ export function ApprovalRulesPage(props: {
                           </button>
                           <a
                             class="btn btn--quiet"
-                            href={`${action}/delete?id=${encodeURIComponent(rule.id)}`}
+                            href={`/${props.repo.full_name}/approval-rules/delete?id=${encodeURIComponent(rule.id)}`}
                           >
-                            Delete rule
+                            Delete rule…
                           </a>
                         </div>
                       </form>

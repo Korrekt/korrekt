@@ -497,20 +497,20 @@ export function Layout(props: {
                       <Icon name="issue" />New issue<span class="hint">n i</span>
                     </a>
                     <a class="palette__item" href="/settings/tokens" data-palette-item data-label="access tokens settings">
-                      <Icon name="moon" />Access tokens<span class="hint">, t</span>
+                      <Icon name="key" />Access tokens<span class="hint">, t</span>
                     </a>
                     <a class="palette__item" href="/settings/profile" data-palette-item data-label="settings profile account">
-                      <Icon name="group" />Settings<span class="hint">, s</span>
+                      <Icon name="gear" />Settings<span class="hint">, s</span>
                     </a>
                   </>
                 ) : (
                   <a class="palette__item" href="/login" data-palette-item data-label="sign in login">
-                    <Icon name="group" />Sign in<span class="hint">↵</span>
+                    <Icon name="user" />Sign in<span class="hint">↵</span>
                   </a>
                 )}
                 {props.admin ? (
                   <a class="palette__item" href="/admin" data-palette-item data-label="admin instance">
-                    <Icon name="eye" />Instance admin
+                    <Icon name="shield" />Instance admin
                   </a>
                 ) : null}
               </div>

@@ -66,7 +66,7 @@ export function SecuritySettingsPage(props: {
                   class="btn btn--sm btn--quiet"
                   href={`/settings/security/passkeys/delete?id=${encodeURIComponent(passkey.id)}`}
                 >
-                  Remove {passkey.name}
+                  Remove {passkey.name}…
                 </a>
               </li>
             ))}

@@ -1,10 +1,10 @@
 /* The product's stylesheet.
    ---------------------------------------------------------------------------------------
-   The design framework (0065) owns the tokens, the shell, the page scaffolding and the
-   components. This file carries what the product adds — Markdown prose, code and diff
-   panes, the console, the palette dialog — and maps the names the older, not-yet-ported
-   rules still use onto the framework's tokens, so a page that has not been converted
-   draws the same colour, type and spacing as one that has. */
+   The design framework (0065) owns the tokens, the shell, the page scaffolding, the
+   console and the components. This file carries what the product adds — Markdown prose,
+   code and diff panes, the palette's native dialog, and the disclosure/menu utilities the
+   framework does not name — and maps the remaining product-only names onto framework
+   tokens, so no page draws a second colour or type scale. */
 
 :root {
   /* Colour. `--brand` stays the framework's strong blue for links and selection.
@@ -16,11 +16,7 @@
   --border: var(--line);
   --border-strong: var(--line-strong);
   --success: var(--open);
-  --success-solid: var(--open);
-  --success-soft: var(--open-wash);
-  --danger-soft: var(--fail-wash);
   --warning: var(--warn);
-  --info-fill: var(--info);
 
   /* Space: the framework's scale, under the names the older rules use. */
   --space-0-5: 2px;
@@ -311,74 +307,6 @@ select { cursor: pointer; }
   color: var(--fail);
 }
 
-/* Lists */
-
-.home-heading,
-.list-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
-}
-.home-heading h1,
-.list-heading h1 { margin: 0; }
-/* Three items spread with `space-between` put the file name in the middle of nowhere.
-   Grid keeps the status left, the name left of the gap, and the counts right. */
-.repo-name { color: var(--ink); font-size: var(--fs-lead); font-weight: 700; margin-right: 0.5rem; }
-.repo-description { margin: 0.25rem 0 0; color: var(--muted); font-size: var(--fs-prose); line-height: 1.5; }
-.repo-meta { color: var(--muted); font-size: 0.875rem; white-space: nowrap; }
-.commit-title { color: var(--ink); font-weight: 700; }
-.issue-body { flex: 1; min-width: 0; }
-.issue-title { color: var(--ink); font-size: var(--fs-prose); font-weight: 700; }
-.issue-labels { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
-.issue-comments { color: var(--muted); font-size: 0.875rem; min-width: 2rem; text-align: right; }
-.issue-state { font-size: 1.25rem; line-height: 1.25; color: var(--muted); }
-.issue-state.open { color: var(--success); }
-.issue-state.closed { color: var(--muted); }
-ul.plain { list-style: none; padding: 0; margin: 0; }
-ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; font-size: var(--fs-body); }
-.pill.public { background: var(--success-solid); border-color: var(--success-solid); color: #ffffff; }
-.pill.private { background: var(--ink); border-color: var(--ink); color: var(--bg); }
-
-.state-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.75rem;
-  padding: 0.25rem 0.75rem;
-  border: 2px solid transparent;
-  color: #ffffff;
-  font: 800 0.75rem/1.2 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-.state-pill.open { background: var(--success-solid); }
-.state-pill.closed { background: var(--muted); color: var(--bg); }
-.state-pill.merged { background: var(--merged); color: #ffffff; }
-
-.label-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.5rem;
-  padding: 0.25rem 0.5rem;
-  border: 2px solid #0a0a0a;
-  border-left: 6px solid var(--label, var(--merged));
-  background: #0a0a0a;
-  color: #ffffff;
-  font: 800 0.75rem/1.2 var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .label-chip {
-    border-color: #404040;
-    border-left-color: var(--label, var(--merged));
-  }
-}
-:root[data-theme="dusk"] .label-chip {
-  border-color: #404040;
-  border-left-color: var(--label, var(--merged));
-}
 /* A disclosure card for a secondary create form. It is the framework's card, opened. */
 .panel {
   margin-bottom: var(--s5);
@@ -665,7 +593,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   font: 800 0.75rem/1.2 var(--font-mono);
   text-transform: uppercase;
 }
-.status.added { background: var(--success-solid); color: #ffffff; }
+.status.added { background: var(--open); color: #ffffff; }
 .status.removed { background: var(--fail); color: #ffffff; }
 .status.modified { background: var(--info); color: #ffffff; }
 .commit-header h1 { margin-bottom: 0.25rem; }
@@ -710,7 +638,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .comment-form textarea { min-height: 10rem; margin-bottom: 0.75rem; }
 /* The capacity choice is a field like any other: label above, control below. */
 .comment-form label { display: grid; gap: 0.25rem; margin-bottom: 0.75rem; font-weight: 700; }
-.comment-form .button { width: 100%; }
 .issue-sidebar .stack { margin-bottom: 0.5rem; }
 .review-state {
   padding: 0.125rem 0.5rem;
@@ -781,6 +708,8 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   --brand-glow: rgb(255 230 41 / 20%);
   --brand-glow-weak: rgb(255 230 41 / 10%);
   --on-brand: var(--mark-ink);
+  /* The sign-in is unchanged: its focus ring stays this surface's yellow. */
+  --focus: var(--brand);
 }
 
 .auth-screen {
@@ -1002,7 +931,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 }
 .dev-login .stack { margin-top: 1rem; }
 .dev-login .muted { font-size: var(--fs-body); }
-.auth-card .button.primary { width: 100%; }
 .auth-legal { margin: 1.25rem 0 0; color: var(--faint); font-size: 0.875rem; line-height: 1.5; }
 
 /* Responsive */
@@ -1272,7 +1200,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .inline-form { display: inline-flex; }
 
 /* Checks on a pull request (D38) */
-.check.success > span[aria-hidden] { color: var(--success-solid); }
+.check.success > span[aria-hidden] { color: var(--open); }
 .check.failure > span[aria-hidden] { color: var(--fail); }
 .check.pending > span[aria-hidden],
 .check.neutral > span[aria-hidden] { color: var(--muted); }
@@ -1354,8 +1282,7 @@ input[type="file"] {
 .avatar-row form { margin: 0; }
 .settings-body { max-width: 44rem; }
 /* A stretched primary button is a bar, not a button. */
-.stack > button,
-.stack > .button { justify-self: start; }
+.stack > button { justify-self: start; }
 
 /* Repository sidebar */
 
@@ -1399,14 +1326,6 @@ input[type="number"] { max-width: 8rem; }
 
 /* Session list: the user agent is evidence under the row, not the row's title. */
 .session-agent { margin-top: 0.25rem; font-size: var(--fs-small); line-height: 1.4; overflow-wrap: anywhere; }
-
-/* A quiet destructive action: still outlined and still red, but row-sized. */
-.button.small,
-button.small {
-  min-height: 2rem;
-  padding: 0.25rem 0.5rem;
-  font-size: var(--fs-small);
-}
 
 /* Leaving the sign-in page: a quiet exit under the card, separated from the legal line
    so it reads as an action rather than a footnote. */
@@ -1452,7 +1371,6 @@ button.small {
 /* Refs: a branch or tag row says what the ref is — default, protected — before the reader
    acts on it, and keeps the two actions from wrapping into the name. */
 .ref-actions { display: flex; align-items: center; gap: 0.5rem; }
-.ref-actions .button { white-space: nowrap; }
 .pill.ref-default { border-color: var(--ink); color: var(--ink); }
 .pill.ref-protected { border-color: var(--warning); color: var(--warning); }
 
@@ -1647,4 +1565,12 @@ main h2 {
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--ink);
+}
+
+/* Label chips in a table cell wrap as a group; `.lbl` itself owns only the chip. */
+.issue-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: var(--s2) 0;
 }

@@ -1390,12 +1390,13 @@ svg {
   cursor: pointer;
 }
 .seg [aria-current="true"],
+.seg [aria-current="page"],
 .seg [aria-pressed="true"] {
   background: var(--primary);
   color: var(--primary-ink);
   font-weight: 700;
 }
-.seg a:hover:not([aria-current="true"]) {
+.seg a:hover:not([aria-current="true"]):not([aria-current="page"]) {
   background: var(--surface-3);
   text-decoration: none;
 }

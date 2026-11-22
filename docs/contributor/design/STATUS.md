@@ -66,6 +66,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Menus (clone, create, account)                              | No              | **Implemented** on tokens: the framework has no menu, so its row rhythm attached to `<details>`                  |
 | Code browser (tree, blob, blame, diff)                      | Yes             | **Implemented**: cards and the framework's code panes                                                            |
 | Creation forms (new issue, repo, pull, release, group, ref) | Yes             | **Implemented**: `FormPage` — page head above, card of `.field`s below                                           |
+| Destructive actions                                         | Yes             | **Implemented**: quiet named row actions; each opens `ConfirmPage` and the POST refuses without `confirm=1`       |
 | Sign-in                                                     | Closed surface  | **Implemented**; the approved original, yellow primary and method glyphs                                         |
 
 So: the system _and_ the page layouts are in the app. Every surface listed above is built
@@ -77,18 +78,15 @@ that has drifted.
 
 ## Gaps that matter most
 
-1. **Destructive rows** — the framework now has `.btn--danger` and the confirmation surface
-   in [`mocks/confirm.html`](mocks/confirm.html); the decision is in
-   [`mocks/danger.html`](mocks/danger.html). The product's seven call sites have dropped the
-   class, so no row is red; the five destructive ones are still ordinary single-click
-   buttons. Each needs a quiet, named action that opens the confirmation where the red
-   button belongs.
-2. **Icons** — the product's TypeScript mirror (`src/web/icons.tsx`) is generated from
+1. **Icons** — the product's TypeScript mirror (`src/web/icons.tsx`) is generated from
    `icons.js`, so its 45 names now draw the library's glyphs. The remaining drift is any
    glyph still drawn inline in a page instead of going through `Icon`.
+2. **Visual QA** — every surface now has the framework's shape, but the final pass is a
+   visit to each page against its mock in both themes. A mismatch found there is a product
+   bug unless it needs a new component; a new component lands in the framework first, with
+   a mock.
 
 ## Next step
 
-The remaining work is the gaps above, plus a visit to each surface against its mock in both
-themes after the next round of changes. The framework does not change during that work; if it
-has to, the change lands here first, with a mock.
+The remaining work is the two gaps above. The framework does not change during that work;
+if it has to, the change lands here first, with a mock.

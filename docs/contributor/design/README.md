@@ -200,8 +200,8 @@ review verdict do not use the class. The reasoning and the rejected options are 
 - Text contrast ≥ 4.5:1; control boundaries ≥ 3:1; focus ring ≥ 3:1 against both neighbours.
 - Controls 40px tall; dense rows 36px; nothing clickable below 24px in either dimension.
 - Status is never colour alone: open/closed carry a word or a glyph with an accessible name.
-- Current location uses `aria-current="page"`; the current row of a console uses
-  `aria-current="true"`.
+- Current location uses `aria-current="page"`; a segmented switch accepts `"page"` or
+  `"true"`; the current row of a console uses `aria-current="true"`.
 - One `<h1>` per page; panes use `<h2>`.
 - Panes are labelled regions; the status bar is `role="status"`.
 - Empty, loading and error states exist **per pane**, so a failing pane never blanks the page.
