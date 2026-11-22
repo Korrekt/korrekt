@@ -150,8 +150,14 @@ export interface WebDeps {
   /** Footer destinations an operator may override; the defaults are the product's own. */
   docsUrl?: string;
   contactUrl?: string;
-  /** The code this process was started from; printed on every page. */
-  build?: string;
+  /**
+   * The code being served, read when the page is rendered. A function, not a string: a
+   * value captured at boot described the tree the process started from, so an open tab
+   * compared itself against a stamp that never moved.
+   */
+  build?: () => string;
+  /** Development only: render the script that reloads an open tab when the build moves. */
+  liveReload?: boolean;
   /**
    * Email codes are the one sign-in method that needs infrastructure beyond the app: a
    * mailbox. The form is offered only when the deployment has one, because a page that
@@ -544,7 +550,8 @@ export function createWeb(deps: WebDeps): Hono {
             tabs={repo ? repoTabs(repo, url.pathname) : undefined}
             cssVersion={assetVersion(cssFile)}
             frameworkVersion={assetVersion(frameworkFile)}
-            build={deps.build}
+            build={deps.build?.()}
+            liveReload={deps.liveReload}
             docsUrl={deps.docsUrl}
             contactUrl={deps.contactUrl}
           />

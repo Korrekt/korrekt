@@ -7,6 +7,7 @@ import type { OidcService } from "./auth/oidc";
 import type { SessionService } from "./auth/session";
 import type { WebhookDispatcher } from "./webhooks/deliver";
 import { createWeb } from "./web";
+import { liveReloadRoute } from "./web/reload";
 import { metrics } from "./lib/metrics";
 import type { AuthorizeDeps } from "./enroute/hooks/authorize";
 import { decodeHookRequest } from "./enroute/hooks/codec";
@@ -31,6 +32,11 @@ export interface AppOptions {
    * rather than an argument.
    */
   build?: () => string;
+  /**
+   * Development only: serve `/dev/reload` and let an open tab reload itself when the
+   * build stamp changes (0066). Off unless `KORREKT_LIVE_RELOAD=1`.
+   */
+  liveReload?: boolean;
   /** Readiness details for `/readyz`; absent means liveness only. */
   readiness?: () => { ready: boolean; details?: Record<string, unknown> };
   /** Repository webhook fan-out. Absent in hook-only tests. */
@@ -67,6 +73,11 @@ export function createApp(options: AppOptions): Hono {
 
   /** Liveness probe. Deliberately not under /api. */
   const build = () => options.build?.() ?? "";
+
+  if (options.liveReload) {
+    app.get("/dev/reload", liveReloadRoute(build));
+  }
+
   app.get("/healthz", (c) =>
     c.json({ ok: true, service: "korrekt", ...(build() ? { build: build() } : {}) }),
   );
@@ -245,7 +256,10 @@ export function createApp(options: AppOptions): Hono {
     const web = createWeb({
       ...options.web,
       api: createApiV3(options.web.deps),
-      ...(build() ? { build: build() } : {}),
+      // The renderer reads this per request, so an open tab compares itself with the tree
+      // being served rather than with the one the process booted from.
+      build,
+      ...(options.liveReload ? { liveReload: true } : {}),
     });
     app.route("/", web);
   }

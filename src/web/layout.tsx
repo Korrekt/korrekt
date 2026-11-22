@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 
 import type { ShellContext, ShellTab } from "./chrome";
+import { LIVE_RELOAD_SCRIPT } from "./reload";
 import { type Density, otherDensity } from "./density";
 import { Icon, type IconName } from "./icons";
 import { Avatar, SiteFooter, StatusMessage } from "./pages";
@@ -177,6 +178,8 @@ export function Layout(props: {
   frameworkVersion?: string;
   /** The code the server was started from, so a stale page can be told from a stale build. */
   build?: string;
+  /** Development only: reload this tab when the server's build stamp moves. */
+  liveReload?: boolean;
   /** `undefined` means "follow the operating system". */
   theme?: "light" | "dusk";
   /** Row density; absent is dense, the framework's default (README, Decisions locked). */
@@ -214,7 +217,7 @@ export function Layout(props: {
         {/* The version is the file's hash, not a number someone has to remember to bump:
             a stale stylesheet was served for exactly as long as the number was stale. */}
         {/* The framework first: it owns the tokens, the shell and the page scaffolding
-            (0065). `app.css` follows and carries only what the product adds — prose,
+            (0059). `app.css` follows and carries only what the product adds — prose,
             code, diffs and the console — so a ported page and its mock share one sheet. */}
         {props.frameworkVersion ? (
           <link
@@ -533,6 +536,12 @@ export function Layout(props: {
             <script dangerouslySetInnerHTML={{ __html: PALETTE_SCRIPT }} />
           </>
         )}
+        {/* Development only (0066): a server that has picked up an edit leaves the open tab
+            showing yesterday's page, which reads as "my change did nothing". The sign-in
+            page gets it too, because that is the page most likely to be open mid-change. */}
+        {props.liveReload && props.build ? (
+          <script dangerouslySetInnerHTML={{ __html: LIVE_RELOAD_SCRIPT }} />
+        ) : null}
       </body>
     </html>
   );

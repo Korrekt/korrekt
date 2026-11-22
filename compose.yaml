@@ -50,6 +50,10 @@ services:
     command: ["bun", "--watch", "src/index.ts"]
     environment:
       PORT: "3000"
+      # Development only (0065): the server publishes its build stamp and every open tab
+      # reloads itself when it moves, so an edit shows up in the page you are already
+      # looking at. Unset in production: a reload script has no business in a served page.
+      KORREKT_LIVE_RELOAD: "1"
       # The store (0007). Writes go to the leader; security-relevant reads ask for
       # strong consistency.
       KORREKT_STORE_URL: ${KORREKT_STORE_URL:-http://rqlite:4001}

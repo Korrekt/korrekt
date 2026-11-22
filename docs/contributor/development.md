@@ -12,9 +12,10 @@ rqlite, the app, Caddy, the runner, the development IdP and the mail sink — an
 
 The container runs **this checkout**, not a copy baked into an image: `src`,
 `docs` and `scripts` are mounted read-only and the app runs under
-`bun --watch`, so saving a file restarts it and the page is current in about a
-second. There is nothing else to run, and no window in which the browser shows
-older code than the working tree.
+`bun --watch`, so saving a file restarts it. The tab you are looking at reloads
+itself when it does (0066): the server publishes its build stamp to open pages,
+and a page rendered from an older one refreshes once. There is nothing else to
+run, and no window in which the browser shows older code than the working tree.
 
 `docker compose up -d --build` is only needed when a dependency changes, because
 the image still provides the Bun runtime and `node_modules`.

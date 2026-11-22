@@ -1,4 +1,5 @@
 import { createApp } from "./app";
+import { publishReload } from "./web/reload";
 import { createOidcService } from "./auth/oidc";
 import { createSessionService } from "./auth/session";
 import type { ApiDeps } from "./api/v3/helpers";
@@ -207,20 +208,29 @@ async function buildStamp(): Promise<string> {
 // The stamp is refreshed on a timer rather than once: a value computed at boot described
 // the tree the process started from, so editing a template left `/healthz` reporting code
 // that was no longer running — the opposite of what the number is for.
+//
+// In development the same loop is the hot reload (0066): a change is published to every open
+// tab, which compares the stamp with the one it was rendered from and reloads itself. The
+// interval is shorter there because the point is to see an edit while you are still looking
+// at the page.
+const liveReload = process.env.KORREKT_LIVE_RELOAD === "1";
 let build = await buildStamp();
 const refreshBuild = () => {
   buildStamp()
     .then((next) => {
+      if (next === build) return;
       build = next;
+      if (liveReload) publishReload(next);
     })
     .catch(() => {
       // A filesystem that cannot be read leaves the last good value in place.
     });
 };
-setInterval(refreshBuild, 5_000).unref?.();
+setInterval(refreshBuild, liveReload ? 1_000 : 5_000).unref?.();
 
 export const app = createApp({
   build: () => build,
+  liveReload,
   hooksUrl: config.hooksUrl,
   getHookPublicKey: createPublicKeyLoader(config.hookPublicKeyPath),
   now,
