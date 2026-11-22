@@ -10,6 +10,7 @@ import {
   LabelChip,
   Markdown,
   RelativeTime,
+  sortLabels,
   type IssueSummary,
   type RepoSummary,
   type RequirementRow,
@@ -147,7 +148,9 @@ function countBy<T>(rows: T[], key: (row: T) => string | undefined | null) {
     if (!value) continue;
     counts.set(value, (counts.get(value) ?? 0) + 1);
   }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  return [...counts.entries()].sort((a, b) =>
+    a[0].localeCompare(b[0], undefined, { sensitivity: "base", numeric: true }),
+  );
 }
 
 /**
@@ -163,7 +166,11 @@ function tallyLabels(issues: IssueSummary[]) {
       counts.set(label.name, entry);
     }
   }
-  return [...counts.entries()].sort((a, b) => b[1].count - a[1].count);
+  // Alphabetical, not by usage: a filter you scan is a filter you can find. The counts stay
+  // in the row, so "which is used most" is still one glance away.
+  return [...counts.entries()].sort((a, b) =>
+    a[0].localeCompare(b[0], undefined, { sensitivity: "base", numeric: true }),
+  );
 }
 
 interface RailLabel {
@@ -194,12 +201,8 @@ function railLabels(tallies: Array<[string, { count: number; color: string }]>) 
     scopes.set(scope, [...(scopes.get(scope) ?? []), { name, value, ...entry }]);
   }
   const groups = [...scopes.entries()]
-    .map(([scope, rows]) => ({
-      scope,
-      rows,
-      weight: rows.reduce((sum, row) => sum + row.count, 0),
-    }))
-    .sort((a, b) => b.weight - a.weight);
+    .map(([scope, rows]) => ({ scope, rows }))
+    .sort((a, b) => a.scope.localeCompare(b.scope, undefined, { sensitivity: "base" }));
   return { plain, groups };
 }
 
@@ -429,6 +432,7 @@ export function IssueConsolePage(props: {
   const visible = props.issues.slice(0, props.limit);
   const labelTallies = tallyLabels(props.issues);
   const rail = railLabels(labelTallies);
+  const repoLabels = sortLabels(props.labels ?? []);
   const people = countBy(props.issues, (issue) => issue.user?.login);
   const selected = props.selected;
 
@@ -540,7 +544,15 @@ export function IssueConsolePage(props: {
             )}
           </h1>
           <span class="muted">{props.repo.full_name}</span>
+          {/* The rail filters by labels and milestones; the pages that create and edit them
+              were reachable only from each other, so neither could be found from here. */}
           <div class="cluster">
+            <a class="btn btn--sm btn--quiet" href={`${base}/labels`}>
+              Labels
+            </a>
+            <a class="btn btn--sm btn--quiet" href={`${base}/milestones`}>
+              Milestones
+            </a>
             {props.canWrite ? (
               <a class="btn btn--sm btn--primary" href={`${base}/issues/new`}>
                 New issue
@@ -688,7 +700,7 @@ export function IssueConsolePage(props: {
                   {selected.labels.map((label) => (
                     <LabelChip name={label.name} color={label.color} />
                   ))}
-                  {props.canWrite && (props.labels ?? []).length > 0 ? (
+                  {props.canWrite && repoLabels.length > 0 ? (
                     <details class="facts-picker">
                       <summary aria-label="Edit labels" title="Edit labels">
                         <Icon name="gear" size={14} />
@@ -700,7 +712,7 @@ export function IssueConsolePage(props: {
                       >
                         <input type="hidden" name="next" value={props.href} />
                         <div class="facts-panel__list">
-                          {(props.labels ?? []).map((label) => (
+                          {repoLabels.map((label) => (
                             <label class="check-row">
                               <input
                                 type="checkbox"

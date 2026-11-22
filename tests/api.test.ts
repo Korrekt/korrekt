@@ -3274,6 +3274,84 @@ describe("labels and issue editing in the browser", () => {
     ).text();
     expect(labelsPage).toMatch(/class="lbl" style="[^"]*">Risk::<\/span>/);
   });
+
+  test("labels read alphabetically in the labels page, the rail and the picker", async () => {
+    const { app } = await fixture();
+
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        login: "octocat",
+        sub: "user-1",
+        groups: ["korrekt:acme:write"].join(","),
+      }).toString(),
+      redirect: "manual",
+    });
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+    // Created in an order that is not alphabetical, in two scopes whose names are: only a
+    // sort by name can put them back.
+    for (const [name, color] of [
+      ["zulu", "d73a4a"],
+      ["Risk::Low", "bf8700"],
+      ["alpha", "0075ca"],
+      ["Risk::High", "1a7f37"],
+    ]) {
+      const created = await app.request("/acme/widgets/labels", {
+        method: "POST",
+        headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ name: name!, color: color!, description: "" }).toString(),
+        redirect: "manual",
+      });
+      expect(created.status).toBe(303);
+    }
+
+    const issue = await app.request("/acme/widgets/issues", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ title: "Sorted labels", body: "" }).toString(),
+      redirect: "manual",
+    });
+    expect(issue.status).toBe(303);
+    const labelsBody = new URLSearchParams();
+    for (const name of ["zulu", "Risk::Low", "alpha", "Risk::High"])
+      labelsBody.append("labels", name);
+    expect(
+      (
+        await app.request("/acme/widgets/issues/1/labels", {
+          method: "POST",
+          headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+          body: labelsBody.toString(),
+          redirect: "manual",
+        })
+      ).status,
+    ).toBe(303);
+
+    const page = await (
+      await app.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+    const before = (haystack: string, first: string, second: string) => {
+      const at = haystack.indexOf(first);
+      const then = haystack.indexOf(second);
+      expect(at).toBeGreaterThan(-1);
+      expect(then).toBeGreaterThan(-1);
+      expect(at).toBeLessThan(then);
+    };
+
+    // The rail: plain labels first by name, then the scope and its values by name.
+    before(page, "labels=alpha", "labels=zulu");
+    before(page, "labels=Risk%3A%3AHigh", "labels=Risk%3A%3ALow");
+
+    // The picker in the record's facts lists the repository's labels in the same order.
+    before(page, 'value="alpha"', 'value="zulu"');
+
+    // The page that creates and edits them does too.
+    const labelsPage = await (
+      await app.request("/acme/widgets/labels", { headers: { cookie } })
+    ).text();
+    before(labelsPage, ">alpha<", ">zulu<");
+  });
 });
 
 describe("OAuth device flow", () => {

@@ -262,6 +262,18 @@ export function LabelChip(props: { name: string; color?: string }) {
 }
 
 /**
+ * Labels read in one order everywhere: by name, ignoring case, with the scope left in the
+ * string so `Area::Hooks` sorts under A and `Risk::High` under R. Sorting by usage told the
+ * reader nothing they could not count from the rows; a list you can scan alphabetically is
+ * the one thing a set of labels is for.
+ */
+export function sortLabels<T extends { name: string }>(labels: T[]): T[] {
+  return [...labels].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }),
+  );
+}
+
+/**
  * A timestamp the way a person reads it: "3 hours ago", with the exact moment in the
  * `title` and in `datetime` for anything that needs to parse it.
  */
@@ -3593,6 +3605,7 @@ export function LabelsPage(props: {
   canWrite: boolean;
 }) {
   const base = `/${props.repo.full_name}`;
+  const labels = sortLabels(props.labels);
 
   return (
     <>
@@ -3630,12 +3643,12 @@ export function LabelsPage(props: {
           </form>
         </details>
       ) : null}
-      {props.labels.length === 0 ? (
+      {labels.length === 0 ? (
         <Empty>No labels yet.</Empty>
       ) : (
         <section class="card">
           <ul class="list">
-            {props.labels.map((label) => (
+            {labels.map((label) => (
               <li class="list__row">
                 <LabelChip name={label.name} color={label.color} />
                 <div class="list__main">
