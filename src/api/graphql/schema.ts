@@ -37,14 +37,19 @@ import {
   actorFromClaims,
   canRead,
   canWrite,
+  commitMessage,
   htmlUrl,
   iso,
   metaFor,
   nodeId,
   numericId,
   ownerOf,
+  readCommit,
+  resolveRef,
   type ApiDeps,
 } from "../v3/helpers";
+import { renderChanges } from "../v3/diffs";
+import type { EnrouteCommit, FileChange } from "../../enroute/api/objects";
 
 /**
  * The GraphQL subset `gh` actually asks for.
@@ -54,7 +59,7 @@ import {
  * capturing what a command sends.
  */
 
-import { accessFromClaims, type Access } from "../../policy/access";
+import { accessFromClaims, canAdminister, type Access } from "../../policy/access";
 import {
   compareSubjects,
   matchesSearchQuery,
@@ -357,13 +362,25 @@ const SDL = /* GraphQL */ `
     repository: Repository!
     message: String!
     messageHeadline: String!
+    # GitHub splits the subject from the body; Enroute hands the two over separately, so
+    # the split is the substrate's own rather than a guess at where the blank line is.
+    messageBody: String
     committedDate: DateTime!
     authoredDate: DateTime!
     author: GitActor
     committer: GitActor
+    # gh pr view --json authors reads this. Only the commit's author is known here: the
+    # Co-authored-by trailers GitHub also counts are prose in messageBody, not a field the
+    # substrate decodes.
+    authors(first: Int, after: String): GitActorConnection!
     tree: Tree
     parents(first: Int): CommitConnection!
     statusCheckRollup: StatusCheckRollup
+  }
+
+  type GitActorConnection {
+    nodes: [GitActor]
+    totalCount: Int!
   }
 
   type Tree implements GitObject {
@@ -378,7 +395,9 @@ const SDL = /* GraphQL */ `
     name: String!
     path: String!
     type: String!
-    mode: Int!
+    # Enroute's ListTree names a path, a kind and an object id, and no file mode, so there
+    # is nothing to report here. Null rather than a plausible 100644.
+    mode: Int
     oid: GitObjectID
     object: GitObject
   }
@@ -575,10 +594,26 @@ const SDL = /* GraphQL */ `
     pageInfo: PageInfo!
   }
 
+  enum PullRequestFileChangeType {
+    ADDED
+    MODIFIED
+    DELETED
+    RENAMED
+    COPIED
+    CHANGED
+  }
+
   type PullRequestChangedFile {
     path: String!
-    additions: Int!
-    deletions: Int!
+    # Enroute's DiffCommit reports an old and a new object id per path, and nothing about
+    # renames or copies, so those two values are never produced: a rename arrives as a
+    # deletion plus an addition, which is what the diff actually says.
+    changeType: PullRequestFileChangeType!
+    # Null, not zero, when the file was not measured: the same renderer REST uses stops at
+    # a file and byte budget, and past that point a number would be invented.
+    additions: Int
+    deletions: Int
+    changes: Int
   }
 
   type ProjectV2ItemConnection {
@@ -1381,7 +1416,12 @@ async function repoObject(
   repo: { lastPush?: number; defaultBranch: string },
 ): Promise<RepoObject> {
   const key = meta.key;
-  const write = canWrite(await contextAccess(ctx), key);
+  const access = await contextAccess(ctx);
+  const write = canWrite(access, key);
+  // The same two answers REST puts in `permissions.push` and `permissions.admin` (0005),
+  // from the one evaluator (D36). Reporting write as ADMIN told `gh` and every editor that
+  // a collaborator could administer the repository.
+  const administer = canAdminister(access, key);
   // Counts come from the projection, as in REST: one writer (D7), nothing to cache.
   const bucket = ctx.deps.store.repo(key);
   const issues = await bucket.issues.list();
@@ -1410,8 +1450,8 @@ async function repoObject(
     sshUrl: "",
     resourcePath: `/${key}`,
     defaultBranch: meta.defaultBranch,
-    viewerPermission: write ? "WRITE" : "READ",
-    viewerCanAdminister: write,
+    viewerPermission: administer ? "ADMIN" : write ? "WRITE" : "READ",
+    viewerCanAdminister: administer,
     hasIssuesEnabled: true,
     hasWikiEnabled: false,
     hasProjectsEnabled: false,
@@ -2207,6 +2247,173 @@ function field(schema: GraphQLSchema, type: string, name: string): GraphQLField<
   return selected as GraphQLField<unknown, unknown>;
 }
 
+interface GitActorObject {
+  __typename: "GitActor";
+  name: string | null;
+  email: string | null;
+  date: string;
+  /** What `GitActor.user` resolves, in the same way REST's `author` is derived. */
+  login: string | null;
+}
+
+/** A `Commit` whose every non-nullable field is already read: nothing here is a placeholder. */
+interface CommitObject {
+  __typename: "Commit";
+  id: string;
+  key: string;
+  oid: string;
+  abbreviatedOid: string;
+  commitUrl: string;
+  repository: RepoObject;
+  message: string;
+  messageHeadline: string;
+  messageBody: string | null;
+  authoredDate: string;
+  committedDate: string;
+  author: GitActorObject;
+  committer: GitActorObject;
+  treeOid: string;
+  parentIds: string[];
+}
+
+interface TreeObject {
+  __typename: "Tree";
+  oid: string;
+  abbreviatedOid: string;
+  commitUrl: string;
+  repository: RepoObject;
+  treeId: string;
+}
+
+function loginFromEmail(email: string): string | null {
+  const local = email.split("@")[0];
+  return local ? local : null;
+}
+
+function gitActor(identity: { name: string; email: string; timestamp?: number }): GitActorObject {
+  return {
+    __typename: "GitActor",
+    name: identity.name || null,
+    email: identity.email || null,
+    // Git records both dates with every commit; the epoch is only reachable for a hand-built
+    // object, and `iso` is what REST prints for the same missing timestamp.
+    date: iso(identity.timestamp),
+    login: loginFromEmail(identity.email),
+  };
+}
+
+function commitUrlFor(repo: RepoObject, oid: string): string {
+  return `${repo.url}/commit/${oid}`;
+}
+
+function commitObject(repo: RepoObject, commit: EnrouteCommit): CommitObject {
+  return {
+    __typename: "Commit",
+    id: nodeId("Commit", commit.id),
+    // Read by `Commit.statusCheckRollup`, which needs the repository's checks by key.
+    key: repo.key,
+    oid: commit.id,
+    abbreviatedOid: commit.id.slice(0, 7),
+    commitUrl: commitUrlFor(repo, commit.id),
+    repository: repo,
+    message: commitMessage(commit),
+    messageHeadline: commit.summary,
+    messageBody: commit.body ? commit.body : null,
+    authoredDate: iso(commit.author.timestamp),
+    committedDate: iso(commit.committer.timestamp),
+    author: gitActor(commit.author),
+    committer: gitActor(commit.committer),
+    treeOid: commit.treeId,
+    parentIds: commit.parentIds,
+  };
+}
+
+/**
+ * One commit by id, or nothing.
+ *
+ * `Commit.message` is `String!`, so a `Commit` may only exist once its message has been read;
+ * every caller that cannot read one answers null (or omits the node) rather than sending an
+ * object that would fail the whole query on a non-nullable field.
+ */
+async function readCommitObject(
+  ctx: GraphQLContext,
+  repo: RepoObject,
+  sha: string,
+): Promise<CommitObject | undefined> {
+  if (!/^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(sha)) return undefined;
+  try {
+    const commit = await readCommit(ctx.deps, repo.key, sha);
+    return commit ? commitObject(repo, commit) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function treeObject(repo: RepoObject, treeId: string, commitOid: string): TreeObject {
+  return {
+    __typename: "Tree",
+    oid: treeId,
+    abbreviatedOid: treeId.slice(0, 7),
+    commitUrl: commitUrlFor(repo, commitOid),
+    repository: repo,
+    treeId,
+  };
+}
+
+/**
+ * The change kind `DiffCommit` states: it names the old and the new object id per path and
+ * nothing else, so a path with no old id is an addition, one with no new id a deletion, and
+ * everything else a modification. A rename is therefore a deletion plus an addition, which
+ * is what the diff says; `RENAMED` and `COPIED` are never produced rather than guessed.
+ */
+function changeTypeOf(change: FileChange): "ADDED" | "MODIFIED" | "DELETED" {
+  if (!change.oldObjectId) return "ADDED";
+  if (!change.newObjectId) return "DELETED";
+  return "MODIFIED";
+}
+
+/**
+ * `Repository.object(expression)`, in the vocabulary GitHub's revision expressions use.
+ *
+ * The substrate exposes refs, commits and trees, and no `rev-parse`: a branch or tag name, a
+ * full object id, `HEAD` and the `^{tree}` peel are answerable, and an abbreviated object id
+ * is not (Enroute rejects one), so it answers null instead of a scan of every ref.
+ */
+async function resolveExpression(
+  ctx: GraphQLContext,
+  repo: RepoObject,
+  expression: string,
+): Promise<CommitObject | TreeObject | undefined> {
+  let wanted = expression.trim();
+  if (wanted === "") return undefined;
+
+  let peelTree = false;
+  if (wanted.endsWith("^{tree}")) {
+    wanted = wanted.slice(0, -"^{tree}".length);
+    peelTree = true;
+  } else if (wanted.endsWith("^{commit}")) {
+    wanted = wanted.slice(0, -"^{commit}".length);
+  } else if (wanted.includes("^") || wanted.includes("~")) {
+    // `main~2` and `main^` name a commit the substrate has no call for. Ancestry is
+    // answered by `ListCommits`, but only from a tip, and walking it would invent a
+    // resolution the client did not ask this forge to perform.
+    return undefined;
+  }
+
+  if (wanted === "HEAD" || wanted === "@") wanted = repo.defaultBranch;
+  else if (wanted.startsWith("refs/heads/")) wanted = wanted.slice("refs/heads/".length);
+  else if (wanted.startsWith("refs/tags/")) wanted = wanted.slice("refs/tags/".length);
+
+  // The same resolution REST uses for `/commits/:ref` and `/git/trees/:sha`: a branch or
+  // tag name, or a full object id. Somebody else's `rev-parse` is not re-implemented here.
+  const resolved = await resolveRef(ctx.deps, repo.key, wanted);
+  if (!resolved) return undefined;
+
+  const commit = await readCommitObject(ctx, repo, resolved.sha);
+  if (!commit) return undefined;
+  return peelTree ? treeObject(repo, commit.treeOid, commit.oid) : commit;
+}
+
 /**
  * The rollup `gh pr checks` reads (D38). Both shapes appear as themselves, because the
  * union is what the CLI distinguishes and a fabricated single kind would hide a failure.
@@ -2668,6 +2875,11 @@ export function createGraphQLSchema(): GraphQLSchema {
   const lockable = schema.getType("Lockable") as GraphQLInterfaceType;
   lockable.resolveType = (value) => (value as { __typename?: string }).__typename ?? undefined;
 
+  // `Repository.object` and `Ref.target` are the two places a caller asks for "some Git
+  // object" and then a fragment; without this the interface cannot pick Commit or Tree.
+  const gitObject = schema.getType("GitObject") as GraphQLInterfaceType;
+  gitObject.resolveType = (value) => (value as { __typename?: string }).__typename ?? undefined;
+
   const checkContext = schema.getType("StatusCheckRollupContext") as GraphQLUnionType;
   checkContext.resolveType = (value) => (value as { __typename?: string }).__typename ?? undefined;
 
@@ -2843,16 +3055,111 @@ export function createGraphQLSchema(): GraphQLSchema {
     return ownerObject(context as GraphQLContext, repo.ownerLogin);
   };
 
-  field(schema, "Repository", "defaultBranchRef").resolve = (source, _args, context) => {
+  field(schema, "Repository", "defaultBranchRef").resolve = async (source, _args, context) => {
     const repo = source as RepoObject;
     const ctx = context as GraphQLContext;
+    // Resolved here rather than in `repoObject`: a list of repositories must not pay a
+    // `ListRefs` and a commit read per row, and this resolver only runs when the field is
+    // selected. An unborn branch keeps the ref it names and answers `target: null`.
+    const { refs } = await ctx.deps.enroute.listRefs(repo.key, [
+      `refs/heads/${repo.defaultBranch}`,
+    ]);
+    const tip = refs.find((candidate) => candidate.name === `refs/heads/${repo.defaultBranch}`);
     return {
       id: nodeId("Ref", `${repo.key}:${repo.defaultBranch}`),
       name: repo.defaultBranch,
       prefix: "refs/heads/",
-      target: null,
+      targetSha: tip?.objectId ?? null,
       repository: repo,
     };
+  };
+
+  field(schema, "Repository", "object").resolve = (
+    source,
+    args: { expression: string },
+    context,
+  ) => {
+    const repo = source as RepoObject;
+    return resolveExpression(context as GraphQLContext, repo, args.expression);
+  };
+
+  field(schema, "Ref", "target").resolve = async (source, _args, context) => {
+    const ref = source as { targetSha?: string | null; repository?: RepoObject };
+    if (!ref.targetSha || !ref.repository) return null;
+    // A head in another repository names a commit this repository cannot read, and that
+    // answers null: the ref is real, the object behind it is not here.
+    return (
+      (await readCommitObject(context as GraphQLContext, ref.repository, ref.targetSha)) ?? null
+    );
+  };
+
+  field(schema, "Commit", "tree").resolve = (source) => {
+    const commit = source as CommitObject;
+    return treeObject(commit.repository, commit.treeOid, commit.oid);
+  };
+
+  field(schema, "Commit", "parents").resolve = async (
+    source,
+    args: { first?: number | null },
+    context,
+  ) => {
+    const commit = source as CommitObject;
+    const ctx = context as GraphQLContext;
+    const first = Math.min(50, Math.max(1, args.first ?? 10));
+    // One read per parent, only when the connection was asked for: the parent ids are
+    // already on the commit, but `Commit.message` needs the object itself.
+    const nodes = [];
+    for (const parentId of commit.parentIds.slice(0, first)) {
+      nodes.push((await readCommitObject(ctx, commit.repository, parentId)) ?? null);
+    }
+    return {
+      nodes,
+      totalCount: commit.parentIds.length,
+      pageInfo: {
+        hasNextPage: commit.parentIds.length > first,
+        hasPreviousPage: false,
+        endCursor: null,
+        startCursor: null,
+      },
+    };
+  };
+
+  field(schema, "Commit", "authors").resolve = (source, args: { first?: number | null }) => {
+    const commit = source as CommitObject;
+    // Only the author is decoded by the substrate; co-author trailers live in the message
+    // body and are not counted as authors here, rather than parsed into a guess.
+    return { nodes: args.first === 0 ? [] : [commit.author], totalCount: 1 };
+  };
+
+  field(schema, "GitActor", "user").resolve = (source, _args, context) => {
+    const actor = source as GitActorObject;
+    // Mirrors REST's `author`/`committer`: the e-mail's local part names the account. There
+    // is no user table to look an address up in (D3), so this is the same inference in both.
+    return actor.login ? ownerObject(context as GraphQLContext, actor.login) : null;
+  };
+
+  field(schema, "Tree", "entries").resolve = async (source, _args, context) => {
+    const tree = source as TreeObject;
+    const ctx = context as GraphQLContext;
+    try {
+      const listing = await ctx.deps.enroute.listTree(tree.repository.key, tree.treeId);
+      // `ListTree` names every path under the tree from its root, so one level is the
+      // selection of paths with no separator left in them.
+      const entries = listing.entries.filter((entry) => !entry.path.includes("/"));
+      return entries.map((entry) => ({
+        __typename: "TreeEntry",
+        name: entry.path,
+        path: entry.path,
+        type: entry.kind,
+        oid: entry.objectId,
+        // `mode` and `object` are absent on purpose: `ListTree` carries no mode, and an
+        // object per entry would be a read per entry the caller did not ask for.
+        mode: null,
+        object: null,
+      }));
+    } catch {
+      return null;
+    }
   };
 
   field(schema, "Repository", "repositoryTopics").resolve = async (source, _args, context) => {
@@ -3652,35 +3959,73 @@ export function createGraphQLSchema(): GraphQLSchema {
     return pull.mergedByLogin ? ownerObject(context as GraphQLContext, pull.mergedByLogin) : null;
   };
 
-  field(schema, "PullRequest", "mergeCommit").resolve = (source) => {
+  field(schema, "PullRequest", "mergeCommit").resolve = async (source, _args, context) => {
     const pull = source as PullObject;
+    // The merge commit is Korrekt's own push (D21), so it is readable here; a record whose
+    // object is gone answers null rather than a Commit with a fabricated message.
     if (!pull.mergeCommitOid) return null;
-    return {
-      __typename: "Commit",
-      oid: pull.mergeCommitOid,
-      abbreviatedOid: pull.mergeCommitOid.slice(0, 7),
-      commitUrl: `${pull.repository.url}/commit/${pull.mergeCommitOid}`,
-      repository: pull.repository,
-    };
+    return (
+      (await readCommitObject(context as GraphQLContext, pull.repository, pull.mergeCommitOid)) ??
+      null
+    );
   };
 
-  field(schema, "PullRequest", "commits").resolve = (source) => {
+  field(schema, "PullRequest", "commits").resolve = async (
+    source,
+    args: { first?: number | null; last?: number | null },
+    context,
+  ) => {
     const pull = source as PullObject;
-    return {
-      nodes: [
-        {
-          commit: {
-            __typename: "Commit",
-            key: pull.key,
-            oid: pull.headSha,
-            abbreviatedOid: pull.headSha.slice(0, 7),
-            commitUrl: `${pull.repository.url}/commit/${pull.headSha}`,
-            repository: pull.repository,
-          },
-        },
-      ],
-      totalCount: 1,
-    };
+    const ctx = context as GraphQLContext;
+    const empty = { nodes: [], totalCount: 0 };
+    // A head in another repository is not one of this repository's commits, so the walk
+    // below cannot start: `/pulls/:n/commits` refuses for the same reason. An empty
+    // connection with a true `totalCount` of 0 beats a fabricated single node.
+    if (pull.isCrossRepository) return empty;
+
+    // The same walk as `GET /pulls/:n/commits`: three pages of a hundred from the head,
+    // stopping at the merge base, which is the cap that route has always had. A pull with
+    // a longer history reports the first 300, and `totalCount` counts what was walked.
+    const MAX_PAGES = 3;
+    const PAGE = 100;
+    try {
+      const bases = await ctx.deps.enroute.findMergeBases(
+        pull.repository.key,
+        pull.headSha,
+        pull.baseSha,
+      );
+      const base = bases.baseCommitIds[0] ?? pull.baseSha;
+      const walked: EnrouteCommit[] = [];
+      let token = "";
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const result = await ctx.deps.enroute.listCommits(pull.repository.key, pull.headSha, {
+          limit: PAGE,
+          pageToken: token,
+        });
+        for (const commit of result.commits) {
+          if (commit.id === base) break;
+          walked.push(commit);
+        }
+        if (result.commits.some((commit) => commit.id === base)) break;
+        token = result.nextPageToken;
+        if (!token) break;
+      }
+
+      const totalCount = walked.length;
+      let page = walked;
+      if (args.last != null) page = walked.slice(Math.max(0, totalCount - args.last));
+      else if (args.first != null) page = walked.slice(0, args.first);
+
+      return {
+        nodes: page.map((commit) => ({
+          __typename: "PullRequestCommit",
+          commit: commitObject(pull.repository, commit),
+        })),
+        totalCount,
+      };
+    } catch {
+      return empty;
+    }
   };
 
   field(schema, "PullRequest", "reviews").resolve = async (
@@ -3712,13 +4057,10 @@ export function createGraphQLSchema(): GraphQLSchema {
             : review.state === "changes_requested"
               ? "CHANGES_REQUESTED"
               : "COMMENTED",
-        commit: {
-          __typename: "Commit",
-          oid: review.commitId,
-          abbreviatedOid: review.commitId.slice(0, 7),
-          commitUrl: `${pull.repository.url}/commit/${review.commitId}`,
-          repository: pull.repository,
-        },
+        // The object is read by the `commit` field resolver, and only when it is selected:
+        // a review list must not pay one commit read per review.
+        commitSha: review.commitId,
+        repository: pull.repository,
         reactionGroups: [],
       })),
       totalCount,
@@ -3729,6 +4071,15 @@ export function createGraphQLSchema(): GraphQLSchema {
         startCursor: null,
       },
     };
+  };
+
+  field(schema, "PullRequestReview", "commit").resolve = async (source, _args, context) => {
+    const review = source as { commitSha?: string; repository?: RepoObject };
+    if (!review.commitSha || !review.repository) return null;
+    return (
+      (await readCommitObject(context as GraphQLContext, review.repository, review.commitSha)) ??
+      null
+    );
   };
 
   const reviewsResolver = field(schema, "PullRequest", "reviews").resolve;
@@ -3753,13 +4104,9 @@ export function createGraphQLSchema(): GraphQLSchema {
       id: nodeId("Ref", `${pull.key}:refs/heads/${pull.baseRefName}`),
       name: pull.baseRefName,
       prefix: "refs/heads/",
-      target: {
-        __typename: "Commit",
-        oid: pull.baseSha,
-        abbreviatedOid: pull.baseSha.slice(0, 7),
-        commitUrl: `${pull.repository.url}/commit/${pull.baseSha}`,
-        repository: pull.repository,
-      },
+      // The oid the record holds; `Ref.target` reads the commit when the field is asked
+      // for, so a pull list that only wants ref names pays nothing.
+      targetSha: pull.baseSha,
       repository: pull.repository,
     };
   };
@@ -3771,13 +4118,7 @@ export function createGraphQLSchema(): GraphQLSchema {
       id: nodeId("Ref", `${pull.key}:refs/heads/${pull.headRefName}`),
       name: pull.headRefName,
       prefix: "refs/heads/",
-      target: {
-        __typename: "Commit",
-        oid: pull.headSha,
-        abbreviatedOid: pull.headSha.slice(0, 7),
-        commitUrl: `${pull.repository.url}/commit/${pull.headSha}`,
-        repository: pull.repository,
-      },
+      targetSha: pull.headSha,
       repository: pull.repository,
     };
   };
@@ -3912,7 +4253,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     // A head in another repository cannot be diffed here: its base commit is not in this
     // repository's object store, the same reason a cross-repository merge is refused. An
     // empty list with that reason in the hand-off beats inventing a diff.
-    if (pull.headRepository && pull.headRepository.key !== pull.repository.key) return empty;
+    if (pull.isCrossRepository) return empty;
 
     try {
       const bases = await ctx.deps.enroute.findMergeBases(
@@ -3922,16 +4263,25 @@ export function createGraphQLSchema(): GraphQLSchema {
       );
       const base = bases.baseCommitIds[0] ?? pull.baseSha;
       const diff = await ctx.deps.enroute.diffCommit(pull.repository.key, pull.headSha, base);
+      // The same renderer `GET /pulls/:n/files` counts with, so the numbers here and there
+      // are the same numbers and not two implementations that drift (D8's argument).
+      const rendered = await renderChanges(ctx.deps, pull.repository.key, diff.changes);
       const first = Math.min(100, Math.max(1, args.first ?? 100));
       const offset = offsetOf(args.after);
-      const nodes = diff.changes.slice(offset, offset + first).map((change) => ({
-        __typename: "PullRequestChangedFile",
-        path: change.path,
-        // Enroute's diff carries change kinds, not per-file line counts: a count is a second
-        // read per file for a number the diff view already shows.
-        additions: 0,
-        deletions: 0,
-      }));
+      const nodes = diff.changes.slice(offset, offset + first).map((change, index) => {
+        const stat = rendered.stats[offset + index];
+        return {
+          __typename: "PullRequestChangedFile",
+          path: change.path,
+          changeType: changeTypeOf(change),
+          // `renderChanges` stops at a file and a byte budget. Past that point the file was
+          // not measured, and null says so where REST's `?? 0` would report a zero it never
+          // looked at.
+          additions: stat ? stat.additions : null,
+          deletions: stat ? stat.deletions : null,
+          changes: stat ? stat.additions + stat.deletions : null,
+        };
+      });
       return {
         nodes,
         totalCount: diff.changes.length,
@@ -4291,13 +4641,8 @@ export function createGraphQLSchema(): GraphQLSchema {
             : state === "changes_requested"
               ? "CHANGES_REQUESTED"
               : "COMMENTED",
-        commit: {
-          __typename: "Commit",
-          oid: found.pull.headSha,
-          abbreviatedOid: found.pull.headSha.slice(0, 7),
-          commitUrl: `${found.repo.url}/commit/${found.pull.headSha}`,
-          repository: found.repo,
-        },
+        commitSha: review.commitId,
+        repository: found.repo,
         reactionGroups: [],
       },
       clientMutationId: input.clientMutationId ?? null,

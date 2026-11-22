@@ -16,7 +16,26 @@ import type { ReleaseRecord } from "../src/store/types";
 const NOW = 1_700_000_000;
 const BASE = "1".repeat(40);
 const HEAD = "2".repeat(40);
+const MID = "4".repeat(40);
+const TREE = "3".repeat(40);
 const dirs: string[] = [];
+
+/** What `ListCommits` hands back for one commit, in the shape Enroute decodes it to. */
+function commitOf(
+  id: string,
+  summary: string,
+  options: { body?: string; parents?: string[]; tree?: string } = {},
+) {
+  return {
+    id,
+    parentIds: options.parents ?? [],
+    treeId: options.tree ?? TREE,
+    author: { name: "Octocat", email: "octocat@example.com", timestamp: NOW },
+    committer: { name: "Octocat", email: "octocat@example.com", timestamp: NOW },
+    summary,
+    body: options.body ?? "",
+  };
+}
 
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -112,6 +131,17 @@ async function fixture(options: { ancestor?: boolean } = {}) {
       calls.isAncestor++;
       return options.ancestor ?? true;
     },
+    // One commit per read, which is what a tip with no history behind it looks like from
+    // here. A test that needs a walk or a diff replaces these.
+    async listCommits(_key: string, commitId: string) {
+      return { commits: [commitOf(commitId, `commit ${commitId.slice(0, 7)}`)], nextPageToken: "" };
+    },
+    async findMergeBases() {
+      return { baseCommitIds: [BASE], exhausted: false };
+    },
+    async diffCommit() {
+      return { changes: [], truncated: false };
+    },
   } as unknown as EnrouteClient;
 
   const deps: ApiDeps = {
@@ -192,11 +222,12 @@ async function fixture(options: { ancestor?: boolean } = {}) {
 async function run(
   source: string,
   context: Awaited<ReturnType<typeof fixture>>,
+  claims: Record<string, unknown> = context.claims,
 ): Promise<Record<string, any>> {
   const result = await graphql({
     schema: context.schema,
     source,
-    contextValue: { deps: context.deps, claims: context.claims },
+    contextValue: { deps: context.deps, claims },
   });
   if (result.errors?.length)
     throw new Error(result.errors.map((error) => error.message).join("; "));
@@ -1261,5 +1292,373 @@ describe("pull request merge state", () => {
     expect(json.mergeable).toBe(false);
     expect(json.mergeable_state).toBe("blocked");
     expect(await mergeState(context)).toEqual({ mergeable: "UNKNOWN", mergeStateStatus: "BEHIND" });
+  });
+});
+
+describe("git objects and permissions", () => {
+  const REPO = `repository(owner: "acme", name: "widgets")`;
+
+  /** A fake that answers `ListCommits` from a fixed table, one entry per object id. */
+  function serveCommits(
+    context: Awaited<ReturnType<typeof fixture>>,
+    commits: Array<ReturnType<typeof commitOf>>,
+  ): void {
+    const byId = new Map(commits.map((commit) => [commit.id, commit]));
+    const enroute = context.deps.enroute as unknown as {
+      listCommits: (key: string, commitId: string) => Promise<unknown>;
+    };
+    enroute.listCommits = async (_key: string, commitId: string) => ({
+      commits: byId.has(commitId) ? [byId.get(commitId)] : [],
+      nextPageToken: "",
+    });
+  }
+
+  test("an administrator reads ADMIN, a writer WRITE and a reader READ", async () => {
+    const context = await fixture();
+    const query = `{ ${REPO} { viewerPermission viewerCanAdminister } }`;
+
+    // D36's evaluator, the one REST's `permissions` object reads: the two surfaces may not
+    // answer this differently, and reporting write as ADMIN is what the defect was.
+    const admin = await run(query, context, { ...context.claims, groups: ["korrekt:acme:admin"] });
+    expect(admin.repository).toEqual({ viewerPermission: "ADMIN", viewerCanAdminister: true });
+
+    const writer = await run(query, context);
+    expect(writer.repository).toEqual({ viewerPermission: "WRITE", viewerCanAdminister: false });
+
+    const reader = await run(query, context, { ...context.claims, groups: ["korrekt:acme:read"] });
+    expect(reader.repository).toEqual({ viewerPermission: "READ", viewerCanAdminister: false });
+  });
+
+  test("REST and GraphQL agree about who may administer", async () => {
+    const context = await fixture();
+    const adminClaims = { ...context.claims, groups: ["korrekt:acme:admin"] };
+    const adminToken = mintToken(
+      {
+        sub: "user-1",
+        login: "octocat",
+        groups: ["korrekt:acme:admin"],
+        exp: NOW + 3600,
+        iat: NOW,
+        jti: "j-admin",
+      },
+      "secret",
+    );
+    const response = await context.app.request("/api/v3/repos/acme/widgets", {
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(response.status).toBe(200);
+    const json = (await response.json()) as { permissions: { admin: boolean; push: boolean } };
+    const graph = await run(
+      `{ ${REPO} { viewerPermission viewerCanAdminister } }`,
+      context,
+      adminClaims,
+    );
+    expect(json.permissions.admin).toBe(graph.repository.viewerCanAdminister);
+    // `push` is write, and write is implied by ADMIN: the ladder is one evaluator, not two.
+    expect(json.permissions.push).toBe(graph.repository.viewerPermission !== "READ");
+    expect(graph.repository.viewerPermission).toBe("ADMIN");
+  });
+
+  test("defaultBranchRef resolves the branch tip, and null for an unborn branch", async () => {
+    const context = await fixture();
+    serveCommits(context, [commitOf(BASE, "Seed the repository", { body: "why it exists" })]);
+
+    const data = await run(
+      `{ ${REPO} { defaultBranchRef { name target { ... on Commit {
+        oid messageHeadline messageBody committedDate
+      } } } } }`,
+      context,
+    );
+    expect(data.repository.defaultBranchRef).toEqual({
+      name: "main",
+      target: {
+        oid: BASE,
+        messageHeadline: "Seed the repository",
+        messageBody: "why it exists",
+        committedDate: new Date(NOW * 1000).toISOString(),
+      },
+    });
+
+    const unborn = await fixture();
+    const enroute = unborn.deps.enroute as unknown as { listRefs: () => Promise<unknown> };
+    enroute.listRefs = async () => ({ refs: [], defaultBranch: "refs/heads/main" });
+    const empty = await run(`{ ${REPO} { defaultBranchRef { name target { oid } } } }`, unborn);
+    // The branch is named, but there is no commit to name: a Commit whose message was never
+    // read is exactly what the non-nullable field cannot hold.
+    expect(empty.repository.defaultBranchRef).toEqual({ name: "main", target: null });
+  });
+
+  test("object resolves branches, HEAD, full ids and ^{tree}, and null for the rest", async () => {
+    const context = await fixture();
+    serveCommits(context, [commitOf(BASE, "Seed the repository")]);
+    const enroute = context.deps.enroute as unknown as {
+      listTree: () => Promise<unknown>;
+    };
+    enroute.listTree = async () => ({
+      entries: [
+        { path: "src", kind: "tree" as const, objectId: "a".repeat(40) },
+        { path: "README.md", kind: "blob" as const, objectId: "b".repeat(40) },
+        { path: "src/hook.ts", kind: "blob" as const, objectId: "c".repeat(40) },
+      ],
+      truncated: false,
+    });
+
+    const data = await run(
+      `query {
+        ${REPO} {
+          branch: object(expression: "main") { ... on Commit { oid message } }
+          qualified: object(expression: "refs/heads/main") { ... on Commit { oid } }
+          head: object(expression: "HEAD") { ... on Commit { oid } }
+          full: object(expression: "${BASE}") { ... on Commit { oid } }
+          tree: object(expression: "main^{tree}") { ... on Tree { oid entries { name type oid } } }
+          missing: object(expression: "no-such-branch") { oid }
+          shortId: object(expression: "1111111") { oid }
+        }
+      }`,
+      context,
+    );
+    expect(data.repository.branch).toEqual({ oid: BASE, message: "Seed the repository" });
+    expect(data.repository.qualified.oid).toBe(BASE);
+    expect(data.repository.head.oid).toBe(BASE);
+    expect(data.repository.full.oid).toBe(BASE);
+    // `ListTree` names every path under the tree from its root, so `entries` is one level.
+    expect(data.repository.tree).toEqual({
+      oid: TREE,
+      entries: [
+        { name: "src", type: "tree", oid: "a".repeat(40) },
+        { name: "README.md", type: "blob", oid: "b".repeat(40) },
+      ],
+    });
+    expect(data.repository.missing).toBeNull();
+    // Enroute has no `rev-parse`, so an abbreviated id cannot be resolved without scanning
+    // every ref; null says "not known here" instead of a guess.
+    expect(data.repository.shortId).toBeNull();
+  });
+
+  test("changed files carry the change kind and the numbers REST reports", async () => {
+    const context = await fixture();
+    const added = "d".repeat(40);
+    const removed = "e".repeat(40);
+    const before = "f".repeat(40);
+    const after = "9".repeat(40);
+    const enroute = context.deps.enroute as unknown as {
+      findMergeBases: () => Promise<unknown>;
+      diffCommit: () => Promise<unknown>;
+      getObject: (key: string, objectId: string) => Promise<unknown>;
+    };
+    enroute.findMergeBases = async () => ({ baseCommitIds: [BASE], exhausted: false });
+    enroute.diffCommit = async () => ({
+      changes: [
+        { path: "src/hook-retry.ts", newObjectId: added },
+        { path: "probe.txt", oldObjectId: removed },
+        { path: "README.md", oldObjectId: before, newObjectId: after },
+      ],
+      truncated: false,
+    });
+    const texts: Record<string, string> = {
+      [added]: "export const retry = 1;\nexport const once = 2;\n",
+      [removed]: "one\ntwo\n",
+      [before]: "title\n",
+      [after]: "title\n\nbody\n",
+    };
+    enroute.getObject = async (_key: string, objectId: string) => {
+      const data = new TextEncoder().encode(texts[objectId] ?? "");
+      return { header: { kind: "blob" as const, size: data.length }, data };
+    };
+
+    const data = await run(
+      `{ ${REPO} { pullRequest(number: 7) { files(first: 5) {
+        totalCount nodes { path changeType additions deletions changes }
+      } } } }`,
+      context,
+    );
+    expect(data.repository.pullRequest.files).toEqual({
+      totalCount: 3,
+      nodes: [
+        {
+          path: "src/hook-retry.ts",
+          changeType: "ADDED",
+          additions: 2,
+          deletions: 0,
+          changes: 2,
+        },
+        { path: "probe.txt", changeType: "DELETED", additions: 0, deletions: 2, changes: 2 },
+        { path: "README.md", changeType: "MODIFIED", additions: 2, deletions: 0, changes: 2 },
+      ],
+    });
+
+    // The REST route counts with the same renderer, so the two must not drift (0008).
+    const response = await context.app.request("/api/v3/repos/acme/widgets/pulls/7/files", {
+      headers: { authorization: `Bearer ${context.token}` },
+    });
+    expect(response.status).toBe(200);
+    const files = (await response.json()) as Array<{
+      filename: string;
+      additions: number;
+      deletions: number;
+      changes: number;
+      status: string;
+    }>;
+    expect(
+      files.map((file) => [file.filename, file.additions, file.deletions, file.changes]),
+    ).toEqual(
+      data.repository.pullRequest.files.nodes.map(
+        (file: { path: string; additions: number; deletions: number; changes: number }) => [
+          file.path,
+          file.additions,
+          file.deletions,
+          file.changes,
+        ],
+      ),
+    );
+    expect(files.map((file) => file.status)).toEqual(["added", "removed", "modified"]);
+  });
+
+  test("commits walks the real history and stops at the merge base", async () => {
+    const context = await fixture();
+    const enroute = context.deps.enroute as unknown as {
+      findMergeBases: () => Promise<unknown>;
+      listCommits: (key: string, sha: string, options: { pageToken: string }) => Promise<unknown>;
+    };
+    enroute.findMergeBases = async () => ({ baseCommitIds: [BASE], exhausted: false });
+    // Two pages, the second of which reaches the merge base: the walk must stop there and
+    // must not count the base commit as one of the pull's own.
+    enroute.listCommits = async (_key, sha, options) => {
+      if (sha !== HEAD) return { commits: [commitOf(sha, "elsewhere")], nextPageToken: "" };
+      return options.pageToken === "p2"
+        ? { commits: [commitOf(BASE, "base")], nextPageToken: "" }
+        : {
+            commits: [
+              commitOf(HEAD, "head", { body: "why", parents: [MID] }),
+              commitOf(MID, "mid"),
+            ],
+            nextPageToken: "p2",
+          };
+    };
+
+    const data = await run(
+      `{ ${REPO} { pullRequest(number: 7) {
+        commits(first: 10) { totalCount nodes { commit {
+          oid abbreviatedOid commitUrl message messageHeadline messageBody
+          authoredDate committedDate
+          author { name email user { login } }
+          committer { name }
+          tree { oid }
+          repository { nameWithOwner }
+          authors(first: 2) { totalCount nodes { name email } }
+          parents(first: 1) { totalCount nodes { oid } }
+        } } }
+      } } }`,
+      context,
+    );
+    const connection = data.repository.pullRequest.commits;
+    expect(connection.totalCount).toBe(2);
+    expect(connection.nodes.map((node: any) => node.commit.oid)).toEqual([HEAD, MID]);
+    expect(connection.nodes[0].commit).toEqual({
+      oid: HEAD,
+      abbreviatedOid: HEAD.slice(0, 7),
+      commitUrl: `http://github.localhost/acme/widgets/commit/${HEAD}`,
+      message: "head\n\nwhy",
+      messageHeadline: "head",
+      messageBody: "why",
+      authoredDate: new Date(NOW * 1000).toISOString(),
+      committedDate: new Date(NOW * 1000).toISOString(),
+      author: { name: "Octocat", email: "octocat@example.com", user: { login: "octocat" } },
+      committer: { name: "Octocat" },
+      tree: { oid: TREE },
+      repository: { nameWithOwner: "acme/widgets" },
+      authors: {
+        totalCount: 1,
+        nodes: [{ name: "Octocat", email: "octocat@example.com" }],
+      },
+      parents: { totalCount: 1, nodes: [{ oid: MID }] },
+    });
+
+    // `first` and `last` page the walk; `totalCount` stays the whole of it.
+    const first = await run(
+      `{ ${REPO} { pullRequest(number: 7) { commits(first: 1) { totalCount nodes { commit { oid } } } } } }`,
+      context,
+    );
+    expect(first.repository.pullRequest.commits.totalCount).toBe(2);
+    expect(first.repository.pullRequest.commits.nodes.map((n: any) => n.commit.oid)).toEqual([
+      HEAD,
+    ]);
+
+    const last = await run(
+      `{ ${REPO} { pullRequest(number: 7) { commits(last: 1) { totalCount nodes { commit { oid } } } } } }`,
+      context,
+    );
+    expect(last.repository.pullRequest.commits.totalCount).toBe(2);
+    expect(last.repository.pullRequest.commits.nodes.map((n: any) => n.commit.oid)).toEqual([MID]);
+  });
+
+  test("a head in another repository answers no commits and no files, not a fake one", async () => {
+    const context = await fixture();
+    const pulls = context.deps.store.repo("acme/widgets").pulls;
+    const pull = (await pulls.get("7"))!;
+    await pulls.put(
+      { ...pull, version: pull.version + 1, headRepo: "other/widgets" },
+      pull.version,
+    );
+
+    // Neither walk may start: the objects belong to a repository this one cannot read.
+    let listed = 0;
+    const enroute = context.deps.enroute as unknown as {
+      listCommits: () => Promise<unknown>;
+      diffCommit: () => Promise<unknown>;
+    };
+    enroute.listCommits = async () => {
+      listed++;
+      return { commits: [commitOf(HEAD, "not ours")], nextPageToken: "" };
+    };
+    enroute.diffCommit = async () => {
+      listed++;
+      return { changes: [{ path: "theirs.ts", newObjectId: "8".repeat(40) }], truncated: false };
+    };
+
+    const data = await run(
+      `{ ${REPO} { pullRequest(number: 7) {
+        commits(first: 10) { totalCount nodes { commit { oid } } }
+        files(first: 10) { totalCount nodes { path additions } }
+      } } }`,
+      context,
+    );
+    expect(data.repository.pullRequest.commits).toEqual({ totalCount: 0, nodes: [] });
+    expect(data.repository.pullRequest.files).toEqual({ totalCount: 0, nodes: [] });
+    expect(listed).toBe(0);
+  });
+
+  test("a merge commit and a review's commit carry their real message", async () => {
+    const context = await fixture();
+    serveCommits(context, [commitOf(MID, "Merge pull request #7", { body: "squashed" })]);
+    const pulls = context.deps.store.repo("acme/widgets").pulls;
+    const pull = (await pulls.get("7"))!;
+    await pulls.put(
+      {
+        ...pull,
+        version: pull.version + 1,
+        state: "merged",
+        mergedAt: NOW,
+        mergeCommit: MID,
+      },
+      pull.version,
+    );
+
+    const data = await run(
+      `{ ${REPO} { pullRequest(number: 7) {
+        mergeCommit { oid message messageHeadline messageBody }
+        reviews(first: 5) { nodes { state commit { oid message } } }
+      } } }`,
+      context,
+    );
+    expect(data.repository.pullRequest.mergeCommit).toEqual({
+      oid: MID,
+      message: "Merge pull request #7\n\nsquashed",
+      messageHeadline: "Merge pull request #7",
+      messageBody: "squashed",
+    });
+    // The review was written against HEAD, which the fake does not serve: the commit field
+    // answers null rather than a Commit with no message.
+    expect(data.repository.pullRequest.reviews.nodes[0].commit).toBeNull();
   });
 });
