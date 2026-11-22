@@ -197,3 +197,16 @@ describe("the admin identity page", () => {
     expect(stored?.codeHash).not.toContain(location.searchParams.get("code") ?? "");
   });
 });
+
+describe("the audit log's action filter", () => {
+  test("offers every action the log can hold, identity included", async () => {
+    const { app, cookie } = await fixture();
+    const page = await (await app.request("/admin/audit", { headers: { cookie } })).text();
+
+    // The filter used to be a second, shorter copy of the action list, so the identity
+    // actions could be recorded but never filtered for.
+    for (const action of ["identity.recovery", "identity.email_code", "passkey.register", "mirror.push"]) {
+      expect(page).toContain(`value="${action}"`);
+    }
+  });
+});

@@ -733,57 +733,65 @@ export interface RepoStore {
  * Everything the audit log (D36) records. A closed set on purpose: a typo in an action
  * name would make a record unfindable, so the compiler checks every call site instead.
  */
-export type AuditAction =
-  | "session.login"
-  | "session.logout"
-  | "device.approve"
-  | "profile.avatar"
-  | "profile.delete"
-  | "email.add"
-  | "email.verify"
-  | "session.revoke"
-  | "user.follow"
-  | "run.create"
-  | "run.cancel"
-  | "token.create"
-  | "token.revoke"
-  | "repo.create"
-  | "repo.update"
-  | "repo.delete"
-  | "protection.update"
-  | "protection.delete"
-  | "approval_rules.update"
-  | "approval_rules.delete"
-  | "mirror.update"
-  | "mirror.fetch"
-  | "mirror.push"
-  | "pull.merge"
-  | "review.submit"
-  | "issue.delete"
-  | "issue.lock"
-  | "group.create"
-  | "group.update"
-  | "group.membership"
-  | "group.delete"
-  | "team.create"
-  | "team.update"
-  | "team.delete"
-  | "team.membership"
-  | "team.repositories"
-  | "webhook.create"
-  | "webhook.update"
-  | "webhook.delete"
-  | "webhook.redeliver"
-  | "admin.revoke"
-  | "session.settings"
-  | "passkey.register"
-  | "passkey.delete"
-  | "identity.email_code"
-  | "identity.recovery"
-  | "identity.provider"
-  | "identity.settings"
-  | "identity.link";
+export const AUDIT_ACTIONS = [
+  "session.login",
+  "session.logout",
+  "session.revoke",
+  "session.settings",
+  "device.approve",
+  "token.create",
+  "token.revoke",
+  "profile.avatar",
+  "profile.delete",
+  "email.add",
+  "email.verify",
+  "user.follow",
+  "passkey.register",
+  "passkey.delete",
+  "identity.link",
+  "identity.provider",
+  "identity.settings",
+  "identity.email_code",
+  "identity.recovery",
+  "repo.create",
+  "repo.update",
+  "repo.delete",
+  "protection.update",
+  "protection.delete",
+  "approval_rules.update",
+  "approval_rules.delete",
+  "pull.merge",
+  "review.submit",
+  "issue.delete",
+  "issue.lock",
+  "group.create",
+  "group.update",
+  "group.membership",
+  "group.delete",
+  "team.create",
+  "team.update",
+  "team.delete",
+  "team.membership",
+  "team.repositories",
+  "webhook.create",
+  "webhook.update",
+  "webhook.delete",
+  "webhook.redeliver",
+  "mirror.update",
+  "mirror.fetch",
+  "mirror.push",
+  "run.create",
+  "run.cancel",
+  "admin.revoke",
+] as const;
 
+/**
+ * Every action the log can hold.
+ *
+ * Derived from the list rather than written twice: the audit page offers these as filters,
+ * and a hardcoded second copy is how half the actions end up unfilterable.
+ */
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 /**
  * One audit record. Immutable, append-only, never rewritten: `version` is always 1.
  *

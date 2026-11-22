@@ -22,7 +22,7 @@ import {
   newUserCode,
   normaliseUserCode,
 } from "../auth/device";
-import type { AuditAction, DeviceCodeRecord } from "../store/types";
+import { AUDIT_ACTIONS, type AuditAction, type DeviceCodeRecord } from "../store/types";
 import { clientIp, clientUserAgent, recordAudit, selectAudit, auditCsv } from "../lib/audit";
 import { matchesSearchQuery, parseSearchQuery, type SearchSubject } from "../lib/search-query";
 import { enqueueMail } from "../mail/outbox";
@@ -2871,32 +2871,9 @@ export function createWeb(deps: WebDeps): Hono {
   });
 
   // Every action the recorder knows, so the filter is a list rather than a guess.
-  const auditActions = [
-    "session.login",
-    "session.logout",
-    "device.approve",
-    "token.create",
-    "token.revoke",
-    "repo.create",
-    "repo.update",
-    "repo.delete",
-    "protection.update",
-    "protection.delete",
-    "pull.merge",
-    "review.submit",
-    "group.create",
-    "group.update",
-    "group.membership",
-    "team.create",
-    "team.update",
-    "team.delete",
-    "team.membership",
-    "webhook.create",
-    "webhook.update",
-    "webhook.delete",
-    "webhook.redeliver",
-    "admin.revoke",
-  ];
+  // The filter offers every action the log can hold. Keeping a second list here is how
+  // the identity and mirror actions became unfilterable for as long as nobody looked.
+  const auditActions: string[] = [...AUDIT_ACTIONS];
 
   interface AuditJson {
     total_count: number;
