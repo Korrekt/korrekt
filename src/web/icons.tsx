@@ -34,6 +34,8 @@ export type IconName =
   | "gear"
   | "shield"
   | "key"
+  | "globe"
+  | "mail"
   | "home"
   | "grid"
   | "tag"
@@ -157,6 +159,18 @@ const PATHS: Record<IconName, Child> = {
     <>
       <circle cx="8" cy="15" r="4" />
       <path d="m11 12 8-8 3 3-3 3 2 2-3 3-2-2-2 2" />
+    </>
+  ),
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c2.5 3 2.5 15 0 18M12 3c-2.5 3-2.5 15 0 18" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m4 7 8 6 8-6" />
     </>
   ),
   home: <path d="m4 10 8-7 8 7v10a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1Z" />,

@@ -2264,6 +2264,9 @@ export function LoginPage(props: {
                 quiet row beside it, and the yellow goes to whichever one is the way in. */}
             {props.oidc ? (
               <a class={props.passkey ? "auth-method" : "auth-method primary"} href="/login?sso=1">
+                <span class="method-icon">
+                  <Icon name="globe" size={14} />
+                </span>
                 Continue with SSO <span class="arrow" aria-hidden="true">→</span>
               </a>
             ) : null}
@@ -2273,6 +2276,9 @@ export function LoginPage(props: {
             {props.passkey ? (
               <>
                 <button class="auth-method primary" type="button" id="passkey-signin">
+                  <span class="method-icon">
+                    <Icon name="key" size={15} />
+                  </span>
                   Use a passkey <span class="arrow" aria-hidden="true">→</span>
                 </button>
                 <p class="muted" id="passkey-signin-status" role="status"></p>
