@@ -2607,7 +2607,11 @@ svg {
 }
 .editor__error {
   flex: none;
+  align-items: center;
   margin: var(--s3);
+}
+.editor__error > span {
+  flex: 1;
 }
 .editor__text {
   flex: 1;

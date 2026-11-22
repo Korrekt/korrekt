@@ -57,7 +57,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function fixture(options: { fail?: (path: string) => boolean } = {}) {
+function fixture(options: { fail?: (path: string) => boolean; binary?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-web-panes-"));
   dirs.push(dir);
   const store = createJsonlStore({ dataDir: dir, lock: false });
@@ -117,6 +117,16 @@ function fixture(options: { fail?: (path: string) => boolean } = {}) {
         return jsonResponse({ message: "the projection could not be read" }, 500);
       }
       if (url.pathname === "/repos/acme/widgets") return jsonResponse(REPO);
+      if (options.binary && url.pathname === "/repos/acme/widgets/contents/logo.png") {
+        return jsonResponse({
+          type: "file",
+          path: "logo.png",
+          sha: "b".repeat(40),
+          // Invalid UTF-8: an image is not a document, and decoding it as one and saving
+          // it back would replace every byte it could not read.
+          content: Uint8Array.from([0xff, 0xfe, 0x00, 0x01]).toBase64(),
+        });
+      }
       if (url.pathname === "/repos/acme/widgets/issues") return jsonResponse([ISSUE]);
       if (url.pathname === "/repos/acme/widgets/issues/1") return jsonResponse(ISSUE);
       if (url.pathname === "/repositories" || url.pathname === "/user/repos") {
@@ -185,6 +195,17 @@ describe("a console pane fails on its own", () => {
 
     // The status bar reports the unknown as unknown rather than as zero.
     expect(page).toContain("the counts could not be read");
+  });
+
+  test("a binary file is refused, not offered as an editor", async () => {
+    const { web, signedIn } = fixture({ binary: true });
+    const cookie = await signedIn();
+
+    const response = await web.request("/acme/widgets/edit/main/logo.png", {
+      headers: { cookie },
+    });
+    expect(response.status).toBe(422);
+    expect(await response.text()).toContain("not text");
   });
 
   test("the selected row is the record, so the page does not read it twice", async () => {

@@ -1774,7 +1774,12 @@ export function EditFileConsolePage(props: {
           {props.error ? (
             <p class="notice notice--fail editor__error" role="alert">
               <Icon name="x" size={16} />
-              {props.error}
+              <span>{props.error}</span>
+              {/* A conflict is resolved by reading the file again; the text above is
+                  still the reader's, so the way out is one click, not a retype. */}
+              <a class="btn btn--sm" href={props.href}>
+                Reload
+              </a>
             </p>
           ) : null}
           <textarea

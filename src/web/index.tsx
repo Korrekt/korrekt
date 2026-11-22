@@ -6530,7 +6530,31 @@ export function createWeb(deps: WebDeps): Hono {
       return fail(c, 404, "That file is not there.", { title: "Not found", viewer: { login } });
     }
 
-    const text = new TextDecoder().decode(Uint8Array.fromBase64(contents.content));
+    const bytes = Uint8Array.fromBase64(contents.content);
+    // The editor posts text, and the server commits exactly what it receives. A binary
+    // file decoded as text and saved would replace its bytes with U+FFFD, so it is refused
+    // before the form is drawn instead of after the damage.
+    if (bytes.length > 1024 * 1024) {
+      return fail(c, 413, "This file is too large to edit in the browser (limit 1 MiB).", {
+        title: "Too large",
+        viewer: { login },
+      });
+    }
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      return fail(c, 422, "This file is not text, so it cannot be edited as one.", {
+        title: "Not editable",
+        viewer: { login },
+      });
+    }
+    if (text.includes("\u0000")) {
+      return fail(c, 422, "This file is binary, so it cannot be edited as text.", {
+        title: "Not editable",
+        viewer: { login },
+      });
+    }
     const { levels, treeFailure, partialTree } = await readTreeLevels(
       c,
       key,
