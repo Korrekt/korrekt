@@ -135,8 +135,11 @@ Page view and no Page/Console switch to keep in step.
 
 ### Profile
 
-The person is a 300px column (avatar, name, bio, facts), the work is the remaining two thirds
-(pinned, open pulls, contribution activity). The column is sticky above 860px.
+The person is a 300px column (avatar, name, bio, facts), their work is the remaining two
+thirds (open pulls and issues, repositories they own). The column is sticky above 860px.
+There is no pinned set and no contribution graph: a pin is a preference nothing stores yet,
+and a contribution graph is an aggregate over every actor's history rather than state this
+forge keeps.
 
 ### Settings
 
