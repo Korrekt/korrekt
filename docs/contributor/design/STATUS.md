@@ -53,6 +53,9 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Search, notifications                                          | Yes             | **Implemented**: three cards of rows each                                            |
 | Groups, teams, releases, runs, webhooks, branches    | Yes             | **Implemented**: page head, card, rows, buttons                                      |
 | Board tables (audit, runs, admin, group issues, dashboard)     | Yes             | **Implemented**: `.table` in a card; `col-*`/`drop-*` markers now hang off `.table`  |
+| Diffs (commit, pull request, changed files)                    | Yes             | **Implemented**: `parseUnifiedDiff` → `.diffhead` + `.diffline` per line             |
+| Per-pane error states                                          | Yes             | **Implemented**: each console pane names what it could not read and offers a retry   |
+| Unread dot in the header                                       | Yes             | **Implemented**: one unread read per request beside the avatar hash                  |
 | Menus (clone, create, account)                                 | No              | **Implemented** on tokens: the framework has no menu, so its row rhythm attached to `<details>` |
 | Code browser (tree, blob, blame, diff)              | Yes             | **Implemented**: cards and the framework's code panes                                |
 | Creation forms (new issue, repo, pull, release, group, ref) | Yes | **Implemented**: `FormPage` — page head above, card of `.field`s below                |
@@ -67,17 +70,9 @@ that has drifted.
 
 ## Gaps that matter most
 
-1. **Per-pane states** — the console has empty states; loading and error are still page-level.
-2. **The unread dot** — `icon-btn__dot` exists in the framework and the mock header shows it,
-   but the shell has no unread count: wiring it means fetching one in middleware (like the
-   avatar hash) or a decision to leave it off. Not added by guesswork.
-3. **`btn--danger`** — the product uses it for destructive row actions, but the framework has
+1. **`btn--danger`** — the product uses it for destructive row actions, but the framework has
    no danger button: colour is for state, and destructive actions are separated by *place*
    (their own card) instead. Row-level deletes therefore read as ordinary buttons.
-4. **Diff panes** — `.diff-view`/`.diff-file` are still the product's. The framework has
-   `diffline`/`diffline--add`/`diffline--del` and `diffhead`; moving to them means parsing
-   the unified patch into lines, which is a change to what a reader sees, not a restyle, so
-   it needs its own pass and its own tests.
 
 ## Next step
 
