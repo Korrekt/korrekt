@@ -23,3 +23,6 @@ followed.
   because the receiver is usually a service that will come back.
 - The secret is stored encrypted, because the HMAC needs plaintext per delivery.
 - The delivery log is the first thing an operator asks about, so it has a page.
+- A commit Korrekt makes itself — a merge, or a file written through the contents
+  API — emits the same `push` event a client push does. Enroute's `CreateCommit`
+  runs no `post_receive`, so nothing else would announce it.

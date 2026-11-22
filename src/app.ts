@@ -14,6 +14,7 @@ import { decodeHookRequest } from "./enroute/hooks/codec";
 import { dispatchHook, type PolicyDeps } from "./enroute/hooks/dispatch";
 import { verifyHookSignature } from "./enroute/hooks/signature";
 import { log } from "./lib/logger";
+import { pushPayload } from "./webhooks/payloads";
 
 export interface AppOptions {
   /** Exactly the `hooks.endpoint_url` Enroute is configured with. */
@@ -187,7 +188,9 @@ export function createApp(options: AppOptions): Hono {
             sub: `enroute:${call.actor}`,
             login: call.actor,
           },
-          data: {
+          // A hook body carries no commit objects, so the list is empty; a client that
+          // needs them fetches the commit, exactly as it does against GitHub.
+          data: pushPayload({
             ref: command.refname,
             before,
             after,
@@ -196,9 +199,8 @@ export function createApp(options: AppOptions): Hono {
             forced: command.force,
             compare: `${publicUrl}/${call.repoKey}/compare/${before}...${after}`,
             commits: [],
-            head_commit: null,
             pusher: { name: call.actor, email: "" },
-          },
+          }),
         });
       }
     }

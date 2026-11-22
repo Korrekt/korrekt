@@ -3,10 +3,11 @@ import type { Hono } from "hono";
 import { EnrouteError } from "../../enroute/grpc/status";
 import { notify } from "../../policy/notifications";
 import { pullPayload, reviewPayload } from "../../webhooks/payloads";
+import { announceCommit } from "./commit-events";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import { unifiedDiff } from "../../lib/diff";
 import { MergeRefused, approvalRefusal, squashMerge } from "../../policy/merge";
-import { createPushTrigger, createPullRequestTrigger } from "../../ci/trigger";
+import { createPullRequestTrigger } from "../../ci/trigger";
 import { evaluateApprovals, type ApprovalRequirement } from "../../policy/approvals";
 import {
   approvalStoreFor,
@@ -731,13 +732,17 @@ export async function mergePullRequest(
       merger: committer,
     });
 
-    // A merge is a push as far as a pipeline is concerned, but Enroute does not call
-    // `post_receive` for `CreateCommit`, so the trigger runs here. Fire and forget: a
-    // pipeline that cannot be read must never fail a merge that already happened.
-    void createPushTrigger(deps)({
+    // A merge is a push as far as a pipeline and a webhook subscriber are concerned, but
+    // Enroute does not call `post_receive` for `CreateCommit`; every commit Korrekt makes
+    // is announced the same way. Fire and forget: the merge already happened.
+    announceCommit(deps, {
       repoKey: key,
-      ref: `refs/heads/${pull.baseRef}`,
+      branch: pull.baseRef,
+      before: targetTip,
       after: merged.commitId,
+      actor,
+      message: merged.message,
+      timestamp: deps.now(),
     });
 
     const now = deps.now();

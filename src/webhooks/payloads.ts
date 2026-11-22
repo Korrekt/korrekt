@@ -102,3 +102,89 @@ export function releasePayload(release: ReleaseRecord) {
     })),
   };
 }
+
+/** One commit as a `push` payload spells it; GitHub's shape, not the store's. */
+export interface PushCommitPayload {
+  id: string;
+  message: string;
+  timestamp: string | null;
+  author: { name: string; email: string; username: string | null };
+  committer: { name: string; email: string; username: string | null };
+  added: string[];
+  removed: string[];
+  modified: string[];
+  distinct: boolean;
+  url: string | null;
+}
+
+export interface PushPayloadInput {
+  ref: string;
+  before: string;
+  after: string;
+  created: boolean;
+  deleted: boolean;
+  forced: boolean;
+  compare: string;
+  /**
+   * The commits the ref gained. A client push reports what it knows; a commit Korrekt
+   * made reports the head, which is the commit every subscriber acts on.
+   */
+  commits: PushCommitPayload[];
+  /** The head when it is known but the full list is not. Defaults to the last commit. */
+  headCommit?: PushCommitPayload | null;
+  pusher: { name: string; email: string };
+}
+
+/**
+ * The `push` event body, shared by a client push (Enroute's `post_receive`) and a commit
+ * Korrekt made itself (a merge, a contents write). One builder so the two cannot drift.
+ */
+export function pushPayload(input: PushPayloadInput) {
+  const head =
+    input.headCommit ??
+    (input.commits.length > 0 ? input.commits[input.commits.length - 1]! : null);
+  return {
+    ref: input.ref,
+    before: input.before,
+    after: input.after,
+    created: input.created,
+    deleted: input.deleted,
+    forced: input.forced,
+    compare: input.compare,
+    commits: input.commits,
+    head_commit: head,
+    pusher: input.pusher,
+  };
+}
+
+/** One commit entry of a `push` payload. */
+export function pushCommitPayload(input: {
+  id: string;
+  message: string;
+  /** Unix seconds, like every other timestamp in the store. */
+  timestamp: number;
+  author: { name: string; email: string; login?: string };
+  committer?: { name: string; email: string; login?: string };
+  added?: string[];
+  removed?: string[];
+  modified?: string[];
+  url?: string;
+}): PushCommitPayload {
+  const person = (value: { name: string; email: string; login?: string }) => ({
+    name: value.name,
+    email: value.email,
+    username: value.login ?? null,
+  });
+  return {
+    id: input.id,
+    message: input.message,
+    timestamp: iso(input.timestamp),
+    author: person(input.author),
+    committer: person(input.committer ?? input.author),
+    added: input.added ?? [],
+    removed: input.removed ?? [],
+    modified: input.modified ?? [],
+    distinct: true,
+    url: input.url ?? null,
+  };
+}

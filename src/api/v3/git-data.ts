@@ -9,6 +9,7 @@ import { EnrouteError } from "../../enroute/grpc/status";
 import { CHECK_CONCLUSIONS, combinedStatus, type ContextResult } from "../../policy/checks";
 import type { CheckConclusion, CheckRunRecord, RepoStore, StatusRecord } from "../../store/types";
 import { readTreeModes, type GitFileMode } from "../../enroute/git/tree";
+import { announceCommit } from "./commit-events";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import {
   actorFromClaims,
@@ -1433,15 +1434,25 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return apiError(c, write.status as never, write.message ?? "The commit was refused.");
     }
 
+    const actor = actorFromClaims(loaded.claims, deps.publicUrl);
+    const email = actor.email ?? `${actor.login}@users.noreply.${new URL(deps.publicUrl).hostname}`;
+    const author = { name: actor.name || actor.login, email };
+
+    announceCommit(deps, {
+      repoKey: loaded.key,
+      branch: write.branch!,
+      before: write.tip!,
+      after: write.commitId!,
+      actor,
+      message,
+    });
+
     // `CreateCommit` answers the commit and its tree, not the blob it made. The written
     // entry is the sha the next edit has to send, so it is read back rather than guessed.
     const written = (
       await deps.enroute.listTree(loaded.key, write.commitId!).catch(() => undefined)
     )?.entries.find((item) => item.path === path);
     const existed = write.entries?.some((entry) => entry.path === path) ?? false;
-    const actor = actorFromClaims(loaded.claims, deps.publicUrl);
-    const email = actor.email ?? `${actor.login}@users.noreply.${new URL(deps.publicUrl).hostname}`;
-    const author = { name: actor.name || actor.login, email };
 
     return sendJson(
       c,
@@ -1498,6 +1509,14 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
     const email = actor.email ?? `${actor.login}@users.noreply.${new URL(deps.publicUrl).hostname}`;
+    announceCommit(deps, {
+      repoKey: loaded.key,
+      branch: write.branch!,
+      before: write.tip!,
+      after: write.commitId!,
+      actor,
+      message,
+    });
     return sendJson(
       c,
       {
@@ -1563,6 +1582,14 @@ export function registerContentsRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
     const email = actor.email ?? `${actor.login}@users.noreply.${new URL(deps.publicUrl).hostname}`;
+    announceCommit(deps, {
+      repoKey: loaded.key,
+      branch: write.branch!,
+      before: write.tip!,
+      after: write.commitId!,
+      actor,
+      message,
+    });
     return sendJson(
       c,
       {

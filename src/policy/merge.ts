@@ -54,7 +54,7 @@ export interface SquashMergeInput {
 export async function squashMerge(
   client: EnrouteClient,
   input: SquashMergeInput,
-): Promise<{ commitId: string; treeId: string }> {
+): Promise<{ commitId: string; treeId: string; message: string }> {
   const diff = await client.diffCommit(input.key, input.headSha, input.targetTip);
   if (diff.truncated) {
     throw new MergeRefused(
@@ -112,5 +112,7 @@ export async function squashMerge(
     changes,
   });
 
-  return { commitId: commit.commitId, treeId: commit.treeId };
+  // The message is returned as well as sent: the caller announces the commit, and
+  // `head_commit` must say exactly what the commit says.
+  return { commitId: commit.commitId, treeId: commit.treeId, message };
 }
