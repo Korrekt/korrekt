@@ -31,7 +31,7 @@ import type { OidcService } from "../auth/oidc";
 import { randomUrlSafe } from "../auth/oidc";
 import { createSealedStore } from "../auth/sealed";
 import { mintToken, verifyToken } from "../enroute/hooks/token";
-import { RESERVED_OWNERS, type ChromeRepo, repoContext, repoTabs } from "./chrome";
+import { RESERVED_OWNERS, scopeChoices, type ChromeRepo, repoContext, repoTabs } from "./chrome";
 import { DENSITY_COOKIE, parseDensity } from "./density";
 import { Icon } from "./icons";
 import { Layout } from "./layout";
@@ -75,7 +75,6 @@ import {
   type TeamSummary,
   HookDeliveriesPage,
   IssueEditPage,
-  IssuePage,
   LabelsPage,
   LoginPage,
   MergeQueuePage,
@@ -95,7 +94,6 @@ import {
   NotificationsPage,
   ProfilePage,
   ReleasesPage,
-  PullPage,
   PullFilesPage,
   RepoPage,
   RepoSettingsPage,
@@ -130,6 +128,7 @@ import {
   PullConsolePage,
   pathHref,
   type BlameRange,
+  type CheckRow,
   type PullRow,
   type ThreadComment,
   type ThreadItem,
@@ -474,6 +473,15 @@ export function createWeb(deps: WebDeps): Hono {
    * a JSX renderer — so the middleware resolves it here and the renderer only reads it.
    */
   const repoByRequest = new WeakMap<Request, ChromeRepo>();
+  /**
+   * The repository projection, read once per page for the scope picker. The header names
+   * the place and offers the others on every page, so this is the one read the shell
+   * cannot avoid — and it is a projection read, never an HTTP call.
+   */
+  const repositoriesByRequest = new WeakMap<
+    Request,
+    Array<{ key: string; private: boolean; updatedAt: number }>
+  >();
 
   function stateCookie(value: string, maxAge: number): string {
     return [
@@ -544,6 +552,11 @@ export function createWeb(deps: WebDeps): Hono {
             admin={isAdminAccess(accessByRequest.get(c.req.raw) ?? NO_ACCESS)}
             current={url.pathname}
             context={repo ? repoContext(repo) : undefined}
+            scopes={scopeChoices(
+              repositoriesByRequest.get(c.req.raw) ?? [],
+              accessByRequest.get(c.req.raw) ?? NO_ACCESS,
+              repo?.full_name,
+            )}
             tabs={repo ? repoTabs(repo, url.pathname) : undefined}
             cssVersion={assetVersion(cssFile)}
             frameworkVersion={assetVersion(frameworkFile)}
@@ -578,6 +591,16 @@ export function createWeb(deps: WebDeps): Hono {
     if (!path.startsWith("/assets/") && !path.startsWith("/avatars/")) {
       try {
         accessByRequest.set(c.req.raw, await accessFromClaims(deps.deps.store, claims));
+        // The scope picker's choices. Filtered by the same access answer the page uses, so
+        // the header never offers a repository the caller cannot open.
+        repositoriesByRequest.set(
+          c.req.raw,
+          (await deps.deps.store.repositories.list()).map((meta) => ({
+            key: meta.key,
+            private: meta.private,
+            updatedAt: meta.updatedAt,
+          })),
+        );
       } catch {
         // A page must still render when the policy cannot be read; it just shows no door.
       }
@@ -4480,6 +4503,19 @@ export function createWeb(deps: WebDeps): Hono {
       else if (answer.status >= 500) commentsFailure = { message: answer.message };
     }
 
+    // The pane's label and assignee pickers set the complete set, so they open with the
+    // repository's own lists. A reader who cannot write is offered no picker, and is not
+    // charged the two reads that would fill one.
+    const labels = canWrite
+      ? ((await apiJson<Array<{ name: string; color: string }>>(
+          c,
+          `/repos/${key}/labels?per_page=100`,
+        )) ?? [])
+      : [];
+    const assignees = canWrite
+      ? ((await apiJson<Array<{ login: string }>>(c, `/repos/${key}/assignees?per_page=100`)) ?? [])
+      : [];
+
     const limit = listLimit(c, issues.length);
 
     return c.render(
@@ -4500,6 +4536,8 @@ export function createWeb(deps: WebDeps): Hono {
         href={selfUrl(c)}
         recordsFailure={recordsFailure}
         recordFailure={recordFailure}
+        labels={labels}
+        assignees={assignees}
       />,
       { title: "Issues", viewer: login ? { login } : null, console: true },
     );
@@ -4611,65 +4649,13 @@ export function createWeb(deps: WebDeps): Hono {
     });
   }
 
-  web.get("/:owner/:repo/issues/:number", async (c) => {
-    const login = await viewer(c);
+  // One rendering per record: the issue is read and answered in the console's own pane.
+  // An old link, a `gh`-printed URL or a bookmark lands on the list with that record
+  // selected, so nothing has to know two shapes of the same issue.
+  web.get("/:owner/:repo/issues/:number", (c) => {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-    const number = Number(c.req.param("number"));
-    const repo = await issueRepo(c, key);
-    const issue = await apiJson<{
-      number: number;
-      title: string;
-      state: string;
-      body: string;
-      created_at: string;
-      user?: { login: string } | null;
-      labels: Array<{ name: string; color: string }>;
-      assignees: Array<{ login: string }>;
-      comments: number;
-      updated_at: string;
-      milestone?: { title: string } | null;
-    }>(c, `/repos/${key}/issues/${number}`);
-
-    if (!repo || !issue) {
-      return fail(c, 404, "Issue not found.", {
-        title: "Not found",
-        viewer: login ? { login } : null,
-      });
-    }
-
-    const comments =
-      (await apiJson<
-        Array<{
-          id: number;
-          body: string;
-          created_at: string;
-          user?: { login: string } | null;
-        }>
-      >(c, `/repos/${key}/issues/${number}/comments?per_page=100`)) ?? [];
-    // The facts rail edits the same records the repository already defines.
-    const labels =
-      (await apiJson<Array<{ name: string; color: string }>>(
-        c,
-        `/repos/${key}/labels?per_page=100`,
-      )) ?? [];
-    const assignees =
-      (await apiJson<Array<{ login: string }>>(c, `/repos/${key}/assignees?per_page=100`)) ?? [];
-
-    return c.render(
-      <IssuePage
-        repo={repo}
-        issue={issue}
-        comments={comments}
-        labels={labels}
-        assignees={assignees}
-        canWrite={repo.permissions?.push === true}
-        viewer={login}
-      />,
-      {
-        title: `#${number} ${issue.title}`,
-        viewer: login ? { login } : null,
-      },
-    );
+    const number = c.req.param("number");
+    return c.redirect(`/${key}/issues?selected=${encodeURIComponent(number)}`, 303);
   });
 
   web.post("/:owner/:repo/issues/:number/comments", async (c) => {
@@ -5053,6 +5039,165 @@ export function createWeb(deps: WebDeps): Hono {
         .sort((left, right) => left.when.localeCompare(right.when));
     }
 
+    // What the record's own page offered beside it: the merge gate, the proposal behind
+    // the branch, the reviewers, the checks and the queue. Each is read only for the
+    // selected record, and only where the control it feeds can exist — an open pull for
+    // the gate and the queue, a signed-in reader for the team roster.
+    const canWrite = repo.permissions?.push === true;
+    let mergeable: boolean | undefined;
+    let mergeMessage: string | undefined;
+    let requirements: RequirementRow[] = [];
+    let proposal: { owner: string; draft: boolean; canManage: boolean } | null = null;
+    let teams: Array<{ id: string; name: string }> = [];
+    let checks: CheckRow[] = [];
+    let queue: { state: string; error?: string | null } | undefined;
+    let capacities: Array<{ key: string; label: string }> = [];
+    if (selected) {
+      const owner = c.req.param("owner") ?? "";
+      const open = selected.state === "open";
+      const headSha = selected.head.sha;
+      const [status, evaluated, checkRuns, statuses, queueEntries, reviewTeams, proposals] =
+        await Promise.all([
+          open
+            ? apiJson<{
+                mergeable: boolean;
+                mergeable_state: string;
+                message: string;
+                requirements?: RequirementJson[];
+              }>(c, `/repos/${key}/pulls/${selected.number}/merge`)
+            : Promise.resolve(undefined),
+          open
+            ? apiJson<RequirementsJson>(c, `/repos/${key}/pulls/${selected.number}/requirements`)
+            : Promise.resolve(undefined),
+          headSha
+            ? apiJson<{
+                check_runs: Array<{
+                  name: string;
+                  status: string;
+                  conclusion: string | null;
+                  details_url: string | null;
+                }>;
+              }>(c, `/repos/${key}/commits/${headSha}/check-runs`)
+            : Promise.resolve(undefined),
+          headSha
+            ? apiJson<
+                Array<{
+                  context: string;
+                  state: string;
+                  description: string | null;
+                  target_url: string | null;
+                }>
+              >(c, `/repos/${key}/commits/${headSha}/statuses`)
+            : Promise.resolve(undefined),
+          open
+            ? apiJson<Array<{ pull_number: number; state: string; error?: string | null }>>(
+                c,
+                `/repos/${key}/merge-queue`,
+              )
+            : Promise.resolve(undefined),
+          open && login
+            ? apiJson<Array<{ slug: string; name: string }>>(c, `/orgs/${owner}/teams`)
+            : Promise.resolve(undefined),
+          // 0050: the owner is in the branch name; the API lifts it out so this pane does
+          // not have to parse a ref, and the draft state it returns is the one the control
+          // changes.
+          open && selected.head.ref.startsWith("pr/")
+            ? apiJson<ProposalsJson>(c, `/repos/${key}/proposals`)
+            : Promise.resolve(undefined),
+        ]);
+
+      if (status) {
+        mergeable = status.mergeable;
+        mergeMessage = status.message;
+      }
+      // The evaluator's full answer: what the merge box lists, and which capacities this
+      // viewer may choose in the review form (0034). Legacy protection still answers in
+      // the same envelope, so one shape renders both.
+      requirements = (evaluated?.requirements ?? status?.requirements ?? []).map(
+        (requirement) => ({
+          key: String(requirement.key ?? requirement.label),
+          kind: requirement.kind === "floor" || requirement.kind === "count" ? "floor" : "rule",
+          ...(requirement.mode ? { mode: requirement.mode } : {}),
+          label: requirement.label,
+          ...(requirement.path ? { path: requirement.path } : {}),
+          need: requirement.need,
+          have: requirement.have,
+          optional: requirement.optional === true,
+          ...(requirement.blocking !== undefined ? { blocking: requirement.blocking } : {}),
+          satisfied: requirement.satisfied,
+          approvers: requirement.approvers ?? [],
+          satisfiedBy: requirement.satisfiedBy ?? [],
+          viewerCanApproveAs:
+            requirement.viewer_can_approve_as === true || requirement.viewerEligible === true,
+        }),
+      );
+      // A review names the requirement it answers (0030). The floor is not a choice: a
+      // review that satisfies a rule counts toward it too (0036).
+      capacities = requirements
+        .filter((requirement) => requirement.kind !== "floor" && requirement.viewerCanApproveAs)
+        .map((requirement) => {
+          const repeated =
+            requirements.filter(
+              (other) =>
+                other.kind !== "floor" &&
+                other.viewerCanApproveAs &&
+                other.label === requirement.label,
+            ).length > 1;
+          return {
+            key: requirement.key,
+            label:
+              repeated && requirement.path
+                ? `${requirement.label} (${requirement.path})`
+                : requirement.label,
+          };
+        });
+
+      teams = (reviewTeams ?? []).map((team) => ({ id: `${owner}/${team.slug}`, name: team.name }));
+
+      const proposalRecord = (proposals?.proposals ?? []).find(
+        (candidate) => candidate.number === selected.number,
+      );
+      const proposalOwner = proposalRecord?.owner ?? selected.head.ref.split("/")[1];
+      proposal =
+        selected.head.ref.startsWith("pr/") && proposalOwner
+          ? {
+              owner: proposalOwner,
+              draft: proposalRecord?.draft ?? selected.draft === true,
+              canManage: login !== null && (login === selected.user?.login || canWrite),
+            }
+          : null;
+
+      checks = [
+        ...(checkRuns?.check_runs ?? []).map((check): CheckRow => ({
+          name: check.name,
+          state:
+            check.status !== "completed"
+              ? "pending"
+              : check.conclusion === "success" || check.conclusion === "skipped"
+                ? "success"
+                : check.conclusion === "neutral"
+                  ? "neutral"
+                  : "failure",
+          detail: check.conclusion ?? check.status.replace("_", " "),
+          href: check.details_url,
+        })),
+        ...(statuses ?? []).map((entry): CheckRow => ({
+          name: entry.context,
+          state:
+            entry.state === "success"
+              ? "success"
+              : entry.state === "pending"
+                ? "pending"
+                : "failure",
+          detail: entry.description ?? entry.state,
+          href: entry.target_url,
+        })),
+      ];
+
+      const entry = (queueEntries ?? []).find((item) => item.pull_number === selected.number);
+      queue = entry ? { state: entry.state, ...(entry.error ? { error: entry.error } : {}) } : undefined;
+    }
+
     const limit = listLimit(c, pulls.length);
 
     return c.render(
@@ -5064,7 +5209,7 @@ export function createWeb(deps: WebDeps): Hono {
         counts={counts}
         limit={limit}
         moreHref={loadMoreHref(c, limit, pulls.length)}
-        canWrite={repo.permissions?.push === true}
+        canWrite={canWrite}
         viewer={login}
         thread={thread}
         threadFailure={threadFailure}
@@ -5072,6 +5217,14 @@ export function createWeb(deps: WebDeps): Hono {
         recordsFailure={recordsFailure}
         recordFailure={recordFailure}
         filesFailure={filesFailure}
+        mergeable={mergeable}
+        mergeMessage={mergeMessage}
+        requirements={requirements}
+        proposal={proposal}
+        teams={teams}
+        checks={checks}
+        queue={queue}
+        capacities={capacities}
       />,
       { title: "Pull requests", viewer: login ? { login } : null, console: true },
     );
@@ -5116,171 +5269,12 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/${key}/pull/${pull.number}`, 303);
   });
 
-  web.get("/:owner/:repo/pull/:number", async (c) => {
-    const login = await viewer(c);
+  // One rendering per record: a pull is read and answered in the console's own pane, so
+  // this route is a bookmark, a `gh`-printed URL and an old link all landing in one place.
+  web.get("/:owner/:repo/pull/:number", (c) => {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
-    const number = Number(c.req.param("number"));
-    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
-    const pull = await apiJson<{
-      number: number;
-      title: string;
-      body: string;
-      state: string;
-      draft: boolean;
-      user?: { login: string } | null;
-      head: { ref: string; sha: string };
-      base: { ref: string; sha: string };
-      created_at: string;
-      updated_at: string;
-      merge_commit_sha?: string | null;
-      merged_by?: { login: string } | null;
-      requested_reviewers?: Array<{ login: string }>;
-      requested_teams?: Array<{ name: string; html_url: string }>;
-    }>(c, `/repos/${key}/pulls/${number}`);
-
-    if (!repo || !pull) {
-      return fail(c, 404, "Pull request not found.", {
-        title: "Not found",
-        viewer: login ? { login } : null,
-      });
-    }
-
-    const owner = c.req.param("owner") ?? "";
-    const reviewTeams =
-      (await apiJson<Array<{ slug: string; name: string }>>(c, `/orgs/${owner}/teams`)) ?? [];
-
-    const files =
-      (await apiJson<
-        Array<{ filename: string; status: string; additions: number; deletions: number }>
-      >(c, `/repos/${key}/pulls/${number}/files`)) ?? [];
-    const reviews =
-      (await apiJson<
-        Array<{
-          id: number;
-          body: string;
-          state: string;
-          submitted_at: string;
-          user?: { login: string } | null;
-        }>
-      >(c, `/repos/${key}/pulls/${number}/reviews`)) ?? [];
-    const comments =
-      (await apiJson<
-        Array<{
-          id: number;
-          body: string;
-          path: string;
-          line?: number;
-          created_at: string;
-          user?: { login: string } | null;
-        }>
-      >(c, `/repos/${key}/pulls/${number}/comments`)) ?? [];
-    const status = (await apiJson<{
-      mergeable: boolean;
-      mergeable_state: string;
-      message: string;
-      requirements?: RequirementJson[];
-    }>(c, `/repos/${key}/pulls/${number}/merge`)) ?? {
-      mergeable: false,
-      mergeable_state: "unknown",
-      message: "Unknown",
-    };
-    // The evaluator's full answer: what the merge box lists, and which capacities this
-    // viewer may choose in the review form (0034). Legacy protection still answers in the
-    // same envelope, so one shape renders both.
-    const evaluated = await apiJson<RequirementsJson>(
-      c,
-      `/repos/${key}/pulls/${number}/requirements`,
-    );
-    const requirements: RequirementRow[] = (
-      evaluated?.requirements ??
-      status.requirements ??
-      []
-    ).map((requirement) => ({
-      key: String(requirement.key ?? requirement.label),
-      kind: requirement.kind === "floor" || requirement.kind === "count" ? "floor" : "rule",
-      ...(requirement.mode ? { mode: requirement.mode } : {}),
-      label: requirement.label,
-      ...(requirement.path ? { path: requirement.path } : {}),
-      need: requirement.need,
-      have: requirement.have,
-      optional: requirement.optional === true,
-      ...(requirement.blocking !== undefined ? { blocking: requirement.blocking } : {}),
-      satisfied: requirement.satisfied,
-      approvers: requirement.approvers ?? [],
-      satisfiedBy: requirement.satisfiedBy ?? [],
-      viewerCanApproveAs:
-        requirement.viewer_can_approve_as === true || requirement.viewerEligible === true,
-    }));
-
-    // 0050: the owner is in the branch name; the API lifts it out so this page does not
-    // have to parse a ref, and the draft state it returns is the one the control changes.
-    const proposalBranches = pull.head.ref.startsWith("pr/")
-      ? ((await apiJson<ProposalsJson>(c, `/repos/${key}/proposals`))?.proposals ?? [])
-      : [];
-    const proposalRecord = proposalBranches.find((candidate) => candidate.number === number);
-    const proposalOwner = proposalRecord?.owner ?? pull.head.ref.split("/")[1];
-    const proposal =
-      pull.head.ref.startsWith("pr/") && proposalOwner
-        ? {
-            owner: proposalOwner,
-            draft: proposalRecord?.draft ?? pull.draft,
-            canManage:
-              login !== null && (login === pull.user?.login || repo.permissions?.push === true),
-          }
-        : null;
-    const checks =
-      (
-        await apiJson<{
-          total_count: number;
-          check_runs: Array<{
-            name: string;
-            status: string;
-            conclusion: string | null;
-            details_url: string | null;
-          }>;
-        }>(c, `/repos/${key}/commits/${pull.head.sha}/check-runs`)
-      )?.check_runs ?? [];
-    const statuses =
-      (await apiJson<
-        Array<{
-          context: string;
-          state: string;
-          description: string | null;
-          target_url: string | null;
-        }>
-      >(c, `/repos/${key}/commits/${pull.head.sha}/statuses`)) ?? [];
-    const queueEntry = (
-      (await apiJson<Array<{ pull_number: number; state: string; error?: string | null }>>(
-        c,
-        `/repos/${key}/merge-queue`,
-      )) ?? []
-    ).find((entry) => entry.pull_number === number);
-    const diffResponse = await apiCall(c, `/repos/${key}/pulls/${number}.diff`);
-    const diff = diffResponse.ok ? await diffResponse.text() : "";
-
-    return c.render(
-      <PullPage
-        repo={repo}
-        pull={pull}
-        files={files}
-        reviews={reviews}
-        comments={comments}
-        viewer={login}
-        reviewers={pull.requested_reviewers}
-        reviewerTeams={pull.requested_teams}
-        teams={reviewTeams.map((team) => ({ id: `${owner}/${team.slug}`, name: team.name }))}
-        mergeable={status.mergeable}
-        mergeMessage={status.message}
-        requirements={requirements}
-        requirementsConfigured={evaluated?.configured === true}
-        proposal={proposal}
-        checks={checks}
-        statuses={statuses}
-        diff={diff}
-        queue={queueEntry ? { state: queueEntry.state, error: queueEntry.error } : undefined}
-      />,
-      { title: `#${number} ${pull.title}`, viewer: login ? { login } : null },
-    );
+    const number = c.req.param("number");
+    return c.redirect(`/${key}/pulls?selected=${encodeURIComponent(number)}`, 303);
   });
 
   /**

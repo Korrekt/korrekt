@@ -349,7 +349,8 @@
       '<span class="brand__mark">K</span>' +
       '<span class="brand__word">Korrekt</span>' +
       "</a>" +
-      '<a class="context" href="#">' +
+      '<details class="menu scope">' +
+      '<summary class="menu__trigger context">' +
       icon(ctx.glyph, 17) +
       '<span class="context__name">' +
       ctx.name +
@@ -357,7 +358,31 @@
       (ctx.slash ? '<span class="context__sep">' + ctx.slash + "</span>" : "") +
       (ctx.leaf ? '<span class="context__leaf">' + ctx.leaf + "</span>" : "") +
       icon("chev", 16) +
+      "</summary>" +
+      '<div class="menu__panel scope__panel">' +
+      '<p class="menu__label">Scope</p>' +
+      '<div class="menu__group">' +
+      '<a class="menu__item" href="repo.html">' +
+      icon("globe", 16) +
+      "<span>All repositories</span>" +
       "</a>" +
+      '<a class="menu__item" href="#" aria-current="page">' +
+      icon("repo", 16) +
+      "<span>octocat/enroute-041</span>" +
+      '<span class="scope__check" aria-label="Current scope">' +
+      icon("check", 16) +
+      "</span>" +
+      "</a>" +
+      '<a class="menu__item" href="#">' +
+      icon("repo", 16) +
+      "<span>octocat/korrekt</span>" +
+      '<span class="scope__lock" aria-label="Private repository">' +
+      icon("lock", 14) +
+      "</span>" +
+      "</a>" +
+      "</div>" +
+      "</div>" +
+      "</details>" +
       '<label class="search">' +
       '<span class="search__icon">' +
       icon("search", 18) +

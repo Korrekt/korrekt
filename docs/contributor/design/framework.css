@@ -325,6 +325,49 @@ svg {
   flex: none;
 }
 
+/* ---------- scope picker: which place the header is describing ---------- */
+
+/* The pill beside the logo is the scope, and the chevron opens the list of them. It used
+   to be a link that drew a chevron — a control promising a menu it did not have. */
+.scope {
+  flex: none;
+}
+.scope > .context {
+  cursor: pointer;
+}
+/* The panel belongs to the left edge of the header, not the right like the account menu,
+   so it opens away from the window edge it sits on. */
+.header .scope > .menu__panel {
+  left: 0;
+  right: auto;
+  min-width: 16rem;
+}
+.scope__panel .menu__item {
+  gap: var(--s2);
+}
+/* A private repository is named as private: the lock is the only thing in the panel that
+   explains why a repository somebody else can see is missing. */
+.scope__lock {
+  margin-left: auto;
+  display: inline-flex;
+  color: var(--faint);
+}
+/* The rule at the row's left edge says "you are here" at a glance down the list; the check
+   says it in a way that survives a narrow panel and a colour-blind reader. */
+.scope__check {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--ink);
+}
+.scope__lock + .scope__check {
+  margin-left: var(--s2);
+}
+.scope__panel .menu__item span:not(.scope__lock) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .search {
   flex: 1 1 auto;
   max-width: 480px;

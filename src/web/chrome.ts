@@ -1,4 +1,5 @@
 import type { IconName } from "./icons";
+import { canRead, type Access } from "../policy/access";
 
 /**
  * Where the shell is, and what belongs to it (0065).
@@ -18,6 +19,68 @@ export interface ShellContext {
   /** The leaf inside the owner, e.g. the repository name. */
   leaf?: string;
   href: string;
+}
+
+/**
+ * One place the scope picker can switch to.
+ *
+ * The picker is the pill beside the logo: it names the place the header is describing, and
+ * the chevron that used to promise a menu now opens the list of places. A scope is a
+ * repository, and "all repositories" is the scope of the pages that are about none in
+ * particular — so a reader always has one pill that says where they are and can go
+ * elsewhere without going home first.
+ */
+export interface ScopeChoice {
+  href: string;
+  /** What the row says, e.g. `octocat/enroute-041`. */
+  label: string;
+  icon: IconName;
+  /** True for the place being rendered, which the panel marks and the pill names. */
+  current?: boolean;
+  /** Private repositories are named as such: the lock is the reason to look twice. */
+  locked?: boolean;
+}
+
+/** The most a header menu should list before it becomes a page of its own. */
+const SCOPE_LIMIT = 8;
+
+/**
+ * The scopes for one request: every repository the caller may read, newest first, and
+ * "all repositories" above them.
+ *
+ * It reads the projection, never the API: the shell is drawn on every page, and a header
+ * that costs a request per page is a header that shows up in the latency of everything.
+ */
+export function scopeChoices(
+  repositories: Array<{ key: string; private: boolean; updatedAt: number }>,
+  access: Access,
+  currentKey?: string,
+): ScopeChoice[] {
+  const readable = repositories
+    .filter((meta) => canRead(access, meta.key, meta))
+    .sort((left, right) => right.updatedAt - left.updatedAt);
+
+  // The current repository is always listed, even when newer ones push it past the cap:
+  // the panel is a map, and the place you are is the one mark you must not lose.
+  const shown = readable.slice(0, SCOPE_LIMIT);
+  const current = currentKey ? readable.find((meta) => meta.key === currentKey) : undefined;
+  const listed = current && !shown.includes(current) ? [...shown, current] : shown;
+
+  return [
+    {
+      href: "/",
+      label: "All repositories",
+      icon: "globe",
+      ...(currentKey ? {} : { current: true }),
+    },
+    ...listed.map((meta) => ({
+      href: `/${meta.key}`,
+      label: meta.key,
+      icon: "repo" as IconName,
+      ...(meta.key === currentKey ? { current: true } : {}),
+      ...(meta.private ? { locked: true } : {}),
+    })),
+  ];
 }
 
 export interface ShellTab {

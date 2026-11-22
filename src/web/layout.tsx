@@ -1,6 +1,6 @@
 import type { Child } from "hono/jsx";
 
-import type { ShellContext, ShellTab } from "./chrome";
+import type { ScopeChoice, ShellContext, ShellTab } from "./chrome";
 import { LIVE_RELOAD_SCRIPT } from "./reload";
 import { type Density, otherDensity } from "./density";
 import { Icon, type IconName } from "./icons";
@@ -408,6 +408,8 @@ export function Layout(props: {
   contactUrl?: string;
   /** What the place is, named beside the logo (`octocat / widgets`). */
   context?: ShellContext;
+  /** The places the scope picker can switch to, computed by the renderer. */
+  scopes?: ScopeChoice[];
   /** What that place owns, drawn as the second row instead of the section menu. */
   tabs?: ShellTab[];
   children?: Child;
@@ -465,20 +467,54 @@ export function Layout(props: {
                   <span class="brand__word">Korrekt</span>
                 </a>
 
-                {/* The segment you are in, next to the logo: inside a repository the
-                    header says which one, and the row below is that repository's. */}
-                {props.context ? (
-                  <a class="context" href={props.context.href}>
-                    <Icon name={props.context.icon} size={17} />
-                    <span class="context__name">{props.context.owner}</span>
-                    {props.context.leaf ? (
-                      <>
-                        <span class="context__sep">/</span>
-                        <span class="context__leaf">{props.context.leaf}</span>
-                      </>
-                    ) : null}
-                    <Icon name="chevron-down" size={16} class="context__chev" />
-                  </a>
+                {/* The scope you are in, next to the logo, and the way out of it. The pill
+                    used to be a link with a chevron, which promised a menu that did not
+                    exist; it is a menu, and the panel is the list of scopes. */}
+                {props.scopes && props.scopes.length > 0 ? (
+                  <details class="menu scope">
+                    <summary class="menu__trigger context">
+                      <Icon name={props.context?.icon ?? "globe"} size={17} />
+                      {props.context ? (
+                        <>
+                          <span class="context__name">{props.context.owner}</span>
+                          {props.context.leaf ? (
+                            <>
+                              <span class="context__sep">/</span>
+                              <span class="context__leaf">{props.context.leaf}</span>
+                            </>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span class="context__leaf">All repositories</span>
+                      )}
+                      <Icon name="chevron-down" size={16} class="context__chev" />
+                    </summary>
+                    <div class="menu__panel scope__panel">
+                      <p class="menu__label">Scope</p>
+                      <div class="menu__group">
+                        {props.scopes.map((scope) => (
+                          <a
+                            class="menu__item"
+                            href={scope.href}
+                            aria-current={scope.current ? "page" : undefined}
+                          >
+                            <Icon name={scope.icon} size={16} />
+                            <span>{scope.label}</span>
+                            {scope.locked ? (
+                              <span class="scope__lock" aria-label="Private repository">
+                                <Icon name="lock" size={14} />
+                              </span>
+                            ) : null}
+                            {scope.current ? (
+                              <span class="scope__check" aria-label="Current scope">
+                                <Icon name="check" size={16} />
+                              </span>
+                            ) : null}
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  </details>
                 ) : null}
 
                 <form class="search" method="get" action="/search" role="search">

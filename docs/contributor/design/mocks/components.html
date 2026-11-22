@@ -700,6 +700,48 @@
           </p>
         </div>
 
+        <div class="spec-box menu-stage menu-stage--header">
+          <span class="spec-label">Scope — .menu.scope / .scope__panel</span>
+          <details class="menu scope" open>
+            <summary class="menu__trigger context">
+              <span data-icon="repo" data-icon-size="17"></span>
+              <span class="context__name">octocat</span>
+              <span class="context__sep">/</span>
+              <span class="context__leaf">enroute-041</span>
+              <span class="context__chev" data-icon="chev" data-icon-size="16"></span>
+            </summary>
+            <div class="menu__panel scope__panel">
+              <p class="menu__label">Scope</p>
+              <div class="menu__group">
+                <a class="menu__item" href="#">
+                  <span data-icon="globe" data-icon-size="16"></span>
+                  <span>All repositories</span>
+                </a>
+                <a class="menu__item" href="#" aria-current="page">
+                  <span data-icon="repo" data-icon-size="16"></span>
+                  <span>octocat/enroute-041</span>
+                  <span class="scope__check" aria-label="Current scope"
+                    ><span data-icon="check" data-icon-size="16"></span
+                  ></span>
+                </a>
+                <a class="menu__item" href="#">
+                  <span data-icon="repo" data-icon-size="16"></span>
+                  <span>octocat/korrekt</span>
+                  <span class="scope__lock" aria-label="Private repository"
+                    ><span data-icon="lock" data-icon-size="14"></span
+                  ></span>
+                </a>
+              </div>
+            </div>
+          </details>
+          <p>
+            The pill beside the logo is the scope, and it opens the list of them — it used to be a
+            link that drew a chevron and had no menu. The current scope carries the ink rule and a
+            check; a private repository carries the lock. The panel opens to the right, because the
+            pill sits on the window's left edge.
+          </p>
+        </div>
+
         <div class="spec-box menu-stage">
           <span class="spec-label">.menu__group / .menu__label</span>
           <details class="menu" open>
