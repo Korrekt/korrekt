@@ -28,17 +28,20 @@ typography beyond what `components.html` shows — that last one lives in the pr
 
 | Surface                                                        | Framework shape | Where it stands                                                                      |
 | -------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------ |
-| Design tokens, light/dark, squares, black masthead             | Yes             | **Implemented** in `src/web/public/app.css`                                          |
-| Masthead (two rows, context, search, tools, section menu)      | Yes             | **Implemented**, including the yellow current marker                                 |
+| The stylesheet itself                                          | Yes             | **Adopted**: the product serves `framework.css` and loads it first; `app.css` carries only what the product adds |
+| Design tokens, light/dark, squares, black masthead             | Yes             | **Implemented**: tokens come from the framework, and the theme is its `dusk`         |
+| Masthead (two rows, context, search, tools, section menu)      | Yes             | **Implemented** in the framework's own markup, including the yellow current marker    |
 | Generated avatars                                              | Yes             | **Implemented**; five-family superformula, deterministic, two-colour and bound tests |
 | Command palette                                                | Yes             | **Implemented**; `Ctrl/⌘ K`, `/`, local filter                                       |
 | Issues, console view                                           | Yes             | **Implemented**; `?view=console`, selection in the URL                               |
 | Pull requests, console view                                    | Yes             | **Implemented**                                                                      |
 | File browsing, console view                                    | Yes             | **Implemented**; tree, code, blame                                                   |
 | Issues / pulls, page view                                      | Yes             | **Partially**: shares tokens but keeps the older board table and stacked nav bars    |
-| Repository overview                                            | Yes             | **Not yet**: page layout is the old one                                              |
+| Repository overview                                            | Yes             | **Implemented**: page head, commit card, tree list, README card, facts rail          |
+| Home / repository list                                         | Yes             | **Implemented**: page head, then one card of rows                                     |
+| Issues / pulls, page view                                      | Yes             | **Implemented**: filter desk, segmented state switch, one card of rows               |
 | Profile                                                        | Yes             | **Partially**: two-column structure landed, the rest is old                          |
-| Settings                                                       | Yes             | **Partially**: rail exists, forms are old                                            |
+| Settings                                                       | Yes             | **Partially**: the rail is the framework's; the forms are next                       |
 | Admin console                                                  | Yes             | **Not yet**                                                                          |
 | Issue / pull detail pages                                      | Yes             | **Not yet**                                                                          |
 | Search, notifications, groups, teams, releases, runs, webhooks | Yes             | **Not yet**                                                                          |
@@ -51,14 +54,13 @@ does not yet read as the mock gallery as a whole.
 
 ## Gaps that matter most
 
-1. **Repository overview** — the front door. Needs the framework's page head, tree list and
-   facts rail.
-2. **Issue and pull detail** — the console covers triage; the full record is still old.
-3. **Home / repository list** — first thing anyone sees after sign-in.
-4. **Profile, settings, admin** — mostly structure and spacing; the components already exist.
-5. **Density setting** — the framework specifies dense and comfortable; the app ships dense.
-6. **Resizable rails** — specified, not built. Rails collapse by breakpoint today.
-7. **Per-pane states** — the console has empty states; loading and error are still page-level.
+1. **Issue and pull detail** — the console covers triage; the full record is still old.
+2. **Settings, profile, admin** — structure and spacing; the components already exist, the
+   forms are still the previous generation.
+3. **Search, notifications, groups, teams, releases, runs, webhooks** — page heads and lists.
+4. **Density setting** — the framework specifies dense and comfortable; the app ships dense.
+5. **Resizable rails** — specified, not built. Rails collapse by breakpoint today.
+6. **Per-pane states** — the console has empty states; loading and error are still page-level.
 
 ## Next step
 
