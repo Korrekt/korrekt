@@ -25,10 +25,13 @@ import { ConflictError } from "../../store/jsonl";
 import { createPullRequestTrigger } from "../../ci/trigger";
 import { notify } from "../../policy/notifications";
 import { MergeRefused, squashMerge } from "../../policy/merge";
-import { mergePullRequest, resolvePullHead } from "../v3/pulls";
-import { evaluateApprovals } from "../../policy/approvals";
+import {
+  mergeability,
+  mergePullRequest,
+  resolvePullHead,
+  type MergeabilityStatus,
+} from "../v3/pulls";
 import { deleteProposalBranch, isProposalRef, proposalRef } from "../../policy/proposals";
-import { evaluatePullApprovals } from "../../policy/approval-rules";
 import { listTreeBlobs } from "../../enroute/git/tree";
 import {
   actorFromClaims,
@@ -2002,8 +2005,11 @@ async function pullObject(
     additions: stats?.additions ?? 0,
     deletions: stats?.deletions ?? 0,
     changedFiles: stats?.changedFiles ?? 0,
+    // Per-row defaults only. `mergeable` needs the substrate, and `mergeStateStatus` needs the
+    // gate, so a list row answers the one thing the record knows: a draft is a draft. The
+    // single-pull resolver (`mergeState`) replaces both with the real answer.
     mergeable: "UNKNOWN",
-    mergeStateStatus: pull.state === "open" ? "UNKNOWN" : "UNKNOWN",
+    mergeStateStatus: pull.state === "open" && pull.draft ? "DRAFT" : "UNKNOWN",
     reviewDecision: null,
     authorLogin: pull.author.login,
     baseRefName: pull.baseRef,
@@ -2026,38 +2032,71 @@ async function branchShaFor(
   return refs.find((ref) => ref.name === `refs/heads/${branch}`)?.objectId;
 }
 
-async function protectionRule(repo: RepoStore, refname: string) {
-  return (await repo.protections.list()).find((rule) =>
-    rule.pattern.endsWith("*")
-      ? refname.startsWith(rule.pattern.slice(0, -1))
-      : rule.pattern === refname,
-  );
-}
+const UNKNOWN_MERGE_STATE = { mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" } as const;
 
 /**
- * The one evaluation of review requirements (D33), shared with REST and the merge queue.
- * A flat count would miss team rules, and two implementations would drift.
+ * `mergeable` and `mergeStateStatus` for one pull, in GitHub's vocabulary.
+ *
+ * This belongs to a single-pull read and never to a list row: the answer costs `ListRefs`,
+ * `IsAncestor` and the merge gate's own store reads, while `pullObject` runs once per row of
+ * `pullRequests(first: 50)` and once per search hit. A list says only what the record already
+ * knows (`mergeStateStatus: DRAFT`), and `gh pr view` gets the real answer.
+ *
+ * The gate itself is reused, not re-derived (D41): a second implementation of "may this
+ * merge" is exactly the drift the single-gate decision exists to prevent.
+ *
+ * `CONFLICTING` and `DIRTY` are never answered, and that is deliberate. Enroute exposes a
+ * two-tree diff, which "reports what is between two commits and holds no opinion about how
+ * they are related"; it offers no merge-tree judgement, and D21's merge replays the head's
+ * tree instead of running a three-way merge. Telling a conflicted pull from a clean one would
+ * take object reads and a merge algorithm in Korrekt. A guess dressed as a fact is worse than
+ * `UNKNOWN`, so neither value is produced.
  */
-async function approvalsSatisfied(
+async function mergeState(
   ctx: GraphQLContext,
-  repo: RepoStore,
+  repo: RepoObject,
   pull: PullRecord,
-): Promise<boolean> {
-  // The per-path evaluator (0034) is the model when the deployment has rules; the
-  // branch rule stays as the fallback so an upgrade never widens a merge gate.
-  const configured = await evaluatePullApprovals(ctx.deps, repo.key, pull);
-  if (configured) return configured.satisfied;
+): Promise<{ mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN"; mergeStateStatus: string }> {
+  // A closed or merged pull has no merge state, and says so rather than guessing one.
+  if (pull.state !== "open") return UNKNOWN_MERGE_STATE;
 
-  const rule = await protectionRule(repo, `refs/heads/${pull.baseRef}`);
-  const reviews = await repo.reviews.list();
-  const evaluation = await evaluateApprovals({
-    rule,
-    pull,
-    reviews,
-    // Fail closed on an unknown id: the evaluator blocks a rule it cannot resolve.
-    team: (id: string) => ctx.deps.store.teams.get(id),
-  });
-  return evaluation.satisfied;
+  let status: MergeabilityStatus;
+  try {
+    status = await mergeability(ctx.deps, repo.key, ctx.deps.store.repo(repo.key), pull);
+  } catch {
+    // "I cannot check" is `UNKNOWN`, not a state the read never saw.
+    return UNKNOWN_MERGE_STATE;
+  }
+
+  // The gate answers "behind" before it answers anything about policy, so an up-to-date head
+  // is one of these reasons only. For those the merge is the squash replay of the head's tree
+  // (D21): it cannot conflict, which is what makes `MERGEABLE` a fact here rather than a hope.
+  const upToDate =
+    status.reason === "clean" ||
+    status.reason === "approvals" ||
+    status.reason === "checks-failing" ||
+    status.reason === "checks-pending";
+  const mergeable = upToDate ? ("MERGEABLE" as const) : ("UNKNOWN" as const);
+
+  // A draft cannot be merged at all, so no other state decides it.
+  if (pull.draft) return { mergeable, mergeStateStatus: "DRAFT" };
+
+  // Whether updating a behind branch would conflict is the update's answer, which happens
+  // outside this forge: the state is certain, the eventual mergeability is not.
+  if (status.reason === "behind") return { mergeable: "UNKNOWN", mergeStateStatus: "BEHIND" };
+  // A head in another repository, or a base branch that is gone: the objects a merge needs
+  // are not all here, so neither field has an answer.
+  if (!upToDate) return UNKNOWN_MERGE_STATE;
+
+  return {
+    mergeable,
+    mergeStateStatus:
+      status.reason === "checks-failing"
+        ? "UNSTABLE"
+        : status.reason === "clean"
+          ? "CLEAN"
+          : "BLOCKED",
+  };
 }
 
 async function pullConnection(
@@ -2962,7 +3001,9 @@ export function createGraphQLSchema(): GraphQLSchema {
     if (decoded.kind === "PullRequest") {
       const found = await findPullAsync(ctx, args.id);
       if (!found) return null;
-      return pullObject(ctx, found.repo, found.pull);
+      const object = await pullObject(ctx, found.repo, found.pull);
+      // `node` is a single-pull read like `repository.pullRequest`, so it gets the same answer.
+      return { ...object, ...(await mergeState(ctx, found.repo, found.pull)) };
     }
     if (decoded.kind === "User") return ownerObject(ctx, decoded.rest);
     return null;
@@ -3551,19 +3592,7 @@ export function createGraphQLSchema(): GraphQLSchema {
     const pull = await storeRepo.pulls.get(String(args.number));
     if (!pull) return null;
     const object = await pullObject(ctx, repo, pull);
-    if (pull.state === "open") {
-      const target = await branchShaFor(ctx, repo.key, pull.baseRef);
-      if (target) {
-        const upToDate = await ctx.deps.enroute.isAncestor(repo.key, target, pull.headSha);
-        object.mergeable = upToDate ? "MERGEABLE" : "CONFLICTING";
-        object.mergeStateStatus = upToDate ? "CLEAN" : "BEHIND";
-        if (!(await approvalsSatisfied(ctx, storeRepo, pull))) {
-          object.mergeable = "CONFLICTING";
-          object.mergeStateStatus = "BLOCKED";
-        }
-      }
-    }
-    return object;
+    return { ...object, ...(await mergeState(ctx, repo, pull)) };
   };
 
   field(schema, "Commit", "statusCheckRollup").resolve = (source, _args, context) => {

@@ -22,7 +22,7 @@ import {
 } from "../../policy/approval-rules";
 import type { Access } from "../../policy/access";
 import type { TokenClaims } from "../../enroute/hooks/token";
-import { unsatisfiedChecks } from "../../policy/checks";
+import { contextResults, unsatisfiedChecks } from "../../policy/checks";
 import {
   acceptsContributions,
   deleteProposalBranch,
@@ -644,21 +644,45 @@ function mayOpenProposal(
   return owner !== undefined && owner === login && acceptsContributions(meta);
 }
 
-async function mergeability(
+/**
+ * Why the gate answered what it answered.
+ *
+ * `state` is REST's coarse vocabulary (`clean`, `blocked`, `dirty`, `unknown`); GraphQL needs
+ * GitHub's finer one, and the two fields must not be derived twice. The reason is the same
+ * evaluation, named — it changes no REST response, because every route reads only
+ * `mergeable`, `state`, `message` and `requirements`.
+ */
+export type MergeabilityReason =
+  | "clean"
+  | "merged"
+  | "closed"
+  | "cross-repository"
+  | "base-missing"
+  | "behind"
+  | "approvals"
+  | "checks-failing"
+  | "checks-pending";
+
+export interface MergeabilityStatus {
+  mergeable: boolean;
+  state: string;
+  reason: MergeabilityReason;
+  message: string;
+  requirements: Array<ApprovalRequirement | RequirementState>;
+}
+
+/** The one merge gate (D41): REST, GraphQL and the merge queue all read this answer. */
+export async function mergeability(
   deps: ApiDeps,
   key: string,
   repo: RepoStore,
   pull: PullRecord,
-): Promise<{
-  mergeable: boolean;
-  state: string;
-  message: string;
-  requirements: Array<ApprovalRequirement | RequirementState>;
-}> {
+): Promise<MergeabilityStatus> {
   if (pull.state !== "open") {
     return {
       mergeable: false,
       state: pull.state === "merged" ? "unknown" : "dirty",
+      reason: pull.state === "merged" ? "merged" : "closed",
       message: pull.state === "merged" ? "Already merged" : "Pull request is closed",
       requirements: [],
     };
@@ -671,6 +695,7 @@ async function mergeability(
     return {
       mergeable: false,
       state: "blocked",
+      reason: "cross-repository",
       message: `The head of this pull request is in ${pull.headRepo}; merging across repositories is not supported here. Merge it from a checkout.`,
       requirements: [],
     };
@@ -681,6 +706,7 @@ async function mergeability(
     return {
       mergeable: false,
       state: "dirty",
+      reason: "base-missing",
       message: "The base branch no longer exists",
       requirements: [],
     };
@@ -691,6 +717,7 @@ async function mergeability(
     return {
       mergeable: false,
       state: "blocked",
+      reason: "behind",
       message: "The head branch is behind the base branch; update it and push again",
       requirements: [],
     };
@@ -710,6 +737,7 @@ async function mergeability(
       return {
         mergeable: false,
         state: "blocked",
+        reason: "approvals",
         message: refusal.message,
         requirements,
       };
@@ -726,6 +754,7 @@ async function mergeability(
       return {
         mergeable: false,
         state: "blocked",
+        reason: "approvals",
         message: evaluation.message,
         requirements,
       };
@@ -741,9 +770,15 @@ async function mergeability(
   const actualHead = (await branchSha(deps, key, pull.headRef)) ?? pull.headSha;
   const unsatisfied = await unsatisfiedChecks(repo, actualHead, rule?.requiredStatusChecks);
   if (unsatisfied.length > 0) {
+    // GitHub separates a check that failed from one that has not answered: `UNSTABLE` versus
+    // `BLOCKED`. The gate refuses both, so the distinction is read here once rather than
+    // recomputed by whoever asks in GitHub's vocabulary.
+    const results = await contextResults(repo, actualHead);
+    const failing = unsatisfied.some((name) => results.get(name)?.state === "failure");
     return {
       mergeable: false,
       state: "blocked",
+      reason: failing ? "checks-failing" : "checks-pending",
       message:
         unsatisfied.length === 1
           ? `Required check “${unsatisfied[0]}” has not passed on ${actualHead.slice(0, 7)}`
@@ -755,6 +790,7 @@ async function mergeability(
   return {
     mergeable: true,
     state: "clean",
+    reason: "clean",
     message: "Ready to merge",
     requirements,
   };
