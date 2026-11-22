@@ -6404,6 +6404,10 @@ export function createWeb(deps: WebDeps): Hono {
     // One walk answers both questions the page has: what the rail draws, and whether the
     // address names a directory or a file. Nothing here has to guess from an array shape.
     const { levels, target, treeFailure, partialTree } = await readTreePath(c, key, ref, path);
+    // The rail's branch list is navigation, not the page's subject: a failed read drops the
+    // group instead of the page, and the tree pane already names a read it could not make.
+    const branchRead = await apiJson<RefJson[]>(c, `/repos/${key}/branches?per_page=100`);
+    const branches = (branchRead ?? []).map((branch) => branch.name);
 
     if (path !== "" && target?.path !== path) {
       // The tree answered without the path in it. A failure further up is not a 404: it is
@@ -6440,6 +6444,7 @@ export function createWeb(deps: WebDeps): Hono {
           href={selfUrl(c)}
           treeFailure={treeFailure}
           partialTree={partialTree}
+          branches={branches}
           canWrite={repo.permissions?.push === true}
           truncated={level.truncated === true}
         />,
@@ -6500,6 +6505,7 @@ export function createWeb(deps: WebDeps): Hono {
         href={selfUrl(c)}
         treeFailure={treeFailure}
         partialTree={partialTree}
+        branches={branches}
         blameFailure={blameFailure}
         canWrite={repo.permissions?.push === true}
       />,
@@ -7125,6 +7131,7 @@ export function createWeb(deps: WebDeps): Hono {
     }>(c, `/repos/${key}/blame/${ref}/${path}`);
     if (!repo || !blame) return c.notFound();
     const { levels, treeFailure, partialTree } = await readTreePath(c, key, ref, path);
+    const branchRead = await apiJson<RefJson[]>(c, `/repos/${key}/branches?per_page=100`);
     return c.render(
       <BlameConsolePage
         repo={repo}
@@ -7135,6 +7142,7 @@ export function createWeb(deps: WebDeps): Hono {
         href={selfUrl(c)}
         treeFailure={treeFailure}
         partialTree={partialTree}
+        branches={(branchRead ?? []).map((branch) => branch.name)}
       />,
       { title: `Blame ${path}`, viewer: login ? { login } : null, console: true },
     );

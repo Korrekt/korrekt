@@ -750,6 +750,19 @@ export interface BlameRange {
   };
 }
 
+/** Who blame attributes a range to: the login when it has one, the recorded name otherwise. */
+function blameAuthor(range: BlameRange): string {
+  return (
+    range.commit?.author?.login ??
+    range.commit?.author?.name ??
+    range.commit?.commit?.author?.name ??
+    "unknown"
+  );
+}
+
+/** Ranges the record pane names before it hands the reader to the full blame page. */
+const BLAME_RANGES_SHOWN = 6;
+
 export interface TreeEntry {
   name: string;
   path: string;
@@ -786,6 +799,59 @@ function entryHref(base: string, ref: string, entry: TreeEntry): string {
   return `${base}/${entry.type === "dir" ? "tree" : "blob"}/${ref}/${pathHref(entry.path)}`;
 }
 
+/** How many other branches the rail names before it stops and points at the full list. */
+const BRANCHES_SHOWN = 8;
+
+/**
+ * The ref's other branches, each opening the same path on that branch. Switching branch is
+ * navigation, not state the page is about, so a repository with no other branch draws no
+ * group at all — an empty heading would claim there is somewhere to go when there is not.
+ */
+function BranchRail(props: {
+  base: string;
+  ref: string;
+  path: string;
+  /** What the same path is on another branch: a directory, or a file. */
+  kind: "tree" | "blob";
+  branches: string[];
+}) {
+  const names = [...props.branches].sort((a, b) => a.localeCompare(b));
+  const others = names.filter((name) => name !== props.ref);
+  if (others.length === 0) return null;
+  const href = (branch: string) =>
+    `${props.base}/${props.kind}/${branch}${props.path ? `/${pathHref(props.path)}` : ""}`;
+  return (
+    <div class="rail-section">
+      <p class="rail-title">
+        Branches
+        <span class="cluster">
+          <span class="pill pill--plain">{names.length}</span>
+        </span>
+      </p>
+      {/* The current branch is only in this list when the ref is a branch; a blob opened
+          by tag or sha has no row of its own to mark. */}
+      {names.includes(props.ref) ? (
+        <a class="rail-link" href={href(props.ref)} aria-current="page">
+          <Icon name="branch" size={15} />
+          {props.ref}
+        </a>
+      ) : null}
+      {others.slice(0, BRANCHES_SHOWN).map((branch) => (
+        <a class="rail-link" href={href(branch)}>
+          <Icon name="branch" size={15} />
+          {branch}
+        </a>
+      ))}
+      {others.length > BRANCHES_SHOWN ? (
+        <a class="rail-link" href={`${props.base}/branches`}>
+          <Icon name="branch" size={15} />
+          All branches
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * The ref's tree, expanded along the path the reader is looking at: each level lists its
  * siblings, and only the directory that contains the next path segment is descended into.
@@ -800,6 +866,10 @@ function TreeRail(props: {
   failure?: PaneFailure;
   /** A directory between the root and the current path could not be read. */
   partial?: string;
+  /** The repository's branch names; absent when the read failed or was not made. */
+  branches?: string[];
+  /** What a branch switch opens: the file's or the directory's same path. */
+  branchKind?: "tree" | "blob";
 }) {
   const rows: Child[] = [];
   const walk = (depth: number) => {
@@ -829,29 +899,44 @@ function TreeRail(props: {
   walk(0);
 
   return (
-    <div class="rail-section">
-      <p class="rail-title">
-        Tree
-        <span class="cluster">
-          <span class="mono">{props.ref}</span>
-        </span>
-      </p>
-      {props.failure ? (
-        <PaneState what="The tree could not be read." failure={props.failure} retry={props.href} />
-      ) : (
-        rows
-      )}
-      {props.partial ? (
-        <p class="muted small" style="padding: 6px var(--s3); margin: 0">
-          {props.partial}
+    <>
+      <div class="rail-section">
+        <p class="rail-title">
+          Tree
+          <span class="cluster">
+            <span class="mono">{props.ref}</span>
+          </span>
         </p>
+        {props.failure ? (
+          <PaneState
+            what="The tree could not be read."
+            failure={props.failure}
+            retry={props.href}
+          />
+        ) : (
+          rows
+        )}
+        {props.partial ? (
+          <p class="muted small" style="padding: 6px var(--s3); margin: 0">
+            {props.partial}
+          </p>
+        ) : null}
+        {props.levels.some((level) => level.truncated) ? (
+          <p class="muted small rail__truncated" style="padding: 6px var(--s3); margin: 0">
+            This tree is too large to list in full; the rows stop before its end.
+          </p>
+        ) : null}
+      </div>
+      {props.branches && props.branchKind ? (
+        <BranchRail
+          base={props.base}
+          ref={props.ref}
+          path={props.current}
+          kind={props.branchKind}
+          branches={props.branches}
+        />
       ) : null}
-      {props.levels.some((level) => level.truncated) ? (
-        <p class="muted small rail__truncated" style="padding: 6px var(--s3); margin: 0">
-          This tree is too large to list in full; the rows stop before its end.
-        </p>
-      ) : null}
-    </div>
+    </>
   );
 }
 
@@ -864,8 +949,8 @@ function TreeRail(props: {
  * A blob that is not text keeps the frame, the tabs and the facts, but not the code
  * gutter: there are no lines to number, and no blame worth offering — blame is the last
  * commit for each *visible line*, and every "line" of a PNG decodes to the same run of
- * U+FFFD. So the blame read, the Blame tab and the "Last touched" section exist only for
- * text, while History stays: it is the ref's history and has nothing to say about the
+ * U+FFFD. So the blame read, the Blame tab and the blame sections exist only for text,
+ * while History stays: it is the ref's history and has nothing to say about the
  * bytes. An image is previewed from the same raw URL the Download points at; anything
  * else is named as binary and offered as a download, never decoded into a fake pane.
  */
@@ -887,6 +972,8 @@ export function BlobConsolePage(props: {
   treeFailure?: PaneFailure;
   /** A directory between the root and this file could not be read. */
   partialTree?: string;
+  /** The repository's branch names, for the rail's switch list; absent when unread. */
+  branches?: string[];
   /** The blame read answered 5xx; the record pane says so instead of "no blame". */
   blameFailure?: PaneFailure;
   /** Write access to the repository; the bar offers Edit only when the commit can land. */
@@ -909,11 +996,7 @@ export function BlobConsolePage(props: {
       sha,
       message:
         (range.commit?.message ?? range.commit?.commit?.message ?? "—").split("\n")[0] ?? "—",
-      who:
-        range.commit?.author?.login ??
-        range.commit?.author?.name ??
-        range.commit?.commit?.author?.name ??
-        "unknown",
+      who: blameAuthor(range),
       date: range.commit?.author?.date ?? range.commit?.commit?.author?.date,
     });
     if (commits.length === 6) break;
@@ -937,6 +1020,8 @@ export function BlobConsolePage(props: {
             href={props.href}
             failure={props.treeFailure}
             partial={props.partialTree}
+            branches={props.branches}
+            branchKind="blob"
           />
         </>
       }
@@ -1072,34 +1157,72 @@ export function BlobConsolePage(props: {
           {/* Blame is per line, so a binary blob has neither the section nor a read that
               could fill it. The file's own facts above are what the pane knows. */}
           {binary ? null : (
-            <section class="con__sect">
-              <h2 class="con__sect-head">
-                Last touched
-                <span class="cluster">
-                  <span class="pill pill--plain">{commits.length}</span>
-                </span>
-              </h2>
-              <div class="con__sect-body">
-                {props.blameFailure ? (
-                  // "No blame available" and "the blame could not be read" are different
-                  // sentences, and only one of them is true here.
-                  <PaneState
-                    what="The blame could not be read."
-                    failure={props.blameFailure}
-                    retry={props.href}
-                  />
-                ) : commits.length === 0 ? (
-                  <p class="muted small">No blame available for this path.</p>
-                ) : (
-                  commits.map((commit) => (
-                    <p class="side-meta">
-                      <code>{commit.sha.slice(0, 7)}</code>
-                      <span>{commit.message}</span>
-                    </p>
-                  ))
-                )}
-              </div>
-            </section>
+            <>
+              {/* A failed read is already named in "Last touched", and blame is bounded by
+                  its own walk: the pane shows the ranges it was given and says nothing
+                  about line ranges it never saw. */}
+              {props.blameFailure || props.blame.length === 0 ? null : (
+                <section class="con__sect">
+                  <h2 class="con__sect-head">
+                    Blame
+                    <span class="cluster">
+                      <a class="small" href={`${base}/blame/${props.ref}/${pathHref(props.path)}`}>
+                        Full blame
+                      </a>
+                    </span>
+                  </h2>
+                  <div class="con__sect-body">
+                    {props.blame.slice(0, BLAME_RANGES_SHOWN).map((range) => (
+                      <p class="side-meta">
+                        <span>
+                          {range.start_line === range.end_line
+                            ? `line ${range.start_line}`
+                            : `lines ${range.start_line}–${range.end_line}`}
+                        </span>
+                        <span>·</span>
+                        {range.commit?.sha ? (
+                          <a class="mono" href={`${base}/commit/${range.commit.sha}`}>
+                            {range.commit.sha.slice(0, 7)}
+                          </a>
+                        ) : (
+                          <span class="mono">—</span>
+                        )}
+                        <span>·</span>
+                        <span>{blameAuthor(range)}</span>
+                      </p>
+                    ))}
+                  </div>
+                </section>
+              )}
+              <section class="con__sect">
+                <h2 class="con__sect-head">
+                  Last touched
+                  <span class="cluster">
+                    <span class="pill pill--plain">{commits.length}</span>
+                  </span>
+                </h2>
+                <div class="con__sect-body">
+                  {props.blameFailure ? (
+                    // "No blame available" and "the blame could not be read" are different
+                    // sentences, and only one of them is true here.
+                    <PaneState
+                      what="The blame could not be read."
+                      failure={props.blameFailure}
+                      retry={props.href}
+                    />
+                  ) : commits.length === 0 ? (
+                    <p class="muted small">No blame available for this path.</p>
+                  ) : (
+                    commits.map((commit) => (
+                      <p class="side-meta">
+                        <code>{commit.sha.slice(0, 7)}</code>
+                        <span>{commit.message}</span>
+                      </p>
+                    ))
+                  )}
+                </div>
+              </section>
+            </>
           )}
           <section class="con__sect">
             <h2 class="con__sect-head">Actions</h2>
@@ -1159,6 +1282,8 @@ export function DirectoryConsolePage(props: {
   treeFailure?: PaneFailure;
   /** A directory between the root and this one could not be read. */
   partialTree?: string;
+  /** The repository's branch names, for the rail's switch list; absent when unread. */
+  branches?: string[];
   /** Write access: the bar offers New file and Upload only when a commit can land. */
   canWrite?: boolean;
   /**
@@ -1186,6 +1311,8 @@ export function DirectoryConsolePage(props: {
             href={props.href}
             failure={props.treeFailure}
             partial={props.partialTree}
+            branches={props.branches}
+            branchKind="tree"
           />
         </>
       }
@@ -1349,6 +1476,8 @@ export function BlameConsolePage(props: {
   href: string;
   treeFailure?: PaneFailure;
   partialTree?: string;
+  /** The repository's branch names, for the rail's switch list; absent when unread. */
+  branches?: string[];
 }) {
   const base = `/${props.repo.full_name}`;
   const highlighted = highlightLines(
@@ -1378,6 +1507,8 @@ export function BlameConsolePage(props: {
             href={props.href}
             failure={props.treeFailure}
             partial={props.partialTree}
+            branches={props.branches}
+            branchKind="blob"
           />
         </>
       }
