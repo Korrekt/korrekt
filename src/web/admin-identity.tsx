@@ -1,4 +1,4 @@
-import { PageHeader } from "./pages";
+import { PageHeader, SettingsCard } from "./pages";
 
 export interface AdminProvider {
   id: string;
@@ -48,8 +48,7 @@ export function AdminIdentityPage(props: {
         </p>
       ) : null}
 
-      <section class="settings-section">
-        <h2>Providers</h2>
+      <SettingsCard title="Providers">
         <p class="muted">
           A disabled provider keeps its configuration and stops offering sign-in. Removing
           one does not unlink the accounts it created: they keep working with an emailed
@@ -138,10 +137,9 @@ export function AdminIdentityPage(props: {
             address.
           </p>
         </form>
-      </section>
+      </SettingsCard>
 
-      <section class="settings-section">
-        <h2>Account recovery</h2>
+      <SettingsCard title="Account recovery">
         <p class="muted">
           When someone has lost their authenticator and their mailbox, mint a one-time code
           and hand it over through a channel you both trust. It is shown once.
@@ -170,7 +168,7 @@ export function AdminIdentityPage(props: {
             Mint a recovery code
           </button>
         </form>
-      </section>
+      </SettingsCard>
     </>
   );
 }

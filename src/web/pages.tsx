@@ -5919,8 +5919,7 @@ export function AdminPage(props: {
         }
       />
 
-      <section class="settings-section">
-        <h2>Overview</h2>
+      <SettingsCard title="Overview">
         <div class="stats">
           <div class="stat"><div class="stat__n">{uptimeLabel(overview.application.uptime_seconds)}</div><div class="stat__k">up · version {overview.version}</div></div>
           <div class="stat"><div class="stat__n">{overview.store.corruption ? "yes" : "none"}</div><div class="stat__k">store corruption</div></div>
@@ -6026,10 +6025,9 @@ export function AdminPage(props: {
           <dt>Revoked tokens</dt>
           <dd>{grouped(counts.revocations)}</dd>
         </dl>
-      </section>
+      </SettingsCard>
 
-      <section class="settings-section">
-        <h2>Storage</h2>
+      <SettingsCard title="Storage">
         <dl class="fact-list">
           <dt>Data directory</dt>
           <dd>
@@ -6086,10 +6084,9 @@ export function AdminPage(props: {
             memory.
           </p>
         ) : null}
-      </section>
+      </SettingsCard>
 
-      <section class="settings-section">
-        <h2>Enroute</h2>
+      <SettingsCard title="Enroute">
         <dl class="fact-list">
           <dt>Endpoint</dt>
           <dd>
@@ -6110,10 +6107,9 @@ export function AdminPage(props: {
           Enroute serves Git and holds the refs; this panel only asks whether it answers,
           because the registry's own cache can be older than that answer.
         </p>
-      </section>
+      </SettingsCard>
 
-      <section class="settings-section">
-        <h2>Queue and runs</h2>
+      <SettingsCard title="Queue and runs">
         <div class="stats">
           <div class="stat"><div class="stat__n">{grouped(queue.queued)}</div><div class="stat__k">jobs queued</div></div>
           <div class="stat"><div class="stat__n">{grouped(queue.running)}</div><div class="stat__k">jobs running</div></div>
@@ -6138,10 +6134,9 @@ export function AdminPage(props: {
             Nothing is stalled: every running job holds a lease a worker is renewing.
           </p>
         )}
-      </section>
+      </SettingsCard>
 
-      <section class="settings-section">
-        <h2>Users</h2>
+      <SettingsCard title="Users">
         {props.users === undefined ? (
           unavailable("the user list")
         ) : props.users.users.length === 0 ? (
@@ -6193,10 +6188,9 @@ export function AdminPage(props: {
           </table>
           </div>
         )}
-      </section>
+      </SettingsCard>
 
-      <section class="settings-section">
-        <h2>Groups</h2>
+      <SettingsCard title="Groups">
         {props.groups === undefined ? (
           unavailable("the group list")
         ) : props.groups.groups.length === 0 ? (
@@ -6238,10 +6232,9 @@ export function AdminPage(props: {
             </table>
           </div>
         )}
-      </section>
+      </SettingsCard>
 
-      <section class="settings-section">
-        <h2>Repositories</h2>
+      <SettingsCard title="Repositories">
         {props.repositories === undefined ? (
           unavailable("the repository list")
         ) : props.repositories.length === 0 ? (
@@ -6302,10 +6295,9 @@ export function AdminPage(props: {
             </table>
           </div>
         )}
-      </section>
+      </SettingsCard>
 
-      <section class="settings-section">
-        <h2>Revoked tokens</h2>
+      <SettingsCard title="Revoked tokens">
         <p class="muted">
           A revoked token is refused even if it has not expired. Un-revoking puts it back in
           use until its own expiry.
@@ -6352,7 +6344,7 @@ export function AdminPage(props: {
           </label>
           <button class="btn btn--primary" type="submit">Revoke</button>
         </form>
-      </section>
+      </SettingsCard>
     </div>
   );
 }
@@ -7526,8 +7518,7 @@ export function ApprovalRulesPage(props: {
         active="approvals"
         items={repoSettingsItems(base)}
       >
-        <section class="settings-section">
-          <h2>Approval rules</h2>
+        <SettingsCard title="Approval rules">
           {props.teams && props.teams.length > 0 ? (
             // One list for every approver field: a team id is `group/slug`, which nobody
             // types correctly from memory.
@@ -7640,7 +7631,7 @@ export function ApprovalRulesPage(props: {
               </button>
             </div>
           </form>
-        </section>
+        </SettingsCard>
       </SettingsLayout>
     </>
   );
@@ -7664,8 +7655,7 @@ export function ProposalSettingsPage(props: {
         active="proposals"
         items={repoSettingsItems(base)}
       >
-        <section class="settings-section">
-          <h2>Outside contributions</h2>
+        <SettingsCard title="Outside contributions">
           {props.saved ? <StatusMessage>Proposal settings saved.</StatusMessage> : null}
           <p class="muted">
             A proposal is a branch under <code>pr/&lt;account&gt;/…</code> belonging to one
@@ -7697,7 +7687,7 @@ export function ProposalSettingsPage(props: {
               </button>
             </div>
           </form>
-        </section>
+        </SettingsCard>
       </SettingsLayout>
     </>
   );

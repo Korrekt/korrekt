@@ -1145,14 +1145,12 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .settings { width: 100%; max-width: 56rem; }
 /* A log or a board is read across; 56rem squeezes the columns that carry the data. */
 .settings.wide { max-width: 100%; }
-.settings-section,
 .release {
   margin: 1.25rem 0;
   padding: 1.25rem;
-  border: 2px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--surface);
 }
-.settings-section h2,
 .release h2 { margin-top: 0; }
 .release header { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 .release h2 { margin: 0; }
@@ -1686,7 +1684,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.danger-zone { border-color: var(--fail); }
 
 /* Reviewers */
 
@@ -1781,7 +1778,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .radio-set:disabled .radio-row { opacity: 0.7; }
 .radio-row code { font-size: var(--fs-body); }
 .inline-form { display: inline-flex; }
-.settings-section h3 { margin: 1.25rem 0 0.5rem; font-size: var(--fs-h3); }
 
 /* Checks on a pull request (D38) */
 
@@ -2267,23 +2263,6 @@ main.page--console {
 /* These map the product's older class names onto the framework's components, so a page
    that has not been rewritten still draws the same box, label rhythm and button as one
    that has. They are not a second design: every value comes from a framework token. */
-
-.settings-section {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  padding: var(--s4);
-  display: grid;
-  gap: var(--s3);
-}
-.settings-section + .settings-section {
-  margin-top: var(--s5);
-}
-.settings-section > h2 {
-  font-size: 16px;
-  font-weight: 680;
-  padding-bottom: var(--s2);
-  border-bottom: 1px solid var(--line);
-}
 
 /* A radio or checkbox group is a fieldset for the sake of its legend, not for the box the
    user agent draws around it; `.field` already supplies the rhythm. */
