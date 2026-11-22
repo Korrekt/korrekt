@@ -180,7 +180,8 @@ describe("the web tier keeps the status the API gave it", () => {
     expect(response.status).toBe(502);
 
     const page = await html(response);
-    expect(page).toContain("<h1>502</h1>");
+    // The status is the page title; the framework's PageHeader owns the markup around it.
+    expect(page).toMatch(/<h1[^>]*>\s*(?:<span>)?502(?:<\/span>)?\s*<\/h1>/);
     expect(page).toContain("could not be reached");
     expect(page).toContain("temporary");
     // The old copy: a reader was told the repository does not exist during an outage.
@@ -205,7 +206,7 @@ describe("the web tier keeps the status the API gave it", () => {
     expect(response.status).toBe(403);
 
     const page = await html(response);
-    expect(page).toContain("<h1>403</h1>");
+    expect(page).toMatch(/<h1[^>]*>\s*(?:<span>)?403(?:<\/span>)?\s*<\/h1>/);
     expect(page).toContain("does not have permission");
     // The API said which permission, and the page repeats it.
     expect(page).toContain("push");

@@ -32,6 +32,7 @@ import { randomUrlSafe } from "../auth/oidc";
 import { createSealedStore } from "../auth/sealed";
 import { mintToken, verifyToken } from "../enroute/hooks/token";
 import { RESERVED_OWNERS, type ChromeRepo, repoContext, repoTabs } from "./chrome";
+import { DENSITY_COOKIE, parseDensity } from "./density";
 import { Layout } from "./layout";
 import { identityFor } from "../identity/registry";
 import { IdentityError } from "../identity/service";
@@ -511,6 +512,7 @@ export function createWeb(deps: WebDeps): Hono {
         // "dark" was this theme's name before the framework gave it one; a saved
         // preference outlives a rename.
         const theme = storedTheme === "dark" ? "dusk" : storedTheme;
+        const density = parseDensity(cookieValue(c.req.header("cookie"), DENSITY_COOKIE));
         const url = new URL(c.req.url);
         // Cached by the middleware, where awaiting is legal: a route with no store behind
         // it must still render a page, so a failed read simply means no avatar.
@@ -520,6 +522,7 @@ export function createWeb(deps: WebDeps): Hono {
           <Layout
             {...props}
             theme={theme === "light" || theme === "dusk" ? theme : undefined}
+            density={density}
             next={`${url.pathname}${url.search}`}
             viewerAvatar={viewerAvatar}
             // Only an instance administrator is offered the section, so nobody is shown a
@@ -1809,8 +1812,13 @@ export function createWeb(deps: WebDeps): Hono {
           ? "dusk"
           : stored
         : "system";
+    const density = parseDensity(cookieValue(c.req.header("cookie"), DENSITY_COOKIE));
     return c.render(
-      <AppearancePage theme={theme} saved={c.req.query("status") === "saved"} />,
+      <AppearancePage
+        theme={theme}
+        density={density}
+        saved={c.req.query("status") === "saved"}
+      />,
       { title: "Appearance", viewer: { login } },
     );
   });
@@ -1849,6 +1857,31 @@ export function createWeb(deps: WebDeps): Hono {
     c.header(
       "set-cookie",
       `${THEME_COOKIE}=${value}; Path=/; SameSite=Lax; Max-Age=${value ? 31_536_000 : 0}`,
+    );
+    return c.redirect(localPath(String(form.next ?? "")), 303);
+  });
+
+  /**
+   * The account menu's density switch. A display preference like the theme, so it is a
+   * plain form post: the cookie is the whole state, and the next render reads it.
+   */
+  web.post("/settings/density", async (c) => {
+    const form = await c.req.parseBody();
+    const requested = String(form.density ?? "");
+    if (requested !== "dense" && requested !== "comfortable") {
+      return fail(c, 400, "Density must be dense or comfortable.", {
+        title: "Appearance",
+      });
+    }
+    c.header(
+      "set-cookie",
+      [
+        `${DENSITY_COOKIE}=${requested}`,
+        "Path=/",
+        "SameSite=Lax",
+        "Max-Age=31536000",
+        ...(secureCookies ? ["Secure"] : []),
+      ].join("; "),
     );
     return c.redirect(localPath(String(form.next ?? "")), 303);
   });

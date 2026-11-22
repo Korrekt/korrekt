@@ -79,188 +79,118 @@
 
 .danger { color: var(--fail); }
 
+/* Density. The framework specifies the setting — dense 36px rows by default, comfortable
+   44px on request (README, "Decisions locked") — and the product implements it here,
+   because only the product knows which of its rows are dense. Heights are the framework's
+   own numbers: no token is redefined, and controls stay at `--control` (40px). */
+[data-density="comfortable"] .crow,
+[data-density="comfortable"] .rail__item {
+  height: 44px;
+}
+[data-density="comfortable"] .list__row,
+[data-density="comfortable"] .check,
+[data-density="comfortable"] .table td {
+  padding-top: var(--s4);
+  padding-bottom: var(--s4);
+}
 /* Chrome */
 
-.site-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  /* Two rows, each with one job: identity and search, then where you can go. One row put
-     the sections between a search field and an avatar, where they read as links. */
-  display: block;
-  /* The chrome shares the content's ruler. `.page` centres an 80rem column behind a 1.5rem
-     gutter; a flat 1.5rem here left the logo at x=24 while the title sat at x=104. */
-  padding: 0.75rem max(1.5rem, (100% - 80rem) / 2 + 1.5rem) 0;
-  background: #000000;
-  border-top: 3px solid var(--brand);
-  border-bottom: 2px solid #262626;
-  color: #ffffff;
-}
-.header-row {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
-}
-/* Create, then theme, then the account on the far edge. Order, not markup, so the theme
-   is rendered for a visitor too and the account is where the eye expects it. */
-.header-nav .create-menu { order: 1; }
-.header-nav .theme-toggle { order: 2; }
-.header-nav .account-menu { order: 3; }
-/* The sections are a tree, not a strip of links: one 44px row, a 2px marker for where you
-   are, and the first item pulled back so its text starts on the logo's edge. */
-.header-sections {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem;
-  margin: 0.5rem 0 0 -0.75rem;
-  font-size: 1rem;
-  font-weight: 600;
-}
-.header-sections a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  padding: 0 0.75rem;
-  color: #a3a3a3;
-  border-bottom: 2px solid transparent;
-}
-.header-sections a:hover { color: #ffffff; background: #1a1a1a; text-decoration: none; }
-.header-sections a[aria-current="page"] { color: #ffffff; border-bottom-color: var(--brand); }
-.logo {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: #ffffff;
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-}
-.logo:hover { text-decoration: none; }
-.logo-mark {
-  display: grid;
-  place-items: center;
-  width: 2.1rem;
-  height: 2.1rem;
-  background: var(--brand);
-  border: 2px solid var(--brand-deep);
-  color: var(--on-brand);
-  font-size: 1.15rem;
-  font-weight: 900;
-}
-.logo-text { white-space: nowrap; }
-.site-header .search input {
-  width: 100%;
-  min-height: 2.5rem;
-  padding: 0.5rem 0.75rem;
-  border: 2px solid var(--chrome-control);
-  background: var(--chrome-surface);
-  color: var(--chrome-text);
-  font: 0.9375rem/1.3 var(--font-sans);
-}
-.site-header .search input::placeholder { color: var(--chrome-faint); }
-.site-header .search input:focus-visible { border-color: var(--brand); outline: 2px solid var(--brand); outline-offset: 1px; }
+/* The shell itself — the two-row black header, the tabs, the search field, the theme
+   switch — is the framework's (`.header`, `.tabs`, `.search`, `.icon-btn`). What the
+   product adds to it is below: the page-title filter and the switch's two icons. */
+
 /* A filter in the page title row, not a masthead field. */
 .dashboard-search { flex: 0 1 22rem; }
-.header-nav {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-left: auto;
-  color: #ffffff;
-  font-size: var(--fs-body);
-  font-weight: 600;
-}
-.header-nav a,
-.header-nav .link-button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  padding: 0.25rem 0.5rem;
-  color: #ffffff;
-  font: 600 1rem/1.2 var(--font-sans);
-}
-.header-nav a:hover,
-.header-nav .link-button:hover {
-  background: #1a1a1a;
-  text-decoration: none;
-}
-.header-nav form { display: inline-flex; margin: 0; }
-.header-nav .icon-link {
-  justify-content: center;
-  min-width: 2.25rem;
-  padding: 0.25rem 0.5rem;
-}
-.header-nav .chevron { margin-left: 0.125rem; color: #a3a3a3; }
+/* The shell's menus. The framework has no menu component, so its `.menu` idea is
+   attached to a <details>: one bordered surface, 44px rows at 15px, hover on
+   `--surface-2`, right-aligned to the summary, and the shadow the framework reserves for
+   overlays. The surface is square and the border is one hairline, like every other card.
+   A menu is read one line at a time and is not scanned across, so its rows keep the
+   comfortable height in both densities. */
 .create-menu,
-.account-menu { position: relative; }
-
-.create-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-height: 2.75rem;
-  padding: 0.25rem 0.5rem;
-  color: #ffffff;
-  cursor: pointer;
-  list-style: none;
+.account-menu,
+.clone-menu {
+  position: relative;
 }
-.create-summary::-webkit-details-marker { display: none; }
-.create-summary:hover { background: #1a1a1a; }
-.create-menu[open] .create-summary { background: #1a1a1a; }
-.create-panel {
+.create-panel,
+.account-panel,
+.clone-panel {
   position: absolute;
   right: 0;
-  top: calc(100% + 0.4rem);
+  top: calc(100% + var(--s2));
   z-index: 60;
   min-width: 15rem;
-  padding: 0.25rem;
-  border: 2px solid var(--border-strong);
+  padding: 0;
+  border: 1px solid var(--line);
   background: var(--surface);
+  box-shadow: var(--shadow);
   display: grid;
-  gap: 0.125rem;
 }
-.create-panel a {
+.account-panel { min-width: 13rem; }
+.create-panel a,
+.account-panel a,
+.account-panel .link-button {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  color: var(--text);
-  font-weight: 600;
+  justify-content: flex-start;
+  gap: var(--s2);
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--s3);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
 }
-.create-panel a:hover { background: var(--surface-2); text-decoration: none; }
+.account-panel form { margin: 0; }
+.create-panel a:hover,
+.account-panel a:hover,
+.account-panel .link-button:hover {
+  background: var(--surface-2);
+  text-decoration: none;
+}
 .create-panel .icon { color: var(--muted); }
-.theme-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  min-height: 2.75rem;
-  padding: 0;
-  border: 2px solid var(--chrome-control);
-  background: transparent;
-  color: #ffffff;
-  font: 1rem/1 var(--font-sans);
+.account-name {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
 }
-.theme-button:hover { background: var(--chrome-hover); border-color: var(--chrome-faint); }
-.theme-button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.theme-icon { display: inline-flex; align-items: center; justify-content: center; }
+.clone-panel { padding: var(--s1); }
+.clone-panel .clone-url {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--s3);
+  font-size: 14px;
+}
+/* A summary in these menus is a button, not a bullet: the browser's marker beside the
+   clone button and the account avatar is an arrow nobody asked for. */
+.create-menu > summary,
+.account-menu > summary,
+.clone-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.create-menu > summary::-webkit-details-marker,
+.account-menu > summary::-webkit-details-marker,
+.clone-menu > summary::-webkit-details-marker {
+  display: none;
+}
 /* The icon names the action, so it follows the theme the page is rendered in. Scoped to
-   `.theme-icon` so the generic `.icon { display }` rule cannot un-hide both. */
-.theme-icon .theme-sun { display: none; }
-.theme-icon .theme-moon { display: inline; }
+   the switch so the generic `.icon { display }` rule cannot un-hide both at once. */
+.theme-switch .theme-sun { display: none; }
+.theme-switch .theme-moon { display: inline; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .theme-sun { display: inline; }
   :root:not([data-theme="light"]) .theme-moon { display: none; }
 }
 :root[data-theme="dusk"] .theme-sun { display: inline; }
 :root[data-theme="dusk"] .theme-moon { display: none; }
-.avatar-link { gap: 0.5rem; padding-right: 0.5rem; }
-/* The header is always black, so the avatar keeps a dark border whatever the theme. */
-.site-header .avatar {
-  background: #141414;
-  border-color: #404040;
-}
 /* Icons are inline SVG on a 16-unit grid; they take the colour of the text they sit in. */
 .icon { display: inline-block; flex: 0 0 auto; vertical-align: -0.15em; }
 
@@ -272,73 +202,9 @@
   padding: 0.25rem 0;
   font: 600 0.875rem/1.2 var(--font-sans);
 }
-.site-header .link-button { color: #ffffff; }
-/* `--focus` is near-black, which is invisible on the black masthead. Every header link, both
-   menus and the bell lost their only focus indicator. */
-.site-header :focus-visible { outline-color: var(--brand); }
-/* Centred and quiet, like GitHub's: a footer that looks like navigation is a footer
-   people click by mistake. */
-.site-footer {
-  width: 100%;
-  max-width: 80rem;
-  /* No top margin: `.page` already ends on a 3rem gutter and the rule is the boundary, so
-     4rem + 3rem + 3rem was leaving 112px of dead space above it on every page. */
-  margin: 0 auto 2rem;
-  padding: 1.25rem 1.5rem 0;
-  position: relative;
-}
-/* The rule sits inside the gutter. On the border box it spanned the full 80rem and was one
-   gutter wider than every content rule above it. */
-.site-footer::before {
-  content: "";
-  position: absolute;
-  inset: 0 1.5rem auto;
-  border-top: 2px solid var(--border);
-}
-.footer-nav ul {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 0.25rem 1.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.footer-nav a {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 1.75rem;
-  color: var(--muted);
-  font-size: var(--fs-small);
-}
-.footer-nav a:hover { color: var(--text); }
-.footer-nav .footer-mark {
-  display: grid;
-  place-items: center;
-  width: 1.4rem;
-  height: 1.4rem;
-  border: 2px solid var(--border-strong);
-  color: var(--text);
-  font: 900 0.75rem/1 var(--font-sans);
-}
-.footer-nav .footer-brand { color: var(--muted); font-weight: 700; }
-.footer-nav .footer-brand:hover { color: var(--text); }
-
-/* The public pages the footer links to. */
+/* The public pages the footer links to. `.foot` and `.foot__inner` are the framework's. */
 .prose-page { max-width: 62ch; padding: 0; }
 .prose-page p { color: var(--text); }
-.status-list { display: grid; gap: 0.5rem; margin: 0 0 1rem; padding: 0; list-style: none; max-width: 40rem; }
-.status-list li {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
-  padding: 0.75rem;
-  border: 2px solid var(--border);
-  background: var(--surface);
-}
 .status-mark { font-size: var(--fs-micro); }
 .status-mark.ok { color: var(--success); }
 .status-mark.down { color: var(--danger); }
@@ -554,13 +420,6 @@ select { cursor: pointer; }
 .issue-list li:hover { background: var(--surface-2); }
 /* Three items spread with `space-between` put the file name in the middle of nowhere.
    Grid keeps the status left, the name left of the gap, and the counts right. */
-.changed-files li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.75rem;
-}
-.changed-files li code { justify-self: start; min-width: 0; overflow-wrap: anywhere; }
 .repo-name { color: var(--ink); font-size: var(--fs-lead); font-weight: 700; margin-right: 0.5rem; }
 .repo-description { margin: 0.25rem 0 0; color: var(--muted); font-size: var(--fs-prose); line-height: 1.5; }
 .repo-meta { color: var(--muted); font-size: 0.875rem; white-space: nowrap; }
@@ -615,8 +474,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   border-color: #404040;
   border-left-color: var(--label, var(--purple));
 }
-
-.state-tabs { display: flex; gap: 0.25rem; border-bottom: 2px solid var(--border); }
 .state-tab {
   min-height: var(--control-h);
   padding: 0.5rem 0.75rem;
@@ -662,23 +519,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .panel > summary { display: inline-flex; list-style: none; cursor: pointer; }
 .panel > summary::-webkit-details-marker { display: none; }
 .panel[open] > summary { margin-bottom: 1rem; }
-
-.label-list {
-  display: grid;
-  list-style: none;
-  border-top: 2px solid var(--ink);
-  border-bottom: 2px solid var(--ink);
-}
-.label-list li {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.75rem 1rem;
-  padding: 0.75rem 0.25rem;
-  border-bottom: 1px solid var(--border);
-}
-.label-list li:last-child { border-bottom: 0; }
 .label-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
 .label-actions { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem; }
 .label-actions details[open] { flex-basis: 100%; }
@@ -687,18 +527,10 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .inline-panel > summary { display: inline-flex; list-style: none; cursor: pointer; }
 .inline-panel > summary::-webkit-details-marker { display: none; }
 .issue-heading-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
-
-.milestone-list { display: grid; gap: 1rem; list-style: none; }
-.milestone-list li {
-  padding: 1rem 1.25rem;
-  border: 2px solid var(--border);
-  background: var(--surface);
-}
 .milestone-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
 .milestone-title { font-size: var(--fs-lead); font-weight: 700; }
 .milestone-description { margin: 0.5rem 0; color: var(--muted); }
 .milestone-meta { margin-bottom: 0.5rem; font-size: var(--fs-body); }
-.milestone-list form { margin-top: 0.75rem; }
 .progress { height: 0.6rem; border: 2px solid var(--border-strong); background: var(--surface-2); }
 .progress span { display: block; height: 100%; background: var(--brand); }
 .button-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
@@ -886,18 +718,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 }
 
 /* Files and diffs */
-
-.path-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  margin-bottom: 1rem;
-  padding: 0.75rem 1rem;
-  border: 2px solid var(--border);
-  background: var(--surface-2);
-  font-size: var(--fs-body);
-}
 .path-bar .spacer { flex: 1; }
 .file-table {
   width: 100%;
@@ -1410,8 +1230,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 
 @media (max-width: 900px) {
   .issue-layout { grid-template-columns: minmax(0, 1fr); }
-  .site-header .search { flex: 1 1 8rem; min-width: 0; }
-  .header-row { gap: 0.75rem; }
 }
 
 @media (max-width: 861px) {
@@ -1423,17 +1241,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 }
 
 @media (max-width: 760px) {
-  /* On a phone the header wraps to three rows; sticky would keep a fifth of the screen
-     permanently covered. */
-  .site-header { position: static; padding: 0.75rem 1rem 0; }
-  .header-row { flex-wrap: wrap; gap: 0.75rem; }
-  .site-header .search { order: 3; flex-basis: 100%; max-width: none; }
-  .header-nav { gap: 0; flex-wrap: wrap; margin-left: 0; }
-  .header-sections { margin-top: 0.25rem; overflow-x: auto; flex-wrap: nowrap; }
-  .logo-text { display: none; }
   .page { margin: 1.25rem auto 0; padding: 0 1rem 2rem; }
-  .site-footer { margin: 0 auto 1rem; padding: 1rem 1rem 0; flex-wrap: wrap; }
-  .site-footer::before { inset: 0 1rem auto; }
   .home-heading, .list-heading { align-items: flex-start; flex-direction: column; }
   .repo-body, .issue-layout { grid-template-columns: 1fr; }
   .repo-title { font-size: 1.25rem; }
@@ -1443,66 +1251,16 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   .changed-files li, .issue-list li, .repo-list li, .simple-list li { flex-wrap: wrap; }
 }
 
-/* A phone header has one job: leave the page visible. The avatar carries the account
-   name in its menu, so the name itself can go first. */
-@media (max-width: 560px) {
-  .account-login { display: none; }
-  .header-nav a,
-  .header-nav .link-button { padding: 0.25rem 0.5rem; }
-  .header-row { gap: 0.5rem; }
-}
-
 @media (max-width: 520px) {
   .auth-brand { padding: 1.5rem; }
   .auth-hero h2 { font-size: 1.75rem; }
   .auth-hero .huge-k { font-size: 7rem; }
   .auth-panel { padding: 1.5rem 1rem 3rem; }
   .auth-card h1 { font-size: 1.625rem; }
-  .logo-mark { width: 1.9rem; height: 1.9rem; }
 }
 
 .settings h2 { margin-top: 2rem; }
 .settings h2:first-of-type { margin-top: 0; }
-
-/* Account menu */
-
-.account-menu { position: relative; }
-.account-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.75rem;
-  padding: 0.25rem 0.5rem;
-  color: #ffffff;
-  font-weight: 700;
-  cursor: pointer;
-  list-style: none;
-}
-.account-summary::-webkit-details-marker { display: none; }
-.account-summary:hover { background: #1a1a1a; }
-.account-panel {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 0.4rem);
-  z-index: 60;
-  min-width: 13rem;
-  padding: 0.25rem;
-  border: 2px solid var(--border-strong);
-  background: var(--surface);
-  display: grid;
-  gap: 0.125rem;
-}
-.account-panel a,
-.account-panel .link-button {
-  display: block;
-  width: 100%;
-  padding: 0.5rem 0.75rem;
-  color: var(--text);
-  text-align: left;
-  font-weight: 600;
-}
-.account-panel a:hover,
-.account-panel .link-button:hover { background: var(--surface-2); text-decoration: none; }
 
 /* Profile */
 
@@ -1587,79 +1345,32 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .simple-list .rule-editor { flex: 1; min-width: 0; }
 
 /* Groups and teams */
-
-.team-list {
-  display: grid;
-  list-style: none;
-  border-top: 2px solid var(--ink);
-  border-bottom: 2px solid var(--ink);
-}
-.team-list li {
-  padding: 0.75rem 0.25rem;
-  border-bottom: 1px solid var(--border);
-}
-.team-list li:last-child { border-bottom: 0; }
 .team-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; }
 .team-name { font-size: var(--fs-h3); font-weight: 700; }
-.member-list { display: grid; gap: 0.5rem; }
-.member-list li {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0.5rem 0;
-  border-bottom: 2px solid var(--border);
-}
-.member-list form { margin-left: auto; }
 .narrow-form { max-width: 28rem; }
 
 /* Issue board */
-
-.board-filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: 0.75rem;
-  align-items: end;
-  margin-bottom: 1rem;
-  padding: 0.75rem 1rem;
-  border: 2px solid var(--border);
-  background: var(--surface);
-}
-.board-filters label { display: grid; gap: 0.25rem; font-size: var(--fs-body); font-weight: 700; }
 .board-filter-actions { display: flex; gap: 0.5rem; }
-
-.issue-board { width: 100%; margin-top: 0.75rem; border-collapse: collapse; }
-.issue-board caption { text-align: left; }
-.issue-board th {
-  padding: 0.5rem;
-  border-bottom: 2px solid var(--border-strong);
-  color: var(--muted);
-  font: 800 0.75rem/1.2 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-align: left;
-  text-transform: uppercase;
-}
-.issue-board td { padding: 0.75rem 0.5rem; border-bottom: 2px solid var(--border); vertical-align: top; }
-.issue-board .col-state { width: 2rem; }
-.issue-board .issue-title { font-weight: 700; }
+.table .col-state { width: 2rem; }
+.table .issue-title { font-weight: 700; }
 .issue-number { margin-left: 0.5rem; }
 .board-mobile-meta { display: none; }
-.issue-board .col-reporter,
-.issue-board .col-assignee,
-.issue-board .col-comments,
-.issue-board .col-updated { white-space: nowrap; }
+.table .col-reporter,
+.table .col-assignee,
+.table .col-comments,
+.table .col-updated { white-space: nowrap; }
 
 @media (max-width: 860px) {
-  .issue-board .col-reporter,
-  .issue-board .col-milestone,
-  .issue-board .col-comments { display: none; }
+  .table .col-reporter,
+  .table .col-milestone,
+  .table .col-comments { display: none; }
   .board-mobile-meta { display: block; margin-top: 0.25rem; }
-  .issue-board th, .issue-board td { padding: 0.5rem; }
+  .table th, .table td { padding: 0.5rem; }
 }
 
 @media (max-width: 520px) {
-  .issue-board .col-assignee,
-  .issue-board .col-updated { display: none; }
+  .table .col-assignee,
+  .table .col-updated { display: none; }
 }
 
 /* Archived repositories and project settings facts */
@@ -1686,9 +1397,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 }
 
 /* Reviewers */
-
-.reviewer-list { display: grid; gap: 0.5rem; margin: 0 0 0.75rem; }
-.reviewer-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
 
 /* Device sign-in */
 
@@ -1720,16 +1428,13 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 
 /* Fixed columns: without them the action text decides the layout and scope drifts
    halfway across the page. */
-.audit-board { table-layout: fixed; }
-.audit-board th { padding-block: 0.5rem; background: var(--surface-2); }
-.audit-board .col-when { width: 10.5rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.audit-board .col-actor { width: 9rem; white-space: nowrap; }
-.audit-board .col-scope { width: 15rem; }
-.audit-board .col-address { width: 8.5rem; white-space: nowrap; }
-.audit-board td { vertical-align: top; }
-.audit-board .col-scope code { white-space: normal; overflow-wrap: anywhere; }
-.audit-board .audit-target,
-.audit-board .audit-detail {
+.table .col-when { width: 10.5rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table .col-actor { width: 9rem; white-space: nowrap; }
+.table .col-scope { width: 15rem; }
+.table .col-address { width: 8.5rem; white-space: nowrap; }
+.table .col-scope code { white-space: normal; overflow-wrap: anywhere; }
+.table .audit-target,
+.table .audit-detail {
   margin-top: 0.25rem;
   font-family: var(--font-mono);
   font-size: var(--fs-small);
@@ -1737,7 +1442,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.audit-board code { font-size: 0.875rem; }
 .audit-target { overflow-wrap: anywhere; }
 
 .pagination {
@@ -1749,7 +1453,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 }
 
 @media (max-width: 720px) {
-  .audit-board .col-address { display: none; }
+  .table .col-address { display: none; }
 }
 
 /* Membership source and rosters (D36) */
@@ -1780,8 +1484,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .inline-form { display: inline-flex; }
 
 /* Checks on a pull request (D38) */
-
-.check-list { list-style: none; margin: 0.5rem 0 1rem; padding: 0; display: grid; gap: 0.25rem; }
 .check.success > span[aria-hidden] { color: var(--success-solid); }
 .check.failure > span[aria-hidden] { color: var(--danger); }
 .check.pending > span[aria-hidden],
@@ -1789,12 +1491,12 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 
 /* Group-wide issue board */
 
-.group-board .col-repo { white-space: nowrap; }
-.group-board .col-repo a { font-weight: 700; }
+.table .col-repo { white-space: nowrap; }
+.table .col-repo a { font-weight: 700; }
 
 @media (max-width: 860px) {
-  .group-board .col-repo,
-  .group-board .col-comments { display: none; }
+  .table .col-repo,
+  .table .col-comments { display: none; }
 }
 
 /* Avatar settings */
@@ -1822,15 +1524,9 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 }
 .run-steps { margin: 0.25rem 0 0; padding-left: 1.25rem; }
 .run-steps code { font-size: var(--fs-body); }
-.runs-board .col-repo code { font-size: var(--fs-body); }
+.table .col-repo code { font-size: var(--fs-body); }
 
 /* Personal dashboards */
-.dashboard-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0 0 1rem;
-}
 .dashboard-tab {
   display: inline-flex;
   align-items: center;
@@ -1851,7 +1547,7 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 }
 .dashboard-tab .count { font-weight: 600; opacity: 0.8; }
 .dashboard-tab.active .count { opacity: 1; }
-.dashboard-board .col-repo { white-space: nowrap; }
+.table .col-repo { white-space: nowrap; }
 
 /* Topics */
 .topic-list { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
@@ -1872,10 +1568,8 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 .hook-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .check-group { border: 2px solid var(--border); padding: 0.75rem 1rem; display: grid; gap: 0.25rem; }
 .check-group legend { padding: 0 0.25rem; font-weight: 700; }
-.webhook-table { table-layout: fixed; }
-.webhook-table td, .webhook-table th { overflow-wrap: anywhere; }
-.webhook-table .col-assignee { width: 12rem; }
-.webhook-table .col-updated { width: 8rem; }
+.table .col-assignee { width: 12rem; }
+.table .col-updated { width: 8rem; }
 
 /* Form polish */
 
@@ -1905,8 +1599,6 @@ input[type="file"] {
 .repo-sidebar ul > li { padding: 0.25rem 0; }
 
 /* One job of a run: status, name, duration, then the steps that ran. */
-
-.job-list { display: grid; gap: 0.75rem; margin: 0.5rem 0 1.5rem; padding: 0; list-style: none; }
 .job { padding: 0.75rem 1rem; border: 2px solid var(--border); background: var(--surface); }
 .job-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; }
 .job-head strong { font-size: var(--fs-h3); }
@@ -1968,12 +1660,12 @@ button.small {
 /* A console puts more columns on one page than a phone can hold; the least urgent ones
    step out first, in the order the issue board already uses. */
 @media (max-width: 860px) {
-  .issue-board .drop-md { display: none; }
+  .table .drop-md { display: none; }
 }
 @media (max-width: 520px) {
-  .issue-board .drop-sm { display: none; }
+  .table .drop-sm { display: none; }
 }
-.issue-board .col-number {
+.table .col-number {
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -2130,12 +1822,6 @@ main.page--console {
   .console-foot { position: sticky; bottom: 0; }
 }
 
-/* The view switch: console and page are one route with one query parameter. */
-.view-switch { display: inline-flex; border: 1px solid var(--border-strong); }
-.view-switch a { display: inline-flex; align-items: center; height: 2rem; padding: 0 var(--space-3); font: 600 var(--fs-micro)/1 var(--font-sans); color: var(--muted); }
-.view-switch a + a { border-left: 1px solid var(--border); }
-.view-switch a[aria-current="page"] { background: var(--surface-2); color: var(--ink); }
-.view-switch a:hover { text-decoration: none; color: var(--ink); }
 
 /* ---------------------------------------------------------------------------
    Command palette. One overlay, opened with Cmd/Ctrl+K, works on every page.
