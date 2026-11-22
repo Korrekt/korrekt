@@ -75,7 +75,8 @@
   --radius-sm: 0px;
   --radius-field: 4px;
   --control: 40px;
-  --header-h: 112px;
+  /* 64px top row + 48px tabs + the header's own 1px bottom rule. */
+  --header-h: 113px;
   --motion: 120ms;
 
   --font:
