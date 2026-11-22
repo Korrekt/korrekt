@@ -472,7 +472,7 @@ describe("the approvals UI", () => {
 
   test("a valid rule is saved and comes back on the page", async () => {
     const { app, signedIn, approvalRules } = await fixture();
-    const cookie = await signedIn("octocat", ["korrekt:acme:write"]);
+    const cookie = await signedIn("octocat", ["korrekt:acme:admin"]);
 
     const saved = await app.request("/repos/acme/widgets/approval-rules", {
       ...form({
@@ -565,7 +565,7 @@ describe("the proposals UI", () => {
 
   test("the outside-contributions switch is shown and written through the API", async () => {
     const { app, store, signedIn } = await fixture();
-    const cookie = await signedIn("octocat", ["korrekt:acme:write"]);
+    const cookie = await signedIn("octocat", ["korrekt:acme:admin"]);
 
     const before = await (
       await app.request("/acme/widgets/settings/proposals", { headers: { cookie } })

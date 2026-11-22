@@ -29,21 +29,27 @@ export interface Access {
   admin: boolean;
   /** Groups this person may write to. */
   writes: Set<string>;
+  /** Groups this person administers. Always a subset of `writes`. */
+  adminGroups: Set<string>;
   /** Groups this person may read. */
   reads: Set<string>;
   /** Individual repositories granted to a team this person belongs to. */
   repoWrites: Set<string>;
+  /** Repositories a team granted `admin` on. Always a subset of `repoWrites`. */
+  repoAdmins: Set<string>;
   repoReads: Set<string>;
 }
 
-const CLAIM = /^korrekt:([a-z0-9][a-z0-9._-]*):(read|write)$/;
+const CLAIM = /^korrekt:([a-z0-9][a-z0-9._-]*):(read|write|admin)$/;
 
 export const NO_ACCESS: Access = {
   login: "",
   admin: false,
   writes: new Set(),
+  adminGroups: new Set(),
   reads: new Set(),
   repoWrites: new Set(),
+  repoAdmins: new Set(),
   repoReads: new Set(),
 };
 
@@ -66,16 +72,19 @@ export async function accessFromClaims(
   const login = claims.login;
   const admin = claims.groups.includes("korrekt:admin");
   const writes = new Set<string>();
+  const adminGroups = new Set<string>();
   const reads = new Set<string>();
   const repoWrites = new Set<string>();
+  const repoAdmins = new Set<string>();
   const repoReads = new Set<string>();
 
   for (const claim of claims.groups) {
     const match = CLAIM.exec(claim);
     if (!match) continue;
     const group = match[1] as string;
-    if (match[2] === "write") writes.add(group);
+    if (match[2] === "write" || match[2] === "admin") writes.add(group);
     else reads.add(group);
+    if (match[2] === "admin") adminGroups.add(group);
   }
 
   // A stored roster replaces the claims for that group, and only for that group.
@@ -90,8 +99,11 @@ export async function accessFromClaims(
     // nobody locks themselves out, and an instance admin always keeps access.
     writes.delete(group);
     reads.delete(group);
-    if (groupAdmin) writes.add(group);
-    else if (member) reads.add(group);
+    adminGroups.delete(group);
+    if (groupAdmin) {
+      writes.add(group);
+      adminGroups.add(group);
+    } else if (member) reads.add(group);
   }
 
   // Team grants are additive and per repository: they widen what a member of a team can
@@ -103,6 +115,9 @@ export async function accessFromClaims(
     for (const grant of team.repositories ?? []) {
       if (grant.permission === "write" || grant.permission === "admin") repoWrites.add(grant.repo);
       else repoReads.add(grant.repo);
+      // Additive, like the write set: a second team's narrower grant must not take away
+      // administration the first team granted.
+      if (grant.permission === "admin") repoAdmins.add(grant.repo);
     }
   }
 
@@ -110,7 +125,7 @@ export async function accessFromClaims(
   for (const group of writes) reads.add(group);
   for (const repo of repoWrites) repoReads.add(repo);
 
-  return { login, admin, writes, reads, repoWrites, repoReads };
+  return { login, admin, writes, adminGroups, reads, repoWrites, repoAdmins, repoReads };
 }
 
 export function isAdmin(access: Access): boolean {
@@ -120,6 +135,16 @@ export function isAdmin(access: Access): boolean {
 export function canWrite(access: Access, repoKey: string): boolean {
   if (access.admin) return true;
   return access.writes.has(ownerOf(repoKey)) || access.repoWrites.has(repoKey);
+}
+
+/**
+ * Whether this person administers the repository, for the `permissions` object in the
+ * repository payload (0005). Distinct from `admin`, which is the instance administrator.
+ * A team grant is additive: any team that granted `admin` answers yes.
+ */
+export function canAdminister(access: Access, repoKey: string): boolean {
+  if (access.admin) return true;
+  return access.adminGroups.has(ownerOf(repoKey)) || access.repoAdmins.has(repoKey);
 }
 
 export function canRead(access: Access, repoKey: string, meta: { private: boolean }): boolean {

@@ -39,7 +39,9 @@ const PNG_64 = Uint8Array.fromBase64(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
 );
 
-function fakeEnroute(options: { truncatedTree?: boolean } = {}): EnrouteClient {
+function fakeEnroute(
+  options: { truncatedTree?: boolean; calls?: { diffCommit: number } } = {},
+): EnrouteClient {
   const repositories = new Map<string, EnrouteRepository>();
   repositories.set("acme/widgets", {
     key: "acme/widgets",
@@ -136,6 +138,7 @@ function fakeEnroute(options: { truncatedTree?: boolean } = {}): EnrouteClient {
       return { commits: [commit], nextPageToken: "" };
     },
     async diffCommit() {
+      if (options.calls) options.calls.diffCommit++;
       return {
         changes: [{ path: "README.md", newObjectId: README }],
         truncated: false,
@@ -151,7 +154,7 @@ function fakeEnroute(options: { truncatedTree?: boolean } = {}): EnrouteClient {
   };
 }
 
-async function fixture(options: { truncatedTree?: boolean } = {}) {
+async function fixture(options: { truncatedTree?: boolean; calls?: { diffCommit: number } } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-api-"));
   dirs.push(dir);
 
@@ -170,7 +173,10 @@ async function fixture(options: { truncatedTree?: boolean } = {}) {
   };
   await store.repositories.put(meta, 0);
 
-  const enroute = fakeEnroute({ truncatedTree: options.truncatedTree === true });
+  const enroute = fakeEnroute({
+    truncatedTree: options.truncatedTree === true,
+    ...(options.calls ? { calls: options.calls } : {}),
+  });
   const deps: ApiDeps = {
     enroute,
     store,
@@ -305,6 +311,150 @@ describe("REST tier 1", () => {
       headers: { "if-none-match": tag ?? "" },
     });
     expect(cached.status).toBe(304);
+  });
+
+  test("repository permissions separate an administrator from a writer", async () => {
+    const { app, token } = await fixture();
+    const tokenFor = (groups: string[], jti: string) =>
+      mintToken(
+        {
+          sub: "user-1",
+          login: "octocat",
+          groups,
+          exp: NOW + 3600,
+          iat: NOW,
+          jti,
+        },
+        "test-secret",
+      );
+    const permissionsFor = async (bearer?: string) => {
+      const response = await app.request("/api/v3/repos/acme/widgets", {
+        headers: bearer ? { authorization: `Bearer ${bearer}` } : {},
+      });
+      expect(response.status).toBe(200);
+      return (await json(response)).permissions;
+    };
+
+    expect(await permissionsFor(tokenFor(["korrekt:acme:admin"], "j-admin"))).toEqual({
+      admin: true,
+      maintain: true,
+      push: true,
+      triage: true,
+      pull: true,
+    });
+
+    // Write is not admin: reporting one as the other tells `gh` and editors that every
+    // collaborator may change settings.
+    const writer = await permissionsFor(token);
+    expect(writer).toEqual({
+      admin: false,
+      maintain: false,
+      push: true,
+      triage: true,
+      pull: true,
+    });
+
+    // A public repository is readable without a credential (D31), and nobody is an
+    // administrator by arriving anonymously.
+    const anonymous = await permissionsFor();
+    expect(anonymous.admin).toBe(false);
+    expect(anonymous.push).toBe(false);
+    expect(anonymous.pull).toBe(true);
+  });
+
+  test("a pull request's size is stored, matches `/files`, and a list computes no diff", async () => {
+    const calls = { diffCommit: 0 };
+    const { request, store } = await fixture({ calls });
+
+    await store.repo("acme/widgets").pulls.put(
+      {
+        id: "1",
+        version: 1,
+        number: 1,
+        title: "Change",
+        body: "",
+        state: "open",
+        draft: false,
+        author: { sub: "user-1", login: "octocat" },
+        headRef: "feature",
+        headSha: COMMIT,
+        baseRef: "main",
+        baseSha: COMMIT,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    await store.repo("acme/widgets").pulls.put(
+      {
+        id: "2",
+        version: 1,
+        number: 2,
+        title: "Another change",
+        body: "",
+        state: "open",
+        draft: false,
+        author: { sub: "user-1", login: "octocat" },
+        headRef: "feature-two",
+        headSha: COMMIT,
+        baseRef: "main",
+        baseSha: COMMIT,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    // The list answers from the store. Nothing has been computed yet, so both rows say
+    // zero and — the point of the test — no row pays for a diff.
+    const listedBefore = await json<Array<Record<string, number>>>(
+      await request("/api/v3/repos/acme/widgets/pulls"),
+    );
+    expect(listedBefore).toHaveLength(2);
+    expect(listedBefore.every((item) => item.additions === 0)).toBe(true);
+    expect(calls.diffCommit).toBe(0);
+
+    const pull = await json<Record<string, number>>(
+      await request("/api/v3/repos/acme/widgets/pulls/1"),
+    );
+    expect(calls.diffCommit).toBe(1);
+    expect(pull.additions).toBe(1);
+    expect(pull.deletions).toBe(0);
+    expect(pull.changed_files).toBe(1);
+
+    const files = await json<Array<{ additions: number; deletions: number }>>(
+      await request("/api/v3/repos/acme/widgets/pulls/1/files"),
+    );
+    expect(pull.additions).toBe(files.reduce((total, file) => total + file.additions, 0));
+    expect(pull.deletions).toBe(files.reduce((total, file) => total + file.deletions, 0));
+    expect(pull.changed_files).toBe(files.length);
+
+    // Filled on the first read and written down, so the next read is free.
+    const stored = await store.repo("acme/widgets").pulls.get("1");
+    expect(stored?.stats).toMatchObject({
+      headSha: COMMIT,
+      baseSha: COMMIT,
+      additions: 1,
+      deletions: 0,
+      changedFiles: 1,
+    });
+    expect(stored?.updatedAt).toBe(NOW);
+
+    const readAgain = await json<Record<string, number>>(
+      await request("/api/v3/repos/acme/widgets/pulls/1"),
+    );
+    expect(calls.diffCommit).toBe(2); // the `/files` request above, and nothing new
+    expect(readAgain.additions).toBe(1);
+
+    const listedAfter = await json<Array<Record<string, number>>>(
+      await request("/api/v3/repos/acme/widgets/pulls"),
+    );
+    const additionsOf = (items: Array<Record<string, number>>, number: number) =>
+      items.find((item) => item.number === number)?.additions;
+    expect(additionsOf(listedAfter, 1)).toBe(1);
+    expect(additionsOf(listedAfter, 2)).toBe(0); // still unfilled, and still no diff
+    expect(calls.diffCommit).toBe(2);
   });
 
   test("the contents listing and the tree API name the same entries", async () => {
@@ -2721,7 +2871,8 @@ describe("project settings", () => {
       body: new URLSearchParams({
         login: "octocat",
         sub: "user-1",
-        groups: "korrekt:acme:write",
+        // Settings is administration (0005), and `write` is not `admin`.
+        groups: "korrekt:acme:admin",
       }).toString(),
       redirect: "manual",
     });

@@ -819,8 +819,10 @@ describe("the REST surface", () => {
         login: "alice",
         admin: true,
         writes: new Set<string>(),
+        adminGroups: new Set<string>(),
         reads: new Set<string>(),
         repoWrites: new Set<string>(),
+        repoAdmins: new Set<string>(),
         repoReads: new Set<string>(),
       });
       await next();

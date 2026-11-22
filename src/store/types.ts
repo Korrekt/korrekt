@@ -165,6 +165,21 @@ export interface CommentRecord extends Versioned {
   updatedAt: number;
 }
 
+/**
+ * Diff totals for one head/base pair, cached on the pull request.
+ *
+ * The head is the key as well as the value: a push moves `headSha`, and a record whose
+ * `stats.headSha` no longer matches is treated as having none, exactly like a record
+ * written before this field existed.
+ */
+export interface PullStats {
+  headSha: string;
+  baseSha: string;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+}
+
 export interface PullRecord extends Versioned {
   number: number;
   /** Set through the issue lock route, which is where `gh pr lock` points (D24-adjacent). */
@@ -211,6 +226,12 @@ export interface PullRecord extends Versioned {
    * its pushes land in another repository and are recorded there.
    */
   lastPushAt?: number;
+  /**
+   * The size of the diff at `headSha`/`baseSha`. Absent on records written before it
+   * existed and deliberately not refreshed by the list endpoints: they answer from the
+   * store, and a missing value is filled by the next single-pull read.
+   */
+  stats?: PullStats;
 }
 
 export type ReviewState = "approved" | "changes_requested" | "commented";

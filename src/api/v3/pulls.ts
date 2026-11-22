@@ -36,6 +36,7 @@ import type {
   AuditRecord,
   ProtectionRecord,
   PullRecord,
+  PullStats,
   RepoStore,
   ReviewCommentRecord,
   ReviewRecord,
@@ -107,13 +108,26 @@ function branchNameOf(ref: string): string {
   return ref.replace(/^refs\/heads\//, "");
 }
 
+/**
+ * Pull size is stored, not computed per response.
+ *
+ * A list page holds N pull requests, and diffing each one would turn one cheap store
+ * read into N gRPC diffs and blob reads — which is why these fields were constants. So
+ * the totals ride on the record: a single-pull request may afford one diff, and every
+ * later read, list included, answers from the store. The stored value names the head and
+ * base it describes; a push or a retarget changes one of them, making it stale, and the
+ * next single-pull read fills it again. A list never pays for that refresh: it answers
+ * with the stored value when it matches and zero when it does not.
+ */
 async function pullJson(
   deps: ApiDeps,
   key: string,
   pull: PullRecord,
   repo: RepoStore,
-  cache?: JsonCache,
+  options: { cache?: JsonCache; fillStats?: boolean } = {},
 ): Promise<Record<string, unknown>> {
+  const cache = options.cache;
+  const stats = await pullStatsFor(deps, repo, key, pull, options.fillStats === true);
   const owner = ownerOf(key);
   const name = nameOf(key);
   // The head is a branch of this repository unless the record names another one, so the
@@ -246,10 +260,98 @@ async function pullJson(
     review_comments: 0,
     maintainer_can_modify: false,
     commits: 0,
-    additions: 0,
-    deletions: 0,
-    changed_files: 0,
+    additions: stats.additions,
+    deletions: stats.deletions,
+    changed_files: stats.changedFiles,
   };
+}
+
+const NO_PULL_STATS = { additions: 0, deletions: 0, changedFiles: 0 };
+
+function hasCurrentStats(pull: PullRecord): pull is PullRecord & { stats: PullStats } {
+  return (
+    pull.stats !== undefined &&
+    pull.stats.headSha === pull.headSha &&
+    pull.stats.baseSha === pull.baseSha
+  );
+}
+
+async function computePullStats(
+  deps: ApiDeps,
+  key: string,
+  pull: PullRecord,
+): Promise<PullStats | undefined> {
+  // A head in another repository is not one of this repository's commits, so the diff
+  // cannot be read here (the `/files` route refuses for the same reason).
+  if (pull.headRepo && pull.headRepo !== key) return undefined;
+
+  try {
+    const bases = await deps.enroute.findMergeBases(key, pull.headSha, pull.baseSha);
+    const base = bases.baseCommitIds[0] ?? pull.baseSha;
+    const diff = await deps.enroute.diffCommit(key, pull.headSha, base);
+    const rendered = await renderChanges(deps, key, diff.changes);
+    return {
+      headSha: pull.headSha,
+      baseSha: pull.baseSha,
+      additions: rendered.stats.reduce((total, stat) => total + stat.additions, 0),
+      deletions: rendered.stats.reduce((total, stat) => total + stat.deletions, 0),
+      changedFiles: diff.changes.length,
+    };
+  } catch (error) {
+    // A size is not worth failing a readable pull request over: the answer degrades to
+    // zero and the next read tries again.
+    log.warn("could not compute a pull request's size", {
+      repo: key,
+      pull: pull.number,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return undefined;
+  }
+}
+
+/**
+ * Write the totals onto the record without touching `updatedAt`: a refresh caused by
+ * somebody reading must not move the pull request up the "recently updated" sort.
+ */
+async function storePullStats(repo: RepoStore, number: number, stats: PullStats): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await findPull(repo, number);
+    // The head moved while the diff was in flight; the answer describes a version that
+    // no longer exists, so the next reader computes against the new one.
+    if (!current || current.headSha !== stats.headSha || current.baseSha !== stats.baseSha) return;
+    if (hasCurrentStats(current)) return;
+    const next: PullRecord = { ...current, stats, version: current.version + 1 };
+    try {
+      await repo.pulls.put(next, current.version);
+      return;
+    } catch (error) {
+      if (!(error instanceof ConflictError)) throw error;
+    }
+  }
+}
+
+async function pullStatsFor(
+  deps: ApiDeps,
+  repo: RepoStore,
+  key: string,
+  pull: PullRecord,
+  fill: boolean,
+): Promise<Omit<PullStats, "headSha" | "baseSha">> {
+  if (hasCurrentStats(pull)) return pull.stats;
+  if (!fill) return NO_PULL_STATS;
+  const computed = await computePullStats(deps, key, pull);
+  if (!computed) return NO_PULL_STATS;
+  try {
+    await storePullStats(repo, pull.number, computed);
+  } catch (error) {
+    // A cache that cannot be written is not a reason to refuse a readable pull request.
+    log.warn("could not store a pull request's size", {
+      repo: key,
+      pull: pull.number,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  return computed;
 }
 
 async function findPull(repo: RepoStore, number: number): Promise<PullRecord | undefined> {
@@ -866,7 +968,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(
       c,
       await Promise.all(
-        paginate(items, page).map((pull) => pullJson(deps, loaded.key, pull, repo, cache)),
+        paginate(items, page).map((pull) => pullJson(deps, loaded.key, pull, repo, { cache })),
       ),
     );
   });
@@ -1044,7 +1146,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       });
     }
 
-    return sendJson(c, await pullJson(deps, loaded.key, pull, repo), 201);
+    return sendJson(c, await pullJson(deps, loaded.key, pull, repo, { fillStats: true }), 201);
   });
 
   api.get("/repos/:owner/:repo/pulls/:number", async (c) => {
@@ -1082,7 +1184,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       );
     }
 
-    const json = await pullJson(deps, loaded.key, pull, repo);
+    const json = await pullJson(deps, loaded.key, pull, repo, { fillStats: true });
     const status = await mergeability(deps, loaded.key, repo, pull);
     json.mergeable = status.mergeable;
     json.mergeable_state = status.state;
@@ -1171,7 +1273,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       actor: actorFromClaims(loaded.claims, deps.publicUrl),
       data: { pull_request: pullPayload(updated) },
     });
-    return sendJson(c, await pullJson(deps, loaded.key, updated, repo));
+    return sendJson(c, await pullJson(deps, loaded.key, updated, repo, { fillStats: true }));
   });
 
   api.get("/repos/:owner/:repo/pulls/:number/files", async (c) => {
@@ -1397,7 +1499,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       updatedAt: deps.now(),
     };
     await repo.pulls.put(updated, pull.version);
-    return sendJson(c, await pullJson(deps, loaded.key, updated, repo));
+    return sendJson(c, await pullJson(deps, loaded.key, updated, repo, { fillStats: true }));
   };
 
   api.post("/repos/:owner/:repo/pulls/:number/requested_reviewers", requestedReviewers(true));

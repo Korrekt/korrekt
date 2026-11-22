@@ -91,16 +91,22 @@ export function branchName(defaultBranch: string): string {
 // Access answers live in one module (D36); these are the shapes the routes already use.
 import {
   accessFromClaims,
+  canAdminister as canAdministerAccess,
   canRead as canReadAccess,
   canWrite as canWriteAccess,
   isAdmin as isAdminAccess,
   type Access,
 } from "../../policy/access";
-export { canRead as canReadAccess, canWrite as canWriteAccess } from "../../policy/access";
+export {
+  canAdminister as canAdministerAccess,
+  canRead as canReadAccess,
+  canWrite as canWriteAccess,
+} from "../../policy/access";
 export type { Access } from "../../policy/access";
 
 export const canWrite = canWriteAccess;
 export const canRead = canReadAccess;
+export const canAdminister = canAdministerAccess;
 export const isAdmin = isAdminAccess;
 
 /**
@@ -594,7 +600,12 @@ export async function repositoryJson(
 ): Promise<Record<string, unknown>> {
   const key = meta.key;
   const base = apiUrl(deps, `/repos/${key}`);
-  const write = canWrite(access ?? (await accessFromClaims(deps.store, claims)), key);
+  const resolvedAccess = access ?? (await accessFromClaims(deps.store, claims));
+  const write = canWrite(resolvedAccess, key);
+  // GitHub's roles are a fixed ladder (0005), and `write` is not `admin`. Reporting the
+  // two as the same field made every collaborator an administrator to `gh` and to
+  // editors; `admin` is the group or team that actually administers this repository.
+  const administer = canAdministerAccess(resolvedAccess, key);
   const push = repo.lastPush ?? meta.updatedAt;
   // Counts are queries now, not a projection (0007): the store answers, nothing caches.
   const bucket = deps.store.repo(key);
@@ -689,8 +700,8 @@ export async function repositoryJson(
     watchers: stargazers,
     default_branch: meta.defaultBranch,
     permissions: {
-      admin: write,
-      maintain: write,
+      admin: administer,
+      maintain: administer,
       push: write,
       triage: write,
       pull: true,
