@@ -93,6 +93,8 @@ export function mediaTypeFor(path: string, bytes: Uint8Array): string {
 
 /** Whether the bytes open like SVG — an XML declaration or the root element, after space. */
 function looksLikeSvg(bytes: Uint8Array): boolean {
-  const head = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, 512)).trimStart();
+  const head = new TextDecoder("utf-8", { fatal: false })
+    .decode(bytes.subarray(0, 512))
+    .trimStart();
   return head.startsWith("<svg") || (head.startsWith("<?xml") && head.includes("<svg"));
 }

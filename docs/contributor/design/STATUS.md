@@ -86,14 +86,30 @@ that has drifted.
    missing or redrawn glyph fails the suite. Every glyph now goes through `Icon`,
    `FileIcon` or `FolderIcon`: the check marks, the merge requirements and the sign-in
    arrows were the last characters pretending to be draws.
-2. **The mocks describe more console than the product renders.** A structural audit of
-   `mocks/console-*.html` against `src/web/console.tsx` found the frame in agreement — bar,
-   tabs, list, foot — but the interior is thinner than the mock: the code and blame mocks
-   show rail sections _Branch / Branches_ and side sections _Blame range / Touching this
-   file / Related_ that the product does not read; `console-issues` shows a _Search_ tab
-   and _Conversation_ / _Linked_ rails; the palette mock has an _Issues_ group the palette
-   lacks. Those are features, not drift: each needs its data read before it can be drawn,
-   so they are scheduled work rather than a styling pass.
+2. **The mocks describe more console than the product renders — and no more than the
+   substrate can answer.** A structural audit of `mocks/console-*.html` against
+   `src/web/console.tsx` found the frame in agreement — bar, tabs, list, foot — and sorted
+   the differences into two kinds:
+   - **Features the product owes, still drawn in the mocks.** The _Branch / Branches_ rail
+     groups in the code, blame and files mocks: a `ListRefs` read, so a feature gap rather
+     than a promise the data cannot keep. The _Blame_ side section (`11–19` on the code
+     page, `11–20` on the blame page): blame is already read per line by the bounded
+     first-parent walk in `src/api/v3/blame.ts`, so the section is an owed rendering, not a
+     missing read. _Conversation_ and _Linked_ in `console-issues`, which are product state.
+     The palette's _Issues_ group, which filters records the page already holds and is
+     therefore a local filter like the rest of the palette. _Related_ survives only as an
+     empty state — "Nothing references this path" — because a list drawn from issue and pull
+     bodies would be the same kind of scan as a path history; links the product records
+     itself are review state, and those it can count without one.
+   - **Removed, because the substrate cannot answer them.** _Touching this file_ — the
+     commits that touched a path — is now _Last touched_, the distinct commits blame
+     attributes to the file, newest first. `ListCommits` takes a `commit_id`, a `limit` and
+     a `page_token` (`proto/enroute/api/v1alpha1/object.proto`) and has no path filter, so a
+     path history means walking the branch and diffing every commit against its parent — the
+     code scan the roadmap already names as a weakness. The _Search_ tab on the issues and
+     pulls consoles, including the issues console underneath the palette overlay: neither
+     list has a search of its own, and issue search scans rather than indexes, so a tab that
+     implies an instant filter promises a performance the product cannot keep.
 3. **Visual QA** — the final pass is a visit to each page against its mock in both themes.
    A mismatch found there is a product bug unless it needs a new component; a new component
    lands in the framework first, with a mock.

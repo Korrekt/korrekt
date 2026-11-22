@@ -257,6 +257,11 @@ button in a row or a grey tint for a state.
 Mocks are deliberately vanilla: no framework, no build, no dependencies. A mock that needs a
 toolchain cannot be trusted to describe a page the server renders.
 
+A mock is also a contract the product must be able to keep: every element it draws is
+something the server can answer. An element that needs data the substrate cannot produce
+belongs in neither the mock nor the product. [`STATUS.md`](STATUS.md) records which elements
+were removed for that reason, and the read that would have been needed.
+
 ## Naming
 
 The class names in `framework.css` are the product's class names — `.console`, `.console-rail`,
