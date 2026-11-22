@@ -26,11 +26,11 @@ export interface AppOptions {
   /** Branch protection and post-receive messages. */
   policy?: PolicyDeps;
   /**
-   * The code this process was started from, when the deployment can say. Printed on every
-   * page and in `/healthz`, so a stale tab or a stale container is a comparison rather
-   * than an argument.
+   * A fingerprint of the code being served, read at the moment it is asked for. Printed on
+   * every page and in `/healthz`, so a stale tab or a stale container is a comparison
+   * rather than an argument.
    */
-  build?: string;
+  build?: () => string;
   /** Readiness details for `/readyz`; absent means liveness only. */
   readiness?: () => { ready: boolean; details?: Record<string, unknown> };
   /** Repository webhook fan-out. Absent in hook-only tests. */
@@ -66,8 +66,9 @@ export function createApp(options: AppOptions): Hono {
   const now = options.now ?? (() => Math.floor(Date.now() / 1000));
 
   /** Liveness probe. Deliberately not under /api. */
+  const build = () => options.build?.() ?? "";
   app.get("/healthz", (c) =>
-    c.json({ ok: true, service: "korrekt", ...(options.build ? { build: options.build } : {}) }),
+    c.json({ ok: true, service: "korrekt", ...(build() ? { build: build() } : {}) }),
   );
 
   app.get("/readyz", (c) => {
@@ -244,7 +245,7 @@ export function createApp(options: AppOptions): Hono {
     const web = createWeb({
       ...options.web,
       api: createApiV3(options.web.deps),
-      ...(options.build ? { build: options.build } : {}),
+      ...(build() ? { build: build() } : {}),
     });
     app.route("/", web);
   }

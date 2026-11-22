@@ -204,10 +204,23 @@ async function buildStamp(): Promise<string> {
   return new Bun.CryptoHasher("sha256").update(lines.join("")).digest("hex").slice(0, 12);
 }
 
-const build = await buildStamp();
+// The stamp is refreshed on a timer rather than once: a value computed at boot described
+// the tree the process started from, so editing a template left `/healthz` reporting code
+// that was no longer running — the opposite of what the number is for.
+let build = await buildStamp();
+const refreshBuild = () => {
+  buildStamp()
+    .then((next) => {
+      build = next;
+    })
+    .catch(() => {
+      // A filesystem that cannot be read leaves the last good value in place.
+    });
+};
+setInterval(refreshBuild, 5_000).unref?.();
 
 export const app = createApp({
-  build,
+  build: () => build,
   hooksUrl: config.hooksUrl,
   getHookPublicKey: createPublicKeyLoader(config.hookPublicKeyPath),
   now,
