@@ -385,39 +385,6 @@ select { cursor: pointer; }
 }
 .home-heading h1,
 .list-heading h1 { margin: 0; }
-
-.repo-list,
-.simple-list,
-.commit-list,
-.changed-files,
-.issue-list {
-  list-style: none;
-  padding: 0;
-  margin: 1rem 0;
-  border-top: 2px solid var(--ink);
-  border-bottom: 2px solid var(--ink);
-}
-.repo-list li,
-.simple-list li,
-.commit-list li,
-.changed-files li,
-.issue-list li {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--border);
-}
-.repo-list li:last-child,
-.simple-list li:last-child,
-.commit-list li:last-child,
-.changed-files li:last-child,
-.issue-list li:last-child { border-bottom: 0; }
-.repo-list li:hover,
-.simple-list li:hover,
-.commit-list li:hover,
-.issue-list li:hover { background: var(--surface-2); }
 /* Three items spread with `space-between` put the file name in the middle of nowhere.
    Grid keeps the status left, the name left of the gap, and the counts right. */
 .repo-name { color: var(--ink); font-size: var(--fs-lead); font-weight: 700; margin-right: 0.5rem; }
@@ -1215,7 +1182,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
   .issue-heading h1 { font-size: 1.5rem; }
   .field-row { grid-template-columns: 1fr; }
   .repo-meta { white-space: normal; }
-  .changed-files li, .issue-list li, .repo-list li, .simple-list li { flex-wrap: wrap; }
 }
 
 @media (max-width: 520px) {
@@ -1309,7 +1275,6 @@ ul.plain li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 
 
 /* A rule is edited in place, so the form owns its row: without this the fields shrink to
    the widest label and the row reads as a caption beside a control. */
-.simple-list .rule-editor { flex: 1; min-width: 0; }
 
 /* Groups and teams */
 .team-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; }
@@ -1599,7 +1564,6 @@ input[type="number"] { max-width: 8rem; }
 
 /* Session list: the user agent is evidence under the row, not the row's title. */
 .session-agent { margin-top: 0.25rem; font-size: var(--fs-small); line-height: 1.4; overflow-wrap: anywhere; }
-.simple-list li > div > .pill { margin-left: 0.5rem; }
 
 /* A quiet destructive action: still outlined and still red, but row-sized. */
 .button.small,
@@ -1942,31 +1906,8 @@ form label .hint,
 form label .muted {
   font-weight: 400;
 }
-
-.simple-list {
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
 /* Rows at the framework's `.list__row`: same padding, same rule, and the last row has no
    rule of its own — the box already ends there. */
-.simple-list li {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--s3);
-  padding: var(--s3) var(--s4);
-  border-top: 1px solid var(--line);
-  font-size: 15px;
-}
-.simple-list li:first-child {
-  border-top: 0;
-}
-.simple-list li:last-child {
-  border-bottom: 0;
-}
-.simple-list li:hover {
-  background: var(--surface-2);
-}
 
 .pill.public {
   background: var(--open-wash);
@@ -2022,35 +1963,6 @@ ul.plain li {
 
 /* The remaining list classes are the framework's card of rows in everything but name:
    a rule between rows, the row's own padding, a hover that does not move anything. */
-.repo-list,
-.issue-list,
-.commit-list,
-.reviewer-list {
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-.repo-list li,
-.issue-list li,
-.commit-list li,
-.reviewer-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  min-height: 56px;
-  padding: var(--s3) var(--s4);
-  border-bottom: 1px solid var(--line);
-}
-.repo-list li:last-child,
-.issue-list li:last-child,
-.commit-list li:last-child,
-.reviewer-list li:last-child {
-  border-bottom: 0;
-}
-.repo-list li:hover,
-.issue-list li:hover,
-.commit-list li:hover {
-  background: var(--surface-2);
-}
 .issue-title {
   font-size: 17px;
   font-weight: 650;
