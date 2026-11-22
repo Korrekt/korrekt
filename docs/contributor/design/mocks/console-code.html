@@ -155,7 +155,7 @@
           </div>
           <div class="code__line code__line--hit"><span>17</span><code> return "skew";</code></div>
           <div class="code__line code__line--hit"><span>18</span><code> }</code></div>
-          <div class="code__line">
+          <div class="code__line code__line--hit">
             <span>19</span><code> return checkSignature(input) ? null : "signature";</code>
           </div>
           <div class="code__line"><span>20</span><code>}</code></div>
@@ -167,7 +167,7 @@
           <div class="con__sect-head">
             Blame
             <div class="cluster">
-              <span class="pill pill--plain">11–18</span>
+              <span class="pill pill--plain">11–19</span>
             </div>
           </div>
           <div class="con__sect-body" style="gap: var(--s2)">
@@ -190,7 +190,7 @@
 
         <div class="con__sect">
           <div class="con__sect-head">
-            Touching this file
+            Last touched
             <div class="cluster"><span class="pill pill--plain">3</span></div>
           </div>
           <div class="console-list" style="max-height: 190px">
@@ -211,24 +211,18 @@
               vector<span class="n">1w</span></a
             >
           </div>
+          <p class="small muted" style="padding: var(--s2) var(--s3); margin: 0">
+            The file's blame, newest first.
+          </p>
         </div>
 
         <div class="con__sect">
           <div class="con__sect-head">
             Related
-            <div class="cluster"><span class="pill pill--plain">2</span></div>
+            <div class="cluster"><span class="pill pill--plain">0</span></div>
           </div>
           <div class="con__sect-body" style="gap: var(--s2)">
-            <p class="small" style="margin: 0">
-              <span data-icon="issue" data-icon-size="14" style="vertical-align: -2px"></span>
-              <a href="console-issues.html">#41</a>
-              <span class="muted">covered-component list</span>
-            </p>
-            <p class="small" style="margin: 0">
-              <span data-icon="pull" data-icon-size="14" style="vertical-align: -2px"></span>
-              <a href="console-pull.html">#42</a>
-              <span class="muted">warn on refusal</span>
-            </p>
+            <p class="small muted" style="margin: 0">Nothing references this path.</p>
           </div>
         </div>
 
@@ -248,12 +242,116 @@
       </aside>
 
       <footer class="console-foot">
-        <span><b>verify.ts</b> · lines 11–18 selected</span>
+        <span><b>verify.ts</b> · lines 11–19 selected</span>
         <span class="sep">|</span>
         <span>main · no local changes</span>
         <span class="sep">|</span>
         <span>UTF-8 · LF · TypeScript</span>
         <div class="cluster"><span>b blame</span><span>y history</span><span>/ find</span></div>
+      </footer>
+    </div>
+
+    <p class="small muted" style="padding: var(--s4) var(--s5) 0; margin: 0">
+      The same page for a binary image: the frame, the tabs and the file's facts stay; the code
+      gutter and the blame do not. The picture is the raw URL, inside the one frame the code pane
+      cannot draw as lines.
+    </p>
+
+    <div class="console">
+      <aside class="console-rail">
+        <div class="rail-section">
+          <p class="rail-title">
+            Branch
+            <span class="cluster"
+              ><span class="mono" style="font-size: 11.5px; text-transform: none; letter-spacing: 0"
+                >main</span
+              ></span
+            >
+          </p>
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">Tree</p>
+          <a class="rail-link" href="#"
+            ><span data-file-icon="folder-src" data-file-icon-size="15"></span>src</a
+          >
+          <a class="rail-link" href="#" style="padding-left: calc(var(--s3) + 14px)"
+            ><span data-file-icon="folder-base" data-file-icon-size="15"></span>brand</a
+          >
+          <a
+            class="rail-link"
+            href="#"
+            aria-current="page"
+            style="padding-left: calc(var(--s3) + 28px)"
+            ><span data-file-icon="image" data-file-icon-size="15"></span>mark.png</a
+          >
+        </div>
+      </aside>
+
+      <section class="console-main">
+        <div class="console-bar">
+          <h1 class="mono" style="font-size: 14.5px; font-weight: 600">src/brand/mark.png</h1>
+          <span class="muted">on main</span>
+          <div class="cluster">
+            <a class="btn btn--sm" href="#" download>Download</a>
+            <a class="btn btn--sm btn--quiet" href="#">Delete</a>
+          </div>
+        </div>
+
+        <div class="console-tabs">
+          <a class="console-tab" href="#" aria-current="page"
+            ><span data-icon="file" data-icon-size="14"></span>Code</a
+          >
+          <a class="console-tab" href="#"
+            ><span data-icon="clock" data-icon-size="14"></span>History</a
+          >
+        </div>
+
+        <div class="console-list">
+          <div class="console-note">
+            <div class="card">
+              <div class="card__body card__body--tight">
+                <div class="code__preview">
+                  <img
+                    src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAQCAIAAACDRijCAAACyElEQVR42g3MocquMACA4XNJf7FYXBBBEIMWDSIIw6DFBRGEYdDiggyEYZi84I2e77mA59+fIBCEgkgQC1JBLigFlaARdIJeMAomwSxYBZvgEJyCS3ALHsEr+AT//hKChDAhSogT0oQ8oUyoEpqELqFPGBOmhDlhTdgSjoQz4Uq4E56EN+FLflFGkBFmRBlxRpqRZ5QZVUaT0WX0GWPGlDFnrBlbxpFxZlwZd8aT8WZ82S8qCArCgqggLkgL8oKyoCpoCrqCvmAsmArmgrVgKzgKzoKr4C54Ct6Cr/hFNUFNWBPVxDVpTV5T1lQ1TU1X09eMNVPNXLPWbDVHzVlz1dw1T81b89W/qCVoCVuilrglbclbypaqpWnpWvqWsWVqmVvWlq3laDlbrpa75Wl5W772F0kCSSiJJLEkleSSUlJJGkkn6SWjZJLMklWySQ7JKbkkt+SRvJJP/qKBYCAciAbigXQgHygHqoFmoBvoB8aBaWAeWAe2gWPgHLgG7oFn4B34hl+kCBShIlLEilSRK0pFpWgUnaJXjIpJMStWxaY4FKfiUtyKR/EqPvWLFoKFcCFaiBfShXyhXKgWmoVuoV8YF6aFeWFd2BaOhXPhWrgXnoV34Vt+kSbQhJpIE2tSTa4pNZWm0XSaXjNqJs2sWTWb5tCcmktzax7Nq/n0L9oJdsKdaCfeSXfynXKn2ml2up1+Z9yZduaddWfbOXbOnWvn3nl23p1v/0WGwBAaIkNsSA25oTRUhsbQGXrDaJgMs2E1bIbDcBouw214DK/hM7/IElhCS2SJLaklt5SWytJYOktvGS2TZbasls1yWE7LZbktj+W1fPYXOQJH6IgcsSN15I7SUTkaR+foHaNjcsyO1bE5DsfpuBy343G8js/9Ik/gCT2RJ/akntxTeipP4+k8vWf0TJ7Zs3o2z+E5PZfn9jye1/N5/gO3tzQf3oEBQgAAAABJRU5ErkJggg=="
+                    alt="src/brand/mark.png (image/png)"
+                  />
+                </div>
+              </div>
+              <div class="card__foot">
+                <span class="side-meta" style="margin-right: auto">image/png · 1 210 bytes</span>
+                <a class="btn btn--sm" href="#" download>Download</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="console-side">
+        <div class="con__sect">
+          <div class="con__sect-head">File</div>
+          <div class="con__sect-body">
+            <p class="side-meta"><strong>Image</strong> · 1 210 bytes</p>
+            <p class="side-meta"><strong>Ref</strong> <code>main</code></p>
+            <p class="side-meta">
+              <strong>Path</strong> <span class="mono">src/brand/mark.png</span>
+            </p>
+          </div>
+        </div>
+        <div class="con__sect">
+          <div class="con__sect-head">Actions</div>
+          <div class="con__sect-body">
+            <div class="cluster">
+              <a class="btn btn--sm" href="#" download>Download</a>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <footer class="console-foot">
+        <span class="mono">src/brand/mark.png</span>
+        <span class="sep">|</span>
+        <span>1 210 bytes · main</span>
+        <div class="cluster"><span>changes commit here</span></div>
       </footer>
     </div>
   </body>

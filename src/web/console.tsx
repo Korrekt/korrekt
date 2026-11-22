@@ -860,12 +860,25 @@ function TreeRail(props: {
  * the right is who last touched the visible lines. This is the test that the console is a
  * view rather than a list layout: the middle pane is code, and nothing else about the
  * frame changes.
+ *
+ * A blob that is not text keeps the frame, the tabs and the facts, but not the code
+ * gutter: there are no lines to number, and no blame worth offering — blame is the last
+ * commit for each *visible line*, and every "line" of a PNG decodes to the same run of
+ * U+FFFD. So the blame read, the Blame tab and the "Last touched" section exist only for
+ * text, while History stays: it is the ref's history and has nothing to say about the
+ * bytes. An image is previewed from the same raw URL the Download points at; anything
+ * else is named as binary and offered as a download, never decoded into a fake pane.
  */
 export function BlobConsolePage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
   ref: string;
   path: string;
-  text: string;
+  /** The blob decoded as text, or null when `isTextBlob` says it is not text. */
+  text: string | null;
+  /** The blob's size in bytes; text length is characters and a binary has no text. */
+  size: number;
+  /** The content type of a raster image the raw URL can hand the browser; SVG is not one. */
+  imageType?: string;
   levels: TreeLevel[];
   blame: BlameRange[];
   /** This page's own address, so a failed pane retries exactly the read that failed. */
@@ -880,8 +893,11 @@ export function BlobConsolePage(props: {
   canWrite?: boolean;
 }) {
   const base = `/${props.repo.full_name}`;
-  const lines = props.text.split("\n");
-  const highlighted = highlightLines(props.text, languageFor(props.path));
+  const rawHref = `${base}/raw/${props.ref}/${pathHref(props.path)}`;
+  const binary = props.text === null;
+  const lines = props.text === null ? [] : props.text.split("\n");
+  const highlighted =
+    props.text === null ? [] : highlightLines(props.text, languageFor(props.path));
   // Distinct commits, newest first, capped: the pane is a summary, not a history page.
   const commits: Array<{ sha: string; message: string; who: string; date?: string }> = [];
   const seen = new Set<string>();
@@ -902,6 +918,12 @@ export function BlobConsolePage(props: {
     });
     if (commits.length === 6) break;
   }
+
+  const download = (
+    <a class="btn btn--sm" href={rawHref} download>
+      Download
+    </a>
+  );
 
   return (
     <ConsoleShell
@@ -925,9 +947,13 @@ export function BlobConsolePage(props: {
           </h1>
           <span class="muted">on {props.ref}</span>
           <div class="cluster">
-            <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${pathHref(props.path)}`}>
-              Raw
-            </a>
+            {binary ? (
+              download
+            ) : (
+              <a class="btn btn--sm" href={rawHref}>
+                Raw
+              </a>
+            )}
             {props.canWrite ? (
               <>
                 <a
@@ -937,13 +963,17 @@ export function BlobConsolePage(props: {
                   <Icon name="trash" size={15} />
                   Delete
                 </a>
-                <a
-                  class="btn btn--sm btn--primary"
-                  href={`${base}/edit/${props.ref}/${pathHref(props.path)}`}
-                >
-                  <Icon name="pencil" size={14} />
-                  Edit
-                </a>
+                {/* The editor refuses a binary blob, so offering Edit would be a button
+                    that cannot do what it says. Delete still can. */}
+                {binary ? null : (
+                  <a
+                    class="btn btn--sm btn--primary"
+                    href={`${base}/edit/${props.ref}/${pathHref(props.path)}`}
+                  >
+                    <Icon name="pencil" size={14} />
+                    Edit
+                  </a>
+                )}
               </>
             ) : null}
           </div>
@@ -959,39 +989,78 @@ export function BlobConsolePage(props: {
             <Icon name="file" size={14} />
             Code
           </a>
-          <a class="console-tab" href={`${base}/blame/${props.ref}/${pathHref(props.path)}`}>
-            <Icon name="history" size={14} />
-            Blame
-          </a>
+          {binary ? null : (
+            <a class="console-tab" href={`${base}/blame/${props.ref}/${pathHref(props.path)}`}>
+              <Icon name="history" size={14} />
+              Blame
+            </a>
+          )}
           <a class="console-tab" href={`${base}/commits/${props.ref}`}>
             <Icon name="clock" size={14} />
             History
           </a>
         </>
       }
-      listClass="code"
+      listClass={binary ? undefined : "code"}
       list={
-        <>
-          {lines.map((line, index) => (
-            <div class="code__line">
-              <span>{index + 1}</span>
-              <code
-                dangerouslySetInnerHTML={{
-                  __html: line === "" ? " " : (highlighted[index] ?? " "),
-                }}
-              />
+        binary ? (
+          props.imageType ? (
+            <div class="console-note">
+              <div class="card">
+                <div class="card__body card__body--tight">
+                  <div class="code__preview">
+                    <img src={rawHref} alt={`${props.path} (${props.imageType})`} />
+                  </div>
+                </div>
+                <div class="card__foot">
+                  <span class="side-meta" style="margin-right: auto">
+                    {props.imageType} · {props.size} bytes
+                  </span>
+                  {download}
+                </div>
+              </div>
             </div>
-          ))}
-        </>
+          ) : (
+            <div class="notice console-note" role="status">
+              <Icon name="file" size={18} />
+              <div style="flex: 1">
+                <strong>Binary file</strong>
+                <p class="side-meta" style="margin: var(--s1) 0 0">
+                  {props.size} bytes · no preview for this file type
+                </p>
+              </div>
+              {download}
+            </div>
+          )
+        ) : (
+          <>
+            {lines.map((line, index) => (
+              <div class="code__line">
+                <span>{index + 1}</span>
+                <code
+                  dangerouslySetInnerHTML={{
+                    __html: line === "" ? " " : (highlighted[index] ?? " "),
+                  }}
+                />
+              </div>
+            ))}
+          </>
+        )
       }
       side={
         <>
           <section class="con__sect">
             <h2 class="con__sect-head">File</h2>
             <div class="con__sect-body">
-              <p class="side-meta">
-                <strong>{lines.length}</strong> lines · {props.text.length} bytes
-              </p>
+              {binary ? (
+                <p class="side-meta">
+                  <strong>{props.imageType ? "Image" : "Binary"}</strong> · {props.size} bytes
+                </p>
+              ) : (
+                <p class="side-meta">
+                  <strong>{lines.length}</strong> lines · {props.text?.length} bytes
+                </p>
+              )}
               <p class="side-meta">
                 <strong>Ref</strong> <code>{props.ref}</code>
               </p>
@@ -1000,44 +1069,57 @@ export function BlobConsolePage(props: {
               </p>
             </div>
           </section>
-          <section class="con__sect">
-            <h2 class="con__sect-head">
-              Last touched
-              <span class="cluster">
-                <span class="pill pill--plain">{commits.length}</span>
-              </span>
-            </h2>
-            <div class="con__sect-body">
-              {props.blameFailure ? (
-                // "No blame available" and "the blame could not be read" are different
-                // sentences, and only one of them is true here.
-                <PaneState
-                  what="The blame could not be read."
-                  failure={props.blameFailure}
-                  retry={props.href}
-                />
-              ) : commits.length === 0 ? (
-                <p class="muted small">No blame available for this path.</p>
-              ) : (
-                commits.map((commit) => (
-                  <p class="side-meta">
-                    <code>{commit.sha.slice(0, 7)}</code>
-                    <span>{commit.message}</span>
-                  </p>
-                ))
-              )}
-            </div>
-          </section>
+          {/* Blame is per line, so a binary blob has neither the section nor a read that
+              could fill it. The file's own facts above are what the pane knows. */}
+          {binary ? null : (
+            <section class="con__sect">
+              <h2 class="con__sect-head">
+                Last touched
+                <span class="cluster">
+                  <span class="pill pill--plain">{commits.length}</span>
+                </span>
+              </h2>
+              <div class="con__sect-body">
+                {props.blameFailure ? (
+                  // "No blame available" and "the blame could not be read" are different
+                  // sentences, and only one of them is true here.
+                  <PaneState
+                    what="The blame could not be read."
+                    failure={props.blameFailure}
+                    retry={props.href}
+                  />
+                ) : commits.length === 0 ? (
+                  <p class="muted small">No blame available for this path.</p>
+                ) : (
+                  commits.map((commit) => (
+                    <p class="side-meta">
+                      <code>{commit.sha.slice(0, 7)}</code>
+                      <span>{commit.message}</span>
+                    </p>
+                  ))
+                )}
+              </div>
+            </section>
+          )}
           <section class="con__sect">
             <h2 class="con__sect-head">Actions</h2>
             <div class="con__sect-body">
               <div class="cluster">
-                <a class="btn btn--sm" href={`${base}/blame/${props.ref}/${pathHref(props.path)}`}>
-                  Blame
-                </a>
-                <a class="btn btn--sm" href={`${base}/raw/${props.ref}/${pathHref(props.path)}`}>
-                  Raw
-                </a>
+                {binary ? (
+                  download
+                ) : (
+                  <>
+                    <a
+                      class="btn btn--sm"
+                      href={`${base}/blame/${props.ref}/${pathHref(props.path)}`}
+                    >
+                      Blame
+                    </a>
+                    <a class="btn btn--sm" href={rawHref}>
+                      Raw
+                    </a>
+                  </>
+                )}
               </div>
             </div>
           </section>
@@ -1048,7 +1130,7 @@ export function BlobConsolePage(props: {
           <span class="mono">{props.path}</span>
           <span class="sep">|</span>
           <span>
-            {countedLines(lines.length)} · {props.ref}
+            {binary ? `${props.size} bytes` : countedLines(lines.length)} · {props.ref}
           </span>
           <div class="cluster">
             <span>{props.canWrite ? "changes commit here" : "read-only console"}</span>

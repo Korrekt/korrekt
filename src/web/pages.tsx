@@ -308,6 +308,25 @@ export function Empty(props: { children: Child }) {
   return <div class="empty">{props.children}</div>;
 }
 
+/**
+ * Whether a blob is text: valid UTF-8 with no NUL byte.
+ *
+ * One answer, asked in one place. The file view and the editor must agree — text the
+ * editor opens is text the viewer may number and highlight — and a blob decoded as text
+ * and written back would have had every byte it could not read replaced with U+FFFD. A NUL
+ * is a binary file's own way of saying it is not a document, even when its bytes happen to
+ * decode, which is why it is checked before the decode rather than trusted afterward.
+ */
+export function isTextBlob(bytes: Uint8Array): boolean {
+  if (bytes.includes(0)) return false;
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export type DiffLineKind = "context" | "add" | "del" | "hunk" | "meta";
 
 export interface DiffLine {

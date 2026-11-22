@@ -2755,6 +2755,23 @@ svg {
   }
 }
 
+/* A binary image is a picture, not code: the pane frames it and keeps it inside the
+   column rather than stretching to the file's own width. There is no gutter, so it is not
+   a `.code` row — it is the one thing a code pane cannot draw as lines. */
+.code__preview {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  padding: var(--s4);
+  background: var(--surface-2);
+  overflow: auto;
+}
+.code__preview img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
 /* ---------- editing and one commit, inside the console frame ---------- */
 
 .console-list.editor {

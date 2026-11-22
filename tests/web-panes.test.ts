@@ -36,6 +36,20 @@ const REPO = {
   permissions: { admin: true, push: true, pull: true },
 };
 
+/** A PNG header and the start of its IHDR: a picture no decoder can read as text. */
+const IMAGE_BYTES = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
+
+/** Invalid UTF-8 with a NUL: what the file view used to draw as a pane of U+FFFD. */
+const BINARY_BYTES = Uint8Array.from([0xff, 0xfe, 0x00, 0x01]);
+
+/** A tree entry names the file; the rail and the blob route both read it. */
+const FILE_TREE = {
+  tree: [{ path: "logo.png", type: "blob", sha: "b".repeat(40) }],
+  truncated: false,
+};
+
 const ISSUE = {
   number: 1,
   title: "A bug",
@@ -58,7 +72,12 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function fixture(
-  options: { fail?: (path: string) => boolean; binary?: boolean; text?: string } = {},
+  options: {
+    fail?: (path: string) => boolean;
+    binary?: boolean;
+    image?: boolean;
+    text?: string;
+  } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-web-panes-"));
   dirs.push(dir);
@@ -119,14 +138,38 @@ function fixture(
         return jsonResponse({ message: "the projection could not be read" }, 500);
       }
       if (url.pathname === "/repos/acme/widgets") return jsonResponse(REPO);
-      if (options.binary && url.pathname === "/repos/acme/widgets/contents/logo.png") {
+      if (
+        (options.binary || options.image) &&
+        url.pathname === "/repos/acme/widgets/contents/logo.png"
+      ) {
         return jsonResponse({
           type: "file",
           path: "logo.png",
           sha: "b".repeat(40),
-          // Invalid UTF-8: an image is not a document, and decoding it as one and saving
-          // it back would replace every byte it could not read.
-          content: Uint8Array.from([0xff, 0xfe, 0x00, 0x01]).toBase64(),
+          content: (options.image ? IMAGE_BYTES : BINARY_BYTES).toBase64(),
+        });
+      }
+      // The console walks the ref's tree before it reads the blob, so the rail and the
+      // route agree on what the path is. Only the one path this fixture carries is listed.
+      if (
+        (options.binary || options.image) &&
+        url.pathname === "/repos/acme/widgets/git/trees/main"
+      ) {
+        return jsonResponse(FILE_TREE);
+      }
+      if (options.text !== undefined && url.pathname === "/repos/acme/widgets/git/trees/main") {
+        return jsonResponse({
+          tree: [{ path: "src", type: "tree", sha: "s".repeat(40) }],
+          truncated: false,
+        });
+      }
+      if (
+        options.text !== undefined &&
+        url.pathname === `/repos/acme/widgets/git/trees/${"s".repeat(40)}`
+      ) {
+        return jsonResponse({
+          tree: [{ path: "index.ts", type: "blob", sha: "c".repeat(40) }],
+          truncated: false,
         });
       }
       if (
@@ -259,6 +302,69 @@ describe("a console pane fails on its own", () => {
     expect(page).not.toContain("The filters could not be counted.");
     // The status bar still counts, because the list was read.
     expect(page).toContain("Showing 1 of 1 open issues");
+  });
+});
+
+describe("a blob is shown for what it is", () => {
+  test("a binary blob is named binary, offered as a download, and never decoded", async () => {
+    const { web, signedIn } = fixture({ binary: true });
+    const cookie = await signedIn();
+
+    const response = await web.request("/acme/widgets/blob/main/logo.png", {
+      headers: { cookie },
+    });
+    expect(response.status).toBe(200);
+    const page = await response.text();
+
+    // The pane says what it is, how big it is, and where to get it — not "here is code".
+    expect(page).toContain("Binary file");
+    expect(page).toContain("4 bytes");
+    expect(page).toContain('href="/acme/widgets/raw/main/logo.png"');
+    expect(page).toContain('download=""');
+    expect(page).not.toContain("code__line");
+    expect(page).not.toContain("\uFFFD");
+
+    // The frame, the rail and the file's facts survive; blame does not, because a blob
+    // with no lines has no last commit per line.
+    expect(page).toContain('class="console-rail"');
+    expect(page).toContain('class="console-side"');
+    expect(page).toContain(">File</h2>");
+    expect(page).not.toContain("Last touched");
+    expect(page).not.toContain("/acme/widgets/blame/main/logo.png");
+  });
+
+  test("an image blob is previewed from the raw URL, not decoded", async () => {
+    const { web, signedIn } = fixture({ image: true });
+    const cookie = await signedIn();
+
+    const response = await web.request("/acme/widgets/blob/main/logo.png", {
+      headers: { cookie },
+    });
+    expect(response.status).toBe(200);
+    const page = await response.text();
+
+    expect(page).toContain('<img src="/acme/widgets/raw/main/logo.png"');
+    expect(page).toContain("image/png");
+    expect(page).toContain("download");
+    expect(page).not.toContain("\uFFFD");
+    expect(page).not.toContain("code__line");
+  });
+
+  test("a text blob is still rendered as code", async () => {
+    const { web, signedIn } = fixture({ text: "export const one = 1;\n" });
+    const cookie = await signedIn();
+
+    const response = await web.request("/acme/widgets/blob/main/src/index.ts", {
+      headers: { cookie },
+    });
+    expect(response.status).toBe(200);
+    const page = await response.text();
+
+    expect(page).toContain('class="console-list code"');
+    expect(page).toContain('class="code__line"');
+    // The text rendering keeps its own facts line, unchanged by the binary work.
+    expect(page).toContain("<strong>2</strong> lines · 22 bytes");
+    expect(page).not.toContain("Binary file");
   });
 });
 

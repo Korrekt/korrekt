@@ -106,6 +106,7 @@ import {
   type ApprovalRuleRecord,
   type RequirementRow,
   refPath,
+  isTextBlob,
   SecurityPage,
   SettingsProfilePage,
   StatusPage,
@@ -6460,25 +6461,40 @@ export function createWeb(deps: WebDeps): Hono {
         viewer: login ? { login } : null,
       });
     }
-    const text = new TextDecoder().decode(Uint8Array.fromBase64(file.content));
+    const bytes = Uint8Array.fromBase64(file.content);
+    // A blob that is not text is shown for what it is rather than decoded into a pane of
+    // U+FFFD. Images are recognised by their bytes, not their name; SVG is not one of them
+    // because the raw route answers every blob as `application/octet-stream`, so an <img>
+    // would be given no type to trust. Anything else stays a download, never a picture.
+    const text = isTextBlob(bytes) ? new TextDecoder().decode(bytes) : null;
+    const imageType = text === null ? sniffImage(bytes)?.contentType : undefined;
     // The rail (the ref's tree) and the record pane (the blame) are separate reads, so
     // each may fail on its own. The file itself is not: it is what the address names,
     // and a code pane of nothing would be a page-level lie.
     // The blame endpoint answers `{ ranges: [...] }`, and a 4xx (too large, not found)
-    // must leave the pane empty rather than fail the page.
-    const blameAnswer = await apiAnswer<{ ranges: BlameRange[] }>(
-      c,
-      `/repos/${key}/blame/${encodeURIComponent(ref)}/${pathHref(path)}`,
-    );
+    // must leave the pane empty rather than fail the page. It is not read at all for a
+    // binary blob: blame is the last commit for each *line*, and the API refuses to blame
+    // one anyway, so a read would only turn "no lines" into a pane-level failure.
+    const blameAnswer =
+      text === null
+        ? undefined
+        : await apiAnswer<{ ranges: BlameRange[] }>(
+            c,
+            `/repos/${key}/blame/${encodeURIComponent(ref)}/${pathHref(path)}`,
+          );
     const blameFailure =
-      !blameAnswer.ok && blameAnswer.status >= 500 ? { message: blameAnswer.message } : undefined;
-    const blame = blameAnswer.ok ? (blameAnswer.data.ranges ?? []) : [];
+      blameAnswer && !blameAnswer.ok && blameAnswer.status >= 500
+        ? { message: blameAnswer.message }
+        : undefined;
+    const blame = blameAnswer?.ok ? (blameAnswer.data.ranges ?? []) : [];
     return c.render(
       <BlobConsolePage
         repo={repo}
         ref={ref}
         path={path}
         text={text}
+        size={bytes.length}
+        imageType={imageType}
         levels={levels}
         blame={blame}
         href={selfUrl(c)}
@@ -6602,22 +6618,13 @@ export function createWeb(deps: WebDeps): Hono {
           viewer: { login },
         });
       }
-      let decoded: string;
-      try {
-        decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      } catch {
+      if (!isTextBlob(bytes)) {
         return fail(c, 422, "This file is not text, so it cannot be edited as one.", {
           title: "Not editable",
           viewer: { login },
         });
       }
-      if (decoded.includes("\u0000")) {
-        return fail(c, 422, "This file is binary, so it cannot be edited as text.", {
-          title: "Not editable",
-          viewer: { login },
-        });
-      }
-      text = decoded;
+      text = new TextDecoder().decode(bytes);
       sha = contents.sha;
       target = contents.path;
     }
