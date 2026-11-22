@@ -23,3 +23,17 @@ mutation. If that transaction fails, the request fails and reports the failure.
   is what a replica without a leader must do anyway.
 - Read paths are unaffected; the deployment degrades to read-only rather than to
   unauditable writes.
+
+## Where the pair is atomic, and where it is only ordered
+
+The transaction covers review state and the credentials a request mints:
+repositories, topics, protection, approval rules, reviews, merges, token
+revocation. Those are the writes where "it happened but nothing says so" would
+be indistinguishable from an unauthorised change.
+
+Identity events — passkey registration, provider links, email codes — record in
+their own write, behind the identity service's storage API. Converting them would
+mean threading a second statement through every method of that service for
+records that name one subject and are read by that subject. What matters there
+is order: the record is written **before** the credential is handed over, so a
+failure leaves the browser signed out instead of signed in and unrecorded.

@@ -421,7 +421,8 @@ export function createIdentityPublicRouter(
       const claims = await browserClaims(deps, result.login, `local:${result.login}`);
       const cookie = await issueSession(c, deps, claims);
       if (!cookie) return c.json({ message: "Sessions are not configured." }, 500);
-      c.header("Set-Cookie", cookie);
+      // Recorded before the cookie is handed over: a login that cannot be recorded is
+      // a login that did not happen (0038), rather than a session nobody can account for.
       await recordAudit(deps.store, {
         at: deps.now(),
         actor: { sub: claims.sub, login: claims.login },
@@ -429,6 +430,7 @@ export function createIdentityPublicRouter(
         target: claims.login,
         detail: { method: "email_code" },
       });
+      c.header("Set-Cookie", cookie);
       return c.json({ login: result.login });
     } catch (error) {
       if (error instanceof IdentityError) return failure(c, error);
@@ -458,7 +460,6 @@ export function createIdentityPublicRouter(
       const claims = await browserClaims(deps, result.login, `local:${result.login}`);
       const cookie = await issueSession(c, deps, claims);
       if (!cookie) return c.json({ message: "Sessions are not configured." }, 500);
-      c.header("Set-Cookie", cookie);
       await recordAudit(deps.store, {
         at: deps.now(),
         actor: { sub: claims.sub, login: claims.login },
@@ -466,6 +467,7 @@ export function createIdentityPublicRouter(
         target: claims.login,
         detail: { method: `recovery_${result.method}` },
       });
+      c.header("Set-Cookie", cookie);
       return c.json({ login: result.login, method: result.method });
     } catch (error) {
       if (error instanceof IdentityError) return failure(c, error);
@@ -558,12 +560,6 @@ export function createIdentityPublicRouter(
       );
       const cookie = await issueSession(c, deps, claims);
       if (!cookie) return fail("Sessions are not configured.", 500);
-      c.header("Set-Cookie", cookie);
-      c.header(
-        "Set-Cookie",
-        "korrekt_identity_oidc=; Path=/auth/oidc; HttpOnly; SameSite=Lax; Max-Age=0",
-        { append: true },
-      );
       await recordAudit(deps.store, {
         at: deps.now(),
         actor: { sub: claims.sub, login: claims.login },
@@ -576,6 +572,12 @@ export function createIdentityPublicRouter(
           linked: resolved.linked,
         },
       });
+      c.header("Set-Cookie", cookie);
+      c.header(
+        "Set-Cookie",
+        "korrekt_identity_oidc=; Path=/auth/oidc; HttpOnly; SameSite=Lax; Max-Age=0",
+        { append: true },
+      );
       const next = safeNext(typeof flow.next === "string" ? flow.next : undefined);
       return c.redirect(next ?? options.defaultRedirect ?? "/", 303);
     } catch (error) {

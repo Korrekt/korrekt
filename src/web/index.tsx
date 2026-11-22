@@ -1029,15 +1029,17 @@ export function createWeb(deps: WebDeps): Hono {
     });
     if (!token) return fail("KORREKT_SESSION_SECRET is not configured.", 500);
 
-    c.header("Set-Cookie", deps.session.cookie(token));
-    c.header("Set-Cookie", stateCookie("", 0), { append: true });
     await notePerson(identity.login, identity.name, identity.email);
     await refillAvatarFromProvider(identity.login, identity.picture);
+    // The record comes first: with audit fail-closed (0038), a failure here must leave
+    // the browser without a session rather than hand out one nothing accounts for.
     await auditWeb(c, deps, {
       action: "session.login",
       claims: { sub: identity.sub, login: identity.login },
       detail: { method: "oidc", groups: identity.groups.length },
     });
+    c.header("Set-Cookie", deps.session.cookie(token));
+    c.header("Set-Cookie", stateCookie("", 0), { append: true });
     return c.redirect(safeNext(flow.next) ?? "/", 303);
   });
 
@@ -1100,7 +1102,6 @@ export function createWeb(deps: WebDeps): Hono {
       return c.text("KORREKT_SESSION_SECRET is not configured\n", 500);
     }
 
-    c.header("Set-Cookie", deps.session.cookie(token));
     await notePerson(
       login,
       String(form.name ?? "").trim() || undefined,
@@ -1111,6 +1112,7 @@ export function createWeb(deps: WebDeps): Hono {
       claims: { sub: String(form.sub ?? "").trim() || login, login },
       detail: { method: "development", groups: groups.length },
     });
+    c.header("Set-Cookie", deps.session.cookie(token));
     return c.redirect(safeNext(String(form.next ?? "")) ?? "/", 303);
   });
 
