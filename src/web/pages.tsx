@@ -5037,6 +5037,12 @@ export function RepoSettingsPage(props: {
               <button class="btn btn--danger" type="submit">
                 Delete this repository
               </button>
+              {/* The confirmation pages say "Keep label" and "Keep token"; the settings
+                  card owes the same answer. The rail is a way out, but it is not one
+                  offered by the thing asking the question. */}
+              <a class="btn btn--quiet" href={`${base}/settings/general`}>
+                Keep repository
+              </a>
             </div>
           </form>
         </SettingsCard>

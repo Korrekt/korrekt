@@ -2868,6 +2868,11 @@ describe("profiles and appearance", () => {
     ).text();
     expect(danger).toContain("Delete this repository");
     expect(danger).toContain("btn btn--danger");
+    // The confirmation pages say "Keep label" and "Keep token"; the card owes the same
+    // answer, and it is the quiet one.
+    expect(danger).toMatch(
+      /btn btn--quiet" href="\/acme\/widgets\/settings\/general">\s*Keep repository/,
+    );
     // No borrowed General lede on the Danger zone.
     expect(danger).not.toContain("what it says about itself");
   });
