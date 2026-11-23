@@ -127,6 +127,8 @@ function fixture(
     head?: { sha: string; commit: { message: string; author: { name: string; date: string } } };
     checkRuns?: Array<{ status: string; conclusion: string | null }>;
     statuses?: string[];
+    /** Fields merged into the repository document, for the head's toggles. */
+    repo?: Record<string, unknown>;
     /** A `/user/repos` answer that can name a repository the store does not hold. */
     userRepos?: Array<{
       full_name: string;
@@ -194,7 +196,7 @@ function fixture(
       if (options.fail?.(url.pathname)) {
         return jsonResponse({ message: "the projection could not be read" }, 500);
       }
-      if (url.pathname === "/repos/acme/widgets") return jsonResponse(REPO);
+      if (url.pathname === "/repos/acme/widgets") return jsonResponse({ ...REPO, ...options.repo });
       if (
         (options.binary || options.image) &&
         url.pathname === "/repos/acme/widgets/contents/logo.png"
@@ -1196,5 +1198,34 @@ describe("a page draws the state it can name", () => {
     const idle = fixture({ head });
     const quiet = await (await idle.web.request("/acme/widgets")).text();
     expect(quiet).not.toContain("Checks passing");
+  });
+
+  test("the watch and star toggles show their own counts and their state", async () => {
+    const watched = fixture({
+      repo: {
+        viewer_starred: true,
+        viewer_watching: true,
+        stargazers_count: 4,
+        // `watchers_count` is the star alias on GitHub; the button must read this one.
+        subscribers_count: 3,
+      },
+    });
+    const page = await (await watched.web.request("/acme/widgets")).text();
+    expect(page).toContain('Watching<span class="pill pill--plain">3</span>');
+    expect(page).toContain('Starred<span class="pill pill--plain">4</span>');
+    expect(page).toContain('aria-pressed="true"');
+
+    const off = fixture({
+      repo: {
+        viewer_starred: false,
+        viewer_watching: false,
+        stargazers_count: 4,
+        subscribers_count: 3,
+      },
+    });
+    const idle = await (await off.web.request("/acme/widgets")).text();
+    expect(idle).toContain('Watch<span class="pill pill--plain">3</span>');
+    expect(idle).toContain('Star<span class="pill pill--plain">4</span>');
+    expect(idle).not.toContain('aria-pressed="true"');
   });
 });

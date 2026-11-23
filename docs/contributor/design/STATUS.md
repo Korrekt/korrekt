@@ -23,7 +23,10 @@ typography beyond what `components.html` shows — that last one lives in the pr
 ## Decisions locked
 
 1. The primary action is **strong yellow**; identity is the same yellow (the K, the current
-   section). Links and focus are **strong blue**, because yellow cannot be text on white.
+   section). Links and focus are **strong blue**, because yellow cannot be text on white. A
+   toggle that is on (Watch, Star) takes the same yellow through the framework's
+   `[aria-pressed]` fill, and its label and filled icon say so; off it is a secondary
+   button, as the repository mock draws it.
 2. Issues, pull requests and files have **one rendering: the console**. There is no Page
    view and no Page/Console switch, so no browser preference decides how a route looks. The
    selection inside the console is a query parameter so a record can be linked.

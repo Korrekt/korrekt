@@ -24,7 +24,11 @@
           </div>
         </div>
         <!-- No Fork: Korrekt has no forks (0049), and a button that cannot do the thing
-             is worse than a shorter row. Watch, Star and Clone are what the wire answers. -->
+             is worse than a shorter row. Watch, Star and Clone are what the wire answers.
+             Off, Watch and Star are secondary and show their counts; on, the same buttons
+             read Watching/Starred and take the framework's yellow `[aria-pressed]` fill.
+             The watch count is `subscribers_count`; `watchers_count` is GitHub's alias of
+             the star count and would print the same number twice. -->
         <div class="cluster">
           <button class="btn btn--count">Watch <span class="pill pill--plain">12</span></button>
           <button class="btn btn--count">Star <span class="pill pill--plain">84</span></button>

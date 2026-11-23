@@ -152,6 +152,11 @@ export interface RepoSummary {
   clone_url?: string;
   created_at?: string;
   stargazers_count?: number;
+  /**
+   * The people watching. `watchers_count` is GitHub's legacy alias of the star count, so
+   * the Watch button must read this one or it prints the same number twice.
+   */
+  subscribers_count?: number;
   homepage?: string | null;
   topics?: string[];
   viewer_starred?: boolean;
@@ -2949,6 +2954,7 @@ export function RepoPage(props: {
                 >
                   <Icon name={props.repo.viewer_watching ? "eye-solid" : "eye"} size={16} />
                   {props.repo.viewer_watching ? "Watching" : "Watch"}
+                  <span class="pill pill--plain">{props.repo.subscribers_count ?? 0}</span>
                 </button>
               </form>
               <form
