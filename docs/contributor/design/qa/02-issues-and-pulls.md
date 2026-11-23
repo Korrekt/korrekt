@@ -12,13 +12,17 @@
       facts: `#n` in mono, the target's title in muted.
       Wrong if: a reference to another repository is drawn as a link with a title this
       repository never read; the record lists a reference to itself.
-- [ ] **The pulls console.** Same frame, a wider record pane, the checks list, the merge
-      gate.
+- [ ] **The pulls console.** Same frame, same even split, plus the review form, the checks
+      list and the merge gate.
       Wrong if: the gate sentence is not green or red by state; the record is a page again
       instead of a pane.
 - [ ] **Both consoles, at a glance.** The state counts in the tabs and in the rail agree,
       and the footer says how many of the list are shown.
       Wrong if: the two counts disagree, or `Load more` is missing when there are more rows.
+
+The demo data's branches all sit behind their base, so every open pull reads _behind the base
+branch_: the red sentence is what you can see out of the box, and the green one needs a branch
+that is genuinely ahead.
 
 **Done when** both consoles read and answer in the pane, in both themes.
 

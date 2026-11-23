@@ -130,7 +130,7 @@ export interface ConsoleShellProps {
   list: Child;
   /** The middle pane's own class: the code page adds `.code` so each child is a line. */
   listClass?: string;
-  /** Pull requests want the wider rail and record pane the mock draws (`console--wide`). */
+  /** The commit console keeps the wider rail and record pane the mock draws. */
   wide?: boolean;
   /**
    * The record pane is the place the record is read: its conversation, its reply, its
