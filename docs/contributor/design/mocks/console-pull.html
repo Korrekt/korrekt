@@ -197,83 +197,66 @@
       </section>
 
       <aside class="console-side">
-        <div class="con__sect">
-          <div class="con__sect-head">
-            Merge
-            <div class="cluster">
-              <span class="pill pill--open">Clean</span>
-            </div>
+        <!-- The record pane's facts are one `dl`, as console-issues.html draws them: a
+             label above the value it describes, at the pane's own rhythm. The sections this
+             mock used for Merge, Checks, Reviewers and Details were older than that shape
+             and made the two record panes disagree. -->
+        <dl class="con__facts">
+          <div class="con__fact">
+            <dt>Reviewers</dt>
+            <dd class="stack stack--tight">
+              <div class="cluster" style="gap: var(--s2)">
+                <span class="avatar avatar--sm" data-user="bjorn"></span>bjorn
+                <span class="pill pill--open" style="margin-left: auto">Approved</span>
+              </div>
+              <div class="cluster" style="gap: var(--s2)">
+                <span class="avatar avatar--sm" data-user="greta"></span>greta
+                <span class="pill" style="margin-left: auto">Requested</span>
+              </div>
+            </dd>
           </div>
-          <div class="con__sect-body">
-            <p class="small"><b>1 approval</b> · no changes requested</p>
-            <button class="btn btn--sm btn--primary btn--block">Squash and merge</button>
-            <p class="small muted">Requires linear history on main.</p>
-          </div>
-        </div>
 
-        <div class="con__sect">
-          <div class="con__sect-head">
-            Checks
-            <div class="cluster">
-              <span class="pill pill--open">2 passed</span>
-            </div>
+          <div class="con__fact">
+            <dt>Checks</dt>
+            <dd class="stack stack--tight">
+              <div class="cluster" style="gap: var(--s1)">
+                <span class="state state--open state__icon" aria-hidden="true">
+                  <span data-icon="check" data-icon-size="15"></span>
+                </span>
+                <span>bun test</span>
+                <span class="muted">success</span>
+              </div>
+              <div class="cluster" style="gap: var(--s1)">
+                <span class="state state--open state__icon" aria-hidden="true">
+                  <span data-icon="check" data-icon-size="15"></span>
+                </span>
+                <span>bun check</span>
+                <span class="muted">success</span>
+              </div>
+            </dd>
           </div>
-          <div class="checks">
-            <div class="check" style="padding: var(--s2) var(--s3)">
-              <span
-                class="state state--open state__icon"
-                data-icon="shut"
-                data-icon-size="18"
-              ></span
-              ><span class="check__name">bun test</span><span class="check__end">1m 12s</span>
-            </div>
-            <div class="check" style="padding: var(--s2) var(--s3)">
-              <span
-                class="state state--open state__icon"
-                data-icon="shut"
-                data-icon-size="18"
-              ></span
-              ><span class="check__name">bun check</span><span class="check__end">18s</span>
-            </div>
-          </div>
-        </div>
 
-        <div class="con__sect">
-          <div class="con__sect-head">Reviewers</div>
-          <div class="con__sect-body" style="gap: var(--s2)">
-            <div class="cluster">
-              <span class="avatar avatar--sm" data-user="bjorn"></span>bjorn<span
-                class="pill pill--open"
-                style="margin-left: auto"
-                >Approved</span
-              >
-            </div>
-            <div class="cluster">
-              <span class="avatar avatar--sm" data-user="greta"></span>greta<span
-                class="pill"
-                style="margin-left: auto"
-                >Requested</span
-              >
-            </div>
+          <div class="con__fact">
+            <dt>Merge</dt>
+            <dd><span class="merge-ready">1 approval, no changes requested.</span></dd>
           </div>
-        </div>
 
-        <div class="con__sect">
-          <div class="con__sect-head">Details</div>
-          <div class="con__sect-body" style="gap: var(--s2)">
-            <div class="cluster">
-              <span class="muted small" style="width: 5.5rem">Labels</span
-              ><span class="lbl lbl--bug">bug</span><span class="lbl lbl--feature">security</span>
-            </div>
-            <div class="cluster">
-              <span class="muted small" style="width: 5.5rem">Milestone</span
-              ><span class="small">0.4.1</span>
-            </div>
-            <div class="cluster">
-              <span class="muted small" style="width: 5.5rem">Linked</span
-              ><a class="small" href="console-issues.html">#41</a>
-            </div>
+          <div class="con__fact">
+            <dt>Linked</dt>
+            <dd class="stack stack--tight">
+              <div class="cluster" style="gap: var(--s2); min-width: 0">
+                <a class="mono" href="console-issues.html">#41</a>
+                <span class="muted"
+                  >Hook verifier accepts a covered-component list that omits content-digest</span
+                >
+              </div>
+            </dd>
           </div>
+        </dl>
+
+        <div class="con__acts">
+          <button class="btn btn--sm btn--primary">Squash and merge</button>
+          <a class="btn btn--sm btn--quiet" href="#">Edit</a>
         </div>
       </aside>
 

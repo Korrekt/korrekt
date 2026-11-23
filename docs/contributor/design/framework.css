@@ -578,6 +578,39 @@ svg {
   font-size: 14px;
 }
 
+/*
+ * The masthead at a phone's width. Nothing above 720px here was doing arithmetic, and at
+ * 375 the row came to roughly 640px: the wordmark, a scope pill that cannot wrap, a field
+ * whose intrinsic width is ~170px and three 40px tools. The wordmark stays as the K, the
+ * scope pill takes the room left and truncates the reader's own name first, and search
+ * folds into the palette — the palette button is already the keyboard door, and a field
+ * with 90px of room is worse than no field.
+ */
+@media (max-width: 720px) {
+  .header__top {
+    gap: var(--s2);
+  }
+  .brand__word {
+    display: none;
+  }
+  .scope {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .scope > .context {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .context__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .header__top > .search {
+    display: none;
+  }
+}
+
 /* ---------- page scaffolding ---------- */
 
 .wrap {
@@ -620,6 +653,13 @@ svg {
 }
 .page__head .cluster {
   margin-left: auto;
+}
+/* A page that is one form reads at a column, not across a 4K window. `.form-page` says so
+   on the card; a creation form built as a bare card under the page head says it by holding
+   one `.form`. One measure, named once, so the next creation page cannot miss it. */
+.form-page,
+.page > .card:has(> .card__body > .form) {
+  max-width: 44rem;
 }
 .lede {
   font-size: 16px;
@@ -754,8 +794,12 @@ svg {
 .card__body {
   padding: var(--s4);
 }
+/* A tight body is a table that reaches the card's edges. The card clips, so the body
+   scrolls: at a phone's width a five-column table is wider than the card, and clipping it
+   would make the columns past the fold unreachable rather than merely off-screen. */
 .card__body--tight {
   padding: 0;
+  overflow-x: auto;
 }
 .card__foot {
   padding: var(--s3) var(--s4);
@@ -1059,6 +1103,15 @@ svg {
   color: var(--draft);
 }
 
+/* The merge gate's answer is a state, so it is the state's colour and nothing else: green
+   when the pull may land, red when a requirement refuses it. */
+.merge-ready {
+  color: var(--open);
+}
+.merge-blocked {
+  color: var(--fail);
+}
+
 /* ---------- lists ---------- */
 
 .list {
@@ -1175,6 +1228,15 @@ svg {
 }
 .table tbody tr:hover {
   background: var(--surface-2);
+}
+/* A board table that cannot fit scrolls itself rather than pushing the page sideways. The
+   wrapper is the framework's, not a page's: every board at a phone's width has this
+   problem, and a page that forgot the wrapper clipped its columns instead. */
+.table-scroll {
+  overflow-x: auto;
+}
+.table-scroll > table {
+  margin-bottom: 0;
 }
 .num {
   font-variant-numeric: tabular-nums;
@@ -2078,13 +2140,6 @@ svg {
   color: var(--faint);
   flex: none;
 }
-.profile__reach {
-  border-top: 1px solid var(--line);
-  padding-top: var(--s4);
-}
-.social {
-  font-size: 14px;
-}
 
 .profile__main {
   display: grid;
@@ -2439,6 +2494,31 @@ svg {
     grid-template-columns: minmax(0, 1fr);
   }
   .console-rail {
+    display: none;
+  }
+}
+
+/*
+ * A console row at a phone's width. The number and the title must survive; two labels and
+ * a comment count beside an author are what a 343px list cannot hold, and as `auto` grid
+ * columns they would push the title to nothing rather than shrink. The pane the row opens
+ * carries both, so nothing is lost that the reader cannot get one tap later.
+ */
+@media (max-width: 720px) {
+  .crow {
+    grid-template-columns: 22px 56px minmax(0, 1fr);
+  }
+  .crow-labels,
+  .crow-meta {
+    display: none;
+  }
+  /* The status bar reports more than a phone can show, and `Load more` sits at its end.
+     Hiding the overflow would hide the only way to the rest of the list, so it scrolls. */
+  .console-foot {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .console-foot::-webkit-scrollbar {
     display: none;
   }
 }
@@ -3026,6 +3106,13 @@ svg {
 }
 .diffhead .cluster {
   margin-left: auto;
+}
+/* A changed-file header adds and deletes counts in the diff's own colours. */
+.diff-add {
+  color: var(--open);
+}
+.diff-del {
+  color: var(--fail);
 }
 
 /* ---------- command palette: global, overlays any page ---------- */

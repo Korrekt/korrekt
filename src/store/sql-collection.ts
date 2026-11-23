@@ -32,6 +32,21 @@ export interface SearchDocument {
   body: string;
 }
 
+/**
+ * One reference a record's text made, as the write path records it (0071).
+ *
+ * The collection owns the provenance — its kind and the record's id — because that is what
+ * a rewrite has to name to replace exactly its own rows. The caller supplies only what the
+ * text said.
+ */
+export interface LinkRow {
+  /** The record the reference is shown on. Issue and pull numbers share one sequence. */
+  subjectNumber: number;
+  /** Absent means the collection's own repository. */
+  targetScope?: string;
+  targetNumber: number;
+}
+
 export interface SqlCollectionOptions<T extends Versioned> {
   driver: SqlDriver;
   kind: string;
@@ -43,6 +58,12 @@ export interface SqlCollectionOptions<T extends Versioned> {
    * so a record that stops being searchable does not linger in the index.
    */
   search?: (record: T) => SearchDocument | undefined;
+  /**
+   * Set only for text that can carry references (0071). The rows replace whatever this
+   * record recorded before, in the same batch as the record itself: an edit that removes a
+   * `#42` must remove the link with it, and a failed write must not leave one behind.
+   */
+  links?: (record: T) => LinkRow[];
   /**
    * Read at the leader's consistency (0007 store-5). Identity, membership and repository
    * visibility decide who may do what, so a follower's lag must not answer for them:
@@ -102,6 +123,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
   readonly #scope: string;
   readonly #now: () => number;
   readonly #search: ((record: T) => SearchDocument | undefined) | undefined;
+  readonly #links: ((record: T) => LinkRow[]) | undefined;
   readonly #strong: boolean;
 
   constructor(options: SqlCollectionOptions<T>) {
@@ -110,6 +132,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
     this.#scope = options.scope;
     this.#now = options.now;
     this.#search = options.search;
+    this.#links = options.links;
     this.#strong = options.strong ?? false;
   }
 
@@ -227,6 +250,54 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
     ];
   }
 
+  /** Removing the rows this text contributed, without needing to know what it said. */
+  #removeLinkStatements(id: string): SqlStatement[] {
+    if (!this.#links) return [];
+    return [
+      {
+        sql: "DELETE FROM issue_links WHERE scope = ? AND via_kind = ? AND via_id = ?",
+        params: [this.#scope, this.#kind, id],
+      },
+    ];
+  }
+
+  /**
+   * Statements that replace this record's own reference rows (0071).
+   *
+   * The delete and the inserts land in the same batch as the record, so an edit that drops
+   * a reference drops the row with it. A reference to the record itself is not recorded: the
+   * pane would draw the record beside its own title, and nobody wrote that as a link.
+   */
+  #linkStatements(record: T): SqlStatement[] {
+    if (!this.#links) return [];
+    const statements = this.#removeLinkStatements(record.id);
+    const at = this.#now();
+    const seen = new Set<string>();
+    for (const link of this.#links(record)) {
+      if (!Number.isSafeInteger(link.targetNumber) || link.targetNumber <= 0) continue;
+      const target = link.targetScope ?? this.#scope;
+      if (target === this.#scope && link.targetNumber === link.subjectNumber) continue;
+      const key = `${target}#${link.targetNumber}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      statements.push({
+        sql: `INSERT OR IGNORE INTO issue_links
+                (scope, subject_number, via_kind, via_id, target_scope, target_number, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        params: [
+          this.#scope,
+          link.subjectNumber,
+          this.#kind,
+          record.id,
+          target,
+          link.targetNumber,
+          at,
+        ],
+      });
+    }
+    return statements;
+  }
+
   /**
    * The statements a put needs, after the checks that decide whether it may happen.
    * Extracted so `putWith` can add statements to the same batch: the audit record and
@@ -286,6 +357,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
           },
         ];
     statements.push(...this.#searchStatements(record));
+    statements.push(...this.#linkStatements(record));
     return statements;
   }
 
@@ -334,6 +406,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
         params: [this.#kind, this.#scope, id, current.version],
       },
       ...this.#removeSearchStatements(id),
+      ...this.#removeLinkStatements(id),
     ];
   }
 

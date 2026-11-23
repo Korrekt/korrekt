@@ -110,9 +110,23 @@ function fixture(
     /** The repository's label and assignee sets, which the pane's pickers submit whole. */
     labels?: Array<{ name: string; color: string }>;
     assignees?: Array<{ login: string }>;
+    /** The references the API recorded for the selected record (0071). */
+    linked?: Array<{
+      repository: string;
+      number: number;
+      kind: "issue" | "pull" | null;
+      title: string | null;
+      state: string | null;
+    }>;
     /** What the notification preferences endpoint answers, and what it is sent. */
     notificationPrefs?: { email: boolean; events: Record<string, boolean> };
     prefsPuts?: Array<Record<string, unknown>>;
+    /** The person a profile is asked for; the store supplies their open work. */
+    user?: { login: string; name?: string };
+    /** The default branch's head commit, and the checks it carries. */
+    head?: { sha: string; commit: { message: string; author: { name: string; date: string } } };
+    checkRuns?: Array<{ status: string; conclusion: string | null }>;
+    statuses?: string[];
     /** A `/user/repos` answer that can name a repository the store does not hold. */
     userRepos?: Array<{
       full_name: string;
@@ -226,6 +240,27 @@ function fixture(
           content: new TextEncoder().encode(options.text).toBase64(),
         });
       }
+      if (url.pathname === "/repos/acme/widgets/tags") return jsonResponse([]);
+      if (url.pathname === "/repos/acme/widgets/contributors") return jsonResponse([]);
+      if (url.pathname === "/repos/acme/widgets/releases") return jsonResponse([]);
+      if (options.head) {
+        const sha = options.head.sha;
+        if (url.pathname === `/repos/acme/widgets/commits/${sha}/check-runs`) {
+          return jsonResponse({ check_runs: options.checkRuns ?? [] });
+        }
+        if (url.pathname === `/repos/acme/widgets/commits/${sha}/statuses`) {
+          return jsonResponse(
+            (options.statuses ?? []).map((state) => ({ context: "ci", state, description: state })),
+          );
+        }
+      }
+      if (url.pathname === "/repos/acme/widgets/commits") {
+        return jsonResponse(options.head ? [options.head] : []);
+      }
+      if (url.pathname === "/users/octocat") {
+        return jsonResponse(options.user ?? { login: "octocat" });
+      }
+      if (url.pathname === "/users/octocat/repos") return jsonResponse([]);
       if (url.pathname === "/repos/acme/widgets/branches") {
         return jsonResponse(
           (options.branches ?? ["main"]).map((name) => ({
@@ -242,6 +277,9 @@ function fixture(
         return jsonResponse(options.comments ?? []);
       }
       if (url.pathname === "/repos/acme/widgets/issues/1") return jsonResponse(ISSUE);
+      if (url.pathname === "/repos/acme/widgets/issues/1/links") {
+        return jsonResponse(options.linked ?? []);
+      }
       if (url.pathname === "/repos/acme/widgets/labels") return jsonResponse(options.labels ?? []);
       if (url.pathname === "/repos/acme/widgets/assignees") {
         return jsonResponse(options.assignees ?? []);
@@ -355,6 +393,54 @@ describe("a console pane fails on its own", () => {
     expect(page).toContain('name="next" value="/acme/widgets/issues?selected=1"');
     // Markdown is written here, so the editor the record's own page uses is the one here.
     expect(page).toContain("data-markdown-editor");
+  });
+
+  test("the Linked fact draws what the text referenced, and only what it can name", async () => {
+    const { web, signedIn } = fixture({
+      linked: [
+        {
+          repository: "acme/widgets",
+          number: 2,
+          kind: "pull",
+          title: "Warn when a hook signature fails to verify",
+          state: "open",
+        },
+        {
+          repository: "other/repo",
+          number: 9,
+          kind: null,
+          title: null,
+          state: null,
+        },
+      ],
+    });
+    const cookie = await signedIn();
+
+    const page = await (
+      await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+
+    // The mock's row: a number, and the title the pane could read (0071).
+    expect(page).toContain("<dt>Linked</dt>");
+    expect(page).toContain('href="/acme/widgets/pulls?selected=2"');
+    expect(page).toContain("Warn when a hook signature fails to verify");
+    // Another repository's record was never read here, so it is named, not described.
+    expect(page).toContain("other/repo#9");
+    expect(page).not.toContain('href="other/repo#9"');
+  });
+
+  test("a failed references read leaves the record and its conversation readable", async () => {
+    const { web, signedIn } = fixture({
+      fail: (path) => path === "/repos/acme/widgets/issues/1/links",
+    });
+    const cookie = await signedIn();
+
+    const page = await (
+      await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+
+    expect(page).toContain("It broke.");
+    expect(page).toContain("The references could not be read");
   });
 
   test("a reply from the pane comes back to the pane", async () => {
@@ -991,5 +1077,94 @@ describe("settings and creation forms only offer what exists", () => {
     // The registry can list a key this store has no record of; opening an issue there
     // is a 404, so it is not offered.
     expect(page).not.toContain("hubot/ghost");
+  });
+});
+
+describe("a page draws the state it can name", () => {
+  test("a profile carries the open work its counts were already read from", async () => {
+    const { web, store, signedIn } = fixture();
+    const bucket = store.repo("acme/widgets");
+    await bucket.issues.put(
+      {
+        id: "7",
+        version: 1,
+        number: 7,
+        title: "Document the backup checksums",
+        body: "",
+        state: "open",
+        locked: false,
+        author: { sub: "user-1", login: "octocat" },
+        assignees: [],
+        labels: [],
+        commentCount: 0,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+    await bucket.pulls.put(
+      {
+        id: "8",
+        version: 1,
+        number: 8,
+        title: "Warn when a signature fails to verify",
+        body: "",
+        state: "open",
+        draft: false,
+        author: { sub: "user-1", login: "octocat" },
+        headRef: "warn",
+        headSha: "e".repeat(40),
+        baseRef: "main",
+        baseSha: "f".repeat(40),
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+    const cookie = await signedIn();
+
+    const page = await (await web.request("/octocat", { headers: { cookie } })).text();
+
+    // README, Profile: the person's work is open pulls and issues, not only the
+    // repositories they own.
+    expect(page).toContain("Open pull requests");
+    expect(page).toContain("Warn when a signature fails to verify");
+    expect(page).toContain("Open issues");
+    expect(page).toContain("Document the backup checksums");
+    expect(page).toContain('href="/acme/widgets/pulls?selected=8"');
+    expect(page).toContain('href="/acme/widgets/issues?selected=7"');
+  });
+
+  test("the repository page states the head commit's checks, and no chip when there are none", async () => {
+    const head = {
+      sha: "c".repeat(40),
+      commit: {
+        message: "warn when a signature fails",
+        author: { name: "anner", date: new Date(NOW * 1000).toISOString() },
+      },
+    };
+    const passing = fixture({
+      head,
+      checkRuns: [
+        { status: "completed", conclusion: "success" },
+        { status: "completed", conclusion: "skipped" },
+      ],
+    });
+    const page = await (await passing.web.request("/acme/widgets")).text();
+    expect(page).toContain("Checks passing · 2");
+
+    const failing = fixture({
+      head,
+      checkRuns: [{ status: "completed", conclusion: "failure" }],
+      statuses: ["success"],
+    });
+    const failed = await (await failing.web.request("/acme/widgets")).text();
+    expect(failed).toContain("Checks failing · 1 of 2");
+
+    // Nothing ran: a green mark nobody earned is the one claim a state colour must
+    // not make, so the chip is absent rather than "passing".
+    const idle = fixture({ head });
+    const quiet = await (await idle.web.request("/acme/widgets")).text();
+    expect(quiet).not.toContain("Checks passing");
   });
 });

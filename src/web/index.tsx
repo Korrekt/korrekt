@@ -93,6 +93,7 @@ import {
   NewRepoPage,
   ComparePage,
   ConfirmPage,
+  DeleteAccountPage,
   FormPage,
   DeleteRefPage,
   RefsPage,
@@ -119,6 +120,7 @@ import {
   TokensPage,
   type IssueSummary,
   type MirrorSummary,
+  type ProfileWork,
   type WebhookDeliverySummary,
   type WebhookSummary,
 } from "./pages";
@@ -134,6 +136,7 @@ import {
   pathHref,
   type BlameRange,
   type CheckRow,
+  type LinkedRecord,
   type PullRow,
   type ThreadComment,
   type ThreadItem,
@@ -885,6 +888,94 @@ export function createWeb(deps: WebDeps): Hono {
     if (answer.ok) return answer.data;
     if (answer.status >= 500) throw new UpstreamAnswer(answer);
     return undefined;
+  }
+
+  /**
+   * The references recorded on one record's text (0071). Read for the selected record and
+   * nothing else, the same way its comments are: the fact row decorates that record.
+   *
+   * A 404 is a store with no link index (the JSONL double), which is "no links" rather than
+   * a failure. A 5xx is a read that did not happen, and the row says so instead of showing
+   * an empty Linked section that would claim nothing was written.
+   */
+  async function recordLinks(
+    c: WebContext,
+    key: string,
+    number: number,
+  ): Promise<{ links: LinkedRecord[]; failure?: { message?: string } }> {
+    const answer = await apiAnswer<
+      Array<{
+        repository: string;
+        number: number;
+        kind: "issue" | "pull" | null;
+        title: string | null;
+        state: string | null;
+      }>
+    >(c, `/repos/${key}/issues/${number}/links`);
+    if (!answer.ok) {
+      return answer.status >= 500
+        ? { links: [], failure: { message: answer.message } }
+        : { links: [] };
+    }
+    return {
+      links: answer.data.map((link) => ({
+        repository: link.repository,
+        number: link.number,
+        ...(link.kind ? { kind: link.kind } : {}),
+        ...(link.title ? { title: link.title } : {}),
+        ...(link.state ? { state: link.state } : {}),
+      })),
+    };
+  }
+
+  /**
+   * The default branch's checks, rolled into the one claim the repository page draws.
+   *
+   * Checks live per commit, so this reads the head commit's runs and statuses and answers
+   * the aggregate: failing beats pending beats passing. No checks at all is no chip — a
+   * repository with nothing to run is not "passing", and a green mark nobody earned is the
+   * one thing a state colour must not say.
+   */
+  async function headChecks(
+    c: WebContext,
+    key: string,
+    sha: string,
+  ): Promise<{ tone: "open" | "warn" | "fail"; label: string } | undefined> {
+    const [runs, statuses] = await Promise.all([
+      apiAnswer<{ check_runs: Array<{ status: string; conclusion: string | null }> }>(
+        c,
+        `/repos/${key}/commits/${sha}/check-runs`,
+      ),
+      apiAnswer<Array<{ state: string }>>(c, `/repos/${key}/commits/${sha}/statuses`),
+    ]);
+    const states: string[] = [];
+    for (const run of runs.ok ? (runs.data.check_runs ?? []) : []) {
+      states.push(
+        run.status !== "completed"
+          ? "pending"
+          : run.conclusion === "success" || run.conclusion === "skipped"
+            ? "success"
+            : run.conclusion === "neutral"
+              ? "neutral"
+              : "failure",
+      );
+    }
+    for (const entry of statuses.ok ? (statuses.data ?? []) : []) {
+      states.push(
+        entry.state === "success" ? "success" : entry.state === "pending" ? "pending" : "failure",
+      );
+    }
+    if (states.length === 0) return undefined;
+
+    const failing = states.filter((state) => state === "failure").length;
+    const pending = states.filter((state) => state === "pending").length;
+    if (failing > 0) {
+      return { tone: "fail", label: `Checks failing · ${failing} of ${states.length}` };
+    }
+    if (pending > 0) {
+      return { tone: "warn", label: `Checks pending · ${pending} of ${states.length}` };
+    }
+    return { tone: "open", label: `Checks passing · ${states.length}` };
   }
 
   // The session is the browser's identity, and asking the API (`/user`) on every page
@@ -2147,6 +2238,16 @@ export function createWeb(deps: WebDeps): Hono {
    * that group would have nobody who can administer it, which is a trap rather than a
    * control.
    */
+  /** The confirmation the Danger rail item lands on; the POST below is the act itself. */
+  web.get("/settings/delete", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+    return c.render(<DeleteAccountPage login={claims.login} />, {
+      title: "Delete account",
+      viewer: { login: claims.login },
+    });
+  });
+
   web.post("/settings/delete", async (c) => {
     const claims = await sessionClaims(c);
     if (!claims) return c.redirect("/login", 303);
@@ -4463,23 +4564,38 @@ export function createWeb(deps: WebDeps): Hono {
     if (!user) return c.notFound();
     const repos = (await apiJson<RepoJson[]>(c, `/users/${target}/repos?per_page=100`)) ?? [];
 
-    // Counts come from the projection: a profile is a view of records Korrekt already
-    // owns, not a second index to keep in sync.
+    // Counts and the open work come from the projection: a profile is a view of records
+    // Korrekt already owns, not a second index to keep in sync. The walk is the same one
+    // the counts already cost, so the cards are free.
     let repositories = 0;
-    let openIssues = 0;
-    let openPulls = 0;
+    const openIssues: ProfileWork[] = [];
+    const openPulls: ProfileWork[] = [];
     for (const key of deps.deps.registry.keys()) {
       const meta = await deps.deps.store.repositories.get(key);
       if (!meta || !canReadAccess(await accessOf(claims), key, meta)) continue;
       if (key.split("/")[0] === target) repositories += 1;
       const bucket = deps.deps.store.repo(key);
-      openIssues += (await bucket.issues.list()).filter(
-        (issue) => issue.author.login === target && issue.state === "open",
-      ).length;
-      openPulls += (await bucket.pulls.list()).filter(
-        (pull) => pull.author.login === target && pull.state === "open",
-      ).length;
+      for (const issue of await bucket.issues.list()) {
+        if (issue.author.login !== target || issue.state !== "open") continue;
+        openIssues.push({
+          repo: key,
+          number: issue.number,
+          title: issue.title,
+          updatedAt: issue.updatedAt,
+        });
+      }
+      for (const pull of await bucket.pulls.list()) {
+        if (pull.author.login !== target || pull.state !== "open") continue;
+        openPulls.push({
+          repo: key,
+          number: pull.number,
+          title: pull.title,
+          updatedAt: pull.updatedAt,
+        });
+      }
     }
+    const newestFirst = (rows: ProfileWork[]) =>
+      rows.sort((left, right) => right.updatedAt - left.updatedAt);
 
     const social = await apiJson<{ followers?: number; following?: number }>(c, `/users/${target}`);
     const follows =
@@ -4502,13 +4618,15 @@ export function createWeb(deps: WebDeps): Hono {
         viewer={viewerLogin}
         stats={{
           repositories,
-          openIssues,
-          openPulls,
+          openIssues: openIssues.length,
+          openPulls: openPulls.length,
           followers: social?.followers ?? 0,
           following: social?.following ?? 0,
         }}
         following={follows?.status === 204}
         readme={readme}
+        openIssues={newestFirst(openIssues)}
+        openPulls={newestFirst(openPulls)}
       />,
       { title: user.name || target, viewer: viewerLogin ? { login: viewerLogin } : null },
     );
@@ -4632,6 +4750,10 @@ export function createWeb(deps: WebDeps): Hono {
       else if (answer.status >= 500) commentsFailure = { message: answer.message };
     }
 
+    // References are recorded with the text that made them (0071), so this is a lookup,
+    // not a read of every body. It is asked for only when a record is selected.
+    const linked = selected ? await recordLinks(c, key, selected.number) : { links: [] };
+
     // The pane's label and assignee pickers set the complete set, so they open with the
     // repository's own lists. A reader who cannot write is offered no picker, and is not
     // charged the two reads that would fill one.
@@ -4668,6 +4790,8 @@ export function createWeb(deps: WebDeps): Hono {
         recordFailure={recordFailure}
         labels={labels}
         assignees={assignees}
+        links={linked.links}
+        linksFailure={linked.failure}
       />,
       { title: "Issues", viewer: login ? { login } : null, console: true },
     );
@@ -5184,6 +5308,8 @@ export function createWeb(deps: WebDeps): Hono {
         .sort((left, right) => left.when.localeCompare(right.when));
     }
 
+    const linked = selected ? await recordLinks(c, key, selected.number) : { links: [] };
+
     // What the record's own page offered beside it: the merge gate, the proposal behind
     // the branch, the reviewers, the checks and the queue. Each is read only for the
     // selected record, and only where the control it feeds can exist — an open pull for
@@ -5370,6 +5496,8 @@ export function createWeb(deps: WebDeps): Hono {
         checks={checks}
         queue={queue}
         capacities={capacities}
+        links={linked.links}
+        linksFailure={linked.failure}
       />,
       { title: "Pull requests", viewer: login ? { login } : null, console: true },
     );
@@ -6462,6 +6590,10 @@ export function createWeb(deps: WebDeps): Hono {
         >(c, `/repos/${key}/commits?sha=${encodeURIComponent(ref)}&per_page=1`)
       )?.[0] ?? null;
 
+    // The head commit's checks, which the mock draws beside the branch picker. Without a
+    // head there is nothing to run and nothing to say.
+    const checks = head ? await headChecks(c, key, head.sha) : undefined;
+
     // The facts rail carries the latest release when there is one; a repository without
     // releases simply has no block, rather than a block that says "none".
     const latestRelease =
@@ -6480,6 +6612,7 @@ export function createWeb(deps: WebDeps): Hono {
         entries={entries}
         treeTruncated={root.ok && root.truncated}
         head={head}
+        checks={checks}
         latestRelease={latestRelease}
         contributors={contributors ?? []}
         readmeName={readmeEntry?.name ?? null}
@@ -7247,7 +7380,7 @@ export function createWeb(deps: WebDeps): Hono {
                   The script fills this on load and after every change. */}
               <p class="upload__status" data-upload-status aria-live="polite"></p>
               <ul class="upload__list" data-upload-list hidden></ul>
-              <p class="notice notice--fail upload__alert" data-upload-alert role="alert" hidden>
+              <p class="notice notice--fail" data-upload-alert role="alert" hidden>
                 <Icon name="x" size={20} />
                 <span data-upload-alert-text></span>
               </p>

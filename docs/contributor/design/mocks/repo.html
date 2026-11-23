@@ -23,10 +23,19 @@
             <span class="muted small">Mirrored from <a href="#">enroute-sh/enroute</a></span>
           </div>
         </div>
+        <!-- No Fork: Korrekt has no forks (0049), and a button that cannot do the thing
+             is worse than a shorter row. Watch, Star and Clone are what the wire answers. -->
         <div class="cluster">
           <button class="btn btn--count">Watch <span class="pill pill--plain">12</span></button>
           <button class="btn btn--count">Star <span class="pill pill--plain">84</span></button>
-          <button class="btn btn--count">Fork <span class="pill pill--plain">7</span></button>
+          <details class="menu">
+            <summary class="menu__trigger btn">Clone</summary>
+            <div class="menu__panel">
+              <code class="menu__item"
+                >git clone https://github.localhost/octocat/enroute-041.git</code
+              >
+            </div>
+          </details>
         </div>
       </div>
 
@@ -43,8 +52,11 @@
         </select>
         <a class="pill" href="#"><b class="num">4</b> branches</a>
         <a class="pill" href="#"><b class="num">1</b> tag</a>
-        <span class="state state--open"><span class="dot"></span>build passing</span>
-        <span class="pill pill--info">Latest v0.4.1</span>
+        <!-- The head commit's runs and statuses, rolled into one claim; no checks is no
+             chip, because a repository with nothing to run is not "passing". The latest
+             release lives in the facts rail, where the product reads it, and is not
+             repeated as a pill that looks like another selector. -->
+        <span class="state state--open"><span class="dot"></span>Checks passing · 3</span>
       </div>
 
       <div class="desk desk--two">

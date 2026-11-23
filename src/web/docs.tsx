@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { Child } from "hono/jsx";
 
 import { renderMarkdown } from "../lib/markdown";
+import { FilterToggle } from "./pages";
 
 /**
  * The documentation site (0063). Pages ship inside the image, so what someone reads
@@ -149,6 +150,7 @@ export function DocsPage(props: {
 }) {
   return (
     <div class="desk desk--filters">
+      <FilterToggle id="docs-nav" label="Contents" openLabel="Hide contents" />
       <DocsNav sections={props.sections} current={props.current} />
       <div class="desk__main">
         <article class="card docs-article">

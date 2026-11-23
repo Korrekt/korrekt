@@ -166,6 +166,23 @@ export interface CommentRecord extends Versioned {
 }
 
 /**
+ * One reference a record's text made, as the console reads it back (0071).
+ *
+ * A reference is recorded when the text is written — an issue or pull body, or a comment —
+ * so this is a row lookup and not a scan. `kind`, `title` and `state` are resolved only for
+ * a reference inside the same repository: another repository's record was never read here,
+ * and guessing at it would be worse than linking the number the author wrote.
+ */
+export interface IssueLink {
+  /** Repository key the reference names. */
+  scope: string;
+  number: number;
+  kind?: "issue" | "pull";
+  title?: string;
+  state?: string;
+}
+
+/**
  * Diff totals for one head/base pair, cached on the pull request.
  *
  * The head is the key as well as the value: a push moves `headSha`, and a record whose
@@ -824,6 +841,13 @@ export interface RepoStore {
   allocate(kind: "issue" | "pull" | "milestone" | "run"): Promise<number>;
   /** Directory for release assets, created on demand. */
   assetsDir(releaseId: string): string;
+  /**
+   * The references recorded on one record's text (0071), same repository first.
+   *
+   * Absent on the JSONL double, which keeps no link rows; a reader there sees no Linked
+   * section rather than a scan of every body.
+   */
+  readonly links?: (number: number) => Promise<IssueLink[]>;
   flush(): Promise<void>;
   corruption(): string | undefined;
 }

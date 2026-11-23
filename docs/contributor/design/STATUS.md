@@ -53,20 +53,20 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Generated avatars                                           | Yes             | **Implemented**; five-family superformula, deterministic, two-colour and bound tests                                                                                                               |
 | Icons (Lucide + Material file types)                        | Yes             | **Implemented**: `src/web/icons.tsx` mirrors `icons.js`; `src/web/file-icons.ts` mirrors `file-icons.js`                                                                                           |
 | Command palette                                             | Yes             | **Implemented**; `Ctrl/⌘ K`, `/`, local filter                                                                                                                                                     |
-| Issues, console view                                        | Yes             | **Implemented**: `.console-rail`, `.crow`, `.con__sect`; both state counts, title count, ten rows then `Load more`                                                                                 |
+| Issues, console view                                        | Yes             | **Implemented**: `.console-rail`, `.crow`, `.con__sect`; both state counts, title count, ten rows then `Load more`; the record pane's thread, reply, facts and the **Linked** row (0071)           |
 | Pull requests, console view                                 | Yes             | **Implemented**: `console--wide`, `.con__sect`, both state counts, title count and the same `Load more` footer                                                                                     |
 | File browsing, console view                                 | Yes             | **Implemented**: listing, code, blame or editor in the middle; new file, upload, rename and delete in that view                                                                                    |
 | Row density                                                 | Dense only      | **Removed**: the switch, its cookie and the `data-density` rules are gone; the framework's 36px rows are the only height                                                                           |
-| Repository overview                                         | Yes             | **Implemented**: page head, commit card, tree list, README card, facts rail                                                                                                                        |
+| Repository overview                                         | Yes             | **Implemented**: page head, the head commit's checks, commit card, tree list, README card, facts rail                                                                                              |
 | Home / repository list                                      | Yes             | **Implemented**: page head, then one card of rows                                                                                                                                                  |
 | Issue / pull detail                                         | Yes             | **Implemented** in the console pane — the record, its thread, the reply, its facts and commands. `/issues/:n` and `/pull/:n` are 303s to `?selected=n`: there is no second rendering left to drift |
 | Markdown writing                                            | Yes             | **Implemented**: `.md-editor` toolbar + Write/Preview; preview uses the stored-comment renderer                                                                                                    |
 | Documentation site                                          | Yes             | **Implemented**: rail of groups, article card, prose measure and the table skin                                                                                                                    |
-| Settings (account)                                          | Yes             | **Implemented**: rail, ruled page head, cards, `.field`/`.input` throughout                                                                                                                        |
+| Settings (account)                                          | Yes             | **Implemented**: the Account/Access/Danger rail (a `Filters` disclosure below 900px), ruled page head, cards, `.field`/`.input`; the Delete account page the Danger item opens                     |
 | Settings (repository)                                       | Yes             | **Implemented**: details, record, mirror, protection, webhooks and deletion as cards                                                                                                               |
 | Settings (group)                                            | Yes             | **Implemented**: profile, avatar, membership, hooks and deletion as cards                                                                                                                          |
 | Approval rules, proposals                                   | Yes             | **Implemented**: cards; the rule editors use the framework's field rhythm                                                                                                                          |
-| Profile                                                     | Yes             | **Implemented**: `.profile` — the person as a column, the work in `profile__main`                                                                                                                  |
+| Profile                                                     | Yes             | **Implemented**: `.profile` — the person as a column; open pulls and issues, then repositories, in `profile__main`                                                                                 |
 | Admin console                                               | Yes             | **Implemented**: the framework's `.stats` strip, tables and cards                                                                                                                                  |
 | Admin identity                                              | Yes             | **Implemented**: providers and recovery as cards                                                                                                                                                   |
 | Search, notifications                                       | Yes             | **Implemented**: three cards of rows each                                                                                                                                                          |
@@ -107,11 +107,14 @@ that has drifted.
      would navigate away from the lines it searches — and the record pane's _Conversation_,
      which is now the thread itself (`console--thread`): body, comments and the reply, in
      the pane, so the record's own page is no longer the only place to read or answer it.
-   - **Still owed.** _Linked_ in `console-issues`, which is product state rather than a
-     read. _Related_ survives only as an empty state — "Nothing
-     references this path" — because a list drawn from issue and pull bodies would be the
-     same kind of scan as a path history; links the product records itself are review
-     state, and those it can count without one.
+   - **Paid by 0071: _Linked_.** The row was owed because a list drawn from every issue and
+     pull body is a scan. It is not drawn that way: a reference (`#42`, `owner/repo#42`) is
+     recorded when the body or comment is written, in the same transaction, and the pane
+     reads one indexed row set. Editing or deleting the text takes its references with it.
+     Another repository's record is named and not described, because this one never read
+     it. _Related_ is gone from the code and blame side sections: a path is not text, so
+     there is nothing to record on write, and a section that can only ever say "nothing
+     references this path" is furniture.
    - **Removed, because the substrate cannot answer them.** _Touching this file_ — the
      commits that touched a path — is now _Last touched_, the distinct commits blame
      attributes to the file, newest first. `ListCommits` takes a `commit_id`, a `limit` and
@@ -137,20 +140,76 @@ that has drifted.
      stamp, so the page draws the table the mock asked for, revokes a single row, and puts
      the one primary in the head. The plaintext is shown once, at creation; the store keeps
      only its hash. The mock's **Revoked tokens** table is drawn from the same rows.
-4. **Visual QA** — the final pass is a visit to each page against its mock in both themes.
-   A mismatch found there is a product bug unless it needs a new component; a new component
-   lands in the framework first, with a mock. Verified so far in light and dusk: the
-   palette (places, the page's own records group, filtering that hides an emptied group),
-   the code pane with find (match wash, current-match rule, the `n of m` count), menus,
-   label chips, the upload zone and the binary/image blob notice, the diff gutter on both
-   washes, and a milestone's progress bar.
+4. **Visual QA** — the structural half is the table below; the half that needs eyes is
+   [`QA.md`](QA.md), one sitting, both themes, exact addresses. A mismatch found there is a
+   product bug unless it needs a new component; a new component lands in the framework
+   first, with a mock. Verified so far in light and dusk: the palette (places, the page's
+   own records group, filtering that hides an emptied group), the code pane with find
+   (match wash, current-match rule, the `n of m` count), menus, label chips, the upload
+   zone and the binary/image blob notice, the diff gutter on both washes, and a
+   milestone's progress bar. Not verified by the audit: anything that needs a rendered
+   pixel — see `QA.md`.
 
 One thing is deliberately outside the framework and is not drift: the **sign-in**
 (`mocks/login.html` carries its own stylesheet — STATUS calls it a closed surface). The
 header and clone menus are now the framework's `.menu`, demonstrated in
 `mocks/components.html` and `mocks/menu.html`.
 
+## The page-by-page audit
+
+Every page route in `src/web` against its mock, or — where there is no mock — against
+`components.html`. "Agrees" means the shell, the page head, the cards, the rails, the
+console frame, the empty states and the class names are the framework's. A **fixed** row
+names which side moved: the product where the mock asked for state the substrate can
+answer, the mock where it asked for state nothing keeps.
+
+| Surface                                                                   | Mock                                          | Verdict   | What changed                                                                                                                                   |
+| ------------------------------------------------------------------------- | --------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Home, repository list                                                     | none                                          | agrees    | Page head and one card of rows                                                                                                                 |
+| Explore, search, notifications                                            | none                                          | agrees    | Three cards of rows; `.page__head`, `.list`, `.table`                                                                                          |
+| Sign-in                                                                   | `login.html`                                  | closed    | Untouched: its own stylesheet is the approved original                                                                                         |
+| Repository overview                                                       | `repo.html`                                   | **fixed** | Product: the head commit's checks chip. Mock: no Fork (0049), no duplicate latest-release pill                                                 |
+| Ref list, compare                                                         | none                                          | agrees    | Table or diff in a card                                                                                                                        |
+| Issues console                                                            | `console-issues.html`                         | **fixed** | Product: the `Linked` fact row (0071). Mock: the row's real markup, so the two cannot drift                                                    |
+| Pulls console                                                             | `console-pulls.html`                          | **fixed** | Framework: `.merge-ready`/`.merge-blocked` moved in from `app.css`; the mock already used them                                                 |
+| Pull record pane                                                          | `console-pull.html`                           | **fixed** | Mock: its older `con__sect` sections became the `dl.con__facts` both record panes share, `Linked` included                                     |
+| Blob, blame                                                               | `console-code.html`, `console-blame.html`     | **fixed** | Mock: the always-empty `Related` section removed — a path is not text, so there is nothing to record                                           |
+| Directory                                                                 | `console-files.html`                          | agrees    | Rail tree, `.crow--file`, New file/Upload behind write access                                                                                  |
+| Commits, commit                                                           | `console-commits.html`, `console-commit.html` | **fixed** | Framework: `.diff-add`/`.diff-del` moved in from `app.css`; the mock already used them                                                         |
+| Edit file                                                                 | `console-edit.html`                           | agrees    | File/message fields, `.md-editor`, Actions                                                                                                     |
+| Upload                                                                    | `console-upload.html`                         | **fixed** | Both: dead `.upload__alert` class dropped. Framework: `.form-page` moved in from `app.css` — the mock drew it and the framework never named it |
+| Command palette                                                           | `console-palette.html`                        | **fixed** | Mock: the pane behind the overlay is marked illustrative (console-issues owns it); `Linked` aligned                                            |
+| Creation forms                                                            | none                                          | agrees    | `FormPage`: page head above, one card of `.field`s below                                                                                       |
+| Labels, milestones                                                        | none                                          | **fixed** | Dead `.filters-bar` class removed; `.cluster` was doing the work                                                                               |
+| Merge queue, releases, runs                                               | none                                          | agrees    | `.page__head`, tables and cards                                                                                                                |
+| Repository settings, hooks, mirror, protection                            | `settings.html` shape                         | agrees    | Cards under one rail; destructive actions in their own card                                                                                    |
+| Destructive confirmations                                                 | `confirm.html`, `danger.html`                 | agrees    | Quiet row action, solid red confirmation, quiet way back                                                                                       |
+| Profile                                                                   | `profile.html`                                | **fixed** | Product: open pulls and issues cards. Mock: no Sponsor, no `profile__reach` (nothing stores either)                                            |
+| Account settings                                                          | `settings.html`                               | **fixed** | Product: the Account/Access/Danger rail, and a Delete account page. Mock: no SSH keys or Applications (0019, no app registry), quiet Revoke    |
+| Group list, group, teams, team, group settings, group issues, group audit | none                                          | agrees    | Page head, cards, rails, `.table`                                                                                                              |
+| Admin, admin identity, audit, revocations, maintenance                    | none                                          | **fixed** | Framework: `.table-scroll` moved in from `app.css` — the product used a wrapper the framework never named                                      |
+| Documentation site                                                        | none                                          | **fixed** | Product: the `Contents` disclosure that keeps the rail reachable below 900px (0063 shape)                                                      |
+| Status, terms, security, errors                                           | none                                          | agrees    | `.page`, `.notice`, `.confirm`, `.empty`                                                                                                       |
+
+## Narrow widths
+
+Reasoned from the framework's own media queries and checked in the rendered routes, not
+looked at in a browser. The human pass is `QA.md`.
+
+| Width | What the framework does                                                                                                                                     | What the audit changed                                                                                                                              |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1280  | Everything shows: 248/244 rail, fluid middle, 300/380 facts and record                                                                                      | Nothing                                                                                                                                             |
+| 1180  | `.desk` facts collapse; a console's record pane collapses, and `console--thread` keeps list and record by dropping the rail instead                         | Nothing; the thread rule was already right                                                                                                          |
+| 900   | Desks are one column; a filter desk's rail becomes the `Filters`/`Contents` disclosure; a console with a selected record shows the record and the back link | Product: the disclosure was missing from settings and docs, so the rail vanished with the navigation on it                                          |
+| 720   | Masthead narrows; console rows drop labels and meta; the status bar scrolls to `Load more`                                                                  | Framework: wordmark becomes the K, the scope pill truncates, search folds into the palette, `.crow` keeps two text columns, `.console-foot` scrolls |
+| 375   | Card tables scroll inside the card instead of being clipped                                                                                                 | Framework: `.card__body--tight` gains `overflow-x: auto`, and `.table-scroll` is the framework's                                                    |
+
+Nothing in the sweep hides a control without another way to reach its content: a hidden rail
+has the disclosure, a hidden list has the back link, a clipped table scrolls, and a hidden
+search has the palette button.
+
 ## Next step
 
-The remaining work is the two gaps above. The framework does not change during that work;
-if it has to, the change lands here first, with a mock.
+The audit is closed; what remains is the human half — [`QA.md`](QA.md). If it finds a
+mismatch that needs a new component, the component lands here first, with a mock, and the
+page follows.

@@ -51,6 +51,13 @@ export function splitSql(source: string): string[] {
   let current = "";
   let quote: "'" | '"' | null = null;
   let lineComment = false;
+  /**
+   * Whether the chunk so far holds anything a database could run. A file that is only
+   * comments — or a comment after the last statement — is not a statement: passing it on
+   * would ask rqlite to execute a comment, and a migration file that explains itself
+   * without changing the schema must still be a valid migration.
+   */
+  let significant = false;
 
   for (let index = 0; index < source.length; index += 1) {
     const char = source[index] ?? "";
@@ -63,6 +70,7 @@ export function splitSql(source: string): string[] {
     }
     if (quote) {
       current += char;
+      significant = true;
       if (char === quote) {
         // SQL escapes a quote by doubling it; the second one closes and reopens.
         if (next === quote) {
@@ -82,16 +90,19 @@ export function splitSql(source: string): string[] {
     if (char === "'" || char === '"') {
       quote = char;
       current += char;
+      significant = true;
       continue;
     }
     if (char === ";") {
-      if (current.trim() !== "") statements.push(current.trim());
+      if (significant) statements.push(current.trim());
       current = "";
+      significant = false;
       continue;
     }
+    if (char.trim() !== "") significant = true;
     current += char;
   }
-  if (current.trim() !== "") statements.push(current.trim());
+  if (significant) statements.push(current.trim());
   return statements;
 }
 

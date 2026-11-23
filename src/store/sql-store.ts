@@ -15,11 +15,13 @@ import { join } from "node:path";
 
 import { ConflictError, NotFoundError } from "./jsonl";
 import { SchemaMismatchError, schemaVersion } from "./migrate";
+import { findReferences } from "./links";
 import { createTokenRegistry } from "./token-registry";
 import { createApiUsageStore } from "./api-usage";
 import { EXPECTED_SCHEMA_VERSION } from "./schema";
 import {
   type AsyncCollection,
+  type LinkRow,
   type SearchDocument,
   SqlAuditCollection,
   SqlCollection,
@@ -37,6 +39,7 @@ import type {
   GroupRecord,
   GroupWebhookDeliveryRecord,
   GroupWebhookRecord,
+  IssueLink,
   IssueRecord,
   JobRecord,
   LabelRecord,
@@ -94,6 +97,14 @@ export interface SqlRepoStore {
    * sequence: `/issues/N` and `/pulls/N` must be the same object's two views.
    */
   allocate(kind: AllocateKind): Promise<number>;
+  /**
+   * The references recorded on one record's text (0071), same repository first.
+   *
+   * A reference is a row written with the text that made it, so this is one indexed read.
+   * A target that no longer exists is dropped rather than drawn: a link to a deleted record
+   * is not a fact about anything.
+   */
+  links(number: number): Promise<IssueLink[]>;
   /** Until uploads move to object storage (0024), logs and assets are still files. */
   runDir(runId: string): string;
   assetsDir(releaseId: string): string;
@@ -242,6 +253,15 @@ function issueSearch(record: IssueRecord): SearchDocument {
 
 function pullSearch(record: PullRecord): SearchDocument {
   return { title: record.title, body: record.body };
+}
+
+/** The references one record's text made (0071), in the shape the collection records. */
+function referenceRows(body: string, subjectNumber: number): LinkRow[] {
+  return findReferences(body).map((reference) => ({
+    subjectNumber,
+    targetNumber: reference.number,
+    ...(reference.scope === undefined ? {} : { targetScope: reference.scope }),
+  }));
 }
 
 const COUNTER_KIND = "counters";
@@ -650,6 +670,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
     const scoped = <T extends Versioned>(
       kind: string,
       search?: (record: T) => SearchDocument | undefined,
+      links?: (record: T) => LinkRow[],
     ): AsyncCollection<T> =>
       new SqlCollection<T>({
         driver,
@@ -657,15 +678,22 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
         scope: key,
         now,
         ...(search ? { search } : {}),
+        ...(links ? { links } : {}),
       });
 
     const counters = new SqlCounters(driver, key);
 
     const state: SqlRepoStore = {
       key,
-      issues: scoped<IssueRecord>("issues", issueSearch),
-      comments: scoped<CommentRecord>("comments"),
-      pulls: scoped<PullRecord>("pulls", pullSearch),
+      issues: scoped<IssueRecord>("issues", issueSearch, (issue) =>
+        referenceRows(issue.body, issue.number),
+      ),
+      comments: scoped<CommentRecord>("comments", undefined, (comment) =>
+        referenceRows(comment.body, comment.subjectNumber),
+      ),
+      pulls: scoped<PullRecord>("pulls", pullSearch, (pull) =>
+        referenceRows(pull.body, pull.number),
+      ),
       reviews: scoped<ReviewRecord>("reviews"),
       reviewComments: scoped<ReviewCommentRecord>("reviewComments"),
       labels: scoped<LabelRecord>("labels"),
@@ -701,6 +729,58 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
           throw new Error(`counter ${name} in ${key} returned no value`);
         }
         return value;
+      },
+
+      async links(number) {
+        const rows = await driver.query<{ target_scope: string; target_number: number }>(
+          `SELECT target_scope, target_number FROM issue_links
+            WHERE scope = ? AND subject_number = ?
+            ORDER BY target_scope ASC, target_number ASC
+            LIMIT 50`,
+          [key, number],
+          "weak",
+        );
+        const local = rows.filter((row) => row.target_scope === key);
+        const resolved = new Map<
+          number,
+          { kind: "issue" | "pull"; title: string; state: string }
+        >();
+
+        if (local.length > 0) {
+          const ids = local.map((row) => String(row.target_number));
+          const found = await driver.query<{ kind: string; doc: string }>(
+            `SELECT kind, doc FROM records
+              WHERE scope = ? AND kind IN ('issues', 'pulls')
+                AND id IN (${ids.map(() => "?").join(", ")})`,
+            [key, ...ids],
+            "weak",
+          );
+          for (const row of found) {
+            try {
+              const doc = JSON.parse(row.doc) as { number: number; title: string; state: string };
+              resolved.set(Number(doc.number), {
+                kind: row.kind === "pulls" ? "pull" : "issue",
+                title: doc.title,
+                state: doc.state,
+              });
+            } catch {
+              // A record that will not parse is not a link target. Its own pane reports the
+              // corruption; a reference to it does not repeat the error.
+            }
+          }
+        }
+
+        const out: IssueLink[] = [];
+        for (const row of local) {
+          const hit = resolved.get(Number(row.target_number));
+          if (!hit) continue;
+          out.push({ scope: key, number: Number(row.target_number), ...hit });
+        }
+        for (const row of rows) {
+          if (row.target_scope === key) continue;
+          out.push({ scope: row.target_scope, number: Number(row.target_number) });
+        }
+        return out;
       },
 
       runDir(runId) {

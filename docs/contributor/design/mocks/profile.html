@@ -25,9 +25,10 @@
             Git protocol twice.
           </p>
 
+          <!-- Follow is the one action the wire answers. Sponsorship is a funding
+               relationship nothing here stores, so the mock does not draw a button for it. -->
           <div class="cluster row-gap">
             <a class="btn btn--sm btn--primary" href="#">Follow</a>
-            <a class="btn btn--sm" href="#">Sponsor</a>
           </div>
 
           <ul class="profile__facts">
@@ -44,14 +45,6 @@
               <span data-icon="clock" data-icon-size="18"></span><span>Joined March 2023</span>
             </li>
           </ul>
-
-          <div class="profile__reach">
-            <h2 class="rail__title">Reached</h2>
-            <div class="stack stack--tight">
-              <span class="social"><b class="mono">@sefaxalma</b></span>
-              <span class="social"><b class="mono">sefaxalma.dev</b></span>
-            </div>
-          </div>
         </aside>
 
         <div class="profile__main">
@@ -112,6 +105,43 @@
                 </div>
                 <div class="list__end">
                   <span class="pill pill--warn">Review</span>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <!-- The same card for issues: the README's profile is the person's open work,
+               pulls and issues, and both are the read the route already takes for the
+               counts. Newest first, ten rows at most. -->
+          <section class="card">
+            <div class="card__head">
+              <span class="card__title">Open issues <span class="pill">2</span></span>
+            </div>
+            <ul class="list">
+              <li class="list__row">
+                <span
+                  class="state state--open state__icon"
+                  data-icon="issue"
+                  data-icon-size="26"
+                ></span>
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href="console-issues.html">Hook verifier accepts a covered-component list</a>
+                  </div>
+                  <div class="list__meta">octocat/enroute-041 · #41 · updated yesterday</div>
+                </div>
+              </li>
+              <li class="list__row">
+                <span
+                  class="state state--open state__icon"
+                  data-icon="issue"
+                  data-icon-size="26"
+                ></span>
+                <div class="list__main">
+                  <div class="list__title">
+                    <a href="#">Document the backup and restore checksums</a>
+                  </div>
+                  <div class="list__meta">octocat/korrekt · #33 · updated last week</div>
                 </div>
               </li>
             </ul>

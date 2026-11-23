@@ -751,13 +751,6 @@ select {
 .file-table td {
   border-bottom: 1px solid var(--border);
 }
-/* A table that cannot fit scrolls itself rather than pushing the page sideways. */
-.table-scroll {
-  overflow-x: auto;
-}
-.table-scroll > table {
-  margin-bottom: 0;
-}
 /* The merge panel must not scroll away: with a long description the button was below the
    fold and the reader had to hunt for it. */
 .issue-sidebar {
@@ -920,12 +913,6 @@ select {
 .review-state.changes_requested {
   color: var(--fail);
   border-color: var(--fail);
-}
-.merge-ready {
-  color: var(--success);
-}
-.merge-blocked {
-  color: var(--fail);
 }
 .merged-box {
   padding: 0.75rem 1rem;
@@ -2266,14 +2253,6 @@ main.page--console {
 
 /* ---------- adapters for markup the framework already has a shape for ---------- */
 
-/* A page that is one form reads at a column, not across a 4K window. `.form-page` says so
-   on the card; a creation form built as a bare card under the page head says it by holding
-   one `.form`. One measure, named once, so the next creation page cannot miss it. */
-.form-page,
-.page > .card:has(> .card__body > .form) {
-  max-width: 44rem;
-}
-
 /* A creation form has one field width: the card's column. `.input--narrow` is for a field
    dropped into a page head or a two-up row; inside a stacked creation form it made one
    column alternate 288px and the card's full width. A settings form keeps the cap, because
@@ -2321,13 +2300,6 @@ form label .muted {
 }
 /* Rows at the framework's `.list__row`: same padding, same rule, and the last row has no
    rule of its own — the box already ends there. */
-
-.diff-add {
-  color: var(--open);
-}
-.diff-del {
-  color: var(--fail);
-}
 
 /* Settings bodies are one column of cards. The preview sits above the fields it previews
    rather than beside them: a second column inside the content column left the rail wide

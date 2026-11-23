@@ -147,6 +147,27 @@ describe("the security settings page", () => {
     expect(page).toContain("parseCreationOptionsFromJSON");
   });
 
+  test("the rail is grouped, and the account can be reached from it and deleted there", async () => {
+    const { app, cookie } = await fixture();
+    const page = await (await app.request("/settings/security", { headers: { cookie } })).text();
+
+    // README, Settings: Account, Access, Danger. A flat list was the drift.
+    expect(page).toContain("Account");
+    expect(page).toContain("Access");
+    expect(page).toContain("Danger");
+    // Below 900px the rail is display:none; the disclosure is what keeps it reachable.
+    expect(page).toContain('class="filter-toggle"');
+    expect(page).toContain('href="/settings/delete"');
+
+    // The rail item used to open nothing: the endpoint existed, no page did.
+    const target = await app.request("/settings/delete", { headers: { cookie } });
+    expect(target.status).toBe(200);
+    const confirmation = await target.text();
+    expect(confirmation).toContain("Delete my account");
+    expect(confirmation).toContain('action="/settings/delete"');
+    expect(confirmation).toContain('name="confirm"');
+  });
+
   test("says so plainly when there are none", async () => {
     const { app, cookie } = await fixture();
     const page = await (await app.request("/settings/security", { headers: { cookie } })).text();

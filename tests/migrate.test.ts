@@ -39,6 +39,13 @@ describe("migration files", () => {
       'INSERT INTO a (id) VALUES ("semi;colon")',
     ]);
   });
+
+  test("a file of comments, or a trailing comment, is not a statement", () => {
+    // A migration that only explains itself keeps the sequence valid without asking the
+    // store to execute prose.
+    expect(splitSql("-- only an explanation\n")).toEqual([]);
+    expect(splitSql("SELECT 1;\n-- and why\n")).toEqual(["SELECT 1"]);
+  });
 });
 
 describe("migrations", () => {

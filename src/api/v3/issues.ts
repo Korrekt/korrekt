@@ -592,6 +592,39 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(c, await pullIssueJson(deps, loaded.key, pull, repo));
   });
 
+  /**
+   * The references recorded on a record's text (0071).
+   *
+   * Not a GitHub endpoint: GitHub derives links from its timeline service and exposes no
+   * read for them. Korrekt records the references when the body or comment is written, so
+   * this answers from one indexed read and never scans. A cross-repository reference keeps
+   * its number and `null` metadata — this repository never read the other record.
+   */
+  api.get("/repos/:owner/:repo/issues/:number/links", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const repo = deps.store.repo(loaded.key);
+    // Numbers are shared by issues and pulls, so the subject is whichever holds this one.
+    const record =
+      (await findIssueByKey(repo, String(number))) ?? (await findPullByNumber(repo, number));
+    if (!record) return c.json({ message: "Not Found" }, 404);
+
+    const links = (await repo.links?.(number)) ?? [];
+    return sendJson(
+      c,
+      links.map((link) => ({
+        repository: link.scope,
+        number: link.number,
+        kind: link.kind ?? null,
+        title: link.title ?? null,
+        state: link.state ?? null,
+      })),
+    );
+  });
+
   api.patch("/repos/:owner/:repo/issues/:number", async (c) => {
     const loaded = await loadRepo(c, deps, "write");
     if (loaded instanceof Response) return loaded;

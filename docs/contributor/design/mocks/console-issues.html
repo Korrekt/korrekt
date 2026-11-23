@@ -252,9 +252,18 @@
             <dt>Milestone</dt>
             <dd>0.4.1</dd>
           </div>
+          <!-- References are recorded when the body or comment is written (0071), so this
+               row is a lookup and never a scan. A same-repository reference links, and
+               carries the title the pane could read; another repository's record is named
+               and not described, because this pane never read it. -->
           <div class="con__fact">
             <dt>Linked</dt>
-            <dd><a href="console-pull.html">#42</a> Warn when a hook signature fails to verify</dd>
+            <dd class="stack stack--tight">
+              <div class="cluster" style="gap: var(--s2); min-width: 0">
+                <a class="mono" href="console-pull.html">#42</a>
+                <span class="muted">Warn when a hook signature fails to verify</span>
+              </div>
+            </dd>
           </div>
         </dl>
 

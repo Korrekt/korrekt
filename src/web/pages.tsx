@@ -3,7 +3,7 @@ import type { Child } from "hono/jsx";
 import { renderMarkdown } from "../lib/markdown";
 import type { AccessTokenRecord } from "../store/types";
 import { FileIcon, FolderIcon } from "./file-icon";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { MarkdownEditor } from "./markdown-editor";
 
 /**
@@ -740,10 +740,35 @@ export function ConfirmPage(props: {
   );
 }
 
+/**
+ * The no-JavaScript disclosure a filter desk becomes below 900px (README, Desk).
+ *
+ * The checkbox is the state and the label is the button; the stylesheet shows the rail as
+ * a horizontal strip while it is checked. Without it the rail is `display: none` at that
+ * width and everything on it is unreachable, which is the one thing a narrow layout must
+ * never do to a navigation.
+ */
+export function FilterToggle(props: { label: string; openLabel: string; id: string }) {
+  return (
+    <label class="filter-toggle">
+      <input class="visually-hidden" type="checkbox" id={props.id} />
+      <Icon name="list" size={16} />
+      <span class="filter-toggle__closed">{props.label}</span>
+      <span class="filter-toggle__open">{props.openLabel}</span>
+    </label>
+  );
+}
+
 export interface SettingsNavItem {
   label: string;
   href: string;
   key: string;
+  /**
+   * Which group of the rail the item belongs to (README, Settings: Account, Access,
+   * Danger). Absent means the rail's own title is the group, which is what a
+   * repository's or a group's settings rail wants: one place, one list.
+   */
+  group?: string;
 }
 
 export function SettingsLayout(props: {
@@ -760,22 +785,32 @@ export function SettingsLayout(props: {
   // ("Access tokens"). A page whose head repeats the rail's title tells you nothing.
   const heading =
     props.heading ?? props.items.find((item) => item.key === props.active)?.label ?? props.title;
+  // Consecutive items share a group; an item without one belongs to the rail's own title.
+  // Insertion order is the declaration order, so the rail reads the way it is written.
+  const groups = new Map<string, SettingsNavItem[]>();
+  for (const item of props.items) {
+    const title = item.group ?? props.title;
+    groups.set(title, [...(groups.get(title) ?? []), item]);
+  }
   return (
     <>
       <div class="desk desk--filters">
+        <FilterToggle id="settings-nav" label="Settings" openLabel="Hide settings" />
         <aside class="rail">
-          <div class="rail__group">
-            <h2 class="rail__title">{props.title}</h2>
-            {props.items.map((item) => (
-              <a
-                class="rail__item"
-                href={item.href}
-                aria-current={item.key === props.active ? "page" : undefined}
-              >
-                {item.label}
-              </a>
-            ))}
-          </div>
+          {[...groups].map(([title, items]) => (
+            <div class="rail__group">
+              <h2 class="rail__title">{title}</h2>
+              {items.map((item) => (
+                <a
+                  class="rail__item"
+                  href={item.href}
+                  aria-current={item.key === props.active ? "page" : undefined}
+                >
+                  {item.label}
+                </a>
+              ))}
+            </div>
+          ))}
         </aside>
         <div class="desk__main">
           <div class="page__head page__head--rule">
@@ -792,14 +827,27 @@ export function SettingsLayout(props: {
   );
 }
 
+/**
+ * The account settings rail, in the three groups the framework names (README, Settings).
+ *
+ * "SSH keys" and "Applications" are not here because the product has neither: there is no
+ * SSH (0019) and no third-party application registry. A rail item that opens nothing is
+ * worse than a shorter rail.
+ */
 export const SETTINGS_NAV: SettingsNavItem[] = [
-  { key: "profile", label: "Profile", href: "/settings/profile" },
-  { key: "appearance", label: "Appearance", href: "/settings/appearance" },
-  { key: "emails", label: "Emails", href: "/settings/emails" },
-  { key: "security", label: "Security", href: "/settings/security" },
-  { key: "sessions", label: "Sessions", href: "/settings/sessions" },
-  { key: "notifications", label: "Notifications", href: "/settings/notifications" },
-  { key: "tokens", label: "Access tokens", href: "/settings/tokens" },
+  { key: "profile", label: "Profile", href: "/settings/profile", group: "Account" },
+  { key: "appearance", label: "Appearance", href: "/settings/appearance", group: "Account" },
+  { key: "emails", label: "Emails", href: "/settings/emails", group: "Account" },
+  {
+    key: "notifications",
+    label: "Notifications",
+    href: "/settings/notifications",
+    group: "Account",
+  },
+  { key: "security", label: "Security", href: "/settings/security", group: "Access" },
+  { key: "sessions", label: "Sessions", href: "/settings/sessions", group: "Access" },
+  { key: "tokens", label: "Access tokens", href: "/settings/tokens", group: "Access" },
+  { key: "danger", label: "Delete account", href: "/settings/delete", group: "Danger" },
 ];
 
 export interface ProfileUser {
@@ -809,6 +857,60 @@ export interface ProfileUser {
   location?: string;
   blog?: string;
   pronouns?: string;
+}
+
+/**
+ * The person's open work, as the mock's middle column draws it: a card of rows, each one
+ * linking to the record where it lives. Nothing is repeated from the facts rail except
+ * the count, which is the card's own.
+ */
+function workCard(title: string, glyph: IconName, rows: ProfileWork[]) {
+  if (rows.length === 0) return null;
+  const shown = rows.slice(0, 10);
+  return (
+    <section class="card">
+      <div class="card__head">
+        <h2 class="card__title">
+          {title} <span class="pill">{rows.length}</span>
+        </h2>
+        {rows.length > shown.length ? (
+          <div class="cluster">
+            <span class="muted small">Newest {shown.length}</span>
+          </div>
+        ) : null}
+      </div>
+      <ul class="list">
+        {shown.map((row) => (
+          <li class="list__row">
+            <span class={`state state--open state__icon`} aria-hidden="true">
+              <Icon name={glyph} size={26} />
+            </span>
+            <div class="list__main">
+              <div class="list__title">
+                <a
+                  href={`/${row.repo}/${glyph === "pull" ? "pulls" : "issues"}?selected=${row.number}`}
+                >
+                  {row.title}
+                </a>
+              </div>
+              <div class="list__meta">
+                <span class="mono">{row.repo}</span> · #{row.number} · updated{" "}
+                <RelativeTime value={row.updatedAt} />
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** One record in a profile's work column: where it lives, not a second copy of it. */
+export interface ProfileWork {
+  repo: string;
+  number: number;
+  title: string;
+  updatedAt: number;
 }
 
 export function ProfilePage(props: {
@@ -825,6 +927,9 @@ export function ProfilePage(props: {
   /** Whether the viewer follows this person, and whether following is possible at all. */
   following?: boolean;
   readme?: string | null;
+  /** The person's open work, newest first. The cards are drawn only when there is work. */
+  openPulls?: ProfileWork[];
+  openIssues?: ProfileWork[];
 }) {
   const isSelf = props.viewer === props.user.login;
   const name = props.user.name || props.user.login;
@@ -912,6 +1017,9 @@ export function ProfilePage(props: {
       </aside>
 
       <div class="profile__main">
+        {workCard("Open pull requests", "pull", props.openPulls ?? [])}
+        {workCard("Open issues", "issue", props.openIssues ?? [])}
+
         {props.readme ? (
           <section class="card">
             <div class="card__head">
@@ -1095,6 +1203,44 @@ export function SettingsProfilePage(props: {
           </div>
         </SettingsCard>
       ) : null}
+    </SettingsLayout>
+  );
+}
+
+/**
+ * Closing the account (D36). The endpoint existed with no page reaching it, which is a
+ * destructive action nobody could find; the mock's Danger group is the rail item, and this
+ * is where it lands.
+ */
+export function DeleteAccountPage(props: { login: string }) {
+  return (
+    <SettingsLayout
+      title="Settings"
+      description="Closing your account ends every session and every token. What you wrote stays."
+      active="danger"
+      items={SETTINGS_NAV}
+    >
+      <SettingsCard title="Delete your account">
+        <p class="muted">
+          Your profile, passkeys, tokens and sessions go. Repositories and the issues, pulls and
+          comments you wrote stay: they belong to the place they were written in, not to the
+          account. A group you are the last administrator of refuses this, because that group would
+          be left with nobody who can administer it.
+        </p>
+        <form method="post" action="/settings/delete" class="form">
+          <label class="field">
+            <span class="field__label">
+              Type <code>{props.login}</code> to confirm
+            </span>
+            <input class="input mono" name="confirm" required autocomplete="off" />
+          </label>
+          <div class="form__actions">
+            <button class="btn btn--danger" type="submit">
+              Delete my account
+            </button>
+          </div>
+        </form>
+      </SettingsCard>
     </SettingsLayout>
   );
 }
@@ -2750,6 +2896,8 @@ export function RepoPage(props: {
   } | null;
   latestRelease?: { name: string | null; tag_name: string; published_at: string | null } | null;
   contributors?: Array<{ login: string; contributions: number }>;
+  /** The default branch head's checks, rolled into one claim (or absent when there are none). */
+  checks?: { tone: "open" | "warn" | "fail"; label: string };
 }) {
   const base = `/${props.repo.full_name}`;
   const ref = props.repo.default_branch ?? "main";
@@ -2850,6 +2998,12 @@ export function RepoPage(props: {
           <a class="pill" href={`${base}/tags`}>
             <b class="num">{tags.length}</b> {tags.length === 1 ? "tag" : "tags"}
           </a>
+        ) : null}
+        {props.checks ? (
+          <span class={`state state--${props.checks.tone}`}>
+            <span class="dot" />
+            {props.checks.label}
+          </span>
         ) : null}
       </div>
 
@@ -3823,7 +3977,7 @@ export function MilestonesPage(props: {
         title="Milestones"
         description="A milestone groups issues towards a date or a release."
       />
-      <div class="cluster filters-bar">
+      <div class="cluster">
         <div class="seg" role="group" aria-label="Filter by state">
           {tab("open", "Open")}
           {tab("closed", "Closed")}
@@ -6388,7 +6542,7 @@ export function GroupIssuesPage(props: {
         </div>
       </section>
 
-      <div class="cluster filters-bar">
+      <div class="cluster">
         <div class="seg" role="group" aria-label="Filter by state">
           <a href={stateHref("open")} aria-current={props.state === "open" ? "true" : undefined}>
             Open
@@ -7033,7 +7187,7 @@ export function DashboardPage(props: {
         ))}
       </nav>
 
-      <div class="cluster filters-bar">
+      <div class="cluster">
         <div class="seg" role="group" aria-label="Filter by state">
           <a
             href={href(props.active, "open")}
@@ -7345,7 +7499,7 @@ export function ApprovalRulesPage(props: {
           </p>
 
           <h3>Floor</h3>
-          <form method="post" action={action} class="stack stack--tight rule-editor">
+          <form method="post" action={action} class="stack stack--tight">
             <input type="hidden" name="carried" value={carriedRules(props.rules)} />
             {errorFor("floor")}
             <label>
@@ -7376,7 +7530,7 @@ export function ApprovalRulesPage(props: {
                 return (
                   <li class="list__row">
                     <div class="list__main">
-                      <form method="post" action={action} class="stack stack--tight rule-editor">
+                      <form method="post" action={action} class="stack stack--tight">
                         <input
                           type="hidden"
                           name="carried"
@@ -7418,7 +7572,7 @@ export function ApprovalRulesPage(props: {
           )}
 
           <h3>Add a rule</h3>
-          <form method="post" action={action} class="stack stack--tight rule-editor">
+          <form method="post" action={action} class="stack stack--tight">
             <input type="hidden" name="carried" value={carriedRules(props.rules)} />
             <input type="hidden" name="floor" value={props.floor} />
             {errorFor("add")}

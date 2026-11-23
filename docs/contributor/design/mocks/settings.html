@@ -13,13 +13,32 @@
 
     <main class="wrap page">
       <div class="desk" style="grid-template-columns: 240px minmax(0, 1fr)">
+        <!-- Three groups, as README's Settings section names them. No SSH keys and no
+             Applications: Korrekt serves no SSH (0019) and has no third-party application
+             registry, so those rail items would open nothing. -->
+        <!-- Below 900px the rail is display:none, so it becomes this no-script disclosure:
+             the checkbox is the state, the label is the button, and the stylesheet shows
+             the groups as a horizontal strip while it is open. A rail that vanishes with
+             the navigation on it strands the reader on one settings page. -->
+        <label class="filter-toggle">
+          <input class="visually-hidden" type="checkbox" />
+          <span data-icon="list" data-icon-size="16"></span>
+          <span class="filter-toggle__closed">Settings</span>
+          <span class="filter-toggle__open">Hide settings</span>
+        </label>
         <aside class="rail">
           <div class="rail__group">
+            <h2 class="rail__title">Account</h2>
+            <a class="rail__item" href="#">Profile</a>
+            <a class="rail__item" href="#">Appearance</a>
+            <a class="rail__item" href="#">Emails</a>
+            <a class="rail__item" href="#">Notifications</a>
+          </div>
+          <div class="rail__group">
             <h2 class="rail__title">Access</h2>
-            <a class="rail__item" href="#" aria-current="page">Access tokens</a>
-            <a class="rail__item" href="#">SSH keys <span class="count num">2</span></a>
-            <a class="rail__item" href="#">Applications</a>
+            <a class="rail__item" href="#">Security</a>
             <a class="rail__item" href="#">Sessions <span class="count num">3</span></a>
+            <a class="rail__item" href="#" aria-current="page">Access tokens</a>
           </div>
           <div class="rail__group">
             <h2 class="rail__title">Danger</h2>
@@ -41,10 +60,10 @@
             </div>
           </div>
 
-          <!-- Owed by the product, and kept here deliberately: the page ships a create form and
-               a revoke form and nothing else, while a token carries a name, scopes, an expiry
-               and a last-used time. The list below, and the one primary in the page head, are
-               the shape those fields ask for. STATUS.md records the debt. -->
+          <!-- Paid by 0067: the token is a registry row with a name, scopes, an expiry and a
+               last-used stamp. The active list and the one primary in the page head are what
+               that row answers. -->
+
           <section class="card" style="margin-top: var(--s5)">
             <div class="card__head">
               <span class="card__title">Active tokens <span class="pill">2</span></span>
@@ -78,7 +97,9 @@
                     <td class="muted">2 minutes ago</td>
                     <td class="muted">in 84 days</td>
                     <td style="text-align: right">
-                      <button class="btn btn--sm">Revoke</button>
+                      <!-- A quiet, named row action: the destructive button is the
+                           confirmation's, never the row's (mocks/danger.html). -->
+                      <a class="btn btn--sm btn--quiet" href="#">Revoke</a>
                     </td>
                   </tr>
                   <tr>
@@ -95,7 +116,9 @@
                     <td class="muted">3 hours ago</td>
                     <td class="muted">in 11 days</td>
                     <td style="text-align: right">
-                      <button class="btn btn--sm">Revoke</button>
+                      <!-- A quiet, named row action: the destructive button is the
+                           confirmation's, never the row's (mocks/danger.html). -->
+                      <a class="btn btn--sm btn--quiet" href="#">Revoke</a>
                     </td>
                   </tr>
                 </tbody>
