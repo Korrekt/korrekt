@@ -134,40 +134,61 @@ answers "which one served this", and it is what the drill below reads.
 
 ## Drills
 
-Two promises cannot be tested in-process: that several replicas behind one proxy are
-interchangeable, and that a snapshot becomes a running forge again. Both are drilled
-against real containers. Neither runs in `bun test` without its flag.
+Three promises cannot be tested in-process: that several replicas behind one proxy are
+interchangeable, that losing the store's leader is a delay rather than an outage, and
+that a snapshot becomes a running forge again. All three are drilled against real
+containers. None runs in `bun test` without its flag.
 
-### The multi-replica drill
+### The HA drill
 
 ```sh
 bun scripts/ha-drill.ts           # run, then remove containers, networks and volumes
 bun scripts/ha-drill.ts --keep    # leave the stack up for inspection
+bun scripts/ha-drill.ts --only failover   # just the two store steps, on a live stack
 KORREKT_HA=1 bun test tests/ha-live.test.ts
 ```
 
 It brings up `compose.ha.yaml` — the development stack with the app replaced by three
-replicas sharing one rqlite node, behind the same proxy. The proxy publishes on
-loopback 18080/18443 so it can run beside the development stack, Enroute still
-publishes nothing, and the project name is `korrekt-ha`, so it cannot touch
-development containers or volumes. A run takes about two minutes; the long steps are
-lease timeouts, not waits-for-nothing.
+replicas and the single store replaced by a three-node rqlite cluster, all behind the
+same proxy. The store's one address is the proxy's own `:4001` site,
+`http://rqlite.cluster:4001`, which round-robins over the voters; rqlite forwards a
+follower's write to the leader, so every step in the drill also goes through Raft, not
+just the two that kill a store node. The proxy publishes on loopback 18080/18443 so it can
+run beside the development stack, Enroute still publishes nothing, and the project name is
+`korrekt-ha`, so it cannot touch development containers or volumes. A run takes about
+two and a half minutes; the long steps are lease timeouts, not waits-for-nothing.
 
-| Step                                                                  | Promise it exercises                   | What a failure means                                                                |
-| --------------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------- |
-| Concurrent requests reach more than one replica                       | Any replica may serve any request      | The proxy is pinned to one upstream, or a healthy replica was removed from rotation |
-| A token and a session minted by one replica are accepted by all three | No node-local state                    | A per-process signing key, or a session held in memory                              |
-| A merge lease held by a killed replica is reclaimed after the TTL     | Any replica may claim any row          | A merge stuck in `merging` forever, or two replicas merging one entry               |
-| A webhook delivery whose replica is killed mid-flight is settled once | Queue rows are leases, not attempts    | A delivery sent twice, or lost with the process                                     |
-| A snapshot loads into a fresh node and reads back through the API     | The backup is a database, not a ritual | The backup half of this document is fiction                                         |
-| A replica whose store schema is ahead of its binary refuses to serve  | No half-understood data                | A rollout serving columns its binary does not know                                  |
+| Step                                                                  | Promise it exercises                    | What a failure means                                                                |
+| --------------------------------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------- |
+| Concurrent requests reach more than one replica                       | Any replica may serve any request       | The proxy is pinned to one upstream, or a healthy replica was removed from rotation |
+| A token and a session minted by one replica are accepted by all three | No node-local state                     | A per-process signing key, or a session held in memory                              |
+| A merge lease held by a killed replica is reclaimed after the TTL     | Any replica may claim any row           | A merge stuck in `merging` forever, or two replicas merging one entry               |
+| A webhook delivery whose replica is killed mid-flight is settled once | Queue rows are leases, not attempts     | A delivery sent twice, or lost with the process                                     |
+| A snapshot loads into a fresh node and reads back through the API     | The backup is a database, not a ritual  | The backup half of this document is fiction                                         |
+| A replica whose store schema is ahead of its binary refuses to serve  | No half-understood data                 | A rollout serving columns its binary does not know                                  |
+| The store's leader is killed and an issue is written and read back    | A lost voter is a delay, not an outage  | No new leader was elected, the app stopped answering, or the write never landed     |
+| A write issued during the election is refused, not silently dropped   | A write is never reported done and lost | A 2xx for a row that does not exist, or a hang past the client's timeout            |
 
 Each failure is reported with the step, what was expected and what was observed, and
 every wait is bounded — a broken deployment fails the drill rather than hanging it.
 
-**What the drill does not prove.** It runs one rqlite node, so it does not cover losing
-the store: a three-node cluster, leader election and a store outage are a separate
-exercise. It runs one Enroute container, so it does not cover Enroute availability; and
+The two store steps kill the leader found in `/status`, wait (bounded) for a different
+node to be elected, then write through the proxy — the second step issues its write in
+the window between the kill and the election. On this host the killed leader was replaced
+in 0.9–2.2 seconds across repeated runs (Raft's election timeout is one second), and the
+write issued during the election answered `500 Server Error` after 0.9–1.5 seconds: a
+failure the client can see and retry, not a success for a row that was never written. The
+drill asserts the property, not the number; `500` is the API's generic unhandled-error
+answer, and the app does not retry a write itself because one that landed twice is worse
+than one the client can repeat.
+
+**What the drill does not prove.** It kills one store voter at a time; two at once is not
+covered, and must not be presented as survivable — with two of three gone there is no
+quorum and the store is unavailable until a node returns. It does not cover a
+whole-cluster outage, the loss of a data directory in place (the snapshot drill restores
+into a fresh node; it does not survive a lost volume), or split-brain under a network
+partition: the three voters share one Docker network, and killing a container is not a
+partition. It runs one Enroute container, so it does not cover Enroute availability; and
 it does not run SSO, mail or a CI worker. The merge step proves the lease around the
 merge, not a merge through Enroute — that path is covered by unit tests with a fake
 Enroute client. The webhook step kills the replica while its HTTP request is open; it

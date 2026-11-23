@@ -1,17 +1,20 @@
 # The high-availability stack: the development stack with the app replaced by three
-# replicas that share one store.
+# replicas that share a three-node store cluster.
 #
 #   docker compose -f compose.yaml -f compose.ha.yaml up -d --build
 #
 # This is an override, not a second stack. The base file keeps the pinned Enroute and
 # rqlite images, the network and the volume declarations; what changes is the app (three
 # named replicas, because Compose has no scheduler to spread a `deploy.replicas` count),
-# the proxy (an explicit upstream pool instead of one service name) and the host ports
-# (18080/18443, because the development stack already owns 80/443 on this host).
+# the store (three voters behind the proxy's `:4001` site, because one node cannot lose a
+# leader), the proxy (explicit upstream pools instead of one service name) and the host
+# ports (18080/18443, because the development stack already owns 80/443 on this host).
 #
 # Enroute still publishes nothing: 8080 and 50051 are reachable only on this network (D2),
-# and the `enroute` and `rqlite` services below exist to say that out loud, not to change
-# them. Both keep the tags pinned in `compose.yaml`; nothing here is `latest`.
+# and the `enroute` service below exists to say that out loud, not to change it. It keeps
+# the tag pinned in `compose.yaml`; nothing here is `latest`. The store is no longer the
+# base file's single node: it becomes three voters, reachable through the same proxy, so
+# that losing the leader is something the drill can observe rather than assume.
 #
 # The project name keeps the two stacks' volumes apart. A drill runs
 # `docker compose -f compose.yaml -f compose.ha.yaml down -v` when it finishes.
@@ -22,7 +25,9 @@ x-ha-environment: &ha-environment
   # Three replicas over one volume: a reload script in a served page would be one
   # process's opinion, and this stack is not the development loop.
   KORREKT_LIVE_RELOAD: "0"
-  KORREKT_STORE_URL: http://rqlite:4001
+  # The cluster's one address: the proxy's store site round-robins over the three voters
+  # and rqlite forwards a write from a follower to the leader, so no node is pinned.
+  KORREKT_STORE_URL: http://rqlite.cluster:4001
   ENROUTE_GRPC: enroute:50051
   # Enroute signs this exact string, so it must match the `proxy` site in Caddyfile.ha.
   # Every replica verifies against it; the proxy decides which replica answers (D12).
@@ -57,7 +62,9 @@ x-ha-app: &ha-app
   command: ["bun", "src/index.ts"]
   depends_on:
     - enroute
-    - rqlite
+    - rqlite-1
+    - rqlite-2
+    - rqlite-3
   # The webhook receiver in the drill runs on the host; a container reaches it by name.
   extra_hosts:
     - "host.docker.internal:host-gateway"
@@ -87,9 +94,9 @@ services:
   app:
     profiles: ["single-replica"]
 
-  # Three replicas, one store. `app-1` is not a leader: nothing is pinned to it, and the
-  # drill kills any of the three. Separate services rather than `--scale` because the proxy
-  # needs three names to load-balance over, and a scaled service has one.
+  # Three replicas, one store cluster. `app-1` is not a leader: nothing is pinned to it,
+  # and the drill kills any of the three. Separate services rather than `--scale` because
+  # the proxy needs three names to load-balance over, and a scaled service has one.
   app-1:
     <<: *ha-app
     environment:
@@ -111,14 +118,48 @@ services:
   enroute:
     image: ghcr.io/enroute-sh/enroute:0.4.1
 
-  # One rqlite node. The promise being tested is that the *app* replicas are
-  # interchangeable; a store cluster is a separate drill, and pretending three stateless
-  # apps prove Raft failover would be a false claim (docs/admin/operations.md).
-  rqlite:
+  # Three rqlite voters behind the proxy's `:4001` site (Caddyfile.ha). Losing one is
+  # survivable: two of three still form a quorum, which is exactly the property the
+  # failover step measures. Node addresses are pinned to service names because rqlite
+  # otherwise advertises its container hostname, which changes if the container is
+  # recreated, and a voter whose address cannot be resolved cannot vote.
+  #
+  # No restart policy on purpose: a store node the drill kills must stay dead until the
+  # step puts it back, or the restart would fill the hole faster than the election.
+  rqlite-1:
     image: rqlite/rqlite:10.7.4
+    command: >-
+      -node-id 1 -http-addr 0.0.0.0:4001 -raft-addr 0.0.0.0:4002
+      -http-adv-addr rqlite-1:4001 -raft-adv-addr rqlite-1:4002
+      -bootstrap-expect 3 -bootstrap-expect-timeout 2m
+    volumes:
+      - rqlite-data:/rqlite/file
+  rqlite-2:
+    image: rqlite/rqlite:10.7.4
+    command: >-
+      -node-id 2 -http-addr 0.0.0.0:4001 -raft-addr 0.0.0.0:4002
+      -http-adv-addr rqlite-2:4001 -raft-adv-addr rqlite-2:4002
+      -join rqlite-1:4002 -join-attempts 60 -join-interval 1s
+    volumes:
+      - rqlite-2-data:/rqlite/file
+  rqlite-3:
+    image: rqlite/rqlite:10.7.4
+    command: >-
+      -node-id 3 -http-addr 0.0.0.0:4001 -raft-addr 0.0.0.0:4002
+      -http-adv-addr rqlite-3:4001 -raft-adv-addr rqlite-3:4002
+      -join rqlite-1:4002 -join-attempts 60 -join-interval 1s
+    volumes:
+      - rqlite-3-data:/rqlite/file
+
+  # The base stack's single-node store is not part of this one. Disabled with a profile
+  # rather than deleted, so `compose.yaml` stays the one place the image tag is pinned.
+  rqlite:
+    profiles: ["single-node"]
 
   # The only public entry point. Two hostnames must reach two services, so a proxy is
-  # required even here; loopback only, on ports the development stack does not use.
+  # required even here; loopback only, on ports the development stack does not use. Its
+  # second job is the store's cluster address (`http://rqlite.cluster:4001`, the site in
+  # Caddyfile.ha), which is internal to this network and publishes nothing.
   proxy:
     image: caddy:2-alpine
     ports: !override
@@ -127,11 +168,18 @@ services:
     volumes:
       - ./Caddyfile.ha:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
+    networks:
+      default:
+        aliases:
+          - rqlite.cluster
     depends_on: !override
       - app-1
       - app-2
       - app-3
       - enroute
+      - rqlite-1
+      - rqlite-2
+      - rqlite-3
 
   # Not part of this stack. SSO, mail and the CI worker are their own drills; keeping them
   # out avoids a second set of published ports and a worker that would have to be told
@@ -142,3 +190,10 @@ services:
     profiles: ["not-in-ha-drill"]
   mail:
     profiles: ["not-in-ha-drill"]
+
+volumes:
+  # One volume per voter: two rqlite processes over one SQLite file are two writers, which
+  # is the failure this whole stack exists to rule out. `rqlite-data` is the base file's
+  # declaration, reused by node 1; the other two are new.
+  rqlite-2-data:
+  rqlite-3-data:

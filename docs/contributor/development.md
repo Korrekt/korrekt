@@ -129,9 +129,10 @@ check runs come with the `korrekt-data` volume; `gh repo list` shows them.
 
 ## The HA stack
 
-`compose.ha.yaml` is an **override**, not a second stack: it reuses the pinned Enroute
-and rqlite services and the volumes, and replaces the app with three replicas
-(`app-1`, `app-2`, `app-3`) behind one proxy. It is how the multi-replica promises in
+`compose.ha.yaml` is an **override**, not a second stack: it keeps the pinned Enroute
+image, the network and the base volumes, turns the single rqlite node into three voters
+behind the same proxy, and replaces the app with three replicas (`app-1`, `app-2`,
+`app-3`). It is how the multi-replica and store-failover promises in
 `docs/admin/operations.md` are exercised, and it is safe to run beside the development
 stack.
 
@@ -143,6 +144,9 @@ docker compose -f compose.yaml -f compose.ha.yaml down -v
 - The proxy publishes on loopback **18080/18443** because the development stack owns
   80/443. `curl -H 'Host: github.localhost' http://127.0.0.1:18080/healthz` shows which
   replica answered (`instance`). Enroute still publishes nothing (D2).
+- The store is three rqlite voters. The replicas reach them at
+  `http://rqlite.cluster:4001`, the proxy's `:4001` site; the store publishes nothing
+  either, and a killed voter leaves the proxy's pool while the other two elect a leader.
 - The project name is `korrekt-ha`, so containers are `korrekt-ha-app-1-1` and volumes
   are `korrekt-ha_*`. Neither `up` nor `down -v` here can touch development data.
 - The single `app` service, the runner, the IdP and the mail sink are disabled by
@@ -164,12 +168,18 @@ The drill does the bring-up and the teardown for you:
 bun scripts/ha-drill.ts            # run everything, then remove containers and volumes
 bun scripts/ha-drill.ts --keep     # leave the stack up; add --json for a summary line
 bun scripts/ha-drill.ts --only webhook,schema   # re-run named steps on a live stack
+bun scripts/ha-drill.ts --only failover         # just the two store-failover steps
 KORREKT_HA=1 bun test tests/ha-live.test.ts     # the same drill through the test runner
 ```
 
-It kills replicas on purpose. Every wait in it is bounded, and each failure names the
-step and what was observed. Leave `KORREKT_HA` unset for the normal suite; the live
-test is skipped and nothing needs Docker.
+`--only failover` kills the store's leader, waits for an election (0.9–2.2s on this
+host), writes an issue through the new leader and reads it back, then proves a write
+issued during the election is refused with a visible failure rather than reported as
+done and dropped.
+
+It kills replicas and store voters on purpose. Every wait in it is bounded, and each
+failure names the step and what was observed. Leave `KORREKT_HA` unset for the normal
+suite; the live test is skipped and nothing needs Docker.
 
 ## Toolchain
 

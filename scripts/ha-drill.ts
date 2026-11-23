@@ -6,8 +6,9 @@
  *   bun scripts/ha-drill.ts --json     # last line is a machine-readable summary
  *   bun scripts/ha-drill.ts --only webhook,schema   # re-run named steps on a live stack
  *
- * It brings up `compose.ha.yaml` (three app replicas behind one proxy, one store), then
- * asserts the promises docs/contributor/architecture.md makes:
+ * It brings up `compose.ha.yaml` (three app replicas behind one proxy, a three-node
+ * store cluster behind the same proxy), then asserts the promises
+ * docs/contributor/architecture.md makes:
  *
  *   1. concurrent requests are served by more than one replica;
  *   2. a token and a browser session minted on one replica are accepted by every replica;
@@ -15,7 +16,9 @@
  *      when the holder is killed;
  *   4. a webhook delivery is settled once when its replica is killed mid-flight;
  *   5. a snapshot can be restored into a fresh rqlite node and read back through the API;
- *   6. a replica whose store schema is ahead of its binary refuses to serve.
+ *   6. a replica whose store schema is ahead of its binary refuses to serve;
+ *   7. the store's leader can be killed, a new one elected, and writes still land;
+ *   8. a write issued during that election is never reported as successful and lost.
  *
  * Every wait is bounded. A failure throws with the step name and what was observed, so a
  * red run says which promise broke rather than "timed out".
@@ -222,6 +225,134 @@ function expectStatus<T>(answer: Answer<T>, status: number, what: string): T {
   return answer.body;
 }
 
+// ── store ────────────────────────────────────────────────────────────────────
+
+interface StoreStatus {
+  store?: {
+    open?: boolean;
+    leader?: { node_id?: string };
+    nodes?: Array<{ id: string }>;
+  };
+}
+
+/** The cluster's address from the host: the proxy container, store site only. */
+let storeBase: string | undefined;
+
+async function storeAddress(): Promise<string> {
+  storeBase ??= `http://${await containerIp("proxy")}:4001`;
+  return storeBase;
+}
+
+async function readStoreStatus(base: string): Promise<StoreStatus | undefined> {
+  try {
+    const answer = await request<StoreStatus>(`${base}/status`, { timeoutMs: 5_000 });
+    return answer.status === 200 ? answer.body : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Reads the leader from `/status`. Every node reports the same `store.leader`, so the
+ * answer does not depend on which node the proxy picked.
+ */
+async function storeLeader(base: string): Promise<string> {
+  const status = await readStoreStatus(base);
+  const nodeId = status?.store?.leader?.node_id;
+  if (!nodeId) {
+    throw new DrillFailure(current, `${base}/status named no leader`);
+  }
+  return nodeId;
+}
+
+/** `rqlite-3` for node id 3: the compose service is the unit the drill can kill. */
+function storeService(nodeId: string): string {
+  return `rqlite-${nodeId}`;
+}
+
+/**
+ * Kills a store node without letting Docker put it back. A graceful stop lets the node
+ * hand over leadership first, which tests the hand-off but not the loss; SIGKILL is the
+ * failure the cluster has to elect its way out of.
+ */
+async function killStoreNode(service: string): Promise<string> {
+  const id = await containerId(service);
+  await must(["update", "--restart=no", id]);
+  await must(["kill", id]);
+  await waitFor(
+    `${service} to stop`,
+    async () => (await must(["inspect", "-f", "{{.State.Running}}", id])) !== "true",
+    10_000,
+    100,
+  );
+  return id;
+}
+
+/** Starts the killed container again and waits until it is a working follower. */
+async function restartStoreNode(id: string, service: string): Promise<string> {
+  await must(["start", id]);
+  await waitFor(
+    `${service} to rejoin the cluster`,
+    async () => {
+      try {
+        const status = await readStoreStatus(`http://${await containerIp(service)}:4001`);
+        return status?.store?.open === true && Boolean(status.store.leader?.node_id);
+      } catch {
+        return false;
+      }
+    },
+    60_000,
+    250,
+  );
+  return service;
+}
+
+/** Polls until a leader other than `previous` is reported, and how long it took. */
+async function waitForNewLeader(
+  base: string,
+  previous: string,
+  timeoutMs: number,
+): Promise<{ nodeId: string; elapsedMs: number }> {
+  const began = performance.now();
+  let found: string | undefined;
+  await waitFor(
+    `the store to elect a leader other than node ${previous}`,
+    async () => {
+      const status = await readStoreStatus(base);
+      const leader = status?.store?.leader?.node_id;
+      if (leader && leader !== previous) {
+        found = leader;
+        return true;
+      }
+      return false;
+    },
+    timeoutMs,
+    100,
+  );
+  return { nodeId: found as string, elapsedMs: performance.now() - began };
+}
+
+async function waitForProxyHealthz(): Promise<number> {
+  const began = performance.now();
+  await waitFor(
+    "a replica to answer /healthz through the proxy",
+    async () => {
+      try {
+        const answer = await request(`${PROXY}/healthz`, {
+          headers: { host: "github.localhost" },
+          timeoutMs: 3_000,
+        });
+        return answer.status === 200;
+      } catch {
+        return false;
+      }
+    },
+    60_000,
+    250,
+  );
+  return performance.now() - began;
+}
+
 // ── steps ────────────────────────────────────────────────────────────────────
 
 async function bringUp(): Promise<string> {
@@ -232,6 +363,24 @@ async function bringUp(): Promise<string> {
   // no-change case a few seconds; `KORREKT_HA_NO_BUILD=1` is the deliberate opt-out.
   const build = process.env.KORREKT_HA_NO_BUILD === "1" ? "--no-build" : "--build";
   await must([...COMPOSE, "up", "-d", build], 600_000);
+
+  // The replicas wait for the store themselves, but waiting here keeps a cluster that
+  // failed to form from being reported as "a replica is unhealthy".
+  const base = await storeAddress();
+  await waitFor(
+    "the store cluster to elect a leader with all three voters",
+    async () => {
+      const status = await readStoreStatus(base);
+      return (
+        status?.store?.open === true &&
+        Boolean(status.store.leader?.node_id) &&
+        (status.store.nodes?.length ?? 0) === 3
+      );
+    },
+    120_000,
+    500,
+  );
+
   for (const service of APP_SERVICES) {
     await waitFor(
       `${service} to become healthy`,
@@ -271,7 +420,7 @@ async function bringUp(): Promise<string> {
     60_000,
     500,
   );
-  return "three replicas healthy behind the proxy on 127.0.0.1:18080";
+  return "three replicas behind the proxy on 127.0.0.1:18080 and three store voters behind rqlite.cluster:4001";
 }
 
 async function proxySpreads(): Promise<string> {
@@ -1002,6 +1151,166 @@ async function schemaAheadRefuses(): Promise<string> {
   return `a binary speaking schema ${EXPECTED_SCHEMA_VERSION} against a schema-${future} store exited ${app.code} without listening`;
 }
 
+// ── store failover ───────────────────────────────────────────────────────────
+
+/**
+ * The statuses that tell a client "the write did not happen, ask again". The app answers
+ * 500 for an unhandled store error (`api.onError`), and the proxy can answer 502/504 when
+ * a dead upstream never produced a response; all of them are failures the client sees.
+ * The promise being checked is not "this is always 503" but "this is never a 2xx for a
+ * row that does not exist".
+ */
+const RETRYABLE_STORE_STATUSES: ReadonlyArray<number> = [500, 502, 503, 504];
+
+async function createIssue(
+  token: string,
+  title: string,
+): Promise<Answer<{ number?: number; title?: string }>> {
+  return request(`${PROXY}/api/v3/repos/${REPO}/issues`, {
+    method: "POST",
+    token,
+    headers: { "content-type": "application/json", host: "github.localhost" },
+    body: JSON.stringify({ title, body: "Written by the store failover drill." }),
+  });
+}
+
+async function issuesThroughProxy(
+  token: string,
+): Promise<Array<{ number: number; title: string }>> {
+  return expectStatus(
+    await request(`${PROXY}/api/v3/repos/${REPO}/issues?state=all&per_page=100`, {
+      token,
+      headers: { host: "github.localhost" },
+    }),
+    200,
+    "reading issues through the proxy",
+  );
+}
+
+/**
+ * Issue lists are a weak read: any voter may answer, and a follower can lag the write by
+ * an election or a few milliseconds. The drill's assertion is "the row is there", not
+ * "this one node had it already", so the read is bounded and repeated rather than a
+ * single sample that would make a working cluster look broken.
+ */
+async function waitForIssues(
+  token: string,
+  predicate: (rows: Array<{ number: number; title: string }>) => boolean,
+  what: string,
+): Promise<Array<{ number: number; title: string }>> {
+  let latest: Array<{ number: number; title: string }> = [];
+  await waitFor(
+    what,
+    async () => {
+      latest = await issuesThroughProxy(token).catch(() => []);
+      return predicate(latest);
+    },
+    30_000,
+    250,
+  );
+  return latest;
+}
+
+async function storeLeaderFailover(seed: Seed): Promise<string> {
+  const base = await storeAddress();
+  const previous = await storeLeader(base);
+  const service = storeService(previous);
+  const id = await killStoreNode(service);
+
+  // Both promises start at the kill: the election and the app's liveness are the two
+  // things a lost leader is allowed to interrupt, and both must recover without a restart.
+  const election = waitForNewLeader(base, previous, 30_000);
+  const health = waitForProxyHealthz();
+  const [{ nodeId: elected, elapsedMs: electionMs }, healthMs] = await Promise.all([
+    election,
+    health,
+  ]);
+
+  const title = `HA drill failover probe ${Date.now()}`;
+  const created = await createIssue(seed.token, title);
+  const issue = expectStatus(created, 201, "creating an issue after the failover");
+  if (typeof issue.number !== "number") {
+    throw new DrillFailure(
+      current,
+      `the created issue carried no number: ${created.text.slice(0, 200)}`,
+    );
+  }
+  await waitForIssues(
+    seed.token,
+    (rows) => rows.some((row) => row.number === issue.number && row.title === title),
+    `issue #${issue.number} to be readable through the proxy`,
+  );
+
+  await restartStoreNode(id, service);
+
+  return (
+    `node ${previous} was killed; node ${elected} was leader ${Math.round(electionMs)}ms later; ` +
+    `the proxy answered /healthz within ${Math.round(healthMs)}ms; issue #${issue.number} was ` +
+    `written through the new leader and read back; ${service} rejoined as a follower`
+  );
+}
+
+async function writeDuringElection(seed: Seed): Promise<string> {
+  const base = await storeAddress();
+  const previous = await storeLeader(base);
+  const service = storeService(previous);
+  const id = await killStoreNode(service);
+
+  // The attempt is issued in the window between the kill and the new leader, so it cannot
+  // be a write that merely happened to arrive after the cluster healed.
+  const title = `HA drill election-window probe ${Date.now()}`;
+  const attemptBegan = performance.now();
+  const attempt = createIssue(seed.token, title);
+  attempt.catch(() => undefined);
+  const { nodeId: elected, elapsedMs: electionMs } = await waitForNewLeader(base, previous, 30_000);
+  const answered = await attempt;
+  const attemptMs = Math.round(performance.now() - attemptBegan);
+
+  const succeeded = answered.status === 201;
+  if (!succeeded && !RETRYABLE_STORE_STATUSES.includes(answered.status)) {
+    throw new DrillFailure(
+      current,
+      `a write during the election answered ${answered.status}, which a client cannot tell is ` +
+        `retryable: ${answered.text.slice(0, 200)}`,
+    );
+  }
+
+  const present = (
+    succeeded
+      ? await waitForIssues(
+          seed.token,
+          (rows) => rows.some((row) => row.title === title),
+          "the write that answered 201 to become readable",
+        )
+      : await issuesThroughProxy(seed.token)
+  ).filter((row) => row.title === title);
+
+  const retried = await createIssue(seed.token, title);
+  const retryIssue = expectStatus(retried, 201, "retrying the issue through the new leader");
+  const after = await waitForIssues(
+    seed.token,
+    (rows) => rows.some((row) => row.number === retryIssue.number),
+    `the retried issue #${retryIssue.number} to be readable`,
+  );
+  if (!after.some((row) => row.number === retryIssue.number)) {
+    throw new DrillFailure(current, `the retried issue #${retryIssue.number} is not readable`);
+  }
+  const carrying = after.filter((row) => row.title === title).length;
+
+  await restartStoreNode(id, service);
+
+  const outcome = succeeded
+    ? "answered 201 and the row was readable"
+    : `answered ${answered.status} after ${attemptMs}ms, so the failure was visible` +
+      (present.length > 0 ? " (and the row landed anyway, which is at-least-once)" : "");
+
+  return (
+    `node ${previous} was killed; the attempt issued immediately after ${outcome}; node ` +
+    `${elected} was leader ${Math.round(electionMs)}ms later; the retry answered 201 and ` +
+    `${carrying} row(s) carry the title`
+  );
+}
+
 // ── teardown ─────────────────────────────────────────────────────────────────
 
 async function cleanUp(): Promise<void> {
@@ -1044,6 +1353,16 @@ async function main(): Promise<void> {
     }
     if (wanted("schema")) {
       await step("a replica behind the store schema refuses to serve", schemaAheadRefuses);
+    }
+    // Last, because a store node is restarted and put back: earlier steps deserve a whole
+    // cluster, and a broken failover is easier to read when nothing after it can confuse it.
+    if (wanted("failover")) {
+      await step("the store's leader is lost and writes continue", () =>
+        storeLeaderFailover(seedData),
+      );
+      await step("a write during the election is not silently lost", () =>
+        writeDuringElection(seedData),
+      );
     }
   } catch (error) {
     failure = error;

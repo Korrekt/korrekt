@@ -3,7 +3,8 @@
  * KORREKT_INTEGRATION). It drives real containers through `scripts/ha-drill.ts`, because
  * the promises it checks — the proxy spreading requests, a killed replica's webhook
  * settling once, a merge lease surviving its holder, a snapshot restored into a fresh
- * cluster — are properties of the deployment and not of any function in this repository.
+ * cluster, a killed store leader replaced without losing a write — are properties of the
+ * deployment and not of any function in this repository.
  *
  * `KORREKT_HA_KEEP=1` leaves the stack up afterwards for inspection.
  */
@@ -45,6 +46,6 @@ describe.skipIf(!enabled)("the HA drill", () => {
       );
     }
     expect(summary.ok).toBe(true);
-    expect(summary.steps.length).toBeGreaterThanOrEqual(7);
+    expect(summary.steps.length).toBeGreaterThanOrEqual(9);
   }, 600_000);
 });
