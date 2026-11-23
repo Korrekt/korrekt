@@ -3,9 +3,10 @@
 **Time:** about five minutes. **Routes:** `/{owner}/{repo}/edit/main/<file>` and
 `/{owner}/{repo}/new/main` (upload). Use a repository you can write to.
 
-- [ ] **Edit.** The file name and message fields above the editor; the editor has its
-      toolbar and its Write/Preview pair.
-      Wrong if: the editor is a bare textarea without the toolbar.
+- [ ] **Edit.** The file name and message fields above the editor; a Markdown file opens in
+      the Markdown editor, with its toolbar and Write/Preview pair; any other file is the
+      plain code textarea.
+      Wrong if: a `.md` file is a bare textarea; a `.ts` file grows a bold button.
 - [ ] **Upload.** The dashed zone is a label for the file picker; the chosen files are a
       list; an over-limit file warns in red.
       Wrong if: the zone is decoration you cannot click; the file list is drawn as a table; the

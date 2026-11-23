@@ -2923,6 +2923,15 @@ export function CommitConsolePage(props: {
 }
 
 /**
+ * Markdown is the format with a writing surface (toolbar, Write/Preview). A source file
+ * gets the plain textarea: the toolbar's buttons insert Markdown syntax, which is not what
+ * a `.ts` file wants.
+ */
+function isMarkdownPath(path: string): boolean {
+  return /\.(md|markdown|mdown|mkd)$/i.test(path);
+}
+
+/**
  * Editing a file in the console (D10's "apply your policy first"): the tree stays in the
  * rail so a reader can leave without losing the repository, the text is the middle pane,
  * and the commit message sits where the status line would. One form, no scripting: the
@@ -3019,14 +3028,28 @@ export function EditFileConsolePage(props: {
               placeholder="path/to/file.ext"
             />
           </label>
-          <textarea
-            class="editor__text"
-            name="content"
-            spellcheck={false}
-            aria-label={`Contents of ${props.path}`}
-          >
-            {props.text}
-          </textarea>
+          {isMarkdownPath(props.path) ? (
+            // Markdown is the one format with a writing surface: the framework's editor
+            // brings the formatting bar and Write/Preview, previewed by the same server
+            // function that renders comments. Everything else is text, and a bold button
+            // over a `.ts` file is a tool that cannot do what it says.
+            <MarkdownEditor
+              id="file-content"
+              name="content"
+              label={`Contents of ${props.path}`}
+              value={props.text}
+              rows={20}
+            />
+          ) : (
+            <textarea
+              class="editor__text"
+              name="content"
+              spellcheck={false}
+              aria-label={`Contents of ${props.path}`}
+            >
+              {props.text}
+            </textarea>
+          )}
           <div class="editor__foot">
             <input type="hidden" name="sha" value={props.sha} />
             <label class="field editor__message">

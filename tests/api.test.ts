@@ -1699,8 +1699,22 @@ describe("repository routes", () => {
     });
     expect(page.status).toBe(200);
     const html = await page.text();
-    expect(html).toContain('class="editor__text"');
+    // A Markdown file opens in the editor that can preview it; the framework's bar and
+    // Write/Preview pair are what the card asks for, and the plain textarea is for text.
+    // The script tag names the selector on every page, so the element is what is asserted.
+    expect(html).toContain('class="md-editor"');
+    expect(html).toContain('data-md-mode="write"');
+    expect(html).toContain('data-md-mode="preview"');
+    expect(html).not.toContain('class="editor__text"');
     expect(html).toContain("Commit changes");
+
+    // A source file keeps the code textarea: a bold button over TypeScript is a tool that
+    // cannot do what it says.
+    const source = await (
+      await app.request("/acme/widgets/edit/main/src/index.ts", { headers: { cookie } })
+    ).text();
+    expect(source).toContain('class="editor__text"');
+    expect(source).not.toContain('class="md-editor"');
 
     const direct = await app.request("/acme/widgets/edit/main/README.md", {
       method: "POST",
