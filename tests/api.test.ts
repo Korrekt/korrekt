@@ -1340,6 +1340,18 @@ describe("repository routes", () => {
     expect(page).toContain('class="console-rail"');
     expect(page).toContain('class="console-side"');
     expect(page).toContain('class="console-foot"');
+    // Below 1180 the rail is hidden; the checkbox and the bar's label are the only way to
+    // it without a script. The checkbox must be the rail's previous sibling, and the label
+    // names it by id, because the label sits in the bar.
+    const filters = page.indexOf('id="console-filters"');
+    const rail = page.indexOf('class="console-rail"');
+    const label = page.indexOf('for="console-filters"');
+    expect(filters).toBeGreaterThan(-1);
+    expect(filters).toBeLessThan(rail);
+    expect(label).toBeGreaterThan(rail);
+    expect(page).toContain('<label class="filter-toggle" for="console-filters">');
+    expect(page).toContain('class="filter-toggle__closed">Filters<');
+    expect(page).toContain('class="filter-toggle__open">Hide filters<');
     // The list is still there while the record is open, and one row is the selection. A row
     // is a selection rather than a location, so the framework marks it `true` (README,
     // Accessibility; the mock does the same) — and its wash applies to both values.

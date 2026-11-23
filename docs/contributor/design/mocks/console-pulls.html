@@ -12,6 +12,9 @@
     <div id="site-header"></div>
 
     <div class="console console--thread console--reading">
+      <!-- The rail is a column above 1180px and this disclosure below it. The checkbox is
+           the state; the label in the bar is the button. -->
+      <input class="visually-hidden console-filters" type="checkbox" id="console-filters" />
       <aside class="console-rail">
         <div class="rail-section">
           <p class="rail-title">State</p>
@@ -47,6 +50,11 @@
 
       <section class="console-main">
         <div class="console-bar">
+          <label class="filter-toggle" for="console-filters">
+            <span data-icon="list" data-icon-size="16"></span>
+            <span class="filter-toggle__closed">Filters</span>
+            <span class="filter-toggle__open">Hide filters</span>
+          </label>
           <h1>Pull requests<span class="muted num">12</span></h1>
           <span class="muted console-bar__repo">octocat/enroute-041</span>
           <div class="cluster">

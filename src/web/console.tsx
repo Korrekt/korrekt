@@ -7,6 +7,7 @@ import {
   Avatar,
   DiffView,
   Empty,
+  FilterToggle,
   LabelChip,
   Markdown,
   RelativeTime,
@@ -134,7 +135,8 @@ export interface ConsoleShellProps {
   /**
    * The record pane is the place the record is read: its conversation, its reply, its
    * facts. `console--thread` splits the width left by the rail evenly between the list and
-   * that pane, so neither is the narrow one.
+   * that pane, so neither is the narrow one. Below 1180 the rail becomes the `Filters`
+   * disclosure in the bar, because filtering must not become URL-only.
    */
   thread?: boolean;
   /**
@@ -165,6 +167,13 @@ export function ConsoleShell(props: ConsoleShellProps) {
 
   return (
     <div class={shell}>
+      {/* Below 1180 the thread drops the rail column; this checkbox, with the label in
+          the bar, brings it back as a strip. It is the desk's disclosure, reused: the
+          checkbox is the state, the label is the button, and no script is involved. Above
+          1180 the rail is a column and neither is drawn. */}
+      {props.thread ? (
+        <input class="visually-hidden console-filters" type="checkbox" id="console-filters" />
+      ) : null}
       <aside class="console-rail" aria-label="Filters">
         {props.rail}
       </aside>
@@ -174,7 +183,12 @@ export function ConsoleShell(props: ConsoleShellProps) {
         class={props.tabs ? "console-main" : "console-main console-main--no-tabs"}
         aria-label="Records"
       >
-        <div class="console-bar">{props.bar}</div>
+        <div class="console-bar">
+          {props.thread ? (
+            <FilterToggle detached id="console-filters" label="Filters" openLabel="Hide filters" />
+          ) : null}
+          {props.bar}
+        </div>
         {props.tabs ? <div class="console-tabs">{props.tabs}</div> : null}
         <div class={props.listClass ? `console-list ${props.listClass}` : "console-list"}>
           {props.list}

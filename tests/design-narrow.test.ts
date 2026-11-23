@@ -41,3 +41,67 @@ describe("the narrow console contract", () => {
     expect(markup).toContain("crow-byline");
   });
 });
+
+describe("the console rail's disclosure", () => {
+  test("both thread mocks put the checkbox before the rail and its label after it", () => {
+    for (const mock of ["mocks/console-issues.html", "mocks/console-pulls.html"]) {
+      const markup = read(mock);
+      const checkbox = markup.indexOf('id="console-filters"');
+      const rail = markup.indexOf('class="console-rail"');
+      const label = markup.indexOf('for="console-filters"');
+      // The state is a sibling of what it reveals; the label can live in the bar because
+      // `for` names the checkbox by id.
+      expect(checkbox).toBeGreaterThan(-1);
+      expect(checkbox).toBeLessThan(rail);
+      expect(label).toBeGreaterThan(rail);
+      expect(markup).toContain('class="filter-toggle"');
+      expect(markup).toContain("filter-toggle__closed");
+      expect(markup).toContain("filter-toggle__open");
+    }
+  });
+
+  test("the control is hidden above 1180 and the rail appears when it is checked", () => {
+    const css = read("framework.css");
+    // One control, shared with the filter desk: not drawn until a layout asks for it.
+    const toggle = css.indexOf(".filter-toggle {");
+    const toggleBase = css.slice(toggle, css.indexOf("@media (max-width: 900px)", toggle));
+    expect(toggleBase).toContain("display: none;");
+
+    const filters = css.indexOf(".console--thread > .console-filters {");
+    expect(filters).toBeGreaterThan(-1);
+    const narrow = css.slice(
+      css.indexOf("@media (max-width: 1180px)", filters),
+      css.indexOf("@media (max-width: 900px)", filters),
+    );
+    // Shown only inside the breakpoint, on a bar that is otherwise unchanged.
+    expect(narrow).toContain(".console--thread .console-bar > .filter-toggle");
+    expect(narrow).toContain("display: inline-flex;");
+    // The rail is the checkbox's following sibling, so no `:has` is needed to reveal it.
+    expect(narrow).toContain(".console--thread > .console-filters:checked ~ .console-rail");
+    expect(narrow).toContain("overflow-x: auto;");
+    // The strip sits above the list; the record pane spans the strip's row and keeps its
+    // full height rather than being shortened by the filters.
+    expect(narrow).toContain("grid-row: 1 / 3;");
+  });
+});
+
+describe("a desk's facts on a narrow screen", () => {
+  test("they collapse with a third column, and return when the desk is one column", () => {
+    const css = read("framework.css");
+    const hide = css.indexOf(".desk > .desk__facts");
+    expect(hide).toBeGreaterThan(-1);
+    expect(css.slice(hide, hide + 80)).toContain("display: none");
+
+    // `.desk--two` is one column at 1180, so its facts follow the content there; the rule
+    // is after the collapse so it wins at the same specificity.
+    const twoColumn = css.indexOf(".desk--two > .desk__facts");
+    expect(twoColumn).toBeGreaterThan(hide);
+    expect(css.slice(twoColumn, twoColumn + 80)).toContain("display: grid");
+
+    // A desk that keeps its rail until 900 gets them back in the one-column block.
+    const nineHundred = css.indexOf("@media (max-width: 900px)", twoColumn);
+    const block = css.slice(nineHundred, nineHundred + 700);
+    expect(block).toContain(".desk > .desk__facts");
+    expect(block).toContain("display: grid");
+  });
+});

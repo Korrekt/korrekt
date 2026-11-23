@@ -48,17 +48,43 @@ Resize the window and walk 1, 4, 6, 7, 14, 16 and 17 at **1280, 1180, 900, 720 a
 The rules are in `framework.css` and are reasoned about in `STATUS.md`; check them:
 
 - **1280** — everything shows. The record pane's facts are not narrowed by the rail.
-- **1180** — a desk's facts rail collapses; a console's record pane collapses, and on the
-  issues/pulls consoles the _rail_ steps aside so the list and the record still share.
-- **900** — a desk is one column. A filter desk's rail (settings, docs) becomes the
-  **Filters/Contents** disclosure; opening it shows the groups as a horizontal strip, and
-  the first record is not pushed a screen down. A console with a selected record shows the
-  record and a **Back to …** link.
+- **1180** — a three-column desk's facts rail collapses; a console's record pane collapses,
+  and on the issues/pulls consoles the _rail_ steps aside so the list and the record still
+  share. The rail is behind a **Filters** control at the start of the console bar; opening
+  it shows the groups as a horizontal strip above the list without taking the record pane's
+  column. A two-column desk (the repository overview) is already one column here, so its
+  facts follow the content instead of disappearing.
+- **900** — a desk is one column and its facts follow the content. A filter desk's rail
+  (settings, docs) becomes the **Filters/Contents** disclosure; opening it shows the groups
+  as a horizontal strip, and the first record is not pushed a screen down. A console with a
+  selected record shows the record and a **Back to …** link.
 - **720** — the masthead keeps the K, truncates the scope pill and folds search into the
-  palette; console rows keep their labels out of the list.
+  palette; console rows keep their labels out of the list. A repository's About, Releases
+  and Contributors sit below the README, not hidden.
 - **375** — a table in a card scrolls inside the card instead of being clipped. Nothing is
-  reachable only by guessing: every pane that hides has a control that opens it.
+  reachable only by guessing: every pane that hides has a control that opens it — the
+  console rail behind **Filters**, the desk and docs rails behind their own label.
 - **320** — the same as 375 with less room: the bar's action row wraps rather than clips.
+
+### The rail and the facts, at 1000, 720 and 375
+
+Both used to be information loss with no control: the issues/pulls rail vanished at 1180 and
+the repository's facts at 1180, so a width could only be worked around by editing the URL.
+
+1. **The issues console at 1000** (`/{owner}/{repo}/issues`, and pulls likewise). The rail
+   column is not drawn and a **Filters** control sits at the start of the bar, before the
+   heading. Closed, no rail and no strip are drawn. Open it by clicking or by tabbing to the
+   checkbox and pressing Space: the control reads **Hide filters**, the groups appear as one
+   horizontal strip above the list, and the list and record pane stay side by side. The same
+   control closes it. Wrong if the rail is simply absent, if opening it replaces or covers
+   the record pane, if the control is missing, or if a keyboard user cannot reach or toggle
+   it. At 1000 the strip scrolls sideways rather than clipping a group; at 720 and 375 it is
+   the only way to the filters and must still be on the bar and toggle the strip.
+2. **A repository's facts at 1000** (`/{owner}/{repo}`). About, Releases and Contributors
+   sit below the tree and README, full width, in that order. Wrong if they are still hidden
+   or if they sit above the content. At 720 and 375 the same order holds; nothing about the
+   repository's description is URL-only. A three-column desk that keeps a rail until 900 may
+   still hide its facts at 1000, but not below 900.
 
 ### The four things the first pass got wrong, at 375 and 320
 

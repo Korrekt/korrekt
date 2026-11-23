@@ -748,10 +748,20 @@ export function ConfirmPage(props: {
  * width and everything on it is unreachable, which is the one thing a narrow layout must
  * never do to a navigation.
  */
-export function FilterToggle(props: { label: string; openLabel: string; id: string }) {
+export function FilterToggle(props: {
+  label: string;
+  openLabel: string;
+  id: string;
+  /**
+   * The checkbox lives elsewhere in the grid, because the element it reveals is not the
+   * label's child: a console's rail is a pane beside the label's bar, not inside it. The
+   * label still carries the association with `for`, so the control is one checkbox.
+   */
+  detached?: boolean;
+}) {
   return (
-    <label class="filter-toggle">
-      <input class="visually-hidden" type="checkbox" id={props.id} />
+    <label class="filter-toggle" for={props.id}>
+      {props.detached ? null : <input class="visually-hidden" type="checkbox" id={props.id} />}
       <Icon name="list" size={16} />
       <span class="filter-toggle__closed">{props.label}</span>
       <span class="filter-toggle__open">{props.openLabel}</span>

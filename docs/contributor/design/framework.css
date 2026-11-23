@@ -687,20 +687,32 @@ svg {
   .desk {
     grid-template-columns: 232px minmax(0, 1fr);
   }
-  /* `.desk--two` has no rail to keep; with the facts gone it is one column. */
+  /* `.desk--two` has no rail to keep, so it is one column here. The facts have a place
+     below the content; hiding them would lose About/Releases/Contributors on a laptop. */
   .desk--two {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* `.facts` is `display: grid` later in the file; the child selector keeps the
-     collapse from being undone by it. */
+  /* A three-column desk keeps its rail at this width, so there is no third column for
+     the facts; they wait for 900. `.facts` is `display: grid` later in the file; the
+     child selector keeps the collapse from being undone by it. */
   .desk > .desk__facts {
     display: none;
+  }
+  /* Both classes are on the element, so this must follow the collapse to win. A
+     two-column desk already has one column here; the facts follow the content. */
+  .desk--two > .desk__facts {
+    display: grid;
   }
 }
 @media (max-width: 900px) {
   .desk,
   .desk--two {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* One column: the facts follow the content instead of disappearing with the third
+     column. A desk's stacked order is rail, content, facts. */
+  .desk > .desk__facts {
+    display: grid;
   }
 }
 
@@ -1563,11 +1575,37 @@ svg {
 .desk--filters {
   grid-template-columns: 240px minmax(0, 1fr);
 }
-/* A 240px rail stacked above the list puts the first issue a screen down. Below 900px
-   the rail becomes a no-JavaScript disclosure: one Filters control, and the groups as a
-   horizontal strip when it is open. The checkbox is the state; the label is the button. */
-.desk--filters > .filter-toggle {
+/* A 240px rail stacked above the list puts the first issue a screen down. Wherever a
+   layout has to hide a rail — a filter desk below 900px, a console thread below 1180px —
+   the rail becomes this no-JavaScript disclosure: one control, and the groups as a
+   horizontal strip when it is open. The checkbox is the state; the label is the button.
+   The box is shared, so the two layouts cannot drift into two controls. A layout decides
+   when it appears; by default it is not drawn, and not focusable. */
+.filter-toggle {
   display: none;
+  align-items: center;
+  justify-self: start;
+  gap: var(--s2);
+  height: var(--control);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 15px/1 var(--font);
+  cursor: pointer;
+}
+.filter-toggle:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.filter-toggle .filter-toggle__open {
+  display: none;
+}
+.filter-toggle:has(input:checked) .filter-toggle__closed {
+  display: none;
+}
+.filter-toggle:has(input:checked) .filter-toggle__open {
+  display: inline;
 }
 @media (max-width: 900px) {
   .desk--filters {
@@ -1575,29 +1613,6 @@ svg {
   }
   .desk--filters > .filter-toggle {
     display: inline-flex;
-    align-items: center;
-    justify-self: start;
-    gap: var(--s2);
-    height: var(--control);
-    padding: 0 var(--s3);
-    border: 1px solid var(--line-strong);
-    background: var(--surface);
-    color: var(--ink);
-    font: 600 15px/1 var(--font);
-    cursor: pointer;
-  }
-  .desk--filters > .filter-toggle:has(input:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-  .desk--filters > .filter-toggle .filter-toggle__open {
-    display: none;
-  }
-  .desk--filters > .filter-toggle:has(input:checked) .filter-toggle__closed {
-    display: none;
-  }
-  .desk--filters > .filter-toggle:has(input:checked) .filter-toggle__open {
-    display: inline;
   }
   .desk--filters > .rail {
     display: none;
@@ -2856,26 +2871,110 @@ svg {
 .console--thread {
   grid-template-columns: 244px minmax(0, 1fr) minmax(0, 1fr);
 }
+/* Below 1180 there is no room for three columns and the rail is the one that steps aside.
+   Filtering by label, milestone or reporter must not become URL-only: the checkbox at the
+   top of the grid is the state, the label in the bar is the control, and the rail returns
+   as a horizontal strip above the list. Above 1180 the rail is the ordinary column, and
+   this control is not drawn — nor focusable, so it adds no stop to the tab order. */
+.console--thread > .console-filters {
+  display: none;
+}
 @media (max-width: 1180px) {
   .console--thread {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    /* Row 1 is the rail strip, empty while it is closed: `auto` collapses to nothing. */
+    grid-template-rows: auto minmax(0, 1fr) 26px;
   }
   /* The base console drops the pane here to give the list the whole width. In this layout
      the pane is the point, so it stays: the rail is what steps aside. Without this the
      console drew two columns and filled one, from 1180 down to 900. */
+  .console--thread .console-main {
+    grid-column: 1;
+    grid-row: 2;
+  }
   .console--thread .console-side {
     display: block;
+    grid-column: 2;
+    /* The record keeps the whole height: the strip is above the list, not across both. */
+    grid-row: 1 / 3;
+  }
+  .console--thread .console-foot {
+    grid-column: 1 / -1;
+    grid-row: 3;
   }
   .console--thread .console-rail {
     display: none;
+  }
+  .console--thread > .console-filters {
+    display: block;
+  }
+  .console--thread .console-bar > .filter-toggle {
+    display: inline-flex;
+  }
+  /* The checkbox is the state but the label is the visible control; the ring belongs on
+     what a person can see. */
+  .console--thread > .console-filters:focus-visible ~ .console-main .console-bar > .filter-toggle {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .console--thread
+    > .console-filters:checked
+    ~ .console-main
+    .console-bar
+    > .filter-toggle
+    .filter-toggle__closed {
+    display: none;
+  }
+  .console--thread
+    > .console-filters:checked
+    ~ .console-main
+    .console-bar
+    > .filter-toggle
+    .filter-toggle__open {
+    display: inline;
+  }
+  /* The strip takes height above the list, not a column: the record keeps its column and
+     its full height. */
+  .console--thread > .console-filters:checked ~ .console-rail {
+    display: flex;
+    grid-column: 1;
+    grid-row: 1;
+    gap: var(--s5);
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: var(--s2) var(--s3);
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    scrollbar-width: thin;
+  }
+  .console--thread > .console-filters:checked ~ .console-rail .rail-section {
+    flex: none;
+    min-width: 9rem;
+    padding: 0;
+    border-bottom: 0;
   }
 }
 @media (max-width: 900px) {
   /* One column has no room for both, so the list and the record take turns. The list is the
      default; a selection makes the pane the page, because on this width `?selected=` is the
-     only way to open a record — the record's own page is a redirect into this one. */
+     only way to open a record — the record's own page is a redirect into this one. The
+     rail strip keeps the same row above whichever one is shown. */
   .console--thread {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) 26px;
+  }
+  .console--thread .console-rail {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .console--thread .console-main,
+  .console--thread .console-side {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .console--thread .console-foot {
+    grid-column: 1;
+    grid-row: 3;
   }
   .console--thread .console-side {
     display: none;
