@@ -185,10 +185,14 @@
    not a property of a field: it belongs to what surrounds it. A form stacks fields to the
    column; a field dropped into a `.cluster` next to a pill sizes to its content, which is
    what a branch selector in a page head needs. */
-form.stack input:not([type="checkbox"]):not([type="radio"]),
+/* A control fills its field, but not the one the framework keeps at 1px to carry state:
+   `.field input` is (0,1,1) and `.visually-hidden` is (0,1,0), so the avatar picker's
+   hidden input took the field's width while staying out of flow, and widened the
+   document — a sideways scrollbar below ~1030 that no visible element explained. */
+form.stack input:not([type="checkbox"]):not([type="radio"]):not(.visually-hidden),
 form.stack select,
 form.stack textarea,
-.field input,
+.field input:not(.visually-hidden),
 .field select,
 .input {
   width: 100%;
