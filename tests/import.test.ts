@@ -13,6 +13,7 @@ import {
   createSourceClient,
   gitUrlFrom,
   repositoryBaseFrom,
+  SourceError,
   type FetchLike,
 } from "../src/import/source";
 import type {
@@ -22,6 +23,7 @@ import type {
   SourceLabel,
   SourceMilestone,
   SourcePull,
+  SourceRelease,
   SourceRepository,
   SourceReview,
   SourceReviewComment,
@@ -54,6 +56,15 @@ interface Fixture {
   pulls: SourcePull[];
   reviews: Map<number, SourceReview[]>;
   reviewComments: Map<number, SourceReviewComment[]>;
+  releases: SourceRelease[];
+  /** The bytes a fake source serves for each asset id. */
+  assetBytes: Map<string, Uint8Array>;
+  /** Assets the fake source refuses, as a forbidden or missing file would be. */
+  assetFailures: Set<string>;
+  /** Assets whose bytes are written and then reported as a crash, testing resume. */
+  assetCrashes: Set<string>;
+  /** Asset ids the fake source was asked to transfer, in order. */
+  assetDownloads: string[];
 }
 
 function fixture(): Fixture {
@@ -63,7 +74,10 @@ function fixture(): Fixture {
       owner: "acme",
       name: "widgets",
       description: "Widgets, imported",
+      homepage: "https://widgets.example",
+      topics: ["Widgets", "Tools"],
       private: false,
+      archived: false,
       defaultBranch: "main",
       createdAt: 900,
       updatedAt: 950,
@@ -202,7 +216,58 @@ function fixture(): Fixture {
         ],
       ],
     ]),
+    releases: [],
+    assetBytes: new Map(),
+    assetFailures: new Set(),
+    assetCrashes: new Set(),
+    assetDownloads: [],
   };
+}
+
+function releaseFixture(overrides: Partial<SourceRelease> = {}): SourceRelease {
+  return {
+    id: "9001",
+    tagName: "v1.0.0",
+    name: "Widgets 1.0",
+    body: "First release.",
+    targetCommitish: "release/1.0",
+    draft: false,
+    prerelease: true,
+    createdAt: 1700,
+    publishedAt: 1710,
+    updatedAt: 1710,
+    author: { login: "alice" },
+    assets: [
+      {
+        id: "9101",
+        name: "widget.bin",
+        size: 5,
+        contentType: "application/octet-stream",
+        downloadUrl: "https://git.example.com/dl/widget.bin",
+        createdAt: 1701,
+        downloadCount: 7,
+      },
+      {
+        id: "9102",
+        name: "notes.txt",
+        size: 8,
+        contentType: "text/plain",
+        downloadUrl: "https://git.example.com/dl/notes.txt",
+        createdAt: 1702,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function withReleases(h: Harness): void {
+  h.data.releases = [releaseFixture()];
+  h.data.assetBytes.set("9101", new TextEncoder().encode("hello"));
+  h.data.assetBytes.set("9102", new TextEncoder().encode("notes123"));
+}
+
+function assetFile(h: Harness, releaseId: string, assetId: string, name: string): string {
+  return join(h.store.repo(KEY).assetsDir(releaseId), `${assetId}-${name}`);
 }
 
 function fakeSource(data: Fixture): SourceClient {
@@ -231,6 +296,22 @@ function fakeSource(data: Fixture): SourceClient {
     },
     async reviewComments(number) {
       return data.reviewComments.get(number) ?? [];
+    },
+    async releases() {
+      return data.releases;
+    },
+    async downloadAsset(asset, path) {
+      data.assetDownloads.push(asset.id);
+      if (data.assetFailures.has(asset.id)) {
+        throw new Error(`the source answered 403 for asset "${asset.name}"`);
+      }
+      const bytes = data.assetBytes.get(asset.id) ?? new Uint8Array();
+      await Bun.write(path, bytes);
+      if (data.assetCrashes.has(asset.id)) {
+        // Bytes landed, the process did not: the shape a killed run leaves behind.
+        throw new Error("the import was interrupted after the bytes landed");
+      }
+      return { size: bytes.length, contentType: asset.contentType ?? "application/octet-stream" };
     },
   };
 }
@@ -755,6 +836,203 @@ describe("import (0068)", () => {
   });
 });
 
+describe("releases and assets", () => {
+  test("a release with two assets imports both, with their bytes and sizes", async () => {
+    const h = await harness();
+    withReleases(h);
+
+    const report = await run(h);
+    expect(report.tallies.release.imported).toBe(1);
+    expect(report.tallies.asset.imported).toBe(2);
+    expect(report.failures).toEqual([]);
+
+    const releases = await h.store.repo(KEY).releases.list();
+    expect(releases).toHaveLength(1);
+    const release = releases[0]!;
+    expect(release).toMatchObject({
+      tagName: "v1.0.0",
+      name: "Widgets 1.0",
+      body: "First release.",
+      draft: false,
+      prerelease: true,
+      target: "release/1.0",
+      author: { login: "alice" },
+      createdAt: 1700,
+      publishedAt: 1710,
+    });
+    expect(release.assets.map((asset) => asset.name).sort()).toEqual(["notes.txt", "widget.bin"]);
+
+    const widget = release.assets.find((asset) => asset.name === "widget.bin")!;
+    expect(widget).toMatchObject({
+      size: 5,
+      contentType: "application/octet-stream",
+      downloadCount: 7,
+      createdAt: 1701,
+      path: `${release.id}/${widget.id}-widget.bin`,
+    });
+    expect(await Bun.file(assetFile(h, release.id, widget.id, "widget.bin")).text()).toBe("hello");
+
+    const notes = release.assets.find((asset) => asset.name === "notes.txt")!;
+    expect(notes.size).toBe(8);
+    expect(await Bun.file(assetFile(h, release.id, notes.id, "notes.txt")).text()).toBe("notes123");
+
+    const entries = await h.ledger.entries(SOURCE_REPO);
+    expect(entries.has("release:9001")).toBe(true);
+    expect(entries.has("asset:9101")).toBe(true);
+    expect(entries.has("asset:9102")).toBe(true);
+  });
+
+  test("a second run fetches no asset again", async () => {
+    const h = await harness();
+    withReleases(h);
+    await run(h);
+    expect(h.data.assetDownloads).toEqual(["9101", "9102"]);
+
+    const before = await h.store.repo(KEY).releases.list();
+    const second = await run(h);
+
+    expect(h.data.assetDownloads).toEqual(["9101", "9102"]);
+    expect(second.tallies.release.existing).toBe(1);
+    expect(second.tallies.asset.existing).toBe(2);
+    expect(second.tallies.asset.imported).toBe(0);
+    expect(second.tallies.release.failed).toBe(0);
+    expect(await h.store.repo(KEY).releases.list()).toEqual(before);
+  });
+
+  test("an asset interrupted after its bytes landed resumes instead of fetching again", async () => {
+    const h = await harness();
+    withReleases(h);
+    h.data.assetCrashes.add("9102");
+
+    const first = await run(h);
+    expect(first.failures).toContainEqual({
+      type: "asset",
+      id: "9102",
+      message: "the import was interrupted after the bytes landed",
+    });
+    expect((await h.store.repo(KEY).releases.list())[0]?.assets).toHaveLength(1);
+    expect(h.data.assetDownloads).toEqual(["9101", "9102"]);
+
+    h.data.assetCrashes.clear();
+    const second = await run(h);
+    expect(second.tallies.asset.imported).toBe(1);
+    // The bytes were already there; a resumed asset is not downloaded a second time.
+    expect(h.data.assetDownloads).toEqual(["9101", "9102"]);
+    expect(second.notes.some((note) => note.includes("resumed from bytes"))).toBe(true);
+
+    const release = (await h.store.repo(KEY).releases.list())[0]!;
+    expect(release.assets.map((asset) => asset.name).sort()).toEqual(["notes.txt", "widget.bin"]);
+    const notes = release.assets.find((asset) => asset.name === "notes.txt")!;
+    expect(await Bun.file(assetFile(h, release.id, notes.id, "notes.txt")).text()).toBe("notes123");
+
+    const third = await run(h);
+    expect(h.data.assetDownloads).toEqual(["9101", "9102"]);
+    expect(third.tallies.asset.existing).toBe(2);
+  });
+
+  test("a forbidden asset is reported and does not stop the release", async () => {
+    const h = await harness();
+    withReleases(h);
+    h.data.assetFailures.add("9102");
+
+    const report = await run(h);
+    expect(report.tallies.release.imported).toBe(1);
+    expect(report.tallies.asset.imported).toBe(1);
+    expect(report.failures.some((failure) => failure.id === "9102")).toBe(true);
+    const release = (await h.store.repo(KEY).releases.list())[0]!;
+    expect(release.assets.map((asset) => asset.name)).toEqual(["widget.bin"]);
+
+    // A failed asset is not ledgered, so the next run tries it again rather than
+    // pretending the imported release was complete.
+    h.data.assetFailures.clear();
+    const second = await run(h);
+    expect(second.tallies.asset.imported).toBe(1);
+    expect(h.data.assetDownloads.filter((id) => id === "9102")).toHaveLength(2);
+    expect(
+      (await h.store.repo(KEY).releases.list())[0]?.assets.map((asset) => asset.name).sort(),
+    ).toEqual(["notes.txt", "widget.bin"]);
+  });
+
+  test("a draft stays a draft and carries no publish time", async () => {
+    const h = await harness();
+    h.data.releases = [releaseFixture({ draft: true })];
+    h.data.assetBytes.set("9101", new TextEncoder().encode("hello"));
+    h.data.assetBytes.set("9102", new TextEncoder().encode("notes123"));
+
+    const report = await run(h);
+    expect(report.tallies.release.imported).toBe(1);
+    const release = (await h.store.repo(KEY).releases.list())[0]!;
+    expect(release.draft).toBe(true);
+    expect(release.publishedAt).toBeUndefined();
+  });
+
+  test("a dry run lists releases and assets but fetches no bytes", async () => {
+    const h = await harness();
+    withReleases(h);
+
+    const report = await run(h, true);
+    expect(report.tallies.release.imported).toBe(1);
+    expect(report.tallies.asset.imported).toBe(2);
+    expect(report.wouldCreate).toContainEqual({
+      type: "asset",
+      id: "9101",
+      label: 'asset "widget.bin" on release v1.0.0',
+    });
+    expect(h.data.assetDownloads).toEqual([]);
+    expect(await h.store.repo(KEY).releases.size()).toBe(0);
+    expect(await Bun.file(assetFile(h, "import-release-x", "import-asset-x", "x")).exists()).toBe(
+      false,
+    );
+  });
+});
+
+describe("repository metadata", () => {
+  test("carries homepage, topics and archived from the source", async () => {
+    const h = await harness();
+    h.data.repository.homepage = "https://widgets.example";
+    h.data.repository.topics = ["Widgets", "Tools"];
+    h.data.repository.archived = true;
+
+    await run(h);
+    expect(await h.store.repositories.get(KEY)).toMatchObject({
+      homepage: "https://widgets.example",
+      topics: ["tools", "widgets"],
+      archived: true,
+    });
+  });
+
+  test("an existing repository is used as-is, metadata included", async () => {
+    const h = await harness();
+    await h.store.repositories.put(
+      {
+        id: KEY,
+        key: KEY,
+        description: "Written here, not imported",
+        homepage: "https://local.example",
+        topics: ["kept"],
+        private: false,
+        archived: true,
+        defaultBranch: "main",
+        createdAt: 500,
+        updatedAt: 600,
+        createdBy: { sub: "local", login: "carol" },
+        version: 1,
+      },
+      0,
+    );
+
+    const report = await run(h);
+    expect(report.repository).toBe("exists");
+    expect(await h.store.repositories.get(KEY)).toMatchObject({
+      description: "Written here, not imported",
+      homepage: "https://local.example",
+      topics: ["kept"],
+      archived: true,
+      updatedAt: 600,
+    });
+  });
+});
+
 describe("author map", () => {
   async function mapFile(body: string): Promise<string> {
     const dir = mkdtempSync(join(tmpdir(), "korrekt-import-authors-"));
@@ -855,6 +1133,7 @@ describe("source client", () => {
           return Response.json([{ id: 1, name: "bug", color: "#ff0000", description: "" }]);
         }
         if (path === `${repo}/milestones` || path === `${repo}/pulls`) return Response.json([]);
+        if (path === `${repo}/releases`) return Response.json([]);
         if (path === `${repo}/issues`) {
           return Response.json([
             {
@@ -901,6 +1180,130 @@ describe("source client", () => {
     } finally {
       await server.stop(true);
     }
+  });
+
+  test("reads releases and asks for their assets when the payload omits the list", async () => {
+    const calls: string[] = [];
+    const fetchImpl: FetchLike = async (url) => {
+      calls.push(url);
+      const path = new URL(url).pathname;
+      if (path.endsWith("/releases")) {
+        return Response.json([
+          {
+            id: 5,
+            tag_name: "v1.0.0",
+            name: "One",
+            body: "Body",
+            target_commitish: "release/1.0",
+            draft: true,
+            prerelease: false,
+            created_at: "2024-01-01T00:00:00Z",
+            published_at: null,
+            author: { login: "alice" },
+          },
+          {
+            id: 6,
+            tag_name: "v0.9.0",
+            name: "",
+            body: "",
+            target_commitish: "main",
+            draft: false,
+            prerelease: true,
+            created_at: "2024-01-01T00:00:00Z",
+            author: { login: "bob" },
+            assets: [],
+          },
+        ]);
+      }
+      if (path.endsWith("/releases/5/assets")) {
+        return Response.json([
+          {
+            id: 9,
+            name: "widget.bin",
+            size: 12,
+            content_type: "application/x-widget",
+            browser_download_url: "https://git.example.com/dl/widget.bin",
+            download_count: 3,
+            created_at: "2024-01-02T00:00:00Z",
+          },
+        ]);
+      }
+      return Response.json([]);
+    };
+    const client = createSourceClient({
+      from: "https://git.example.com",
+      token: "secret",
+      repository: "acme/widgets",
+      fetch: fetchImpl,
+    });
+
+    const releases = await client.releases();
+    expect(releases).toHaveLength(2);
+    expect(releases[0]).toMatchObject({
+      tagName: "v1.0.0",
+      targetCommitish: "release/1.0",
+      draft: true,
+      assets: [
+        {
+          id: "9",
+          name: "widget.bin",
+          size: 12,
+          contentType: "application/x-widget",
+          downloadUrl: "https://git.example.com/dl/widget.bin",
+          downloadCount: 3,
+        },
+      ],
+    });
+    // An empty list in the payload is a real "no assets" and costs no request.
+    expect(releases[1]?.assets).toEqual([]);
+    expect(calls.filter((url) => url.includes("/assets"))).toHaveLength(1);
+  });
+
+  test("downloads an asset with the token and reports the bytes it measured", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "korrekt-import-download-"));
+    dirs.push(dir);
+    const path = join(dir, "widget.bin");
+    let authorization: unknown;
+    const fetchImpl: FetchLike = async (_url, init) => {
+      authorization = init.headers && (init.headers as Record<string, string>).Authorization;
+      return new Response("hello", { headers: { "content-type": "application/x-widget" } });
+    };
+    const client = createSourceClient({
+      from: "https://git.example.com",
+      token: "secret",
+      repository: "acme/widgets",
+      fetch: fetchImpl,
+    });
+
+    const result = await client.downloadAsset(
+      {
+        id: "1",
+        name: "widget.bin",
+        downloadUrl: "https://git.example.com/dl/widget.bin",
+      },
+      path,
+    );
+    expect(result).toEqual({ size: 5, contentType: "application/x-widget" });
+    expect(await Bun.file(path).text()).toBe("hello");
+    expect(authorization).toBe("token secret");
+  });
+
+  test("reports a refused asset with the source's status", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "korrekt-import-download-"));
+    dirs.push(dir);
+    const client = createSourceClient({
+      from: "https://git.example.com",
+      token: "secret",
+      repository: "acme/widgets",
+      fetch: async () => new Response("forbidden", { status: 403 }),
+    });
+
+    const failure = client.downloadAsset(
+      { id: "1", name: "widget.bin", downloadUrl: "https://git.example.com/dl/widget.bin" },
+      join(dir, "widget.bin"),
+    );
+    await expect(failure).rejects.toBeInstanceOf(SourceError);
+    await expect(failure).rejects.toMatchObject({ status: 403 });
   });
 
   test("sends the token, asks for both pagination dialects and normalises the answer", async () => {

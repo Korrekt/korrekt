@@ -324,7 +324,7 @@ export async function bootstrapDefaultProtection(
 }
 
 /** `null` means the request is not a set of topics; an empty array is legitimate. */
-function normaliseTopics(input: unknown[]): string[] | null {
+export function normaliseTopics(input: unknown[]): string[] | null {
   const topics = new Set<string>();
   for (const value of input) {
     if (typeof value !== "string") return null;

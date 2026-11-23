@@ -81,7 +81,8 @@ async function findRelease(
   return (await repo.releases.list()).find((release) => numericId(release.id) === id);
 }
 
-function safeName(name: string): string {
+/** Also used by the importer, so an imported asset lands on the same path the API serves. */
+export function safeName(name: string): string {
   return name.replace(/[\\/]/g, "_").replace(/^\.+/, "_");
 }
 

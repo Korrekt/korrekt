@@ -8,6 +8,8 @@
  * versus a count) and the importer should not have to care.
  */
 
+import { rename, unlink } from "node:fs/promises";
+
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface SourceRepository {
@@ -15,7 +17,10 @@ export interface SourceRepository {
   owner: string;
   name: string;
   description: string;
+  homepage: string;
+  topics: string[];
   private: boolean;
+  archived: boolean;
   defaultBranch: string;
   createdAt?: number;
   updatedAt?: number;
@@ -106,6 +111,38 @@ export interface SourceReviewComment {
   author?: SourceUser;
 }
 
+export interface SourceReleaseAsset {
+  id: string;
+  name: string;
+  /** The source's own byte count. A cross-check only; the file is measured after download. */
+  size?: number;
+  contentType?: string;
+  /**
+   * Where the bytes are served. Both products call it `browser_download_url`; a payload
+   * that does not name one leaves the asset undownloadable, which is reported per asset.
+   */
+  downloadUrl?: string;
+  createdAt?: number;
+  downloadCount?: number;
+}
+
+export interface SourceRelease {
+  id: string;
+  tagName: string;
+  /** The source's display name; may be empty, in which case the tag is the name. */
+  name: string;
+  body: string;
+  /** A branch name or commit; `target_commitish` in both products. */
+  targetCommitish: string;
+  draft: boolean;
+  prerelease: boolean;
+  createdAt?: number;
+  publishedAt?: number;
+  updatedAt?: number;
+  author?: SourceUser;
+  assets: SourceReleaseAsset[];
+}
+
 export interface SourceClient {
   readonly apiBase: string;
   repository(): Promise<SourceRepository>;
@@ -120,6 +157,19 @@ export interface SourceClient {
    * comments per review, GitHub per pull, and the client tries the pull-wide route first.
    */
   reviewComments(number: number, reviewIds: (string | number)[]): Promise<SourceReviewComment[]>;
+  releases(): Promise<SourceRelease[]>;
+  /**
+   * Writes one asset's bytes to `path` and returns their measured size.
+   *
+   * The caller passes the same destination the release API serves from, so an interrupted
+   * download can be resumed by finding the file rather than fetching it again. The write
+   * is to a sibling `.part` file and renamed into place, so a half-written file is never
+   * mistaken for a complete one.
+   */
+  downloadAsset(
+    asset: SourceReleaseAsset,
+    path: string,
+  ): Promise<{ size: number; contentType: string }>;
 }
 
 /**
@@ -161,6 +211,11 @@ const PAGE_SIZE = 50;
 const MAX_PAGES = 2000;
 /** One page, not the whole import: a source that stops answering fails this page. */
 const REQUEST_TIMEOUT_MS = 30_000;
+/**
+ * One asset transfer, not one request header. A release asset can be hundreds of megabytes
+ * and a short timeout would report a slow network as a broken source.
+ */
+const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
 
 /**
  * The API root for a repository URL.
@@ -260,7 +315,12 @@ function parseRepository(raw: Record<string, unknown>): SourceRepository {
     owner: login || ownerName || "",
     name: name || pathName || "",
     description: text(raw.description),
+    homepage: text(raw.homepage),
+    topics: Array.isArray(raw.topics)
+      ? raw.topics.filter((topic): topic is string => typeof topic === "string")
+      : [],
     private: raw.private === true,
+    archived: raw.archived === true,
     defaultBranch: text(raw.default_branch) || "main",
     ...(time(raw.created_at) !== undefined ? { createdAt: time(raw.created_at) } : {}),
     ...(time(raw.updated_at) !== undefined ? { updatedAt: time(raw.updated_at) } : {}),
@@ -418,6 +478,68 @@ function parseReviewComment(raw: Record<string, unknown>): SourceReviewComment |
   };
 }
 
+function parseReleaseAsset(raw: Record<string, unknown>): SourceReleaseAsset | undefined {
+  const id = count(raw.id);
+  const name = text(raw.name);
+  if (id === undefined || name === "") return undefined;
+  const size = count(raw.size);
+  const createdAt = time(raw.created_at);
+  const downloadCount = count(raw.download_count);
+  const downloadUrl = text(raw.browser_download_url) || text(raw.download_url);
+  return {
+    id: String(id),
+    name,
+    ...(size !== undefined ? { size } : {}),
+    ...(text(raw.content_type) || text(raw.contentType)
+      ? { contentType: text(raw.content_type) || text(raw.contentType) }
+      : {}),
+    ...(downloadUrl ? { downloadUrl } : {}),
+    ...(createdAt !== undefined ? { createdAt } : {}),
+    ...(downloadCount !== undefined ? { downloadCount } : {}),
+  };
+}
+
+/**
+ * A release as both products serialise it.
+ *
+ * `assets` is absent when the payload did not carry the list rather than empty; the client
+ * then asks the per-release asset route, which is Forgejo's documented shape and GitHub's
+ * `assets_url`. Treating "absent" as "none" would silently drop every asset on a source
+ * that only lists them there.
+ */
+function parseRelease(
+  raw: Record<string, unknown>,
+): (Omit<SourceRelease, "assets"> & { assets?: SourceReleaseAsset[] }) | undefined {
+  const id = count(raw.id);
+  const tagName = text(raw.tag_name);
+  if (id === undefined || tagName === "") return undefined;
+  const createdAt = time(raw.created_at);
+  const publishedAt = time(raw.published_at);
+  const updatedAt = time(raw.updated_at);
+  const author = user(raw.author) ?? user(raw.user);
+  const assets = Array.isArray(raw.assets)
+    ? raw.assets
+        .map((value) => object(value))
+        .filter((value): value is Record<string, unknown> => value !== undefined)
+        .map(parseReleaseAsset)
+        .filter((value): value is SourceReleaseAsset => value !== undefined)
+    : undefined;
+  return {
+    id: String(id),
+    tagName,
+    name: text(raw.name),
+    body: text(raw.body),
+    targetCommitish: text(raw.target_commitish),
+    draft: raw.draft === true,
+    prerelease: raw.prerelease === true,
+    ...(createdAt !== undefined ? { createdAt } : {}),
+    ...(publishedAt !== undefined ? { publishedAt } : {}),
+    ...(updatedAt !== undefined ? { updatedAt } : {}),
+    ...(author ? { author } : {}),
+    ...(assets ? { assets } : {}),
+  };
+}
+
 export interface SourceClientOptions {
   /** The source instance or API URL, as an administrator typed it. */
   from: string;
@@ -569,6 +691,80 @@ export function createSourceClient(options: SourceClientOptions): SourceClient {
         }
       }
       return rows(values, parseReviewComment);
+    },
+    async releases() {
+      const values = await page(`${basePath}/releases`);
+      const releases: SourceRelease[] = [];
+      for (const value of values) {
+        const raw = object(value);
+        if (!raw) continue;
+        const parsed = parseRelease(raw);
+        if (!parsed) continue;
+        // A payload that did not carry the list is asked for its assets explicitly. An
+        // empty list in the payload is a real "no assets" and costs no request.
+        const assets =
+          parsed.assets ??
+          rows(await page(`${basePath}/releases/${parsed.id}/assets`), parseReleaseAsset);
+        releases.push({ ...parsed, assets });
+      }
+      return releases;
+    },
+    async downloadAsset(asset, path) {
+      if (!asset.downloadUrl) {
+        throw new SourceError(`the source did not name a download URL for asset "${asset.name}"`);
+      }
+      // A relative URL is resolved against the API root; both products usually give an
+      // absolute one, but a reverse proxy rewriting the host should still work.
+      const url = new URL(asset.downloadUrl, apiBase);
+      let response: Response;
+      try {
+        response = await doFetch(url.toString(), {
+          method: "GET",
+          headers: {
+            Accept: "*/*",
+            Authorization: `token ${options.token}`,
+            "User-Agent": "korrekt-import",
+          },
+          signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+          // A cross-origin redirect (GitHub sends the bytes to a signed storage host)
+          // drops `Authorization` per the fetch spec, which is what makes it work: the
+          // signature is the credential, and the source token is not handed to storage.
+          redirect: "follow",
+        });
+      } catch (error) {
+        throw new SourceError(
+          `asset "${asset.name}" could not be reached: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+      if (!response.ok) {
+        const detail = (await response.text().catch(() => "")).trim().slice(0, 300);
+        throw new SourceError(
+          `the source answered ${response.status} for asset "${asset.name}"${
+            detail ? `: ${detail}` : ""
+          }`,
+          response.status,
+        );
+      }
+      const contentType =
+        response.headers.get("content-type") || asset.contentType || "application/octet-stream";
+      // Written beside the destination and renamed: a killed process leaves `.part`, which
+      // the caller does not mistake for a finished asset.
+      const partial = `${path}.part`;
+      let size: number;
+      try {
+        size = await Bun.write(partial, response);
+        await rename(partial, path);
+      } catch (error) {
+        await unlink(partial).catch(() => {});
+        throw new SourceError(
+          `asset "${asset.name}" could not be written to ${path}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+      return { size, contentType };
     },
   };
 }

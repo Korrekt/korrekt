@@ -11,11 +11,16 @@
  * a target that already exists is left alone and reported.
  */
 
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
+
 import {
   gitUrlFrom,
   repositoryBaseFrom,
   type SourceClient,
   type SourceComment,
+  type SourceRelease,
+  type SourceReleaseAsset,
   type SourceUser,
 } from "./source";
 import {
@@ -27,8 +32,9 @@ import {
 } from "./ledger";
 import { importedActor, type AuthorMap } from "./authors";
 import { putWithAuditInput } from "../api/v3/helpers";
-import { bootstrapDefaultProtection } from "../api/v3/repos";
+import { bootstrapDefaultProtection, normaliseTopics } from "../api/v3/repos";
 import { labelColour } from "../api/v3/issues";
+import { safeName } from "../api/v3/releases";
 import type { FetchFromRemoteInput, RefFetchOutcome } from "../enroute/api/client";
 import { EnrouteError } from "../enroute/grpc/status";
 import { ConflictError } from "../store/jsonl";
@@ -40,6 +46,8 @@ import type {
   LabelRecord,
   MilestoneRecord,
   PullRecord,
+  ReleaseAsset,
+  ReleaseRecord,
   RepoStore,
   ReviewCommentRecord,
   ReviewRecord,
@@ -260,6 +268,47 @@ function fail(context: Context, type: ImportSourceType, id: string, error: unkno
 }
 
 /**
+ * Records what this run imported and remembers it for the rest of the run.
+ *
+ * Reviews and comments get fresh target ids, so a source list that repeated an object (an
+ * unstable page boundary, say) would otherwise write it twice even though the ledger would
+ * catch it next time. A ledger failure is loud but not fatal to the record that landed.
+ */
+async function remember(context: Context, entry: ImportLedgerEntry): Promise<void> {
+  try {
+    await context.ledger.record(entry);
+  } catch (error) {
+    // The record landed. A ledger failure means the next run reports it as existing and
+    // does not duplicate it, which is still the safe direction; it is reported loudly.
+    fail(context, entry.sourceType, entry.sourceId, error);
+  }
+  context.entries.set(ledgerKey(entry.sourceType, entry.sourceId), entry);
+}
+
+/**
+ * The target id for an object whose bytes may outlive the run that started them.
+ *
+ * Releases and assets are derived from the source's own id instead of a random UUID. A run
+ * interrupted after writing an asset file must find that same file next time and resume
+ * rather than download it again; a random name would make the bytes unreachable. The
+ * ledger remains what decides whether a record is written.
+ */
+function stableTargetId(kind: "release" | "asset", sourceId: string): string {
+  const hex = new Bun.CryptoHasher("sha256").update(`${kind}:${sourceId}`).digest("hex");
+  return `import-${kind}-${hex.slice(0, 24)}`;
+}
+
+/** The size of a file a previous run left behind, or undefined when there is none. */
+async function fileSize(path: string): Promise<number | undefined> {
+  try {
+    const info = await stat(path);
+    return info.isFile() ? info.size : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Writes one record or explains why not.
  *
  * `expectedVersion = 0` is the whole of "never overwrite": the store refuses a duplicate,
@@ -318,28 +367,7 @@ async function importRecord<T extends Versioned>(
     return "skipped";
   }
 
-  try {
-    await context.ledger.record({
-      sourceBase: context.sourceBase,
-      sourceType: input.type,
-      sourceId: input.sourceId,
-      repository: context.targetKey,
-      targetKind: input.targetKind,
-      targetId: input.targetId,
-      ...(input.targetNumber !== undefined ? { targetNumber: input.targetNumber } : {}),
-      ...(input.sourceUpdatedAt !== undefined ? { sourceUpdatedAt: input.sourceUpdatedAt } : {}),
-      importedAt: context.now(),
-    });
-  } catch (error) {
-    // The record landed. A ledger failure means the next run reports it as existing and
-    // does not duplicate it, which is still the safe direction; it is reported loudly.
-    fail(context, input.type, input.sourceId, error);
-  }
-
-  // Remember it for the rest of this run too. Reviews and comments get fresh target ids,
-  // so a source list that repeated an object (an unstable page boundary, say) would
-  // otherwise write it twice even though the ledger would catch it next time.
-  context.entries.set(key, {
+  await remember(context, {
     sourceBase: context.sourceBase,
     sourceType: input.type,
     sourceId: input.sourceId,
@@ -380,7 +408,10 @@ function repositoryMeta(
   targetKey: string,
   source: {
     description: string;
+    homepage: string;
+    topics: string[];
     private: boolean;
+    archived: boolean;
     defaultBranch: string;
     createdAt?: number;
     updatedAt?: number;
@@ -391,10 +422,10 @@ function repositoryMeta(
     id: targetKey,
     key: targetKey,
     description: source.description,
-    homepage: "",
-    topics: [],
+    ...(source.homepage ? { homepage: source.homepage } : {}),
+    ...(source.topics.length > 0 ? { topics: source.topics } : {}),
     private: source.private,
-    archived: false,
+    archived: source.archived,
     defaultBranch: source.defaultBranch.replace(/^refs\/heads\//, "") || "main",
     createdAt: source.createdAt ?? now,
     updatedAt: source.updatedAt ?? source.createdAt ?? now,
@@ -445,6 +476,16 @@ async function importRepository(
     return;
   }
 
+  // Topics are normalised to GitHub's rules here, the same way `PUT /topics` does. A
+  // source topic the API would refuse is dropped with a note rather than failing an
+  // otherwise complete repository import.
+  const topics = normaliseTopics(source.topics);
+  if (topics === null) {
+    context.report.notes.push(
+      "the source's topics did not fit Korrekt's topic rules and were not imported",
+    );
+  }
+
   if (context.dryRun) {
     context.report.repository = "would-create";
     return;
@@ -464,7 +505,7 @@ async function importRepository(
   await putWithAuditInput(
     { store: context.store },
     context.store.repositories,
-    repositoryMeta(context.targetKey, source, context.now()),
+    repositoryMeta(context.targetKey, { ...source, topics: topics ?? [] }, context.now()),
     0,
     {
       at: context.now(),
@@ -575,6 +616,367 @@ async function importGit(
         ? `${error.message} — if this is a Forgejo token, retry with --git-user <login>`
         : error;
     fail(context, "repository", source.fullName, hint);
+  }
+}
+
+function plannedAsset(
+  targetReleaseId: string,
+  asset: SourceReleaseAsset,
+  now: number,
+): ReleaseAsset {
+  const id = stableTargetId("asset", asset.id);
+  const name = safeName(asset.name) || id;
+  return {
+    id,
+    name,
+    // The source's size is a plan only; the bytes are measured after they land.
+    size: asset.size ?? 0,
+    contentType: asset.contentType ?? "application/octet-stream",
+    path: `${targetReleaseId}/${id}-${name}`,
+    downloadCount: asset.downloadCount ?? 0,
+    createdAt: asset.createdAt ?? now,
+  };
+}
+
+interface PreparedAsset {
+  source: SourceReleaseAsset;
+  record: ReleaseAsset;
+}
+
+/**
+ * Puts one asset's bytes where the release API serves them and describes the record.
+ *
+ * A failure is reported against the asset and returns undefined: one forbidden or missing
+ * file must not stop the release, which still imports with whatever did land.
+ */
+async function prepareAsset(
+  context: Context,
+  source: SourceClient,
+  targetReleaseId: string,
+  asset: SourceReleaseAsset,
+): Promise<PreparedAsset | undefined> {
+  const planned = plannedAsset(targetReleaseId, asset, context.now());
+  const file = join(context.repository.assetsDir(targetReleaseId), `${planned.id}-${planned.name}`);
+  let size = await fileSize(file);
+  if (size !== undefined && asset.size !== undefined && size !== asset.size) {
+    // Trusting a file of the wrong length would import a truncated transfer as if it were
+    // the asset. The source's size is not authoritative, but a disagreement is a reason to
+    // fetch again rather than to keep guessing.
+    context.report.notes.push(
+      `asset "${asset.name}" left by an earlier run is ${size} bytes, not the source's ${asset.size}; fetching it again`,
+    );
+    size = undefined;
+  }
+  let contentType = planned.contentType;
+
+  if (size === undefined) {
+    try {
+      const written = await source.downloadAsset(asset, file);
+      size = written.size;
+      contentType = written.contentType || contentType;
+    } catch (error) {
+      fail(context, "asset", asset.id, error);
+      return undefined;
+    }
+  } else {
+    context.report.notes.push(
+      `asset "${asset.name}" resumed from bytes an earlier run left on disk`,
+    );
+  }
+
+  if (asset.size !== undefined && asset.size !== size) {
+    context.report.notes.push(
+      `asset "${asset.name}" is ${size} bytes here, but the source said ${asset.size}`,
+    );
+  }
+  return { source: asset, record: { ...planned, size, contentType } };
+}
+
+async function recordAssetLedger(
+  context: Context,
+  asset: SourceReleaseAsset,
+  targetId: string,
+): Promise<void> {
+  await remember(context, {
+    sourceBase: context.sourceBase,
+    sourceType: "asset",
+    sourceId: asset.id,
+    repository: context.targetKey,
+    targetKind: "asset",
+    targetId,
+    ...(asset.createdAt !== undefined ? { sourceUpdatedAt: asset.createdAt } : {}),
+    importedAt: context.now(),
+  });
+}
+
+function isImportedRelease(release: ReleaseRecord): boolean {
+  return release.author.sub.startsWith("import:");
+}
+
+function releaseRecord(
+  context: Context,
+  release: SourceRelease,
+  author: Actor,
+  targetId: string,
+  defaultBranch: string,
+  assets: ReleaseAsset[],
+): ReleaseRecord {
+  return {
+    id: targetId,
+    version: 1,
+    tagName: release.tagName,
+    name: release.name || release.tagName,
+    body: release.body,
+    draft: release.draft,
+    prerelease: release.prerelease,
+    target: release.targetCommitish || defaultBranch,
+    author,
+    createdAt: release.createdAt ?? context.now(),
+    // A draft has not been published; carrying a publish time for one would make it look
+    // published to every reader that asks.
+    ...(release.draft ? {} : { publishedAt: release.publishedAt ?? release.createdAt }),
+    assets,
+  };
+}
+
+/**
+ * Finishes an asset the source had but an earlier run did not manage to store.
+ *
+ * This is the one place import writes to a release it wrote before. It appends a file the
+ * same run was meant to carry, under the id derived from the source asset, and never
+ * touches an existing asset or a release somebody here edited. A release that changed at
+ * the source is left exactly as imported (rule 1: the copy is taken once).
+ */
+async function repairReleaseAssets(
+  context: Context,
+  source: SourceClient,
+  release: SourceRelease,
+  entry: ImportLedgerEntry | undefined,
+  stored: ReleaseRecord,
+  targetId: string,
+): Promise<void> {
+  const where = `release ${release.tagName || release.id}`;
+  const pending: SourceReleaseAsset[] = [];
+
+  for (const asset of release.assets) {
+    const assetId = stableTargetId("asset", asset.id);
+    const name = safeName(asset.name) || assetId;
+    if (context.entries.has(ledgerKey("asset", asset.id))) {
+      if (
+        !context.dryRun &&
+        (await fileSize(join(context.repository.assetsDir(targetId), `${assetId}-${name}`))) ===
+          undefined
+      ) {
+        context.report.notes.push(
+          `asset "${asset.name}" on ${where} is in the ledger but its file is missing on disk`,
+        );
+      }
+      noteExisting(context, {
+        type: "asset",
+        sourceId: asset.id,
+        targetKind: "asset",
+        targetId: assetId,
+      });
+      continue;
+    }
+
+    if (!stored.assets.some((candidate) => candidate.id === assetId)) {
+      pending.push(asset);
+      continue;
+    }
+
+    // The record was written before the ledger row (a crash between the two). The bytes
+    // should be on disk; if they are not, this fetches them under the same id.
+    if (context.dryRun) {
+      context.report.tallies.asset.existing += 1;
+      continue;
+    }
+    const prepared = await prepareAsset(context, source, targetId, asset);
+    if (!prepared) continue;
+    await recordAssetLedger(context, asset, assetId);
+    context.report.tallies.asset.existing += 1;
+  }
+
+  if (pending.length === 0) return;
+
+  const changed =
+    entry?.sourceUpdatedAt !== undefined &&
+    release.updatedAt !== undefined &&
+    release.updatedAt > entry.sourceUpdatedAt;
+  if (changed) {
+    for (const asset of pending) {
+      skip(
+        context,
+        "asset",
+        asset.id,
+        `${where} changed at the source since it was imported, so its new asset was not fetched`,
+      );
+    }
+    return;
+  }
+
+  if (!isImportedRelease(stored)) {
+    context.report.notes.push(
+      `${where} was here before the import; its ${pending.length} asset(s) were not fetched`,
+    );
+    return;
+  }
+
+  if (context.dryRun) {
+    for (const asset of pending) {
+      context.report.tallies.asset.imported += 1;
+      context.report.wouldCreate.push({
+        type: "asset",
+        id: asset.id,
+        label: `asset "${asset.name}" on ${where}`,
+      });
+    }
+    return;
+  }
+
+  const prepared: PreparedAsset[] = [];
+  for (const asset of pending) {
+    const next = await prepareAsset(context, source, targetId, asset);
+    if (next) prepared.push(next);
+  }
+  if (prepared.length === 0) return;
+
+  const updated: ReleaseRecord = {
+    ...stored,
+    assets: [...stored.assets, ...prepared.map((asset) => asset.record)],
+    version: stored.version + 1,
+  };
+  try {
+    await putWithAuditInput(
+      { store: context.store },
+      context.repository.releases,
+      updated,
+      stored.version,
+      {
+        at: context.now(),
+        actor: { sub: IMPORT_ACTOR.sub, login: IMPORT_ACTOR.login },
+        action: "import.record",
+        scope: context.targetKey,
+        target: `${where} asset`,
+        detail: {
+          source: context.sourceBase,
+          source_type: "release",
+          source_id: release.id,
+          target_kind: "release",
+          target_id: targetId,
+        },
+      },
+    );
+  } catch (error) {
+    if (error instanceof ConflictError) {
+      context.report.notes.push(
+        `${where} changed here while its missing assets were being added; they were left on disk`,
+      );
+      return;
+    }
+    fail(context, "release", release.id, error);
+    return;
+  }
+  for (const asset of prepared) {
+    await recordAssetLedger(context, asset.source, asset.record.id);
+    context.report.tallies.asset.imported += 1;
+  }
+}
+
+async function importReleases(
+  context: Context,
+  source: SourceClient,
+  defaultBranch: string,
+): Promise<void> {
+  for (const release of await source.releases()) {
+    const where = `release ${release.tagName || release.id}`;
+    const entry = context.entries.get(ledgerKey("release", release.id));
+    const targetId = entry?.targetId ?? stableTargetId("release", release.id);
+    const stored = await context.repository.releases.get(targetId);
+
+    if (entry || stored) {
+      noteExisting(context, {
+        type: "release",
+        sourceId: release.id,
+        ...(release.updatedAt !== undefined ? { sourceUpdatedAt: release.updatedAt } : {}),
+        targetKind: "release",
+        targetId,
+      });
+      if (!stored) {
+        context.report.notes.push(
+          `${where} is in the ledger but not in the store; its assets were left alone`,
+        );
+        continue;
+      }
+      if (!entry) context.report.preserved.push({ type: "release", id: release.id });
+      await repairReleaseAssets(context, source, release, entry, stored, targetId);
+      continue;
+    }
+
+    if (release.createdAt === undefined) {
+      skip(context, "release", release.id, "the source release has no creation time");
+      continue;
+    }
+    const author = actorFor(context, release.author, where);
+    if (!author.ok) {
+      skip(context, "release", release.id, author.reason);
+      if (release.assets.length > 0) {
+        context.report.notes.push(
+          `${where} was not imported; its ${release.assets.length} asset(s) were not fetched`,
+        );
+      }
+      continue;
+    }
+
+    const assets: ReleaseAsset[] = [];
+    const prepared: PreparedAsset[] = [];
+    for (const asset of release.assets) {
+      if (context.entries.has(ledgerKey("asset", asset.id))) {
+        noteExisting(context, {
+          type: "asset",
+          sourceId: asset.id,
+          targetKind: "asset",
+          targetId: stableTargetId("asset", asset.id),
+        });
+        continue;
+      }
+      if (context.dryRun) {
+        assets.push(plannedAsset(targetId, asset, context.now()));
+        context.report.tallies.asset.imported += 1;
+        context.report.wouldCreate.push({
+          type: "asset",
+          id: asset.id,
+          label: `asset "${asset.name}" on ${where}`,
+        });
+        continue;
+      }
+      const next = await prepareAsset(context, source, targetId, asset);
+      if (!next) continue;
+      assets.push(next.record);
+      prepared.push(next);
+    }
+
+    const outcome = await importRecord(context, {
+      type: "release",
+      sourceId: release.id,
+      ...(release.updatedAt !== undefined ? { sourceUpdatedAt: release.updatedAt } : {}),
+      targetKind: "release",
+      targetId,
+      label: where,
+      collection: context.repository.releases,
+      record: releaseRecord(context, release, author.actor, targetId, defaultBranch, assets),
+    });
+
+    if (outcome === "imported") {
+      for (const asset of prepared) {
+        await recordAssetLedger(context, asset.source, asset.record.id);
+        context.report.tallies.asset.imported += 1;
+      }
+    } else if (prepared.length > 0) {
+      context.report.notes.push(
+        `${prepared.length} asset file(s) of ${where} were downloaded but the release was not written; they were left on disk unused`,
+      );
+    }
   }
 }
 
@@ -1070,6 +1472,14 @@ export async function runImport(options: RunImportOptions): Promise<ImportReport
   await importMilestones(context, options.source);
   const highestIssue = await importIssues(context, options.source);
   const highestPull = await importPulls(context, options.source, sourceRepository.fullName);
+  // Releases run last: their assets can be large, and a source that serves the review
+  // state but not its releases must not leave the issues half-imported. Tags were
+  // fetched above, so a release's target can be resolved here.
+  await importReleases(
+    context,
+    options.source,
+    sourceRepository.defaultBranch.replace(/^refs\/heads\//, "") || "main",
+  );
   if (!dryRun) {
     await advanceCounter(context.repository, "issue", Math.max(highestIssue, highestPull));
   }
