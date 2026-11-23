@@ -42,8 +42,8 @@ once, in the response to the request that created it, and is never stored.
   revokes them individually, and verifying one costs an HMAC rather than a round trip to
   the leader.
 - A signed claim that is neither is a **legacy user token** and is refused with "this
-  token predates the registry; mint a new one". It verified, and that was the problem: an
-  operator has no way to see it, attribute it or take it away.
+  token predates the registry; mint a new one". It verified, and that was the problem:
+  nothing in the product could list it, attribute it or take it away.
 - Last use is recorded at most once per five-minute bucket per token. A write on every
   authenticated request would put a Raft round trip in front of every read (0007), which
   buys nothing a "last used" column can show.
@@ -53,9 +53,14 @@ once, in the response to the request that created it, and is never stored.
 
 ## Consequences
 
-- **Every existing personal access token must be re-minted.** They are refused, with a
-  reason that says so. The alternative — accepting them silently — is a credential that
-  cannot be revoked, which is the debt this record pays.
+- **Nothing to migrate.** Korrekt has not shipped: the signed user tokens existed only in
+  development, so no token held by anyone else changes behaviour. A stale development
+  token is refused with a reason that names the fix rather than failing cryptically —
+  which is why the message is written for a person, not for an operator running a
+  migration.
+- Accepting the old tokens silently was the alternative and it is worse in either world:
+  it keeps a credential nothing can list, attribute or revoke, which is the debt this
+  record pays.
 - `scripts/mint-token.ts` writes a registry row, so a token minted from a shell appears
   on the Access tokens page and can be revoked there.
 - The OAuth device flow ends in the same registry row, so `gh auth login` produces a
