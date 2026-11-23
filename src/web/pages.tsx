@@ -2532,54 +2532,15 @@ export function HomePage(props: { repos: RepoSummary[]; viewer: string | null })
 }
 
 export function LoginPage(props: {
-  devLogin: boolean;
   oidc?: boolean;
   error?: string;
   next?: string;
-  /** Email codes need a mailbox to send to, so the form appears only when one is set up. */
-  emailSignIn?: boolean;
   /** Passkeys need a browser ceremony; the button is rendered whenever one can run. */
   passkey?: boolean;
-  /** Set once a code has been asked for: the page then asks for the code itself. */
-  codeRequest?: { login: string; purpose: "sign-in" | "recovery" };
+  /** The login a failed code attempt was made for, so the field is not emptied. */
+  codeLogin?: string;
   notice?: string;
 }) {
-  const devForm = () => (
-    <form method="post" action="/login" class="stack">
-      {props.next ? <input type="hidden" name="next" value={props.next} /> : null}
-      <p class="muted">
-        Local development only. Never enable this on a host other people can reach.
-      </p>
-      <label>
-        Login
-        <input name="login" required autocomplete="username" placeholder="octocat" />
-      </label>
-      <div class="field-row">
-        <label>
-          Subject
-          <input name="sub" placeholder="user-1" />
-        </label>
-        <label>
-          Name
-          <input name="name" placeholder="Octo Cat" />
-        </label>
-      </div>
-      <div class="field-row">
-        <label>
-          Email
-          <input name="email" type="email" placeholder="octo@example.com" />
-        </label>
-        <label>
-          Groups
-          <input name="groups" placeholder="korrekt:acme:write, korrekt:acme:read" />
-        </label>
-      </div>
-      <button class="btn btn--primary" type="submit">
-        Sign in
-      </button>
-    </form>
-  );
-
   return (
     <>
       <div class="auth-screen">
@@ -2615,20 +2576,19 @@ export function LoginPage(props: {
           <div class="auth-card">
             <div class="tile-kicker">Sign in</div>
             <h1>Sign in to Korrekt</h1>
-            {/* Only a page with nothing to click has to explain itself; the rest says
-                the same thing the buttons do. */}
-            {!props.oidc && !props.devLogin && !props.emailSignIn && !props.passkey ? (
-              <p class="lead">Browser sign-in needs an OIDC issuer.</p>
-            ) : props.passkey ? (
-              // The approved sign-in says what its order means; without this the page asks
-              // the reader to guess why one row is yellow and the others are not.
-              <p class="lead">Passkeys first. Email as recovery.</p>
-            ) : null}
+            {/* The approved sign-in says what its order means; without this the page
+                asks the reader to guess why one row is yellow and the others are not. */}
+            {props.passkey || props.oidc ? (
+              <p class="lead">Passkeys first. A one-time code gets you in on a new device.</p>
+            ) : (
+              <p class="lead">A one-time code is the way in. Ask an administrator for one.</p>
+            )}
 
             {props.error ? <div class="flash error">{props.error}</div> : null}
+            {props.notice ? <div class="flash">{props.notice}</div> : null}
 
             {/* The approved sign-in leads with the passkey, because it is the only method
-                that neither leaves the page nor waits for mail. Single sign-on is the
+                that neither leaves the page nor waits for anybody. Single sign-on is the
                 quiet row beside it, and the yellow goes to whichever one is the way in. */}
             {props.oidc ? (
               <a class={props.passkey ? "auth-method" : "auth-method primary"} href="/login?sso=1">
@@ -2659,79 +2619,50 @@ export function LoginPage(props: {
               </>
             ) : null}
 
-            {props.devLogin && !props.oidc ? devForm() : null}
+            {props.oidc || props.passkey ? <div class="divider">or</div> : null}
 
-            {props.devLogin && props.oidc ? (
-              <details class="dev-login">
-                <summary>Development sign-in</summary>
-                {devForm()}
-              </details>
-            ) : null}
-
-            {props.notice ? <div class="flash">{props.notice}</div> : null}
-
-            {props.emailSignIn ? <div class="divider">or</div> : null}
-
-            {props.emailSignIn && props.codeRequest ? (
-              <form method="post" action="/login/email/verify" class="stack">
-                <input type="hidden" name="login" value={props.codeRequest.login} />
-                <input type="hidden" name="purpose" value={props.codeRequest.purpose} />
-                {props.next ? <input type="hidden" name="next" value={props.next} /> : null}
-                <label class="field">
-                  <span class="field__label">Code</span>
-                  <input
-                    class="input"
-                    name="code"
-                    required
-                    autocomplete="one-time-code"
-                    inputmode="numeric"
-                    placeholder="XXXX-XXXX"
-                  />
-                </label>
-                <div class="form__actions">
-                  <button class="btn btn--primary" type="submit">
-                    Sign in
-                  </button>
-                </div>
-              </form>
-            ) : null}
-
-            {props.emailSignIn && !props.codeRequest ? (
-              <form method="post" action="/login/email" class="form">
-                {props.next ? <input type="hidden" name="next" value={props.next} /> : null}
-                <label class="field">
-                  <span class="field__label">Email or login</span>
-                  <input
-                    class="input"
-                    name="login"
-                    required
-                    autocomplete="username"
-                    placeholder="octocat"
-                  />
-                </label>
-                <div class="form__actions">
-                  <button class="btn" type="submit" name="purpose" value="sign-in">
-                    Email me a code
-                  </button>
-                  <button class="btn btn--quiet" type="submit" name="purpose" value="recovery">
-                    Recover my account
-                  </button>
-                </div>
-              </form>
-            ) : null}
-
-            {!props.oidc && !props.devLogin && !props.emailSignIn ? (
-              <p class="muted">
-                Use an access token with <code>git</code> and <code>gh</code>, or set{" "}
-                <code>KORREKT_DEV_LOGIN=1</code> for local work.
-              </p>
-            ) : null}
+            {/* A code is minted by a device that is already signed in, or by an
+                administrator, and handed over out of band. Nothing is ever emailed: a
+                mailbox is not a second factor, and treating it as one is how an account
+                is taken over by whoever reads the mail. */}
+            <form method="post" action="/login/code" class="form">
+              {props.next ? <input type="hidden" name="next" value={props.next} /> : null}
+              <label class="field">
+                <span class="field__label">Login</span>
+                <input
+                  class="input"
+                  name="login"
+                  required
+                  autocomplete="username"
+                  value={props.codeLogin ?? ""}
+                  placeholder="octocat"
+                />
+              </label>
+              <label class="field">
+                <span class="field__label">One-time code</span>
+                <input
+                  class="input mono"
+                  name="code"
+                  required
+                  autocomplete="one-time-code"
+                  placeholder="XXXX-XXXX-XXXX-XXXX"
+                />
+                <span class="field__hint">
+                  From a device that is already signed in, or from an administrator.
+                </span>
+              </label>
+              <div class="form__actions">
+                <button class="btn" type="submit">
+                  Sign in with a code
+                </button>
+              </div>
+            </form>
 
             {/* A sign-in page is a place people arrive at by accident — a link to a
                 private page, a stale tab, a cancelled round trip to the identity
                 provider. Without this there is no way out of it. */}
             <nav class="auth-exit" aria-label="Leave sign-in">
-              <a href="/">Cancel and return to Korrekt</a>
+              <a href="/">Cancel and return</a>
             </nav>
           </div>
         </section>

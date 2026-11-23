@@ -7,7 +7,7 @@
  *     passkeys, and the administrator's provider, settings and recovery routes. It is
  *     called from `createApiV3` beside the other `register*Routes` calls.
  *   - `createIdentityPublicRouter(deps)` — the ceremonies a signed-out person needs:
- *     passkey assertion, email code sign-in, recovery, and each OIDC provider's
+ *     passkey assertion, one-time code sign-in, and each OIDC provider's
  *     start/callback. It is mounted on the app (`/auth`) because the API middleware
  *     refuses every request without a credential.
  *
@@ -311,7 +311,27 @@ export function registerIdentityRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return c.body(null, 204);
   });
 
-  api.post("/admin/identity/recovery", async (c) => {
+  /**
+   * A signed-in person mints a code for a device that is not signed in. The actor is the
+   * account, so the service gives it the short lifetime: it is meant to be typed now.
+   */
+  api.post("/user/sign-in-codes", async (c) => {
+    const claims = c.get("claims");
+    if (!claims.login) return apiError(c, 401, "Requires authentication");
+    try {
+      const minted = await identity().mintSignInCode({
+        login: claims.login,
+        actor: { sub: claims.sub, login: claims.login },
+      });
+      // The plaintext is returned once and never stored in this form.
+      return c.json({ login: claims.login, code: minted.code, expiresAt: minted.expiresAt }, 201);
+    } catch (error) {
+      if (error instanceof IdentityError) return failure(c, error);
+      throw error;
+    }
+  });
+
+  api.post("/admin/identity/sign-in-codes", async (c) => {
     const access = await accessOf(c);
     if (!isAdmin(access)) return forbidden(c);
     const body = await jsonBody(c);
@@ -319,7 +339,7 @@ export function registerIdentityRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (!login) return apiError(c, 422, "A login is required.");
     try {
       const claims = c.get("claims");
-      const minted = await identity().mintRecoveryCode({
+      const minted = await identity().mintSignInCode({
         login,
         actor: { sub: claims.sub, login: claims.login },
         ...(text(body?.reason, 200) ? { reason: text(body?.reason, 200) as string } : {}),
@@ -383,68 +403,13 @@ export function createIdentityPublicRouter(
     }
   });
 
-  router.post("/email/code", async (c) => {
-    const body = await jsonBody(c);
-    const login = text(body?.login, 80);
-    if (!login) return c.json({ message: "A login is required." }, 422);
-    const purpose = body?.purpose === "recovery" ? "recovery" : "sign-in";
-    try {
-      const result = await identity().requestEmailCode({ login, purpose });
-      // Same body whether or not an account exists: the address is never confirmed here.
-      return c.json(result);
-    } catch (error) {
-      if (error instanceof IdentityError) return failure(c, error);
-      throw error;
-    }
-  });
-
-  router.post("/email/code/verify", async (c) => {
-    const body = await jsonBody(c);
-    const login = text(body?.login, 80);
-    const code = text(body?.code, 40);
-    if (!login || !code) return c.json({ message: "A login and code are required." }, 422);
-    const purpose = body?.purpose === "recovery" ? "recovery" : "sign-in";
-    try {
-      const result = await identity().verifyEmailCode({ login, code, purpose });
-      const claims = await browserClaims(deps, result.login, `local:${result.login}`);
-      const cookie = await issueSession(c, deps, claims);
-      if (!cookie) return c.json({ message: "Sessions are not configured." }, 500);
-      // Recorded before the cookie is handed over: a login that cannot be recorded is
-      // a login that did not happen (0038), rather than a session nobody can account for.
-      await recordAudit(deps.store, {
-        at: deps.now(),
-        actor: { sub: claims.sub, login: claims.login },
-        action: "session.login",
-        target: claims.login,
-        detail: { method: "email_code" },
-      });
-      c.header("Set-Cookie", cookie);
-      return c.json({ login: result.login });
-    } catch (error) {
-      if (error instanceof IdentityError) return failure(c, error);
-      throw error;
-    }
-  });
-
-  router.post("/recovery/email", async (c) => {
-    const body = await jsonBody(c);
-    const login = text(body?.login, 80);
-    if (!login) return c.json({ message: "A login is required." }, 422);
-    try {
-      return c.json(await identity().requestRecoveryEmail(login));
-    } catch (error) {
-      if (error instanceof IdentityError) return failure(c, error);
-      throw error;
-    }
-  });
-
-  router.post("/recovery/redeem", async (c) => {
+  router.post("/sign-in-code", async (c) => {
     const body = await jsonBody(c);
     const login = text(body?.login, 80);
     const code = text(body?.code, 80);
     if (!login || !code) return c.json({ message: "A login and code are required." }, 422);
     try {
-      const result = await identity().redeemRecovery({ login, code });
+      const result = await identity().redeemSignInCode({ login, code });
       const claims = await browserClaims(deps, result.login, `local:${result.login}`);
       const cookie = await issueSession(c, deps, claims);
       if (!cookie) return c.json({ message: "Sessions are not configured." }, 500);
@@ -453,7 +418,7 @@ export function createIdentityPublicRouter(
         actor: { sub: claims.sub, login: claims.login },
         action: "session.login",
         target: claims.login,
-        detail: { method: `recovery_${result.method}` },
+        detail: { method: `sign_in_code_${result.method}` },
       });
       c.header("Set-Cookie", cookie);
       return c.json({ login: result.login, method: result.method });

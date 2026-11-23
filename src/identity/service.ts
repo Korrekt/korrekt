@@ -1,19 +1,19 @@
 /**
- * Identity: passkeys, email codes, providers, recovery and its settings (0003).
+ * Identity: passkeys, providers, one-time codes and its settings (0003, 0074).
  *
  * This module owns the decisions and the store owns the rows. Routes call one
  * method per ceremony, so the checks that matter (challenge single use, counter
- * monotonicity, code expiry, rate limits) cannot be forgotten by a caller.
+ * monotonicity, code expiry, single use) cannot be forgotten by a caller.
  *
- * No passwords exist anywhere here. Every secret that is stored is either a
- * public key or a hash, and the only plaintext copy of a code is the one that
- * leaves through `deliver`.
+ * No passwords exist anywhere here, and no credential is ever sent by email: a
+ * one-time code is minted by a device that is already signed in, or by an
+ * administrator, and handed over out of band. Every secret that is stored is
+ * either a public key or a hash.
  */
 
 import type { AuditAction, Store, UserRecord } from "../store/types";
 import { recordAudit } from "../lib/audit";
 import { log } from "../lib/logger";
-import { enqueueMail } from "../mail/outbox";
 import { createOidcService, type OidcIdentity, type OidcService } from "../auth/oidc";
 import {
   b64url,
@@ -35,7 +35,6 @@ import {
 import { CoseKeyError } from "./cose";
 import type {
   ChallengeRecord,
-  EmailCodeRecord,
   IdentityStore,
   PasskeyRecord,
   ProviderRecord,
@@ -43,24 +42,12 @@ import type {
 } from "./store";
 
 export { createMemoryIdentityStore, createSqlIdentityStore } from "./store";
-export type {
-  EmailCodeRecord,
-  IdentityStore,
-  PasskeyRecord,
-  ProviderRecord,
-  RecoveryCodeRecord,
-} from "./store";
+export type { IdentityStore, PasskeyRecord, ProviderRecord, RecoveryCodeRecord } from "./store";
 
 export interface IdentityPolicy {
   passkeys: PasskeyPolicy;
   /** Defaults are the decision's: 7 days idle, 30 days absolute (0003). */
   sessions: { idleSeconds: number; absoluteSeconds: number };
-  emailCodes: {
-    ttlSeconds: number;
-    maxPerAccountPerHour: number;
-    maxPerAddressPerHour: number;
-    maxAttempts: number;
-  };
   accounts: { selfRegistration: boolean };
 }
 
@@ -71,17 +58,16 @@ export const DEFAULT_IDENTITY_POLICY: IdentityPolicy = {
     authenticatorAttachment: "any",
   },
   sessions: { idleSeconds: 7 * 86_400, absoluteSeconds: 30 * 86_400 },
-  emailCodes: {
-    ttlSeconds: 3_600,
-    maxPerAccountPerHour: 5,
-    maxPerAddressPerHour: 5,
-    maxAttempts: 10,
-  },
   accounts: { selfRegistration: false },
 };
 
-/** How long an administrator-minted code lives. Short on purpose: a code on paper is a liability. */
+/**
+ * An administrator's code lives a day: handing it over is a conversation that may
+ * happen hours later. A code minted by a signed-in device is for the phone in the
+ * other hand, so it lives minutes.
+ */
 export const RECOVERY_CODE_TTL_SECONDS = 24 * 3_600;
+export const DEVICE_CODE_TTL_SECONDS = 15 * 60;
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -101,14 +87,6 @@ function description(code: string, detail?: string): string {
   return detail ? `identity: ${code} (${detail})` : `identity: ${code}`;
 }
 
-export interface IdentityMail {
-  to: string;
-  login: string;
-  purpose: "sign-in" | "recovery";
-  code: string;
-  expiresAt: number;
-}
-
 export interface IdentityServiceOptions {
   store: Store;
   identity: IdentityStore;
@@ -116,13 +94,6 @@ export interface IdentityServiceOptions {
   /** The deployment origin. Both the WebAuthn origin and the RP id come from it. */
   publicUrl: string;
   rpName?: string;
-  /** Where a code goes. Defaults to the mail outbox when `mailFrom` resolves. */
-  deliver?: (message: IdentityMail) => Promise<void> | void;
-  /**
-   * Envelope sender. A function is allowed so the service can be built before the
-   * mail configuration is parsed, which is the order `src/index.ts` happens to have.
-   */
-  mailFrom?: string | (() => string | undefined);
   /** Per-provider discovery can be pointed at an internal host, like the single-provider flow. */
   oidc?: { internalUrl?: string; fetch?: typeof fetch };
 }
@@ -204,16 +175,6 @@ export interface IdentityService {
     credential: AssertionResponse;
   }): Promise<AssertionResult>;
 
-  requestEmailCode(input: {
-    login: string;
-    purpose?: "sign-in" | "recovery";
-  }): Promise<{ sent: boolean; sentTo?: string; expiresAt: number }>;
-  verifyEmailCode(input: {
-    login: string;
-    code: string;
-    purpose?: "sign-in" | "recovery";
-  }): Promise<{ login: string }>;
-
   listProviders(): Promise<ProviderView[]>;
   provider(id: string): Promise<ProviderRecord | undefined>;
   saveProvider(input: ProviderInput, actor?: { sub: string; login: string }): Promise<ProviderView>;
@@ -228,14 +189,21 @@ export interface IdentityService {
   resolveOidcLogin(providerId: string, identity: OidcIdentity): Promise<OidcResolution>;
   oidcFor(provider: ProviderRecord): OidcService;
 
-  requestRecoveryEmail(
-    login: string,
-  ): Promise<{ sent: boolean; sentTo?: string; expiresAt: number }>;
-  redeemRecovery(input: { login: string; code: string }): Promise<{
+  /**
+   * Spend a one-time code. The code may have been minted by an administrator or by
+   * a device that was already signed in; the store cannot tell them apart, and that is
+   * deliberate — one verifier, one expiry rule, one single-use check.
+   */
+  redeemSignInCode(input: { login: string; code: string }): Promise<{
     login: string;
-    method: "email" | "admin";
+    method: "admin" | "device";
   }>;
-  mintRecoveryCode(input: {
+  /**
+   * Mint a code for somebody. The actor decides the lifetime: acting for yourself is a
+   * device code and lives minutes; acting for another person is an administrator's code
+   * and lives a day.
+   */
+  mintSignInCode(input: {
     login: string;
     actor: { sub: string; login: string };
     reason?: string;
@@ -272,10 +240,6 @@ export function mergePolicy(raw: unknown): IdentityPolicy {
     typeof source.sessions === "object" && source.sessions !== null
       ? (source.sessions as Record<string, unknown>)
       : {};
-  const emailCodes =
-    typeof source.emailCodes === "object" && source.emailCodes !== null
-      ? (source.emailCodes as Record<string, unknown>)
-      : {};
   const accounts =
     typeof source.accounts === "object" && source.accounts !== null
       ? (source.accounts as Record<string, unknown>)
@@ -308,22 +272,6 @@ export function mergePolicy(raw: unknown): IdentityPolicy {
       ),
     },
     sessions: { idleSeconds, absoluteSeconds },
-    emailCodes: {
-      ttlSeconds: clamp(emailCodes.ttlSeconds, defaults.emailCodes.ttlSeconds, 60, 86_400),
-      maxPerAccountPerHour: clamp(
-        emailCodes.maxPerAccountPerHour,
-        defaults.emailCodes.maxPerAccountPerHour,
-        1,
-        100,
-      ),
-      maxPerAddressPerHour: clamp(
-        emailCodes.maxPerAddressPerHour,
-        defaults.emailCodes.maxPerAddressPerHour,
-        1,
-        100,
-      ),
-      maxAttempts: clamp(emailCodes.maxAttempts, defaults.emailCodes.maxAttempts, 1, 20),
-    },
     accounts: {
       selfRegistration: boolean(accounts.selfRegistration, defaults.accounts.selfRegistration),
     },
@@ -361,21 +309,6 @@ async function codeMatches(id: string, code: string, hash: string): Promise<bool
     difference |= candidate.charCodeAt(index) ^ hash.charCodeAt(index);
   }
   return difference === 0;
-}
-
-function maskAddress(address: string): string {
-  const [local = "", domain = ""] = address.split("@");
-  const visible = local.slice(0, 1);
-  return `${visible}${"*".repeat(Math.max(1, local.length - 1))}@${domain}`;
-}
-
-function verifiedPrimaryEmail(user: UserRecord): string | undefined {
-  const primary = (user.emails ?? []).find((entry) => entry.primary && entry.verified);
-  if (primary) return primary.address;
-  const any = (user.emails ?? []).find((entry) => entry.verified);
-  if (any) return any.address;
-  // `email` is written only after a provider says it is verified (or an admin sets it).
-  return user.email;
 }
 
 function canonicalEmail(address: string): string {
@@ -438,13 +371,6 @@ function validatePolicyPatch(patch: Record<string, unknown>): void {
       throw new IdentityError("invalid_policy", 422, "absolute shorter than idle");
     }
   }
-  const emailCodes = section(patch, "emailCodes");
-  if (emailCodes) {
-    integerField(emailCodes.ttlSeconds, "ttlSeconds", 60, 86_400);
-    integerField(emailCodes.maxPerAccountPerHour, "maxPerAccountPerHour", 1, 100);
-    integerField(emailCodes.maxPerAddressPerHour, "maxPerAddressPerHour", 1, 100);
-    integerField(emailCodes.maxAttempts, "maxAttempts", 1, 20);
-  }
   const accounts = section(patch, "accounts");
   if (accounts) booleanField(accounts.selfRegistration, "selfRegistration");
 }
@@ -481,34 +407,6 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       log.warn("identity policy is not readable; using the defaults");
       return mergePolicy(undefined);
     }
-  }
-
-  async function deliver(message: IdentityMail): Promise<void> {
-    if (options.deliver) {
-      await options.deliver(message);
-      return;
-    }
-    const from = typeof options.mailFrom === "function" ? options.mailFrom() : options.mailFrom;
-    if (!from) {
-      // No relay: refuse silently rather than write a code to the log. The route
-      // still answers the same way, so the absence is not an account oracle.
-      log.warn("identity code was generated but no mail sender is configured", {
-        login: message.login,
-      });
-      return;
-    }
-    await enqueueMail(store, {
-      to: message.to,
-      from,
-      subject: message.purpose === "recovery" ? "Korrekt recovery code" : "Korrekt sign-in code",
-      text:
-        `Your Korrekt ${message.purpose === "recovery" ? "recovery" : "sign-in"} code is ` +
-        `${message.code}\n\nIt can be used once and expires in ` +
-        `${Math.max(1, Math.round((message.expiresAt - now()) / 60))} minutes. If you did ` +
-        `not ask for it, ignore this message.`,
-      about: `identity-${message.purpose}`,
-      at: now(),
-    });
   }
 
   function passkeyView(record: PasskeyRecord): PasskeyView {
@@ -739,7 +637,6 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       const merged = mergePolicy({
         passkeys: { ...current.passkeys, ...(patch.passkeys as object | undefined) },
         sessions: { ...current.sessions, ...(patch.sessions as object | undefined) },
-        emailCodes: { ...current.emailCodes, ...(patch.emailCodes as object | undefined) },
         accounts: { ...current.accounts, ...(patch.accounts as object | undefined) },
       });
       if (merged.sessions.absoluteSeconds < merged.sessions.idleSeconds) {
@@ -902,85 +799,6 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       return finishAssertionGuarded(input);
     },
 
-    async requestEmailCode(input) {
-      const at = now();
-      const policy = await readPolicy();
-      const purpose = input.purpose ?? "sign-in";
-      const expiresAt = at + policy.emailCodes.ttlSeconds;
-
-      const user = await store.users.get(input.login);
-      // An unknown account gets the same answer and the same shape. Only a real,
-      // verified address ever receives mail, so this is not an account oracle.
-      if (!user) return { sent: false, expiresAt };
-      const address = verifiedPrimaryEmail(user);
-      if (!address) return { sent: false, expiresAt };
-
-      const since = at - 3_600;
-      if (
-        (await identity.countEmailCodesSince({ login: input.login, since })) >=
-        policy.emailCodes.maxPerAccountPerHour
-      ) {
-        throw new IdentityError("rate_limited", 429, "account");
-      }
-      if (
-        (await identity.countEmailCodesSince({ address: canonicalEmail(address), since })) >=
-        policy.emailCodes.maxPerAddressPerHour
-      ) {
-        throw new IdentityError("rate_limited", 429, "address");
-      }
-
-      const id = crypto.randomUUID();
-      const code = generateCode(8, 4);
-      const record: EmailCodeRecord = {
-        id,
-        login: input.login,
-        address: canonicalEmail(address),
-        codeHash: await hashCode(id, code),
-        purpose,
-        attempts: 0,
-        createdAt: at,
-        expiresAt,
-      };
-      await identity.putEmailCode(record);
-      await deliver({ to: address, login: input.login, purpose, code, expiresAt });
-      await audit("identity.email_code", {
-        actor: { sub: input.login, login: input.login },
-        target: input.login,
-        detail: { purpose, sent: true },
-      });
-      return { sent: true, sentTo: maskAddress(address), expiresAt };
-    },
-
-    async verifyEmailCode(input) {
-      const at = now();
-      const purpose = input.purpose ?? "sign-in";
-      const policy = await readPolicy();
-      const record = await identity.latestEmailCode({ login: input.login, purpose });
-      if (!record) throw new IdentityError("invalid_code", 401, "no live code");
-      if (record.expiresAt <= at) throw new IdentityError("expired_code", 401);
-      if (record.attempts >= policy.emailCodes.maxAttempts) {
-        throw new IdentityError("too_many_attempts", 401);
-      }
-      if (!(await codeMatches(record.id, input.code, record.codeHash))) {
-        const attempts = await identity.incrementEmailCodeAttempts(record.id);
-        await audit("identity.email_code", {
-          actor: { sub: input.login, login: input.login },
-          target: input.login,
-          detail: { purpose, result: "failed", attempts },
-        });
-        throw new IdentityError("invalid_code", 401, "wrong code");
-      }
-      if (!(await identity.consumeEmailCode(record.id, at))) {
-        throw new IdentityError("invalid_code", 401, "already used");
-      }
-      await audit("identity.email_code", {
-        actor: { sub: input.login, login: input.login },
-        target: input.login,
-        detail: { purpose, result: "accepted" },
-      });
-      return { login: input.login };
-    },
-
     async listProviders() {
       return (await identity.listProviders()).map(providerView);
     },
@@ -1119,67 +937,44 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       });
     },
 
-    async requestRecoveryEmail(login) {
-      return service.requestEmailCode({ login, purpose: "recovery" });
-    },
-
-    async redeemRecovery(input) {
+    async redeemSignInCode(input) {
       const at = now();
-      // Email first, as the decision says. A failure here is not final: the admin
-      // code is the path for when the mailbox is gone.
-      try {
-        const record = await identity.latestEmailCode({
-          login: input.login,
-          purpose: "recovery",
-        });
-        const policy = await readPolicy();
-        if (record && record.expiresAt > at && record.attempts < policy.emailCodes.maxAttempts) {
-          if (await codeMatches(record.id, input.code, record.codeHash)) {
-            if (await identity.consumeEmailCode(record.id, at)) {
-              await audit("identity.recovery", {
-                actor: { sub: input.login, login: input.login },
-                target: input.login,
-                detail: { method: "email" },
-              });
-              return { login: input.login, method: "email" };
-            }
-          } else {
-            await identity.incrementEmailCodeAttempts(record.id);
-          }
-        }
-      } catch (error) {
-        if (!(error instanceof IdentityError)) throw error;
-      }
-
       const recovery = await identity.latestRecoveryCode(input.login);
-      if (!recovery) throw new IdentityError("invalid_code", 401, "no live recovery code");
+      if (!recovery) throw new IdentityError("invalid_code", 401, "no live code");
       if (recovery.expiresAt <= at) throw new IdentityError("expired_code", 401);
       if (!(await codeMatches(recovery.id, input.code, recovery.codeHash))) {
-        await audit("identity.recovery", {
+        await audit("identity.sign_in_code", {
           actor: { sub: input.login, login: input.login },
           target: input.login,
-          detail: { method: "admin", result: "failed" },
+          detail: { result: "failed" },
         });
-        throw new IdentityError("invalid_code", 401, "wrong recovery code");
+        throw new IdentityError("invalid_code", 401, "wrong code");
       }
       if (!(await identity.consumeRecoveryCode(recovery.id, at))) {
         throw new IdentityError("invalid_code", 401, "already used");
       }
-      await audit("identity.recovery", {
+      await audit("identity.sign_in_code", {
         actor: { sub: input.login, login: input.login },
         target: input.login,
-        detail: { method: "admin" },
+        detail: { result: "accepted" },
       });
-      return { login: input.login, method: "admin" };
+      return {
+        login: input.login,
+        method: recovery.mintedBy === input.login ? ("device" as const) : ("admin" as const),
+      };
     },
 
-    async mintRecoveryCode(input) {
+    async mintSignInCode(input) {
       const user = await store.users.get(input.login);
       if (!user) throw new IdentityError("unknown_account", 404);
       const at = now();
+      // The minter decides the lifetime: your other device is in your hand, an
+      // administrator's code may wait in a chat thread until tomorrow.
+      const method = input.actor.login === input.login ? "device" : "admin";
       const id = crypto.randomUUID();
       const code = generateCode(16, 4);
-      const expiresAt = at + RECOVERY_CODE_TTL_SECONDS;
+      const expiresAt =
+        at + (method === "device" ? DEVICE_CODE_TTL_SECONDS : RECOVERY_CODE_TTL_SECONDS);
       const record: RecoveryCodeRecord = {
         id,
         login: input.login,
@@ -1190,10 +985,10 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         expiresAt,
       };
       await identity.putRecoveryCode(record);
-      await audit("identity.recovery", {
+      await audit("identity.sign_in_code", {
         actor: input.actor,
         target: input.login,
-        detail: { minted: true, expiresAt },
+        detail: { minted: true, method, expiresAt },
       });
       return { code, expiresAt };
     },

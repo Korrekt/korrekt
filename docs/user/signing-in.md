@@ -6,24 +6,30 @@ no "forgot password" page to phish.
 An existing account is proved in one of three ways, and an instance may offer any
 combination of them. `/login` shows the ones this one has.
 
-| Method         | What it needs                                                                 | Where it is managed     |
-| -------------- | ----------------------------------------------------------------------------- | ----------------------- |
-| Single sign-on | An OIDC provider the operator configured                                      | At the provider         |
-| Emailed code   | A mailbox the instance can send from, plus a verified address on your account | **Settings → Emails**   |
-| Passkey        | An authenticator: this device's unlock, a security key, or a synced passkey   | **Settings → Security** |
+| Method         | What it needs                                                               | Where it is managed     |
+| -------------- | --------------------------------------------------------------------------- | ----------------------- |
+| Single sign-on | An OIDC provider the operator configured                                    | At the provider         |
+| Passkey        | An authenticator: this device's unlock, a security key, or a synced passkey | **Settings → Security** |
+| One-time code  | A code minted by a device that is signed in, or by an administrator         | The device or the admin |
 
 An account has to exist before any of this works: a single sign-on sign-in creates it,
-and there is no local signup yet — an emailed code or a passkey proves an account that is
-already there, it does not start one.
+and there is no local signup yet — a passkey or a code proves an account that is already
+there, it does not start one.
 
-## Emailed code
+## One-time codes
 
-Ask for a code with your address or login, and a single-use code arrives. It
-expires quickly, allows a few attempts and no more, and is rate-limited per
-account and per address.
+Nothing is ever emailed. A mailbox is not a second factor — whoever reads the mail can
+take the account — so a code is minted by something that already proved who you are:
 
-The page answers the same way whether or not an account exists. Korrekt will not
-tell a stranger which addresses have accounts here.
+- **Your other device.** Signed in on a laptop, open **Settings → Security**, choose
+  **Create a sign-in code**, and type the code on the new device. It works once and
+  expires in fifteen minutes, and the page shows it once.
+- **An administrator.** If you have no device that is signed in, ask an operator. They
+  mint a code for your login, hand it over through a channel you both trust, and it is
+  good for a day and for one sign-in.
+
+The sign-in page's form takes your login and the code. A wrong code is refused and does
+not consume the real one; a code that has been used is dead.
 
 ## Passkeys
 
@@ -35,20 +41,18 @@ Add one under **Settings → Security**. Name it after the device or key so you 
 tell them apart later, and remove any that you no longer have: a lost
 authenticator is not a problem while another sign-in method remains.
 
-Removing your last passkey is allowed. If you also lose access to your mailbox,
-account recovery is the way back in.
+Removing your last passkey is allowed. If you have no other device and no provider,
+an administrator's one-time code is the way back in.
 
 ## Recovery
 
-If you cannot use your provider, your passkey or your mailbox, you have two
-paths. One is **Recover my account** on the sign-in page: it emails a recovery
-code to a verified address on the account. The other is an operator, who can
-mint a one-time recovery code for you — ask them, and they will hand it over
-through a channel you both trust.
+There is no "recover my account" button and no recovery email. Recovery is the same
+one-time code in a different situation: a code from a device you are still signed in
+on, or one an operator mints for you after you have proved who you are by whatever
+channel you both trust.
 
-A recovery code gets you in. It does not change anything about your account, so
-if you used one because a device was lost, remove that passkey and revoke your
-sessions once you are back in.
+A code gets you in and changes nothing else, so if you used one because a device was
+lost, remove that passkey and sign out the other sessions once you are back in.
 
 ## Sessions and tokens
 

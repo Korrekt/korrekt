@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { createApp } from "../src/app";
+import { signIn } from "./sign-in";
 import type { ApiDeps } from "../src/api/v3/helpers";
 import type { EnrouteClient } from "../src/enroute/api/client";
 import { EnrouteError } from "../src/enroute/grpc/status";
@@ -288,7 +289,6 @@ function fixture() {
       deps,
       session,
       sessionSecret: "session-secret",
-      devLogin: true,
       tokenSecret: "test-secret",
       publicUrl: "http://github.localhost",
       now: () => NOW,
@@ -321,7 +321,7 @@ function fixture() {
     };
   };
 
-  return { app, request, store, search };
+  return { app, request, store, search, session };
 }
 
 describe("REST search qualifiers", () => {
@@ -378,20 +378,9 @@ describe("REST search qualifiers", () => {
   });
 
   test("the dashboard filters with the same parser", async () => {
-    const { app } = fixture();
+    const { app, session, store } = fixture();
 
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        groups: "korrekt:acme:write",
-      }).toString(),
-      redirect: "manual",
-    });
-    expect(login.status).toBe(303);
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await signIn({ session, store, now: () => NOW });
 
     const assigned = await (
       await app.request("/issues?q=assignee:octocat", { headers: { cookie } })

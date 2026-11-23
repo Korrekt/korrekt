@@ -199,7 +199,6 @@ async function fixture(options: { ancestor?: boolean } = {}) {
       deps,
       session,
       sessionSecret: "secret",
-      devLogin: true,
       tokenSecret: "secret",
       publicUrl: "http://github.localhost",
       now: () => NOW,

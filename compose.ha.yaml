@@ -42,7 +42,6 @@ x-ha-environment: &ha-environment
   # deployment supplies both from its own secret store.
   KORREKT_TOKEN_SECRET: ${KORREKT_TOKEN_SECRET:-ha-drill-not-a-secret}
   KORREKT_SESSION_SECRET: ${KORREKT_SESSION_SECRET:-ha-drill-not-a-secret}
-  KORREKT_DEV_LOGIN: "1"
   KORREKT_OIDC_ISSUER: ""
   KORREKT_OIDC_CLIENT_ID: ""
   KORREKT_OIDC_CLIENT_SECRET: ""

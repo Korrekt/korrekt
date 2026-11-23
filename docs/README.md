@@ -9,7 +9,7 @@ what you read matches the version you are running.
 
 ## Using Korrekt
 
-- [Signing in](./user/signing-in.md) — single sign-on, emailed codes, passkeys, sessions
+- [Signing in](./user/signing-in.md) — single sign-on, passkeys, one-time codes, sessions
 - [Repositories](./user/repositories.md) — browsing, cloning, branches, history
 - [Issues and pull requests](./user/issues-and-pulls.md) — the day-to-day
 - [Reviews and approvals](./user/reviews.md) — what a pull request needs, and who can give it

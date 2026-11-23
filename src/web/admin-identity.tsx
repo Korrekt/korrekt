@@ -14,12 +14,12 @@ export interface AdminProvider {
 }
 
 /**
- * Identity providers and recovery, for an operator.
+ * Identity providers and one-time codes, for an operator.
  *
  * Both are things only an administrator can do and only an administrator can undo: a
- * provider decides who may sign in at all, and a recovery code hands a locked-out person
- * their account back. Keeping them out of the console's read-only panels is the point —
- * these are the two actions on this page that change who can get in.
+ * provider decides who may sign in at all, and a one-time code hands an account back to a
+ * person who has no device and no second way in. Keeping them out of the console's
+ * read-only panels is the point — these are the two actions that change who can get in.
  */
 export function AdminIdentityPage(props: {
   providers: AdminProvider[];
@@ -51,10 +51,11 @@ export function AdminIdentityPage(props: {
       <SettingsCard title="Providers">
         <p class="muted">
           A disabled provider keeps its configuration and stops offering sign-in. Removing one does
-          not unlink the accounts it created: they keep working with an emailed code or a passkey.
+          not unlink the accounts it created: they keep working with a passkey, or with a one-time
+          code an administrator mints.
         </p>
         {props.providers.length === 0 ? (
-          <p class="muted">No providers configured. Sign-in is by emailed code or passkey.</p>
+          <p class="muted">No providers configured. Sign-in is by passkey or a one-time code.</p>
         ) : (
           <ul class="list">
             {props.providers.map((provider) => (
@@ -144,16 +145,17 @@ export function AdminIdentityPage(props: {
         </form>
       </SettingsCard>
 
-      <SettingsCard title="Account recovery">
+      <SettingsCard title="One-time sign-in codes">
         <p class="muted">
-          When someone has lost their authenticator and their mailbox, mint a one-time code and hand
-          it over through a channel you both trust. It is shown once.
+          When someone cannot sign in — a lost authenticator, no second device — mint a one-time
+          code and hand it over through a channel you both trust. It is shown once, works once, and
+          expires after a day. Nothing is sent by email.
         </p>
         {props.minted ? (
           <div class="notice">
             <div>
               <p>
-                Recovery code for <strong>{props.minted.login}</strong>:
+                One-time code for <strong>{props.minted.login}</strong>:
               </p>
               <p class="mono">
                 <code>{props.minted.code}</code>
@@ -164,7 +166,7 @@ export function AdminIdentityPage(props: {
             </div>
           </div>
         ) : null}
-        <form method="post" action="/admin/identity/recovery" class="form">
+        <form method="post" action="/admin/identity/sign-in-codes" class="form">
           <div class="field-row">
             <label class="field">
               <span class="field__label">Login</span>
@@ -177,7 +179,7 @@ export function AdminIdentityPage(props: {
           </div>
           <div class="form__actions">
             <button class="btn" type="submit">
-              Mint a recovery code
+              Mint a one-time code
             </button>
           </div>
         </form>

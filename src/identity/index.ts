@@ -9,12 +9,12 @@
 export {
   createIdentityService,
   DEFAULT_IDENTITY_POLICY,
+  DEVICE_CODE_TTL_SECONDS,
   IdentityError,
   RECOVERY_CODE_TTL_SECONDS,
 } from "./service";
 export type {
   AssertionResult,
-  IdentityMail,
   IdentityPolicy,
   IdentityService,
   IdentityServiceOptions,
@@ -25,7 +25,6 @@ export type {
 } from "./service";
 export { createMemoryIdentityStore, createSqlIdentityStore } from "./store";
 export type {
-  EmailCodeRecord,
   IdentityLink,
   IdentityStore,
   PasskeyRecord,

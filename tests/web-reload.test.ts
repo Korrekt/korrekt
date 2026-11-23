@@ -82,7 +82,6 @@ function pageApp(options: { liveReload?: boolean; build?: () => string }) {
       deps,
       session,
       sessionSecret: "session-secret",
-      devLogin: false,
       tokenSecret: "test-secret",
       publicUrl: "http://github.localhost",
       now: () => NOW,

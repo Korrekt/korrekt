@@ -43,12 +43,7 @@ function offline(): EnrouteClient {
   };
 }
 
-interface Delivered {
-  to: string;
-  code: string;
-}
-
-async function fixture(options: { emailSignIn?: boolean } = {}) {
+async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-web-signin-"));
   dirs.push(dir);
   const store = createJsonlStore({ dataDir: dir, lock: false });
@@ -63,19 +58,13 @@ async function fixture(options: { emailSignIn?: boolean } = {}) {
     0,
   );
 
-  const delivered: Delivered[] = [];
-  attachIdentity(
+  const identity = createIdentityService({
     store,
-    createIdentityService({
-      store,
-      identity: createMemoryIdentityStore(),
-      now: () => NOW,
-      publicUrl: "http://github.localhost",
-      deliver: (message) => {
-        delivered.push({ to: message.to, code: message.code });
-      },
-    }),
-  );
+    identity: createMemoryIdentityStore(),
+    now: () => NOW,
+    publicUrl: "http://github.localhost",
+  });
+  attachIdentity(store, identity);
 
   const deps: ApiDeps = {
     enroute: offline(),
@@ -119,15 +108,13 @@ async function fixture(options: { emailSignIn?: boolean } = {}) {
       deps,
       session,
       sessionSecret: "session-secret",
-      devLogin: false,
       tokenSecret: "test-secret",
       publicUrl: "http://github.localhost",
       now: () => NOW,
-      emailSignIn: options.emailSignIn ?? true,
     },
   });
 
-  return { app, delivered };
+  return { app, identity, store };
 }
 
 function form(body: Record<string, string>) {
@@ -139,62 +126,51 @@ function form(body: Record<string, string>) {
 }
 
 describe("signing in without a password", () => {
-  test("the page offers an emailed code and a passkey", async () => {
+  test("the page offers a passkey and a one-time code, and nothing else", async () => {
     const { app } = await fixture();
     const page = await (await app.request("/login")).text();
-    expect(page).toContain("Email me a code");
     expect(page).toContain("Use a passkey");
-    // Both are optional deployments; neither may be advertised as required.
-    expect(page).not.toContain("Browser sign-in needs an OIDC issuer.");
-  });
-
-  test("with no mailbox configured the email form is not offered", async () => {
-    const { app } = await fixture({ emailSignIn: false });
-    const page = await (await app.request("/login")).text();
+    expect(page).toContain('name="code"');
+    expect(page).toContain('action="/login/code"');
+    // Emailed credentials are gone (0074), and with them the development form.
     expect(page).not.toContain("Email me a code");
-    expect(page).toContain("Use a passkey");
+    expect(page).not.toContain("Recover my account");
+    expect(page).not.toContain("Development sign-in");
+    expect(page).toContain("Cancel and return");
   });
 
-  test("asking for a code sends one and then asks for it", async () => {
-    const { app, delivered } = await fixture();
-    const response = await app.request("/login/email", form({ login: "octocat" }));
-
-    expect(response.status).toBe(200);
-    expect(delivered.map((message) => message.to)).toEqual(["octo@example.com"]);
-    const page = await response.text();
-    expect(page).toContain('action="/login/email/verify"');
-    expect(page).toContain("octocat");
+  test("the development sign-in route is gone", async () => {
+    const { app } = await fixture();
+    const response = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ login: "octocat" }).toString(),
+    });
+    expect(response.status).toBe(404);
+    expect(response.headers.getSetCookie?.() ?? []).toEqual([]);
   });
 
-  test("an account that does not exist gets the same page and no mail", async () => {
-    const { app, delivered } = await fixture();
-    const response = await app.request("/login/email", form({ login: "nobody" }));
-
-    expect(response.status).toBe(200);
-    expect(delivered).toEqual([]);
-    // The wording never confirms or denies that an account exists.
-    const page = await response.text();
-    expect(page).toContain("If that account has a verified address");
-    expect(page).not.toContain("No such user");
-  });
-
-  test("the right code signs you in and the wrong one does not", async () => {
-    const { app, delivered } = await fixture();
-    await app.request("/login/email", form({ login: "octocat" }));
-    const code = delivered[0]?.code ?? "";
-    expect(code).not.toBe("");
+  test("the right one-time code signs you in, once", async () => {
+    const { app, identity } = await fixture();
+    const minted = await identity.mintSignInCode({
+      login: "octocat",
+      actor: { sub: "user-1", login: "octocat" },
+    });
 
     const wrong = await app.request(
-      "/login/email/verify",
-      form({ login: "octocat", code: "0000-0000" }),
+      "/login/code",
+      form({ login: "octocat", code: "0000-0000-0000-0000" }),
     );
     expect(wrong.headers.getSetCookie?.() ?? []).toEqual([]);
-    expect(await wrong.text()).toContain("wrong or has expired");
+    expect(await wrong.text()).toContain("wrong, has expired, or was already used");
 
-    const right = await app.request("/login/email/verify", form({ login: "octocat", code }));
+    const right = await app.request("/login/code", form({ login: "octocat", code: minted.code }));
     expect(right.status).toBe(303);
     const cookies = right.headers.getSetCookie?.() ?? [];
     expect(cookies.some((cookie) => cookie.startsWith("korrekt_session="))).toBe(true);
+
+    const replay = await app.request("/login/code", form({ login: "octocat", code: minted.code }));
+    expect(replay.headers.getSetCookie?.() ?? []).toEqual([]);
   });
 
   test("the passkey ceremony is reachable from the browser, and answers JSON", async () => {

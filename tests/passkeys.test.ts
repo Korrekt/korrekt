@@ -60,7 +60,6 @@ function setup(): {
     identity: createMemoryIdentityStore(),
     now: () => clock.now,
     publicUrl: ORIGIN,
-    deliver: () => {},
   });
   return { store, service, clock };
 }
@@ -665,7 +664,6 @@ describe("passkeys: the SQL store", () => {
       identity: createSqlIdentityStore(driver),
       now: () => clock.now,
       publicUrl: ORIGIN,
-      deliver: () => {},
     });
 
     const fixture = await es256Credential();

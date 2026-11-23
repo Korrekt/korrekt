@@ -229,14 +229,13 @@ describe("oidc browser flow", () => {
       deps: { store } as unknown as ApiDeps,
       session,
       sessionSecret: "session-secret",
-      devLogin: false,
       oidc: oidc(),
       tokenSecret: "token-secret",
       publicUrl: "http://github.localhost",
       now: () => NOW,
     });
 
-    const login = await web.request("/login");
+    const login = await web.request("/login?sso=1");
     expect(login.status).toBe(302);
     const location = new URL(login.headers.get("location") ?? "");
     const state = location.searchParams.get("state") ?? "";
@@ -274,14 +273,13 @@ describe("oidc browser flow", () => {
       deps: {} as ApiDeps,
       session,
       sessionSecret: "s",
-      devLogin: false,
       oidc: oidc(),
       tokenSecret: "t",
       publicUrl: "http://github.localhost",
       now: () => NOW,
     });
 
-    const login = await web.request("/login");
+    const login = await web.request("/login?sso=1");
     const stateCookie = (login.headers.getSetCookie?.() ?? [])
       .find((cookie) => cookie.startsWith("korrekt_oidc_state="))
       ?.split(";")[0];
@@ -299,7 +297,6 @@ describe("oidc browser flow", () => {
       deps: {} as ApiDeps,
       session,
       sessionSecret: "s",
-      devLogin: false,
       oidc: oidc(),
       tokenSecret: "t",
       publicUrl: "http://github.localhost",

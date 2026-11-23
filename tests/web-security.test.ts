@@ -48,6 +48,8 @@ async function fixture(passkeys: Array<{ id: string; name: string }> = []) {
   dirs.push(dir);
   const store = createJsonlStore({ dataDir: dir, lock: false });
 
+  await store.users.put({ id: "octocat", version: 1, login: "octocat", updatedAt: NOW }, 0);
+
   const identityStore = createMemoryIdentityStore();
   for (const passkey of passkeys) {
     await identityStore.putPasskey({
@@ -67,7 +69,6 @@ async function fixture(passkeys: Array<{ id: string; name: string }> = []) {
       identity: identityStore,
       now: () => NOW,
       publicUrl: "http://github.localhost",
-      deliver: () => {},
     }),
   );
 
@@ -113,7 +114,6 @@ async function fixture(passkeys: Array<{ id: string; name: string }> = []) {
       deps,
       session,
       sessionSecret: "session-secret",
-      devLogin: true,
       tokenSecret: "test-secret",
       publicUrl: "http://github.localhost",
       now: () => NOW,
@@ -210,6 +210,28 @@ describe("the security settings page", () => {
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("/settings/security?status=removed");
     expect(await identityStore.listPasskeys("octocat")).toEqual([]);
+  });
+
+  test("mints a one-time code for another device, shown once", async () => {
+    const { app, cookie } = await fixture();
+
+    const response = await app.request("/settings/security/sign-in-code", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: "",
+    });
+    expect(response.status).toBe(200);
+    const page = await response.text();
+    expect(page).toContain("Your one-time code:");
+    expect(page).toMatch(/[A-Z2-9]{4}(-[A-Z2-9]{4}){3}/);
+    expect(page).toContain("Expires at");
+  });
+
+  test("a signed-out request for a code is sent to the sign-in page", async () => {
+    const { app } = await fixture();
+    const response = await app.request("/settings/security/sign-in-code", { method: "POST" });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/login");
   });
 
   test("a removal that did not happen says so instead of pretending", async () => {

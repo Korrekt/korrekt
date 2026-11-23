@@ -1509,6 +1509,41 @@
       .auth-legal a {
         color: var(--link);
       }
+      .auth-code {
+        margin-top: 4px;
+      }
+      .auth-field {
+        display: block;
+        margin-top: 10px;
+      }
+      .auth-field > span {
+        display: block;
+        margin-bottom: 5px;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .auth-field input {
+        width: 100%;
+        height: 46px;
+        padding: 0 13px;
+        border: 1px solid var(--border-strong);
+        border-radius: 9px;
+        background: var(--surface);
+        color: var(--text);
+        font: inherit;
+        font-size: 12px;
+      }
+      .auth-exit {
+        margin-top: 18px;
+        font-size: 11.5px;
+      }
+      .auth-exit a {
+        color: var(--link);
+        text-decoration: none;
+      }
       .screen:not(.dark) .topbar .brand,
       .screen:not(.dark) .topbar .navlink,
       .screen:not(.dark) .topbar .icon-btn,
@@ -2394,7 +2429,7 @@
           <div class="auth-card">
             <div class="tile-kicker">Sign in</div>
             <h1>Sign in to Korrekt</h1>
-            <p class="lead">Passkeys first. Email as recovery.</p>
+            <p class="lead">Passkeys first. A one-time code gets you in on a new device.</p>
             <button class="auth-method">
               <span class="method-icon"
                 ><svg width="14" height="14" stroke="currentColor" fill="none" stroke-width="1.8">
@@ -2412,17 +2447,26 @@
               >Use a passkey<span class="arrow"
                 ><svg width="14" height="14" stroke="currentColor" fill="none" stroke-width="2">
                   <use href="#i-arrow" /></svg
-              ></span></button
-            ><button class="auth-method">
-              <span class="method-icon"
-                ><svg width="15" height="15" stroke="currentColor" fill="none" stroke-width="1.8">
-                  <use href="#i-mail" /></svg></span
-              >Email me a code<span class="arrow"
-                ><svg width="14" height="14" stroke="currentColor" fill="none" stroke-width="2">
-                  <use href="#i-arrow" /></svg
               ></span>
             </button>
+            <div class="divider">or</div>
+            <!-- Nothing is emailed: a code is minted by a device that is signed in, or by
+                 an administrator, and typed here. Form. -->
+            <form class="auth-code" onsubmit="return false;">
+              <label class="auth-field">
+                <span>Login</span>
+                <input name="login" autocomplete="username" placeholder="octocat" />
+              </label>
+              <label class="auth-field">
+                <span>One-time code</span>
+                <input name="code" autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX-XXXX" />
+              </label>
+              <button class="auth-method" type="submit">Sign in with a code</button>
+            </form>
             <p class="auth-legal">By continuing you agree to the <a href="#">terms</a>.</p>
+            <nav class="auth-exit" aria-label="Leave sign-in">
+              <a href="#">Cancel and return</a>
+            </nav>
           </div>
         </div>
       </div>

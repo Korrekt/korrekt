@@ -7,8 +7,7 @@ more permissions.
 
 - Accounts are created by an identity-provider sign-in, not by an administrator. There is
   no local signup: the stored `accounts.selfRegistration` flag is validated and nothing
-  reads it yet, so an account exists only after a provider vouched for a verified email
-  (or after the development switch made one).
+  reads it yet, so an account exists only after a provider vouched for a verified email.
 - An account **deletes itself** under **Settings → Delete account**, typing its login to
   confirm. The user row, follows and avatar go; sessions are ended and revoked, so the
   browser stops working. Content stays, attributed to the login it was written under,
@@ -18,8 +17,9 @@ more permissions.
   person's tokens are revoked individually and their sessions end on sign-out.
 - Email is required for every account. The handle is derived from it and can be
   changed; the identity of the account is its id, so citations survive a rename.
-- Recovery is an email code first. When email is gone too, an administrator mints
-  a single-use recovery code.
+- A person who cannot sign in — a lost authenticator, no second device — is given a
+  one-time code by an administrator: minted on **Admin → Identity**, shown once, valid
+  for a day and for one sign-in. Nothing is sent by email.
 
 ## Passkeys
 
@@ -36,12 +36,13 @@ dropped, and whether a first sign-in may create an account. Register
 `/auth/oidc/<provider-id>/callback` as the redirect URI with the provider.
 
 Removing a provider stops offering it. It does not unlink the accounts it
-created: those keep working through an emailed code or a passkey, which is why a
+created: those keep working through a passkey or a one-time code, which is why a
 provider can be replaced without a migration.
 
-That page is also where a recovery code is minted for someone who has lost both
-their authenticator and their mailbox. It is shown once and stored only as a
-hash, so read it out before leaving the page.
+That page is also where a one-time code is minted for someone who has lost their
+authenticator and has no other device. It is shown once and stored only as a hash, so
+read it out before leaving the page. A person who can still sign in on another device
+mints their own code under **Settings → Security**.
 
 ## Organisations and teams
 

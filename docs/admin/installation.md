@@ -55,9 +55,9 @@ Git server that will answer anyone.
    the advertised enterprise version.
 4. Sign in. An account is created by an identity-provider sign-in — the provider
    asserting a verified email — and administration is membership of the `korrekt:admin`
-   group in that provider's groups claim. There is no local signup yet: with no provider,
-   the development switch (`KORREKT_DEV_LOGIN=1`) makes an account, and a token minted
-   inside the container acts as one deliberately:
+   group in that provider's groups claim. There is no local signup yet, so a deployment
+   needs a provider to create the first account; a token minted inside the container can
+   act as one deliberately:
 
    ```sh
    docker compose exec -T app bun scripts/mint-token.ts \

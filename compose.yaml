@@ -74,8 +74,6 @@ services:
       # The browser resolves the issuer; this container often cannot, so discovery, token
       # and keys are fetched from the service name instead.
       KORREKT_OIDC_INTERNAL_URL: ${KORREKT_OIDC_INTERNAL_URL:-}
-      # Development sign-in, off unless explicitly enabled (D22).
-      KORREKT_DEV_LOGIN: ${KORREKT_DEV_LOGIN:-0}
       # The development IdP is reachable as idp:3000, which the avatar guard refuses by
       # default. Development only; a real provider publishes a public URL.
       KORREKT_AVATAR_ALLOW_PRIVATE: ${KORREKT_AVATAR_ALLOW_PRIVATE:-1}

@@ -65,7 +65,7 @@ provider secrets. Protecting it is protecting all three.
 ## What Korrekt does not defend against
 
 - **A compromised host.** Root on the host reads every secret and every volume.
-- **A malicious administrator.** Administrators can mint recovery codes and change
+- **A malicious administrator.** Administrators can mint one-time codes and change
   policy; the audit log records it, nothing prevents it.
 - **Untrusted CI on a shared runner.** A job's capability is limited, but the
   machine it runs on is not. Run untrusted pipelines on disposable workers.

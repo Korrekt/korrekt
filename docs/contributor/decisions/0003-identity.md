@@ -1,6 +1,7 @@
 # 0003 — Identity: user rows, and zero or more upstream providers
 
-- **Status:** Accepted (replaces "one upstream IdP, no user tables")
+- **Status:** Accepted (replaces "one upstream IdP, no user tables"); the emailed-code and
+  development-sign-in parts are superseded by [0074](0074-no-credential-by-email.md)
 - **Date:** 2026-11-21
 
 ## Context

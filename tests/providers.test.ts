@@ -44,7 +44,6 @@ function setup() {
     identity: createMemoryIdentityStore(),
     now: () => clock.now,
     publicUrl: ORIGIN,
-    deliver: () => {},
   });
   return { store, service, clock };
 }
@@ -187,7 +186,6 @@ describe("providers: the rows", () => {
       identity: createMemoryIdentityStore(),
       now: () => NOW,
       publicUrl: ORIGIN,
-      deliver: () => {},
       oidc: { fetch: fakeFetch },
     });
     await service.saveProvider(provider());

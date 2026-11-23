@@ -983,6 +983,7 @@ export const AUDIT_ACTIONS = [
   "identity.settings",
   "identity.email_code",
   "identity.recovery",
+  "identity.sign_in_code",
   "repo.create",
   "repo.update",
   "repo.delete",

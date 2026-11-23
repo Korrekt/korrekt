@@ -44,7 +44,6 @@ function fixture() {
     deps: { store } as unknown as ApiDeps,
     session,
     sessionSecret: "session-secret",
-    devLogin: true,
     tokenSecret: "token-secret",
     publicUrl: "http://github.localhost",
     now: () => clock,

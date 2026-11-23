@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createApp } from "../src/app";
+import { signIn as mintSession } from "./sign-in";
 import type { ApiDeps } from "../src/api/v3/helpers";
 import type { EnrouteClient } from "../src/enroute/api/client";
 import { EnrouteError } from "../src/enroute/grpc/status";
@@ -13,6 +14,18 @@ import { createJsonlStore } from "../src/store/store";
 import { createSessionService } from "../src/auth/session";
 import { statsDecision } from "../scripts/backfill-pull-stats";
 import type { RepositoryMeta } from "../src/store/types";
+
+/** Fixture context per app, so a test that only destructures `app` can still sign in. */
+const contexts = new WeakMap<object, Parameters<typeof mintSession>[0]>();
+
+async function sessionCookie(
+  app: object,
+  who?: Parameters<typeof mintSession>[1],
+): Promise<string> {
+  const context = contexts.get(app);
+  if (!context) throw new Error("this app has no fixture context");
+  return mintSession(context, who);
+}
 
 const NOW = 1_700_000_000;
 const README = "c".repeat(40);
@@ -238,7 +251,6 @@ async function fixture(options: Parameters<typeof fakeEnroute>[0] = {}) {
       deps,
       session,
       sessionSecret: "session-secret",
-      devLogin: true,
       tokenSecret: "test-secret",
       publicUrl: "http://github.localhost",
       now: () => NOW,
@@ -267,6 +279,8 @@ async function fixture(options: Parameters<typeof fakeEnroute>[0] = {}) {
         ...(init.headers as Record<string, string> | undefined),
       },
     });
+
+  contexts.set(app, { session, store, now: () => NOW });
 
   return { app, request, store, deps, token, session };
 }
@@ -1067,18 +1081,7 @@ describe("web UI", () => {
     expect(signedOut.status).toBe(200);
     expect(await signedOut.text()).toContain("Sign in");
 
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        groups: "korrekt:acme:write",
-      }).toString(),
-      redirect: "manual",
-    });
-    expect(login.status).toBe(303);
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await sessionCookie(app);
     expect(cookie).toContain("korrekt_session=");
 
     const home = await app.request("/", { headers: { cookie } });
@@ -1129,17 +1132,7 @@ describe("web UI", () => {
 
 describe("repository routes", () => {
   async function signedIn(app: Awaited<ReturnType<typeof fixture>>["app"]): Promise<string> {
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        groups: "korrekt:acme:write",
-      }).toString(),
-      redirect: "manual",
-    });
-    return (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    return sessionCookie(app);
   }
 
   test("the repository name is the only h1, and the README heading steps below it", async () => {
@@ -1379,17 +1372,7 @@ describe("repository routes", () => {
   test("the console view keeps the list beside the record", async () => {
     const { app } = await fixture();
 
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        groups: "korrekt:acme:write",
-      }).toString(),
-      redirect: "manual",
-    });
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await sessionCookie(app);
 
     await app.request("/acme/widgets/issues", {
       method: "POST",
@@ -1539,17 +1522,7 @@ describe("repository routes", () => {
       body: JSON.stringify({ state: "closed" }),
     });
 
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        groups: "korrekt:acme:write",
-      }).toString(),
-      redirect: "manual",
-    });
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await sessionCookie(app);
 
     const first = await (await app.request("/acme/widgets/issues", { headers: { cookie } })).text();
     expect(first).toContain("Showing 10 of 11 open issues");
@@ -2269,17 +2242,7 @@ describe("stars, watches and counters", () => {
   test("the repository header stars and unstars from the browser", async () => {
     const { app } = await fixture();
 
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        groups: "korrekt:acme:write",
-      }).toString(),
-      redirect: "manual",
-    });
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await sessionCookie(app);
 
     const page = await app.request("/acme/widgets", { headers: { cookie } });
     const markup = await page.text();
@@ -2581,13 +2544,11 @@ describe("groups and teams", () => {
     login: string,
     groups: string,
   ) {
-    const response = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ login, sub: `user-${login}`, groups }).toString(),
-      redirect: "manual",
+    return sessionCookie(app, {
+      login,
+      sub: `user-${login}`,
+      groups: groups.split(",").filter(Boolean),
     });
-    return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
   }
 
   test("creates a group, two teams and a member, and shows them on the profile", async () => {
@@ -2755,22 +2716,12 @@ describe("profiles and appearance", () => {
     app: Awaited<ReturnType<typeof fixture>>["app"],
     groups = "korrekt:acme:write",
   ) {
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        groups,
-      }).toString(),
-      redirect: "manual",
-    });
-    return (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    return sessionCookie(app, { groups: groups.split(",").filter(Boolean) });
   }
 
   test("saves a profile and shows it on the public page and in the API", async () => {
     const { app, request } = await fixture();
-    const cookie = await signIn(app);
+    const cookie = await sessionCookie(app);
 
     const saved = await app.request("/settings/profile", {
       method: "POST",
@@ -2833,7 +2784,7 @@ describe("profiles and appearance", () => {
 
   test("a public page still knows who is reading it", async () => {
     const { app } = await fixture();
-    const cookie = await signIn(app);
+    const cookie = await sessionCookie(app);
 
     for (const path of ["/terms", "/security"]) {
       const page = await (await app.request(path, { headers: { cookie } })).text();
@@ -2879,7 +2830,7 @@ describe("profiles and appearance", () => {
 
   test("the avatar picker is the framework's zone, not the native file control", async () => {
     const { app } = await fixture();
-    const cookie = await signIn(app);
+    const cookie = await sessionCookie(app);
     const page = await (await app.request("/settings/profile", { headers: { cookie } })).text();
     expect(page).toContain('class="upload__zone"');
     expect(page).toContain('for="avatar-file"');
@@ -2888,7 +2839,7 @@ describe("profiles and appearance", () => {
 
   test("the email page's empty state says what to do, in the framework's empty box", async () => {
     const { app } = await fixture();
-    const cookie = await signIn(app);
+    const cookie = await sessionCookie(app);
     const page = await (await app.request("/settings/emails", { headers: { cookie } })).text();
     expect(page).toContain('class="empty"');
     expect(page).toContain("No email address is on this account.");
@@ -2898,16 +2849,7 @@ describe("profiles and appearance", () => {
   test("a session row names the browser and keeps the raw agent as its detail", async () => {
     const { app } = await fixture();
     const agent = "Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/120.0";
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        "user-agent": agent,
-      },
-      body: new URLSearchParams({ login: "octocat", sub: "user-1", groups: "" }).toString(),
-      redirect: "manual",
-    });
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await sessionCookie(app, { groups: [], userAgent: agent });
 
     const page = await (await app.request("/settings/sessions", { headers: { cookie } })).text();
     expect(page).toContain("Firefox on Linux");
@@ -2949,7 +2891,7 @@ describe("profiles and appearance", () => {
 
   test("appearance writes a theme cookie and the page adopts it", async () => {
     const { app } = await fixture();
-    const cookie = await signIn(app);
+    const cookie = await sessionCookie(app);
 
     const saved = await app.request("/settings/appearance", {
       method: "POST",
@@ -3013,7 +2955,7 @@ describe("profiles and appearance", () => {
     expect(anonymous.status).toBe(303);
     expect(anonymous.headers.get("location")).toBe("/login");
 
-    const cookie = await signIn(app);
+    const cookie = await sessionCookie(app);
     const page = await app.request("/settings/profile", { headers: { cookie } });
     expect(await page.text()).toContain('aria-current="page"');
     const redirect = await app.request("/settings", { headers: { cookie }, redirect: "manual" });
@@ -3046,7 +2988,7 @@ describe("leaving the sign-in page", () => {
     // an exit, a person who did not mean to sign in is stuck on it.
     expect(markup).toContain('aria-label="Leave sign-in"');
     expect(markup).toContain('href="/"');
-    expect(markup).toContain("Cancel and return to Korrekt");
+    expect(markup).toContain("Cancel and return");
   });
 
   test("the device page can be cancelled, signed in or not", async () => {
@@ -3054,13 +2996,7 @@ describe("leaving the sign-in page", () => {
     const anonymous = await (await app.request("/login/device")).text();
     expect(anonymous).toContain("cancel");
 
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ login: "octocat", sub: "user-1" }).toString(),
-      redirect: "manual",
-    });
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await sessionCookie(app, { groups: [] });
     const signedIn = await (await app.request("/login/device", { headers: { cookie } })).text();
     expect(signedIn).toContain('href="/"');
     expect(signedIn).toContain("Cancel");
@@ -3130,18 +3066,12 @@ describe("header and creation entry points", () => {
     app: Awaited<ReturnType<typeof fixture>>["app"],
     groups = "korrekt:acme:write",
   ) {
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ login: "octocat", sub: "user-1", groups }).toString(),
-      redirect: "manual",
-    });
-    return (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    return sessionCookie(app, { groups: groups.split(",").filter(Boolean) });
   }
 
   test("the header offers a menu of things to create, not one link", async () => {
     const { app } = await fixture();
-    const cookie = await signIn(app);
+    const cookie = await sessionCookie(app);
     const markup = await (await app.request("/", { headers: { cookie } })).text();
 
     expect(markup).toContain('class="menu"');
@@ -3155,7 +3085,7 @@ describe("header and creation entry points", () => {
 
   test("new issue lists only repositories the viewer may write to", async () => {
     const { app, request } = await fixture();
-    const cookie = await signIn(app);
+    const cookie = await sessionCookie(app);
 
     const page = await app.request("/new/issue", { headers: { cookie } });
     const markup = await page.text();
@@ -3207,13 +3137,7 @@ describe("the visibility ladder", () => {
     app: Awaited<ReturnType<typeof fixture>>["app"],
     groups = "korrekt:acme:write",
   ) {
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ login: "octocat", sub: "user-1", groups }).toString(),
-      redirect: "manual",
-    });
-    return (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    return sessionCookie(app, { groups: groups.split(",").filter(Boolean) });
   }
 
   test("the wire carries the rung, and the boolean agrees with it", async () => {
@@ -3262,7 +3186,7 @@ describe("the visibility ladder", () => {
 
   test("the create form asks for one of four, and sends the answer", async () => {
     const { app, request } = await fixture();
-    const cookie = await signIn(app);
+    const cookie = await sessionCookie(app);
 
     const form = await (await app.request("/new", { headers: { cookie } })).text();
     for (const [value, label] of [
@@ -3324,17 +3248,7 @@ describe("labels and issue editing in the browser", () => {
   test("creates, edits and deletes a label, and edits an issue", async () => {
     const { app } = await fixture();
 
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        groups: ["korrekt:acme:write"].join(","),
-      }).toString(),
-      redirect: "manual",
-    });
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await sessionCookie(app);
 
     const created = await app.request("/acme/widgets/labels", {
       method: "POST",
@@ -3434,17 +3348,7 @@ describe("labels and issue editing in the browser", () => {
   test("a scoped label is one chip in two parts and the rail groups its values", async () => {
     const { app } = await fixture();
 
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        groups: ["korrekt:acme:write"].join(","),
-      }).toString(),
-      redirect: "manual",
-    });
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await sessionCookie(app);
 
     // `Risk::` is deliberately included: an empty half is a name with a double colon in it,
     // not a scope with nothing under it, so it must not grow an empty chip segment.
@@ -3510,17 +3414,7 @@ describe("labels and issue editing in the browser", () => {
   test("labels read alphabetically in the labels page, the rail and the picker", async () => {
     const { app } = await fixture();
 
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        groups: ["korrekt:acme:write"].join(","),
-      }).toString(),
-      redirect: "manual",
-    });
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await sessionCookie(app);
 
     // Created in an order that is not alphabetical, in two scopes whose names are: only a
     // sort by name can put them back.
@@ -3588,17 +3482,7 @@ describe("labels and issue editing in the browser", () => {
   test("a selected record is a reading state with a way back to the list", async () => {
     const { app } = await fixture();
 
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        groups: ["korrekt:acme:write"].join(","),
-      }).toString(),
-      redirect: "manual",
-    });
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await sessionCookie(app);
 
     const created = await app.request("/acme/widgets/issues", {
       method: "POST",
@@ -3673,17 +3557,7 @@ describe("OAuth device flow", () => {
     expect(await json(await grant())).toEqual({ error: "authorization_pending" });
 
     // Sign in and approve, as the person at the verification page would.
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        groups: "korrekt:acme:write",
-      }).toString(),
-      redirect: "manual",
-    });
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await sessionCookie(app);
 
     // The form posts eight boxes, not the dash-separated string.
     const digits = code.user_code.replace("-", "").split("");
@@ -3734,13 +3608,7 @@ describe("OAuth device flow", () => {
       }),
     );
 
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ login: "octocat", sub: "user-1" }).toString(),
-      redirect: "manual",
-    });
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await sessionCookie(app, { groups: [] });
 
     const page = await app.request("/login/device", {
       method: "POST",
@@ -3855,32 +3723,11 @@ describe("requested reviewers", () => {
 
 describe("project settings", () => {
   async function signIn(app: Awaited<ReturnType<typeof fixture>>["app"]) {
-    const response = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        // Settings is administration (0005), and `write` is not `admin`.
-        groups: "korrekt:acme:admin",
-      }).toString(),
-      redirect: "manual",
-    });
-    return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    return sessionCookie(app, { login: "octocat", sub: "user-1", groups: ["korrekt:acme:admin"] });
   }
 
   async function signInReadOnly(app: Awaited<ReturnType<typeof fixture>>["app"]) {
-    const response = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "hubot",
-        sub: "user-2",
-        groups: "korrekt:acme:read",
-      }).toString(),
-      redirect: "manual",
-    });
-    return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    return sessionCookie(app, { login: "hubot", sub: "user-2", groups: ["korrekt:acme:read"] });
   }
 
   test("a reader is neither offered settings nor able to open them", async () => {
@@ -4008,17 +3855,7 @@ describe("milestones in the browser", () => {
   test("creates, lists, filters and closes a milestone", async () => {
     const { app } = await fixture();
 
-    const login = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        login: "octocat",
-        sub: "user-1",
-        groups: "korrekt:acme:write",
-      }).toString(),
-      redirect: "manual",
-    });
-    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cookie = await sessionCookie(app);
 
     const created = await app.request("/acme/widgets/milestones", {
       method: "POST",
@@ -4288,13 +4125,11 @@ describe("audit log", () => {
   test("shows the log in the browser for an admin, and hides the group log from outsiders", async () => {
     const { app } = await fixture();
     const signIn = async (login: string, groups: string) => {
-      const response = await app.request("/login", {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ login, sub: `user-${login}`, groups }).toString(),
-        redirect: "manual",
+      return sessionCookie(app, {
+        login,
+        sub: `user-${login}`,
+        groups: groups.split(",").filter(Boolean),
       });
-      return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
     };
 
     const admin = await signIn("root", "korrekt:admin");
@@ -4823,13 +4658,11 @@ describe("group-wide issue board", () => {
     login: string,
     groups: string,
   ) {
-    const response = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ login, sub: `user-${login}`, groups }).toString(),
-      redirect: "manual",
+    return sessionCookie(app, {
+      login,
+      sub: `user-${login}`,
+      groups: groups.split(",").filter(Boolean),
     });
-    return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
   }
 
   test("shows issues from every repository in the group, with a repository column", async () => {
@@ -4915,13 +4748,11 @@ describe("profile and account depth", () => {
     login: string,
     groups = "",
   ) {
-    const response = await app.request("/login", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ login, sub: `user-${login}`, groups }).toString(),
-      redirect: "manual",
+    return sessionCookie(app, {
+      login,
+      sub: `user-${login}`,
+      groups: groups.split(",").filter(Boolean),
     });
-    return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
   }
 
   test("accepts a PNG avatar, serves it with a hash, and refuses SVG", async () => {

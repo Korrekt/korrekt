@@ -26,18 +26,6 @@ export interface PasskeyRecord {
   lastUsedAt?: number;
 }
 
-export interface EmailCodeRecord {
-  id: string;
-  login: string;
-  address: string;
-  codeHash: string;
-  purpose: "sign-in" | "recovery";
-  attempts: number;
-  createdAt: number;
-  expiresAt: number;
-  consumedAt?: number;
-}
-
 export interface ChallengeRecord {
   id: string;
   login: string;
@@ -99,17 +87,6 @@ export interface IdentityStore {
   /** Single use: returns the row only to the caller that consumed it. */
   consumeChallenge(id: string, at: number): Promise<ChallengeRecord | undefined>;
 
-  putEmailCode(record: EmailCodeRecord): Promise<void>;
-  getEmailCode(id: string): Promise<EmailCodeRecord | undefined>;
-  /** Newest unconsumed row for an account and purpose, expired or not. */
-  latestEmailCode(input: {
-    login: string;
-    purpose: "sign-in" | "recovery";
-  }): Promise<EmailCodeRecord | undefined>;
-  consumeEmailCode(id: string, at: number): Promise<boolean>;
-  countEmailCodesSince(input: { login?: string; address?: string; since: number }): Promise<number>;
-  incrementEmailCodeAttempts(id: string): Promise<number>;
-
   listProviders(): Promise<ProviderRecord[]>;
   getProvider(id: string): Promise<ProviderRecord | undefined>;
   putProvider(record: ProviderRecord): Promise<void>;
@@ -134,18 +111,6 @@ interface PasskeyRow {
   counter: number;
   created_at: number;
   last_used_at: number | null;
-}
-
-interface EmailCodeRow {
-  id: string;
-  login: string;
-  address: string;
-  code_hash: string;
-  purpose: string;
-  attempts: number;
-  created_at: number;
-  expires_at: number;
-  consumed_at: number | null;
 }
 
 interface ChallengeRow {
@@ -193,22 +158,6 @@ interface RecoveryRow {
   created_at: number;
   expires_at: number;
   consumed_at: number | null;
-}
-
-function emailCode(row: EmailCodeRow): EmailCodeRecord {
-  return {
-    id: row.id,
-    login: row.login,
-    address: row.address,
-    codeHash: row.code_hash,
-    purpose: row.purpose === "recovery" ? "recovery" : "sign-in",
-    attempts: Number(row.attempts),
-    createdAt: Number(row.created_at),
-    expiresAt: Number(row.expires_at),
-    ...(row.consumed_at === null || row.consumed_at === undefined
-      ? {}
-      : { consumedAt: Number(row.consumed_at) }),
-  };
 }
 
 function provider(row: ProviderRow): ProviderRecord {
@@ -375,84 +324,6 @@ export function createSqlIdentityStore(driver: SqlDriver): IdentityStore {
       };
     },
 
-    async putEmailCode(record) {
-      await driver.execute(
-        `INSERT INTO identity_email_codes
-           (id, login, address, code_hash, purpose, attempts, created_at, expires_at, consumed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          record.id,
-          record.login,
-          record.address,
-          record.codeHash,
-          record.purpose,
-          record.attempts,
-          record.createdAt,
-          record.expiresAt,
-          record.consumedAt ?? null,
-        ],
-      );
-    },
-
-    async getEmailCode(id) {
-      const rows = await driver.query<EmailCodeRow>(
-        "SELECT * FROM identity_email_codes WHERE id = ?",
-        [id],
-        "strong",
-      );
-      const row = rows[0];
-      return row ? emailCode(row) : undefined;
-    },
-
-    async latestEmailCode(input) {
-      const rows = await driver.query<EmailCodeRow>(
-        `SELECT * FROM identity_email_codes
-         WHERE login = ? AND purpose = ? AND consumed_at IS NULL
-         ORDER BY created_at DESC, id DESC
-         LIMIT 1`,
-        [input.login, input.purpose],
-        "strong",
-      );
-      const row = rows[0];
-      return row ? emailCode(row) : undefined;
-    },
-
-    async consumeEmailCode(id, at) {
-      const result = await driver.execute(
-        `UPDATE identity_email_codes SET consumed_at = ?
-         WHERE id = ? AND consumed_at IS NULL AND expires_at > ?`,
-        [at, id, at],
-      );
-      return result.changes === 1;
-    },
-
-    async countEmailCodesSince(input) {
-      const clauses: string[] = ["created_at >= ?"];
-      const params: Array<string | number> = [input.since];
-      if (input.login !== undefined) {
-        clauses.push("login = ?");
-        params.push(input.login);
-      }
-      if (input.address !== undefined) {
-        clauses.push("address = ?");
-        params.push(input.address);
-      }
-      const rows = await driver.query<{ count: number }>(
-        `SELECT COUNT(*) AS count FROM identity_email_codes WHERE ${clauses.join(" AND ")}`,
-        params,
-        "strong",
-      );
-      return Number(rows[0]?.count ?? 0);
-    },
-
-    async incrementEmailCodeAttempts(id) {
-      const rows = await driver.executeRows<{ attempts: number }>(
-        "UPDATE identity_email_codes SET attempts = attempts + 1 WHERE id = ? RETURNING attempts",
-        [id],
-      );
-      return Number(rows[0]?.attempts ?? 0);
-    },
-
     async listProviders() {
       const rows = await driver.query<ProviderRow>("SELECT * FROM identity_providers ORDER BY id");
       return rows.map(provider);
@@ -598,7 +469,6 @@ export function createSqlIdentityStore(driver: SqlDriver): IdentityStore {
 export function createMemoryIdentityStore(): IdentityStore {
   const passkeys = new Map<string, PasskeyRecord>();
   const challenges = new Map<string, ChallengeRecord>();
-  const emailCodes = new Map<string, EmailCodeRecord>();
   const providers = new Map<string, ProviderRecord>();
   const links = new Map<string, IdentityLink>();
   const recoveryCodes = new Map<string, RecoveryCodeRecord>();
@@ -638,46 +508,6 @@ export function createMemoryIdentityStore(): IdentityStore {
       if (!record || record.consumedAt !== undefined || record.expiresAt <= at) return undefined;
       challenges.set(id, { ...record, consumedAt: at });
       return { ...record, consumedAt: at };
-    },
-
-    async putEmailCode(record) {
-      emailCodes.set(record.id, { ...record });
-    },
-    async getEmailCode(id) {
-      const record = emailCodes.get(id);
-      return record ? { ...record } : undefined;
-    },
-    async latestEmailCode(input) {
-      const candidates = [...emailCodes.values()]
-        .filter(
-          (record) =>
-            record.login === input.login &&
-            record.purpose === input.purpose &&
-            record.consumedAt === undefined,
-        )
-        .sort((left, right) => right.createdAt - left.createdAt || right.id.localeCompare(left.id));
-      return candidates[0] ? { ...candidates[0] } : undefined;
-    },
-    async consumeEmailCode(id, at) {
-      const record = emailCodes.get(id);
-      if (!record || record.consumedAt !== undefined || record.expiresAt <= at) return false;
-      emailCodes.set(id, { ...record, consumedAt: at });
-      return true;
-    },
-    async countEmailCodesSince(input) {
-      return [...emailCodes.values()].filter(
-        (record) =>
-          record.createdAt >= input.since &&
-          (input.login === undefined || record.login === input.login) &&
-          (input.address === undefined || record.address === input.address),
-      ).length;
-    },
-    async incrementEmailCodeAttempts(id) {
-      const record = emailCodes.get(id);
-      if (!record) return 0;
-      const attempts = record.attempts + 1;
-      emailCodes.set(id, { ...record, attempts });
-      return attempts;
     },
 
     async listProviders() {

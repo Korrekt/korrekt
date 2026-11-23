@@ -310,7 +310,6 @@ function fixture(
     deps,
     session,
     sessionSecret: "session-secret",
-    devLogin: false,
     tokenSecret: "test-secret",
     publicUrl: "http://github.localhost",
     now,

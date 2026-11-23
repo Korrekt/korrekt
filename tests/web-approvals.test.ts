@@ -322,7 +322,6 @@ async function fixture(options: { queued?: boolean } = {}) {
       deps,
       session,
       sessionSecret: "session-secret",
-      devLogin: true,
       tokenSecret: "test-secret",
       publicUrl: "http://github.localhost",
       now: () => NOW,

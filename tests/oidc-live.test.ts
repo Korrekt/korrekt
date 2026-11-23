@@ -67,7 +67,6 @@ async function mount() {
       } as unknown as ApiDeps,
       session,
       sessionSecret: "session-secret",
-      devLogin: false,
       oidc,
       tokenSecret: "token-secret",
       publicUrl: "http://github.localhost",
@@ -88,7 +87,7 @@ async function signIn(
   login: string,
   groups?: string,
 ) {
-  const start = await app.request("/login", { redirect: "manual" });
+  const start = await app.request("/login?sso=1", { redirect: "manual" });
   expect(start.status).toBe(302);
 
   const authorizeUrl = new URL(start.headers.get("location") ?? "");

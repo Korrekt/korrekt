@@ -1,3 +1,4 @@
+import { Icon } from "./icons";
 import { RelativeTime, SETTINGS_NAV, SettingsCard, SettingsLayout, StatusMessage } from "./pages";
 
 export interface PasskeySummary {
@@ -18,6 +19,8 @@ export interface PasskeySummary {
  */
 export function SecuritySettingsPage(props: {
   passkeys: PasskeySummary[];
+  /** A code just minted on this page; it is shown once and never stored in plaintext. */
+  code?: { code: string; expiresAt: number };
   flash?: string;
   error?: string;
 }) {
@@ -39,7 +42,7 @@ export function SecuritySettingsPage(props: {
         <p class="muted">
           A passkey uses the unlock on this device and is bound to this forge's address, so a stolen
           copy cannot be replayed against another site. Adding one is also the quickest way back in
-          when email is slow.
+          on this machine.
         </p>
         {props.passkeys.length === 0 ? (
           <p class="muted">No passkeys yet.</p>
@@ -143,16 +146,39 @@ export function SecuritySettingsPage(props: {
         />
       </SettingsCard>
 
+      <SettingsCard title="Sign in on another device">
+        <p class="muted">
+          Mint a one-time code and type it on the device you want to sign in. It works once and
+          expires in fifteen minutes. It is shown here once: nobody, including an administrator, can
+          read it back.
+        </p>
+        {props.code ? (
+          <div class="notice">
+            <Icon name="key" size={20} />
+            <div>
+              <p>Your one-time code:</p>
+              <p class="mono">
+                <code>{props.code.code}</code>
+              </p>
+              <p class="muted">Expires at {new Date(props.code.expiresAt * 1000).toUTCString()}.</p>
+            </div>
+          </div>
+        ) : null}
+        <form method="post" action="/settings/security/sign-in-code" class="form">
+          <div class="form__actions">
+            <button class="btn" type="submit">
+              Create a sign-in code
+            </button>
+          </div>
+          <p class="field__hint">
+            The other device must already have your login. If you have no device at all, an
+            administrator can mint a code for you.
+          </p>
+        </form>
+      </SettingsCard>
+
       <SettingsCard title="Other ways to sign in">
         <ul class="list">
-          <li class="list__row">
-            <div class="list__main">
-              <div class="list__title">Emailed code</div>
-              <div class="list__meta">
-                A single-use code sent to your primary address, valid for a few minutes.
-              </div>
-            </div>
-          </li>
           <li class="list__row">
             <div class="list__main">
               <div class="list__title">Identity provider</div>
@@ -164,8 +190,8 @@ export function SecuritySettingsPage(props: {
           </li>
         </ul>
         <p class="muted">
-          Removing your last passkey is allowed: an emailed code still gets you in, and an account
-          whose address stopped working is what account recovery exists for.
+          Removing your last passkey is allowed: a one-time code from an administrator still gets
+          you in, and that is what account recovery is.
         </p>
       </SettingsCard>
     </SettingsLayout>

@@ -60,13 +60,10 @@ export interface AppOptions {
     deps: ApiDeps;
     session: SessionService;
     sessionSecret: string | undefined;
-    devLogin: boolean;
     oidc?: OidcService;
     tokenSecret: string | undefined;
     publicUrl: string;
     now: () => number;
-    /** True when a mailbox is configured, which is what email sign-in needs. */
-    emailSignIn?: boolean;
   };
 }
 

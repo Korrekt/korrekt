@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createApp } from "../src/app";
+import { attachIdentity } from "../src/identity/registry";
+import { createIdentityService } from "../src/identity/service";
+import { createMemoryIdentityStore } from "../src/identity/store";
 import type { ApiDeps } from "../src/api/v3/helpers";
 import type { EnrouteClient } from "../src/enroute/api/client";
 import type { EnrouteRepository } from "../src/enroute/api/repository";
@@ -88,21 +91,22 @@ function metadata(key: string, isPrivate: boolean): RepositoryMeta {
  * these tests is which status survives that round trip, so nothing may be stubbed in
  * between.
  */
-function fixture(enroute: EnrouteClient, options: { brokenAudit?: boolean } = {}) {
+function fixture(enroute: EnrouteClient) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-web-errors-"));
   dirs.push(dir);
   const store = createJsonlStore({ dataDir: dir, lock: false });
-  if (options.brokenAudit) {
-    // A store that refuses audit writes is what a full disk looks like from here.
-    store.audit.put = async () => {
-      throw new Error("the audit log is unwritable");
-    };
-  }
-
   store.repositories.put(metadata("acme/widgets", false), 0);
   store.repositories.put(metadata("acme/hidden", true), 0);
 
   const now = () => NOW;
+  const identity = createIdentityService({
+    store,
+    identity: createMemoryIdentityStore(),
+    now,
+    publicUrl: "http://github.localhost",
+  });
+  attachIdentity(store, identity);
+
   const deps: ApiDeps = {
     enroute,
     store,
@@ -145,7 +149,6 @@ function fixture(enroute: EnrouteClient, options: { brokenAudit?: boolean } = {}
       deps,
       session,
       sessionSecret: "session-secret",
-      devLogin: true,
       tokenSecret: "test-secret",
       publicUrl: "http://github.localhost",
       now,
@@ -162,7 +165,7 @@ function fixture(enroute: EnrouteClient, options: { brokenAudit?: boolean } = {}
     return `korrekt_session=${token}`;
   }
 
-  return { app, signedIn };
+  return { app, signedIn, identity, store };
 }
 
 function html(response: Response): Promise<string> {
@@ -287,15 +290,22 @@ describe("the web tier keeps the status the API gave it", () => {
 
 describe("a session is never handed out unrecorded", () => {
   test("a sign-in that cannot be recorded leaves the browser signed out", async () => {
-    const { app } = fixture(
-      lookup(async () => REPOSITORY),
-      { brokenAudit: true },
-    );
+    const { app, identity, store } = fixture(lookup(async () => REPOSITORY));
+    await store.users.put({ id: "octocat", version: 1, login: "octocat", updatedAt: NOW }, 0);
+    // A real code, minted while the audit log still works; the failure is the write
+    // that would record the sign-in itself.
+    const minted = await identity.mintSignInCode({
+      login: "octocat",
+      actor: { sub: "user-1", login: "octocat" },
+    });
+    store.audit.put = async () => {
+      throw new Error("the audit log is unwritable");
+    };
 
-    const response = await app.request("/login", {
+    const response = await app.request("/login/code", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: "login=octocat",
+      body: new URLSearchParams({ login: "octocat", code: minted.code }).toString(),
     });
 
     // Audit is fail-closed (0038). A cookie set before the record would leave someone

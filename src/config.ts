@@ -92,9 +92,6 @@ export const config = {
    */
   avatarAllowPrivate: process.env.KORREKT_AVATAR_ALLOW_PRIVATE === "1",
 
-  /** Env-gated development sign-in. Never an implicit fallback (D22). */
-  devLogin: process.env.KORREKT_DEV_LOGIN === "1",
-
   /**
    * Names this process in `/healthz`. A multiple-replica deployment needs to be able to
    * say *which* replica answered without reading container labels; the compose HA

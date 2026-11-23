@@ -4,7 +4,7 @@ Everything the process reads is an environment variable, read once at startup.
 There is no configuration file to drift from it.
 
 Two things are deliberately not variables: the sign-in policy (signup, session
-lifetimes, email codes, passkeys) and every review rule are rows in the store,
+lifetimes, passkeys) and every review rule are rows in the store,
 changed through the API and audited. They are settings because changing them is a
 mutation someone should be able to see, not a restart.
 
@@ -29,9 +29,9 @@ and [Operations](./operations.md) says how to back it up.
 
 There is no signup or session-lifetime variable. `GET /api/v3/admin/identity`
 reports the current policy and `PATCH /api/v3/admin/identity/settings` changes it:
-session idle and absolute lifetimes (default 7 and 30 days), emailed-code lifetime,
-rate limits and attempt cap, and the passkey policy (user verification required by
-default, synced passkeys accepted, any authenticator). The same shape carries
+session idle and absolute lifetimes (default 7 and 30 days) and the passkey policy
+(user verification required by default, synced passkeys accepted, any authenticator).
+The same shape carries
 `accounts.selfRegistration`; nothing reads it yet, so an account is created by an
 identity-provider sign-in rather than by the instance.
 
@@ -105,7 +105,6 @@ Retention is one pass, not a separate daemon:
 | ------------------------------- | ------- | --------------------------------------------------------------------------- |
 | `KORREKT_WEBHOOK_ALLOW_PRIVATE` | off     | lets webhooks reach loopback and link-local addresses (closes an SSRF hole) |
 | `KORREKT_AVATAR_ALLOW_PRIVATE`  | off     | lets provider avatars load from private addresses; development only         |
-| `KORREKT_DEV_LOGIN`             | off     | serves the development sign-in form; never enable where others can reach it |
 
 ## Import
 

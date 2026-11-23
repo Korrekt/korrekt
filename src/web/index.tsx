@@ -164,7 +164,6 @@ export interface WebDeps {
   deps: ApiDeps;
   session: SessionService;
   sessionSecret: string | undefined;
-  devLogin: boolean;
   oidc?: OidcService;
   tokenSecret: string | undefined;
   publicUrl: string;
@@ -180,12 +179,6 @@ export interface WebDeps {
   build?: () => string;
   /** Development only: render the script that reloads an open tab when the build moves. */
   liveReload?: boolean;
-  /**
-   * Email codes are the one sign-in method that needs infrastructure beyond the app: a
-   * mailbox. The form is offered only when the deployment has one, because a page that
-   * promises a code it cannot send is worse than a page that says so.
-   */
-  emailSignIn?: boolean;
 }
 
 const OIDC_STATE_COOKIE = "korrekt_oidc_state";
@@ -1208,10 +1201,11 @@ export function createWeb(deps: WebDeps): Hono {
   web.get("/login", async (c) => {
     const next = safeNext(c.req.query("next"));
 
-    // With SSO configured the page is a redirect. When development sign-in is also on,
-    // the page renders both choices instead: a dev build that hides its own login behind a
-    // provider round trip is a dev build nobody uses.
-    if (deps.oidc?.enabled && (!deps.devLogin || c.req.query("sso") === "1")) {
+    // The provider round trip starts only when the page asks for it. Rendering the page
+    // by default is what keeps a passkey and a one-time code reachable on a deployment
+    // that also offers SSO — a redirect here would hide both behind a provider nobody
+    // has to use.
+    if (deps.oidc?.enabled && c.req.query("sso") === "1") {
       if (!deps.session.enabled || !oidcState.enabled) {
         return c.text("KORREKT_SESSION_SECRET is not configured\n", 500);
       }
@@ -1226,26 +1220,22 @@ export function createWeb(deps: WebDeps): Hono {
       try {
         url = await deps.oidc.authorizationUrl({ state, nonce, verifier });
       } catch {
-        return c.render(
-          <LoginPage oidc devLogin={false} error="The identity provider is unavailable." />,
-          { title: "Sign in", viewer: null, bare: true },
-        );
+        return c.render(<LoginPage oidc error="The identity provider is unavailable." />, {
+          title: "Sign in",
+          viewer: null,
+          bare: true,
+        });
       }
 
       c.header("Set-Cookie", stateCookie(sealed, 600));
       return c.redirect(url, 302);
     }
 
-    return c.render(
-      <LoginPage
-        oidc={Boolean(deps.oidc?.enabled)}
-        devLogin={deps.devLogin}
-        next={next}
-        passkey
-        emailSignIn={deps.emailSignIn}
-      />,
-      { title: "Sign in", viewer: null, bare: true },
-    );
+    return c.render(<LoginPage oidc={Boolean(deps.oidc?.enabled)} next={next} passkey />, {
+      title: "Sign in",
+      viewer: null,
+      bare: true,
+    });
   });
 
   web.get("/login/callback", async (c) => {
@@ -1254,7 +1244,7 @@ export function createWeb(deps: WebDeps): Hono {
     const fail = (message: string, status = 400) => {
       c.status(status as 400);
       c.header("Set-Cookie", stateCookie("", 0));
-      return c.render(<LoginPage oidc devLogin={false} error={message} />, {
+      return c.render(<LoginPage oidc error={message} />, {
         title: "Sign in",
         viewer: null,
         bare: true,
@@ -1357,52 +1347,6 @@ export function createWeb(deps: WebDeps): Hono {
     }
   }
 
-  web.post("/login", async (c) => {
-    // Gated on development sign-in being explicitly enabled, not on the absence of an
-    // issuer: with both, the page offers both, so the post has to match the page.
-    if (!deps.devLogin) return c.notFound();
-
-    const form = await c.req.parseBody();
-    const login = String(form.login ?? "").trim();
-    if (!login) {
-      return c.render(<LoginPage devLogin error="A login is required." />, {
-        title: "Sign in",
-        viewer: null,
-        bare: true,
-      });
-    }
-
-    const groups = String(form.groups ?? "")
-      .split(",")
-      .map((group) => group.trim())
-      .filter(Boolean);
-
-    const token = await startSession(c, {
-      sub: String(form.sub ?? "").trim() || login,
-      login,
-      ...(String(form.name ?? "").trim() ? { name: String(form.name).trim() } : {}),
-      ...(String(form.email ?? "").trim() ? { email: String(form.email).trim() } : {}),
-      groups,
-    });
-
-    if (!token) {
-      return c.text("KORREKT_SESSION_SECRET is not configured\n", 500);
-    }
-
-    await notePerson(
-      login,
-      String(form.name ?? "").trim() || undefined,
-      String(form.email ?? "").trim() || undefined,
-    );
-    await auditWeb(c, deps, {
-      action: "session.login",
-      claims: { sub: String(form.sub ?? "").trim() || login, login },
-      detail: { method: "development", groups: groups.length },
-    });
-    c.header("Set-Cookie", deps.session.cookie(token));
-    return c.redirect(safeNext(String(form.next ?? "")) ?? "/", 303);
-  });
-
   // ── Email codes and passkeys (D36) ─────────────────────────────────────────
   // Both ceremonies live in the identity service, so there is exactly one verifier and
   // one set of challenges. They are called here rather than over HTTP because the API
@@ -1479,93 +1423,36 @@ export function createWeb(deps: WebDeps): Hono {
     }
   });
 
-  web.post("/login/email", async (c) => {
+  /**
+   * Redeem a one-time code. The code was minted by a device that is already signed in
+   * (short lifetime) or by an administrator (a day), and it is spent by this call. No
+   * code is ever sent by mail, so there is no "request one" step: a person without a
+   * code asks a device or an administrator for one.
+   */
+  web.post("/login/code", async (c) => {
     const form = await c.req.parseBody();
     const login = String(form.login ?? "").trim();
-    const purpose = form.purpose === "recovery" ? "recovery" : "sign-in";
+    const code = String(form.code ?? "").trim();
     const next = safeNext(String(form.next ?? ""));
 
-    const showLogin = (error?: string) =>
-      c.render(<LoginPage passkey emailSignIn devLogin={false} error={error} next={next} />, {
+    const retry = (error: string) =>
+      c.render(<LoginPage passkey codeLogin={login} error={error} next={next} />, {
         title: "Sign in",
         viewer: null,
         bare: true,
       });
 
-    if (!login) return showLogin("An email address or login is required.");
-
-    try {
-      if (purpose === "recovery") await identityService().requestRecoveryEmail(login);
-      else await identityService().requestEmailCode({ login, purpose: "sign-in" });
-    } catch (error) {
-      if (!(error instanceof IdentityError)) throw error;
-      if (error.status === 429) {
-        return c.render(
-          <LoginPage
-            passkey
-            emailSignIn
-            devLogin={false}
-            next={next}
-            notice="Too many codes have been requested. Try again in a few minutes."
-          />,
-          { title: "Sign in", viewer: null, bare: true },
-        );
-      }
-      return showLogin("The code could not be sent. Try again in a moment.");
-    }
-
-    // One message whether or not the account exists: saying which would turn this page
-    // into a way to enumerate who has an account here.
-    return c.render(
-      <LoginPage
-        passkey
-        emailSignIn
-        devLogin={false}
-        next={next}
-        codeRequest={{ login, purpose }}
-        notice="If that account has a verified address, a code is on its way. It expires shortly."
-      />,
-      { title: "Sign in", viewer: null, bare: true },
-    );
-  });
-
-  web.post("/login/email/verify", async (c) => {
-    const form = await c.req.parseBody();
-    const login = String(form.login ?? "").trim();
-    const code = String(form.code ?? "").trim();
-    const purpose = form.purpose === "recovery" ? "recovery" : "sign-in";
-    const next = safeNext(String(form.next ?? ""));
-
-    const retry = (error: string) =>
-      c.render(
-        <LoginPage
-          passkey
-          emailSignIn
-          devLogin={false}
-          error={error}
-          next={next}
-          codeRequest={{ login, purpose }}
-        />,
-        { title: "Sign in", viewer: null, bare: true },
-      );
-
-    if (!login || !code) return retry("A code is required.");
+    if (!login || !code) return retry("A login and a one-time code are required.");
 
     let who: string;
+    let method: "admin" | "device";
     try {
-      // Recovery redeems either an emailed recovery code or one an admin minted; sign-in
-      // only accepts the code it just sent.
-      who =
-        purpose === "recovery"
-          ? (await identityService().redeemRecovery({ login, code })).login
-          : (await identityService().verifyEmailCode({ login, code, purpose: "sign-in" })).login;
+      const redeemed = await identityService().redeemSignInCode({ login, code });
+      who = redeemed.login;
+      method = redeemed.method;
     } catch (error) {
       if (!(error instanceof IdentityError)) throw error;
-      return retry(
-        error.status === 429
-          ? "Too many attempts. Try again in a few minutes."
-          : "That code is wrong or has expired.",
-      );
+      return retry("That code is wrong, has expired, or was already used.");
     }
 
     const claims = await localClaims(who);
@@ -1575,7 +1462,7 @@ export function createWeb(deps: WebDeps): Hono {
     await auditWeb(c, deps, {
       action: "session.login",
       claims,
-      detail: { method: purpose === "recovery" ? "recovery_code" : "email_code" },
+      detail: { method: `sign_in_code_${method}` },
     });
     c.header("Set-Cookie", deps.session.cookie(token));
     return c.redirect(next ?? "/", 303);
@@ -2688,6 +2575,34 @@ export function createWeb(deps: WebDeps): Hono {
   });
 
   /**
+   * A code for a device that is not signed in. Rendered, not redirected: a credential in
+   * a query string ends up in history and in every log that records the address.
+   */
+  web.post("/settings/security/sign-in-code", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+
+    const minted = await apiAnswer<{ login: string; code: string; expiresAt: number }>(
+      c,
+      "/user/sign-in-codes",
+      { method: "POST", headers: { "content-type": "application/json" }, body: "{}" },
+    );
+    const listed = await apiJson<{ passkeys: PasskeySummary[] }>(c, "/user/passkeys");
+    return c.render(
+      <SecuritySettingsPage
+        passkeys={listed?.passkeys ?? []}
+        {...(minted.ok && minted.data ? { code: minted.data } : {})}
+        error={
+          minted.ok
+            ? undefined
+            : (minted.message ?? "The code could not be minted. Nothing on this account changed.")
+        }
+      />,
+      { title: "Settings", viewer: { login: claims.login } },
+    );
+  });
+
+  /**
    * The WebAuthn ceremony runs in the browser, so these three routes exist to stand in
    * front of the API: the session cookie is host-only on the web origin and is therefore
    * never sent to the API host, and the browser cannot read it to turn it into a bearer
@@ -2740,7 +2655,7 @@ export function createWeb(deps: WebDeps): Hono {
       <ConfirmPage
         title={`Remove ${passkey.name}`}
         description="Settings · security"
-        consequence="This device can no longer sign in with that passkey. If it was your only way back in, use another passkey or an emailed code."
+        consequence="This device can no longer sign in with that passkey. If it was your only way back in, use another passkey, a one-time code from a device that is signed in, or ask an administrator."
         stays={
           <ul>
             <li>
@@ -3639,7 +3554,7 @@ export function createWeb(deps: WebDeps): Hono {
         title={`Remove ${provider.name}`}
         description="Admin · identity"
         meta={provider.issuer}
-        consequence="This provider stops offering sign-in. Accounts it created keep working with an emailed code or a passkey."
+        consequence="This provider stops offering sign-in. Accounts it created keep working with a passkey or a one-time code from an administrator."
         stays={
           <ul>
             <li>
@@ -3648,7 +3563,7 @@ export function createWeb(deps: WebDeps): Hono {
             </li>
             <li>
               <Icon name="check" size={18} />
-              Recovery codes already issued.
+              One-time codes already issued.
             </li>
           </ul>
         }
@@ -3682,14 +3597,14 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/admin/identity${answer.ok ? "?status=removed" : "?status=refused"}`, 303);
   });
 
-  web.post("/admin/identity/recovery", async (c) => {
+  web.post("/admin/identity/sign-in-codes", async (c) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
     const form = await c.req.parseBody();
 
     const answer = await apiAnswer<{ login: string; code: string; expiresAt: number }>(
       c,
-      "/admin/identity/recovery",
+      "/admin/identity/sign-in-codes",
       {
         method: "POST",
         headers: { "content-type": "application/json" },

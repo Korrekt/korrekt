@@ -7,7 +7,7 @@ _can I use it today?_
 
 Implemented and tested (over 900 tests, 8 opt-in integration skips, `bun check` clean), on
 the rqlite store required by [0007](./decisions/0007-persistence-rqlite.md). The
-application boots against a real cluster, applies migrations 1–11, and serves the
+application boots against a real cluster, applies migrations 1–12, and serves the
 documentation below. `docker compose up -d` is the development environment, and a
 saved file shows up in the tab you already have open
 ([0066](./decisions/0066-development-loop.md)).
@@ -28,7 +28,7 @@ saved file shows up in the tab you already have open
 | Proposal branches (no forks)                                    | implemented: push policy, draft PR per branch, quotas, lifecycle                                                                                                                                                      |
 | CI: pipelines, runner, per-job capabilities, OIDC for jobs      | implemented; per-repository CI push policy enforced in `pre_receive`                                                                                                                                                  |
 | Delivery: webhook queue, email outbox, push mirrors             | implemented                                                                                                                                                                                                           |
-| Identity: passkeys, email codes, several providers, recovery    | implemented, including the sign-in page and the console page that adds providers and mints recovery codes                                                                                                             |
+| Identity: passkeys, several providers, one-time codes           | implemented, including the sign-in page and the console page that adds providers and mints one-time codes                                                                                                             |
 | Personal access tokens: list, per-row revoke, last used         | implemented as registry rows (0067); runner tokens and CI capabilities stay signed claims                                                                                                                             |
 | Token scopes and API budgets                                    | implemented (0069): six enforced scopes on REST, GraphQL and Git; store-backed counters and real `X-RateLimit-*` headers                                                                                              |
 | Audit                                                           | fail closed, and the record lands in the same transaction as the mutation for review state and credentials; identity events are ordered before the credential is issued (0038)                                        |
@@ -73,7 +73,7 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | Webhooks                                                        | repository and organisation                 |
 | Search                                                          | issues, pulls, repositories; code by scan   |
 | Organisations, teams                                            | yes                                         |
-| SSO (OIDC), passkeys, email codes, recovery                     | yes                                         |
+| SSO (OIDC), passkeys, one-time codes                            | yes                                         |
 | Custom roles                                                    | no, fixed GitHub roles                      |
 | Wiki, registry, pages, discussions, gists, sponsors, codespaces | no, by decision                             |
 | Mirroring                                                       | pull and push                               |
@@ -127,9 +127,12 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   its own failure mode, and until it exists the published documentation says to close
   the issue explicitly.
 - **There is no local signup.** An account is created by an identity-provider sign-in
-  that asserts a verified email; emailed codes and passkeys prove an account that exists.
-  The stored `accounts.selfRegistration` flag is validated and read by nothing, so an
-  instance with no provider can only make accounts through the development switch.
+  that asserts a verified email; passkeys and one-time codes prove an account that
+  exists. The stored `accounts.selfRegistration` flag is validated and read by nothing.
+- **No credential is ever emailed.** There is no emailed sign-in code and no emailed
+  recovery code (0074). A one-time code is minted by a device that is signed in, or by
+  an administrator, and handed over out of band; a mailbox takeover therefore cannot
+  become an account takeover.
 
 ## Not planned
 

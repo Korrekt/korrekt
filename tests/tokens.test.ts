@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { createApp } from "../src/app";
+import { signIn } from "./sign-in";
 import type { ApiDeps } from "../src/api/v3/helpers";
 
 import {
@@ -316,7 +317,6 @@ async function web() {
       deps,
       session,
       sessionSecret: "session-secret",
-      devLogin: true,
       tokenSecret: "test-secret",
       publicUrl: "http://github.localhost",
       now: () => NOW,
@@ -324,17 +324,7 @@ async function web() {
   });
   closers.push(() => store.close());
 
-  const login = await app.request("/login", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      login: "octocat",
-      sub: "user-1",
-      groups: "korrekt:acme:write",
-    }).toString(),
-    redirect: "manual",
-  });
-  const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  const cookie = await signIn({ session, store, now: () => NOW });
   return { app, cookie, store };
 }
 

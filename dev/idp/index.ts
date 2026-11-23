@@ -12,7 +12,7 @@
  *
  *     bun run idp
  *     KORREKT_OIDC_ISSUER=http://127.0.0.1:8899 KORREKT_OIDC_CLIENT_ID=korrekt \
- *       KORREKT_DEV_LOGIN=0 bun run dev
+ *       bun run dev
  */
 
 const DEFAULT_PORT = 8899;

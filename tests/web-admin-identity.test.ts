@@ -60,7 +60,6 @@ async function fixture() {
       identity: identityStore,
       now: () => NOW,
       publicUrl: "http://github.localhost",
-      deliver: () => {},
     }),
   );
 
@@ -102,7 +101,6 @@ async function fixture() {
       deps,
       session,
       sessionSecret: "session-secret",
-      devLogin: false,
       tokenSecret: "test-secret",
       publicUrl: "http://github.localhost",
       now: () => NOW,
@@ -143,7 +141,7 @@ describe("the admin identity page", () => {
     const { app, cookie } = await fixture();
     const page = await (await app.request("/admin/identity", { headers: { cookie } })).text();
     expect(page).toContain("Add a provider");
-    expect(page).toContain("Mint a recovery code");
+    expect(page).toContain("Mint a one-time code");
     expect(page).toContain("No providers configured");
   });
 
@@ -180,10 +178,10 @@ describe("the admin identity page", () => {
     expect(await response.text()).toContain("notice notice--fail");
   });
 
-  test("a recovery code is shown once, in the redirect that carries it", async () => {
+  test("a one-time code is shown once, in the redirect that carries it", async () => {
     const { app, cookie, identityStore } = await fixture();
     const response = await app.request(
-      "/admin/identity/recovery",
+      "/admin/identity/sign-in-codes",
       form(cookie, { login: "octocat", reason: "lost phone" }),
     );
     expect(response.status).toBe(303);
@@ -206,8 +204,8 @@ describe("the audit log's action filter", () => {
     // The filter used to be a second, shorter copy of the action list, so the identity
     // actions could be recorded but never filtered for.
     for (const action of [
+      "identity.sign_in_code",
       "identity.recovery",
-      "identity.email_code",
       "passkey.register",
       "mirror.push",
     ]) {

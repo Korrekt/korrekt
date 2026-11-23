@@ -78,14 +78,13 @@ const apiBaseUrl =
 
 const now = () => Math.floor(Date.now() / 1000);
 
-// Identity (0003): passkeys, email codes, providers, recovery. The service reads and
+// Identity (0003, 0074): passkeys, providers and one-time codes. The service reads and
 // writes its own tables through the same driver, so any replica can answer any step.
 const identity = createIdentityService({
   store,
   identity: createSqlIdentityStore(storeDriver),
   now,
   publicUrl: config.publicUrl,
-  mailFrom: () => smtp?.from,
 });
 attachIdentity(store, identity);
 // The environment's single provider keeps working as one row among however many an
@@ -290,14 +289,10 @@ export const app = createApp({
     deps: apiDeps,
     session,
     sessionSecret: config.sessionSecret,
-    devLogin: config.devLogin,
     oidc,
     tokenSecret: config.tokenSecret,
     publicUrl: config.publicUrl,
     now,
-    // A mailbox is what email sign-in needs; the login page offers the form only when
-    // there is one (D36).
-    emailSignIn: smtp !== undefined,
   },
 });
 
