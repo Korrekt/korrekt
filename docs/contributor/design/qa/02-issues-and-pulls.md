@@ -6,8 +6,8 @@
 
 - [ ] **The issues console.** Left rail (state, labels, reporter), 36px rows, the record
       pane on the right: the issue, its thread, the reply, the facts.
-      Wrong if: rows are 40px or taller; the reply is not in the pane; one pane failing blanks
-      the others.
+      Wrong if: rows are 40px or taller; a row prints a full sentence age instead of `14h`;
+      the reply is not in the pane; one pane failing blanks the others.
 - [ ] **Open a record (`?selected=<n>`).** The `Linked` facts sit under the record's own
       facts: `#n` in mono, the target's title in muted.
       Wrong if: a reference to another repository is drawn as a link with a title this

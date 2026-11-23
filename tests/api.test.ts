@@ -1320,6 +1320,40 @@ describe("repository routes", () => {
     expect(page).not.toContain("<b>#1</b> selected of");
   });
 
+  test("a row's age is compact, and the exact moment survives in the title", async () => {
+    const { app, store } = await fixture();
+    const cookie = await signedIn(app);
+
+    const thirteenHoursAgo = Math.floor(Date.now() / 1000) - 13 * 3600;
+    await store.repo("acme/widgets").issues.put(
+      {
+        id: "1",
+        version: 1,
+        number: 1,
+        title: "A bug from earlier",
+        body: "",
+        state: "open",
+        locked: false,
+        author: { sub: "user-1", login: "octocat" },
+        assignees: [],
+        labels: [],
+        commentCount: 0,
+        createdAt: thirteenHoursAgo,
+        updatedAt: thirteenHoursAgo,
+      },
+      0,
+    );
+
+    const page = await (await app.request("/acme/widgets/issues", { headers: { cookie } })).text();
+    // "13 hours ago" is ~65px of a 36px row, taken from the title. The pane keeps the
+    // sentence form, so the assertion is scoped to the row's byline.
+    expect(page).toMatch(
+      /crow-byline"> · octocat · <time datetime="[^"]+" title="[^"]+">13h<\/time>/,
+    );
+    // The row is still a timestamp: the instant is the title, readable on hover.
+    expect(page).toContain(">13 hours ago</time>");
+  });
+
   test("a selection that names no record is a 404, not an empty pane", async () => {
     const { app } = await fixture();
     const cookie = await signedIn(app);

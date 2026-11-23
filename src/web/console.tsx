@@ -5,6 +5,7 @@ import { highlightLines, languageFor } from "../lib/highlight";
 import { Icon, type IconName } from "./icons";
 import {
   Avatar,
+  CompactTime,
   DiffView,
   Empty,
   FilterToggle,
@@ -761,7 +762,7 @@ export function IssueConsolePage(props: {
                     {" · "}
                     {issue.user?.login ?? "unknown"}
                     {" · "}
-                    <RelativeTime value={issue.updated_at} />
+                    <CompactTime value={issue.updated_at} />
                   </span>
                 </span>
               </a>
@@ -1328,7 +1329,7 @@ export function PullConsolePage(props: {
                   <span class="crow-byline">
                     {pull.user?.login ?? "unknown"}
                     {" · "}
-                    <RelativeTime value={pull.updated_at} />
+                    <CompactTime value={pull.updated_at} />
                   </span>
                 </span>
               </a>
