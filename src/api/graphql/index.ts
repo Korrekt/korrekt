@@ -1,9 +1,19 @@
 import { Hono } from "hono";
 
-import { authenticate } from "../../auth/authenticate";
+import { ANONYMOUS_CLAIMS, authenticate } from "../../auth/authenticate";
 import { accessFromClaims } from "../../policy/access";
-import { apiError, runnerRefusal, unauthorized, type ApiDeps, type ApiEnv } from "../v3/helpers";
-import { acceptedScopes } from "../v3/scopes";
+import {
+  apiError,
+  runnerRefusal,
+  scopeDenied,
+  unauthorized,
+  type ApiDeps,
+  type ApiEnv,
+} from "../v3/helpers";
+import { acceptedScopes, scopesAllow } from "../v3/scopes";
+import { enforceBudget } from "../rate-limit";
+import { createMemoryApiUsageStore } from "../../store/api-usage";
+import { TOKEN_SCOPES } from "../../auth/scopes";
 import { createGraphQLSchema, executeGraphQL } from "./schema";
 import { log } from "../../lib/logger";
 
@@ -19,6 +29,21 @@ const MAX_QUERY_BYTES = 100 * 1024;
 export function createGraphQLRouter(deps: ApiDeps): Hono<ApiEnv> {
   const schema = createGraphQLSchema();
   const router = new Hono<ApiEnv>();
+  if (!deps.usage) deps.usage = createMemoryApiUsageStore();
+
+  router.use("*", async (c, next) => {
+    c.header("X-GitHub-Request-Id", crypto.randomUUID());
+    await next();
+    c.header("X-GitHub-Api-Version", "2022-11-28");
+    const scopes = c.get("scopes");
+    if (scopes) c.header("X-OAuth-Scopes", scopes.join(", "));
+    else if (c.get("credential") === "machine") {
+      c.header("X-OAuth-Scopes", TOKEN_SCOPES.join(", "));
+    }
+    // `gh` reads this to explain a refusal, and a GraphQL query is a repository operation
+    // like any REST one: the same table answers both, so the two hosts cannot drift.
+    c.header("X-Accepted-OAuth-Scopes", acceptedScopes(c.req.method, c.req.path));
+  });
 
   router.use("*", async (c, next) => {
     if (!deps.tokenSecret && !deps.tokens) return apiError(c, 500, "Server Error");
@@ -32,22 +57,43 @@ export function createGraphQLRouter(deps: ApiDeps): Hono<ApiEnv> {
     });
 
     if (!result.ok) {
+      // GraphQL has no public read: a query needs an actor. The 401 still costs the
+      // anonymous budget and carries real headers (0069).
+      const refused = await enforceBudget(c, deps, {
+        claims: ANONYMOUS_CLAIMS,
+        authenticated: false,
+        resource: "graphql",
+      });
+      if (refused) return refused;
       log.warn("GraphQL authentication refused", { reason: result.reason });
       return unauthorized(c);
     }
 
     c.set("claims", result.claims);
+    c.set("credential", result.credential);
+    if (result.scopes) c.set("scopes", result.scopes);
+
+    const refused = await enforceBudget(c, deps, {
+      claims: result.claims,
+      authenticated: true,
+      resource: "graphql",
+    });
+    if (refused) return refused;
+
+    // The whole schema is the repository surface. A token that cannot read repositories
+    // must not reach them by writing a query instead of a path.
+    if (result.credential === "token") {
+      const required = acceptedScopes(c.req.method, c.req.path);
+      if (!scopesAllow(result.scopes ?? [], required)) {
+        return scopeDenied(c, required, result.scopes ?? []);
+      }
+    }
+
     // A worker has no business speaking GraphQL: nothing it needs is here, and the surface
     // is the largest one in the API (D43).
-    const refused = runnerRefusal(c);
-    if (refused) return refused;
+    const runner = runnerRefusal(c);
+    if (runner) return runner;
     await next();
-    c.header("X-GitHub-Api-Version", "2022-11-28");
-    c.header("X-OAuth-Scopes", "repo, read:org, read:user, user:email");
-    // `gh` reads this to explain a refusal, and a GraphQL query is a repository operation
-    // like any REST one: the same table answers both, so the two hosts cannot drift.
-    c.header("X-Accepted-OAuth-Scopes", acceptedScopes(c.req.method, c.req.path));
-    c.header("X-GitHub-Request-Id", crypto.randomUUID());
   });
 
   router.post("/", async (c) => {

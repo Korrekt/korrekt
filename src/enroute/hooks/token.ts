@@ -92,7 +92,13 @@ export interface VerifyOptions {
   isRevoked?: (jti: string) => boolean | Promise<boolean>;
 }
 
-export type TokenResult = { ok: true; claims: TokenClaims } | { ok: false; reason: string };
+/**
+ * The scopes on a successful verification. Present only for an opaque registry token
+ * (0069): a signed machine credential has no scopes, because its narrowness is a claim
+ * (`runner`, `capability`) rather than a list.
+ */
+export type TokenResult =
+  { ok: true; claims: TokenClaims; scopes?: string[] } | { ok: false; reason: string };
 
 const VERSION = "k1";
 

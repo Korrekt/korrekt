@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 
-import type { UserRecord } from "../../store/types";
+import type { UsageWindow, UserRecord } from "../../store/types";
+import { usageSnapshot } from "../rate-limit";
 import { groupJson, visibleGroup } from "./teams";
 
 import {
@@ -383,26 +384,31 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }),
   );
 
-  api.get("/rate_limit", (c) => {
-    const reset = Math.floor(deps.now() / 3600) * 3600 + 3600;
-    const core = {
-      limit: 5000,
-      remaining: 4999,
-      reset,
-      used: 1,
-      resource: "core",
-    };
+  api.get("/rate_limit", async (c) => {
+    // The counters this caller actually has, not a constant. The current request has
+    // already been charged to `core`, so `used` here agrees with the `X-RateLimit-Used`
+    // header on the same response (0069).
+    const authenticated = c.get("credential") !== "anonymous";
+    const windows = await usageSnapshot(deps, {
+      claims: c.get("claims"),
+      authenticated,
+      headers: c.req.raw.headers,
+    });
+    const json = (window: UsageWindow, resource: string) => ({
+      limit: window.limit,
+      used: window.used,
+      remaining: window.remaining,
+      reset: window.reset,
+      resource,
+    });
 
     return sendJson(c, {
       resources: {
-        core,
-        search: { ...core, resource: "search" },
-        graphql: { ...core, resource: "graphql" },
-        integration_manifest: { ...core, resource: "integration_manifest" },
-        source_import: { ...core, resource: "source_import" },
-        code_scanning_upload: { ...core, resource: "code_scanning_upload" },
+        core: json(windows.core, "core"),
+        search: json(windows.search, "search"),
+        graphql: json(windows.graphql, "graphql"),
       },
-      rate: core,
+      rate: json(windows.core, "core"),
     });
   });
 

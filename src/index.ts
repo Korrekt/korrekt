@@ -142,6 +142,7 @@ const apiDeps: ApiDeps = {
   allowPrivateAvatars: config.avatarAllowPrivate,
   isRevoked,
   tokens: store.tokens,
+  usage: store.usage,
   session,
   webhooks,
   // The store's own view of itself, reduced to the three numbers an operator asks

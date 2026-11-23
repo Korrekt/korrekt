@@ -8,10 +8,15 @@
  * round trip to the leader.
  *
  * The two cannot be confused: `k1_` is opaque, `k1.` is signed.
+ *
+ * The scope list on a row is enforced by REST, GraphQL and the Git authorize hook (0069).
  */
 
 import { verifyToken, type TokenClaims, type TokenResult } from "../enroute/hooks/token";
 import type { AccessTokenRecord, TokenRegistry } from "../store/types";
+import { ACCESS_TOKEN_SCOPES } from "./scopes";
+
+export { ACCESS_TOKEN_SCOPES };
 
 export const OPAQUE_TOKEN_PREFIX = "k1_";
 
@@ -28,13 +33,6 @@ const MAX_OPAQUE_TOKEN_LENGTH = 256;
  * person who re-mints.
  */
 export const LEGACY_USER_TOKEN_REASON = "this token predates the registry; mint a new one";
-
-/**
- * What a token minted here carries. The API already advertises this set in
- * `X-OAuth-Scopes`, and a person's token speaks with their own access, so per-token
- * narrowing is the next step rather than something this page pretends to offer (0067).
- */
-export const ACCESS_TOKEN_SCOPES = ["repo", "read:org", "read:user", "user:email"];
 
 export interface MintAccessTokenInput {
   /** The label the person typed. Never a display name in the claims. */
@@ -161,5 +159,8 @@ async function verifyOpaque(
     // Nothing to do and nothing to tell the caller; the next use tries again.
   }
 
-  return { ok: true, claims: claimsOf(record) };
+  // The scope list travels with the verified credential, not in the claims: a signed
+  // machine token has no scopes, and putting them in `TokenClaims` would let a route
+  // forget that distinction (0069).
+  return { ok: true, claims: claimsOf(record), scopes: record.scopes };
 }

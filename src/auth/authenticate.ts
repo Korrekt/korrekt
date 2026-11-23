@@ -1,6 +1,6 @@
 import type { TokenClaims } from "../enroute/hooks/token";
 import type { TokenRegistry } from "../store/types";
-import { verifyAccessToken } from "./access-token";
+import { OPAQUE_TOKEN_PREFIX, verifyAccessToken } from "./access-token";
 import { credentialFromAuthorization } from "./credentials";
 import { claimsFromSession, type SessionService } from "./session";
 
@@ -16,7 +16,16 @@ export const ANONYMOUS_CLAIMS: TokenClaims = {
   exp: 0,
 };
 
-export type AuthResult = { ok: true; claims: TokenClaims } | { ok: false; reason: string };
+/**
+ * How the caller proved itself (0069). A personal access token is limited by its scopes;
+ * a browser session is the account and is not. Machine credentials carry their own claim
+ * instead of a scope list, and anonymous callers have no identity to narrow.
+ */
+export type CredentialKind = "token" | "session" | "machine" | "anonymous";
+
+export type AuthResult =
+  | { ok: true; claims: TokenClaims; credential: CredentialKind; scopes?: string[] }
+  | { ok: false; reason: string };
 
 export interface AuthenticateOptions {
   /** `KORREKT_TOKEN_SECRET`, used by signed machine credentials only (0067). */
@@ -45,17 +54,32 @@ export async function authenticate(
   if (credential) {
     // No early secret check: an opaque token (0067) is verified against the registry and
     // never uses the signing secret, so rotating that secret cannot sign anybody out.
-    return verifyAccessToken(credential, {
+    const result = await verifyAccessToken(credential, {
       tokenSecret: options.tokenSecret,
       ...(options.tokens ? { registry: options.tokens } : {}),
       now: options.now,
       isRevoked: options.isRevoked,
     });
+    if (!result.ok) return result;
+
+    // The prefix, not the result, says which kind verified: a registry lookup is the only
+    // path that returns scopes, and a signed claim is a machine credential (0067, D43).
+    if (credential.startsWith(OPAQUE_TOKEN_PREFIX)) {
+      return {
+        ok: true,
+        claims: result.claims,
+        credential: "token",
+        scopes: result.scopes ?? [],
+      };
+    }
+    return { ok: true, claims: result.claims, credential: "machine" };
   }
 
   if (options.session?.enabled) {
     const session = await options.session.fromRequest(headers, options.now);
-    if (session) return { ok: true, claims: claimsFromSession(session) };
+    if (session) {
+      return { ok: true, claims: claimsFromSession(session), credential: "session" };
+    }
   }
 
   return { ok: false, reason: "no credential" };

@@ -18,6 +18,7 @@ import type {
   RepositoryMeta,
   Store,
   TokenRegistry,
+  ApiUsageStore,
   Versioned,
 } from "../../store/types";
 import type { SqlStatement } from "../../store/sql";
@@ -29,6 +30,7 @@ import {
   type AuditInput,
 } from "../../lib/audit";
 import { auditStatement } from "../../store/sql-store";
+import { TOKEN_SCOPES } from "../../auth/scopes";
 import { ConflictError } from "../../store/jsonl";
 import { log } from "../../lib/logger";
 import type { EnrouteRepository } from "../../enroute/api/repository";
@@ -50,6 +52,8 @@ export interface ApiDeps {
   isRevoked?: (jti: string) => boolean | Promise<boolean>;
   /** Personal access tokens (0067). Absent where only signed credentials are expected. */
   tokens?: TokenRegistry;
+  /** API budgets (0069). Absent on the JSONL double; the router then keeps them in memory. */
+  usage?: ApiUsageStore;
   session?: SessionService;
   /** Fan-out for repository webhooks. Absent in API-only tests. */
   webhooks?: WebhookDispatcher;
@@ -80,7 +84,14 @@ export interface ApiDeps {
 }
 
 export type ApiEnv = {
-  Variables: { claims: TokenClaims; access?: import("../../policy/access").Access };
+  Variables: {
+    claims: TokenClaims;
+    access?: import("../../policy/access").Access;
+    /** How the caller proved itself (0069); a session is not scope-limited. */
+    credential?: import("../../auth/authenticate").CredentialKind;
+    /** A personal access token's scopes. Undefined for a session, a machine or anonymity. */
+    scopes?: string[];
+  };
 };
 export type ApiContext = Context<ApiEnv>;
 
@@ -987,12 +998,28 @@ export function upstreamUnavailable(
 
 export function unauthorized(c: ApiContext): Response {
   c.header("WWW-Authenticate", 'Bearer realm="korrekt"');
-  c.header("X-OAuth-Scopes", "repo, read:org, read:user, user:email");
+  // No credential was presented, so this is the ceiling a token could carry rather than
+  // a claim about this caller. `gh auth login` reads it to check `repo` and `read:org`;
+  // an authenticated response reports the token's own list (0069).
+  c.header("X-OAuth-Scopes", TOKEN_SCOPES.join(", "));
   // The scope this operation accepts, so a client can say which one is missing instead of
   // repeating the bare status. The header middleware never runs on this path — it returns
   // before `next()` — so the 401 would otherwise be the one answer with no hint.
   c.header("X-Accepted-OAuth-Scopes", acceptedScopes(c.req.method, c.req.path));
   return apiError(c, 401, "Requires authentication");
+}
+
+/**
+ * A personal access token that is valid but too narrow for the operation (0069).
+ *
+ * This is deliberately distinct from the route's own `forbidden`: that one means the
+ * account may not, this one means the credential may not while the account might. The
+ * two headers tell `gh` which, and the body is GitHub's wording for a scope refusal.
+ */
+export function scopeDenied(c: ApiContext, required: string, scopes: readonly string[]): Response {
+  c.header("X-OAuth-Scopes", scopes.join(", "));
+  c.header("X-Accepted-OAuth-Scopes", required);
+  return apiError(c, 403, "Resource not accessible by personal access token");
 }
 
 export function forbidden(c: ApiContext, message = "Forbidden", permission?: string): Response {

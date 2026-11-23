@@ -194,6 +194,18 @@ export async function decideAuthorize(
     return encodeAuthorizeGranted({ repoKey, actor: result.claims.sub });
   }
 
+  // A personal access token is a ceiling under the account (0069). Git is the largest
+  // repository surface there is, so a token without `repo` may read a public repository
+  // as any anonymous caller may, and nothing else: no private read and no push, whatever
+  // the account's groups say. Signed machine credentials have no scope list and were
+  // handled above.
+  if (result.scopes !== undefined && !result.scopes.includes("repo")) {
+    if (call.access === "ACCESS_READ" && (await deps.isPublic?.(repoKey))) {
+      return encodeAuthorizeGranted({ repoKey, actor: "anonymous" });
+    }
+    return encodeAuthorizeDenied({ denial: "DENIAL_FORBIDDEN" });
+  }
+
   const upstream =
     call.access === "ACCESS_WRITE" ? await deps.mirrorUpstream?.(repoKey) : undefined;
   if (upstream) {

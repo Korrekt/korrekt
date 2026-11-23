@@ -701,7 +701,7 @@ export interface AccessTokenRecord extends Versioned {
   sub: string;
   login: string;
   groups: string[];
-  /** What the token was minted for. Enforcement is the person's own access (0067). */
+  /** What the token was minted for. The REST and Git surfaces enforce this list (0069). */
   scopes: string[];
   createdAt: number;
   /** Unix seconds. There is no "never expires": a row that outlives its creator is a debt. */
@@ -734,6 +734,45 @@ export interface TokenRegistry {
 export interface CounterRecord extends Versioned {
   /** `issue` or `pull`. */
   next: number;
+}
+
+/** One API budget window, as a caller sees it in the headers or `/rate_limit` (0069). */
+export interface UsageWindow {
+  limit: number;
+  used: number;
+  remaining: number;
+  /** Unix seconds at which the window resets. */
+  reset: number;
+  /** Unix seconds at which the window began; the store's key is (principal, resource). */
+  windowStart: number;
+  /** False when this request is the one the budget refuses. */
+  allowed: boolean;
+}
+
+export interface UsageCharge {
+  /** The account subject, or `ip:<address>` for an unauthenticated caller. */
+  principal: string;
+  /** `core`, `search` or `graphql`. */
+  resource: string;
+  limit: number;
+  /** The fixed window's length. Every request maps its own clock to the same boundary. */
+  windowSeconds: number;
+  now: number;
+}
+
+/**
+ * API budgets (0069). The counter lives in the store, not in a process, so a request
+ * answered by one replica is visibly spent on the next.
+ */
+export interface ApiUsageStore {
+  /**
+   * Charges one request. Atomic in one statement: a conditional upsert returns the new
+   * count, or no row when this request is already over budget. A denial therefore writes
+   * nothing and cannot leave the counter past its limit.
+   */
+  charge(input: UsageCharge): Promise<UsageWindow>;
+  /** Reads a window without spending from it, for `/rate_limit`. */
+  peek(input: UsageCharge): Promise<UsageWindow>;
 }
 
 /**
@@ -971,6 +1010,12 @@ export interface Store {
    * credential; a `k1_` token with no registry is refused rather than guessed at.
    */
   readonly tokens?: TokenRegistry;
+  /**
+   * API budgets (0069). Absent on the JSONL double, which is a test and hook-only shape;
+   * the API then keeps a process-local counter, and every deployment that serves people
+   * injects this one (0007).
+   */
+  readonly usage?: ApiUsageStore;
   /**
    * Queue entries claimed under a lease (0025 webhooks, 0040 mail). Absent on the JSONL
    * store tests use, which is what keeps those tests from needing a schema migration.

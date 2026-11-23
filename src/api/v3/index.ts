@@ -2,8 +2,18 @@ import { Hono } from "hono";
 
 import { ANONYMOUS_CLAIMS, authenticate } from "../../auth/authenticate";
 import { accessFromClaims } from "../../policy/access";
-import { apiError, runnerRefusal, unauthorized, type ApiDeps, type ApiEnv } from "./helpers";
-import { acceptedScopes } from "./scopes";
+import {
+  apiError,
+  runnerRefusal,
+  scopeDenied,
+  unauthorized,
+  type ApiDeps,
+  type ApiEnv,
+} from "./helpers";
+import { acceptedScopes, scopesAllow } from "./scopes";
+import { enforceBudget, rateResourceOf } from "../rate-limit";
+import { createMemoryApiUsageStore } from "../../store/api-usage";
+import { TOKEN_SCOPES } from "../../auth/scopes";
 import { registerGitDataRoutes, registerContentsRoutes } from "./git-data";
 import { registerIssueRoutes } from "./issues";
 import { registerPullRoutes } from "./pulls";
@@ -54,6 +64,33 @@ async function publicRead(method: string, path: string, deps: ApiDeps): Promise<
 
 export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   const api = new Hono<ApiEnv>();
+  // A deployment that serves the API has a store-backed counter (0007). The JSONL double
+  // used by hook-only tests has no table to write, and a process-local counter is the
+  // honest answer there rather than pretending the budget survives a replica it does not
+  // have. Resolve it onto the shared options object rather than copying: a caller that
+  // adjusts these options after building the app still owns the object every route reads.
+  if (!deps.usage) deps.usage = createMemoryApiUsageStore();
+
+  // Registered first so its headers are written even when a later middleware refuses
+  // before calling `next()`: a 403 or a 429 still says what the operation accepts and how
+  // much budget is left. `gh auth login` refuses a token whose `X-OAuth-Scopes` lacks
+  // `read:org`, and org and team reads are served, so a complete token's claim is true.
+  api.use("*", async (c, next) => {
+    c.header("X-GitHub-Request-Id", crypto.randomUUID());
+    await next();
+    c.header("X-GitHub-Api-Version", "2022-11-28");
+    const scopes = c.get("scopes");
+    if (scopes) c.header("X-OAuth-Scopes", scopes.join(", "));
+    // A signed machine credential has no scope list, and in a store with no registry it
+    // is the only credential `gh auth login` can get (0067). Report the ceiling the
+    // verifier accepts there; a session and an anonymous caller get no OAuth header.
+    else if (c.get("credential") === "machine") {
+      c.header("X-OAuth-Scopes", TOKEN_SCOPES.join(", "));
+    }
+    // What this operation accepts, per operation: `gh` turns a refusal into "needs the X
+    // scope", and a blank value is a hint that never fires.
+    c.header("X-Accepted-OAuth-Scopes", acceptedScopes(c.req.method, c.req.path));
+  });
 
   // The hook route is mounted elsewhere and never passes through here; these
   // are human and `gh` requests carrying an access token.
@@ -70,45 +107,64 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
       ...(deps.tokens ? { tokens: deps.tokens } : {}),
       session: deps.session,
     });
+    const resource = rateResourceOf(c.req.path);
 
     if (!result.ok) {
       // Public repositories are readable without a credential (D31). Everything
       // else still needs one, and nothing anonymous may change state.
       if (await publicRead(c.req.method, c.req.path, deps)) {
         c.set("claims", ANONYMOUS_CLAIMS);
+        c.set("credential", "anonymous");
+        const refused = await enforceBudget(c, deps, {
+          claims: ANONYMOUS_CLAIMS,
+          authenticated: false,
+          resource,
+        });
+        if (refused) return refused;
         c.set("access", await accessFromClaims(deps.store, ANONYMOUS_CLAIMS));
         return next();
       }
+      // A 401 is a request too: charge it against the anonymous budget so a caller
+      // cannot probe the API for free, and so the response carries real headers.
+      const refused = await enforceBudget(c, deps, {
+        claims: ANONYMOUS_CLAIMS,
+        authenticated: false,
+        resource,
+      });
+      if (refused) return refused;
       log.warn("API authentication refused", { reason: result.reason });
       return unauthorized(c);
     }
 
     c.set("claims", result.claims);
+    c.set("credential", result.credential);
+    if (result.scopes) c.set("scopes", result.scopes);
+
+    const refused = await enforceBudget(c, deps, {
+      claims: result.claims,
+      authenticated: true,
+      resource,
+    });
+    if (refused) return refused;
+
+    // A personal access token is a ceiling under the account (0069). A session is the
+    // account and is not checked; a machine credential carries its own narrowing. This
+    // runs before the route so a narrow token cannot spend a store read on a write it
+    // will not be allowed to make.
+    if (result.credential === "token") {
+      const required = acceptedScopes(c.req.method, c.req.path);
+      if (!scopesAllow(result.scopes ?? [], required)) {
+        return scopeDenied(c, required, result.scopes ?? []);
+      }
+    }
+
     c.set("access", await accessFromClaims(deps.store, result.claims));
     // A runner credential reaches the runner protocol and its own repository's reads, and
     // nothing else — the routes that never load a repository (/user, /search, /admin) still
     // have to refuse it (D43).
-    const refused = runnerRefusal(c);
-    if (refused) return refused;
+    const runner = runnerRefusal(c);
+    if (runner) return runner;
     await next();
-  });
-
-  // Headers every client may read. `gh auth login` refuses a token whose scopes do
-  // not include `read:org`, and `gh auth status` prints them; org and team reads are
-  // served (`/user/orgs`, `/orgs/:org/teams`), so the claim is true.
-  api.use("*", async (c, next) => {
-    await next();
-    c.header("X-GitHub-Api-Version", "2022-11-28");
-    c.header("X-OAuth-Scopes", "repo, read:org, read:user, user:email");
-    // What this operation accepts, per operation: `gh` turns a refusal into "needs the X
-    // scope", and a blank value is a hint that never fires.
-    c.header("X-Accepted-OAuth-Scopes", acceptedScopes(c.req.method, c.req.path));
-    c.header("X-RateLimit-Limit", "5000");
-    c.header("X-RateLimit-Remaining", "4999");
-    c.header("X-RateLimit-Reset", String(Math.floor(deps.now() / 3600) * 3600 + 3600));
-    c.header("X-RateLimit-Used", "1");
-    c.header("X-RateLimit-Resource", "core");
-    c.header("X-GitHub-Request-Id", crypto.randomUUID());
   });
 
   // Order matters: Hono takes the first route that matches, so a `…/branches/*`

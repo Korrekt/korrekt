@@ -94,6 +94,8 @@ describe("opaque personal access tokens (0067)", () => {
 
     expect(result).toEqual({
       ok: true,
+      credential: "token",
+      scopes: ACCESS_TOKEN_SCOPES,
       claims: {
         sub: "user-1",
         login: "octocat",

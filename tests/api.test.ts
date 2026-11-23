@@ -303,18 +303,23 @@ describe("REST tier 1", () => {
     const repository = await request("/api/v3/repos/acme/widgets");
     expect(repository.headers.get("x-accepted-oauth-scopes")).toBe("repo");
 
-    // Nothing about the caller or the server needs a scope.
+    // The server's identity needs no scope; the caller's own profile needs `user`, because
+    // a token minted only to read repositories must not edit the account (0069).
     expect((await request("/api/v3/meta")).headers.get("x-accepted-oauth-scopes")).toBe("");
-    expect((await request("/api/v3/user")).headers.get("x-accepted-oauth-scopes")).toBe("");
+    expect((await request("/api/v3/user")).headers.get("x-accepted-oauth-scopes")).toBe("user");
+    // Reading the caller's inbox is about the caller, not a repository.
     const inbox = await request("/api/v3/notifications");
     expect(inbox.status).toBe(200);
     expect(inbox.headers.get("x-accepted-oauth-scopes")).toBe("");
 
-    // The 401 returns before the header middleware runs, and still names the scope. A
-    // public repository would answer anonymously (D31), so this asks one that needs a token.
+    // A scope the operation needs is named even on a 401, and a hook has its own scope
+    // rather than the repository one it would inherit by looking like a repository route.
     const anonymous = await app.request("/api/v3/user/repos");
     expect(anonymous.status).toBe(401);
     expect(anonymous.headers.get("x-accepted-oauth-scopes")).toBe("repo");
+    expect(
+      (await request("/api/v3/repos/acme/widgets/hooks")).headers.get("x-accepted-oauth-scopes"),
+    ).toBe("admin:repo_hook");
   });
 
   test("serves the viewer, meta and rate limit", async () => {
