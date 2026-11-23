@@ -12,10 +12,10 @@ These four were regressions once; each is worth re-measuring.
       gone from the row; the comment count and a `Draft` marker stay.
       Wrong if: `Blame is…` truncates, the comment count disappears, or `Draft` goes with the
       byline.
-- [ ] **The footer.** It shows `#20 selected of 24` and `Load more`, with no sideways scroll
-      and no clipped link. `Showing 10 of 24 open issues` and the repository name are hidden.
-      Wrong if: `Load more` is cut off, the bar scrolls sideways, or a separator stands with
-      nothing between them.
+- [ ] **The footer.** It shows `#20 selected` and `Load more`, with no sideways scroll and
+      no clipped link. `Showing 10 of 24 open issues` and the repository name are hidden.
+      Wrong if: `Load more` is cut off, the bar scrolls sideways, the record's segment carries
+      a count, or a separator stands with nothing between them.
 - [ ] **The masthead's scope pill.** It reads `enroute-041`, ellipsized if it must be, and
       never `/ enroute-041` or `enroute-04` with the owner gone and a slash left behind. The
       palette button is hidden; the theme switch and the account avatar stay.
