@@ -987,9 +987,11 @@ export function IssueConsolePage(props: {
       }
       foot={
         <>
+          {/* The record is named, not placed in a count: the list's count is the next
+              segment's job, and this one used to say "of 24" while the 24 were the open
+              rows — a list the selected record may not be in at all. */}
           <span>
             <b>{selected ? `#${selected.number}` : "none"}</b> selected
-            {props.recordsFailure ? null : ` of ${props.issues.length}`}
           </span>
           {props.recordsFailure ? (
             // Zero would be a claim about the world; the count was never read. A failed
@@ -1657,9 +1659,9 @@ export function PullConsolePage(props: {
       }
       foot={
         <>
+          {/* One count in the foot, and it is the list's: see the issues console. */}
           <span>
             <b>{selected ? `#${selected.number}` : "none"}</b> selected
-            {props.recordsFailure ? null : ` of ${props.pulls.length}`}
           </span>
           {props.recordsFailure ? (
             // Zero would be a claim about the world; the count was never read. A failed

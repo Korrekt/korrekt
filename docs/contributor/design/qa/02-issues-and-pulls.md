@@ -18,7 +18,8 @@
       instead of a pane.
 - [ ] **Both consoles, at a glance.** The state counts in the tabs and in the rail agree,
       and the footer says how many of the list are shown.
-      Wrong if: the two counts disagree, or `Load more` is missing when there are more rows.
+      Wrong if: the two counts disagree; `Load more` is missing when there are more rows; the
+      foot puts a count beside the selected record, which can be a record the list excludes.
 
 The demo data's branches all sit behind their base, so every open pull reads _behind the base
 branch_: the red sentence is what you can see out of the box, and the green one needs a branch

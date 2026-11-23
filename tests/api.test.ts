@@ -1288,6 +1288,38 @@ describe("repository routes", () => {
     expect(pulls).toContain("<code>feature</code> into <code>main</code>");
   });
 
+  test("the foot names the record and counts the list once", async () => {
+    const { app, store } = await fixture();
+    const cookie = await signedIn(app);
+
+    await store.repo("acme/widgets").issues.put(
+      {
+        id: "1",
+        version: 1,
+        number: 1,
+        title: "A bug that is already closed",
+        body: "",
+        state: "closed",
+        locked: false,
+        author: { sub: "user-1", login: "octocat" },
+        assignees: [],
+        labels: [],
+        commentCount: 0,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      0,
+    );
+
+    const page = await (
+      await app.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+    // The list holds the open issues; #1 is not among them. "of 0" or "of 24" would be a
+    // claim about a list the record is not in.
+    expect(page).toContain("<b>#1</b> selected</span>");
+    expect(page).not.toContain("<b>#1</b> selected of");
+  });
+
   test("a selection that names no record is a 404, not an empty pane", async () => {
     const { app } = await fixture();
     const cookie = await signedIn(app);
