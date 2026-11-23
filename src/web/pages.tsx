@@ -2941,7 +2941,7 @@ export function TokensPage(props: {
           <div class="notice">
             <Icon name="lock" size={20} />
             <div>
-              A token is a password that never expires on its own. Prefer{" "}
+              A token is a password: anyone who reads it can act as you until it expires. Prefer{" "}
               <code class="mono">gh auth login</code>, which uses the device flow instead.
             </div>
           </div>
