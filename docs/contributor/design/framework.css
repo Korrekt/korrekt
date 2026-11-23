@@ -2937,11 +2937,14 @@ svg {
      its full height. */
   .console--thread > .console-filters:checked ~ .console-rail {
     display: flex;
+    align-items: flex-start;
     grid-column: 1;
     grid-row: 1;
     gap: var(--s5);
-    overflow-x: auto;
-    overflow-y: hidden;
+    /* The labels group is taller than any strip should be; the list keeps the screen and
+       the filters scroll rather than pushing it a page down. */
+    max-height: 7rem;
+    overflow: auto;
     padding: var(--s2) var(--s3);
     border-right: 0;
     border-bottom: 1px solid var(--line);

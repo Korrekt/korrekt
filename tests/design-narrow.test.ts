@@ -78,7 +78,7 @@ describe("the console rail's disclosure", () => {
     expect(narrow).toContain("display: inline-flex;");
     // The rail is the checkbox's following sibling, so no `:has` is needed to reveal it.
     expect(narrow).toContain(".console--thread > .console-filters:checked ~ .console-rail");
-    expect(narrow).toContain("overflow-x: auto;");
+    expect(narrow).toContain("overflow: auto;");
     // The strip sits above the list; the record pane spans the strip's row and keeps its
     // full height rather than being shortened by the filters.
     expect(narrow).toContain("grid-row: 1 / 3;");
