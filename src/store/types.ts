@@ -996,6 +996,14 @@ export interface LeaseClaimOptions {
   scope?: string;
 }
 
+export interface ClaimByIdOptions {
+  owner: string;
+  now?: number;
+  ttlSeconds?: number;
+  /** When given, the row is only claimed while it is in this state. */
+  state?: string;
+}
+
 /**
  * The lease API the queues need, named structurally so a JSONL-only test store can leave
  * it out and a SQL store satisfies it without either importing the other.
@@ -1006,6 +1014,11 @@ export interface LeaseClaimOptions {
 export interface LeaseQueue {
   enqueue(input: LeaseEnqueueInput): Promise<LeaseEntry>;
   claim(options: LeaseClaimOptions): Promise<LeaseEntry | undefined>;
+  /**
+   * Claims one named row, for work whose identity is the row (a merge-queue entry) rather
+   * than "the next thing in the queue". Same conditional UPDATE as `claim`.
+   */
+  claimById(id: string, options: ClaimByIdOptions): Promise<LeaseEntry | undefined>;
   renew(
     id: string,
     owner: string,

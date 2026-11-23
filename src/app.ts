@@ -17,6 +17,8 @@ import { log } from "./lib/logger";
 import { pushPayload } from "./webhooks/payloads";
 
 export interface AppOptions {
+  /** Names this replica in `/healthz`, when the deployment has more than one. */
+  instance?: string;
   /** Exactly the `hooks.endpoint_url` Enroute is configured with. */
   hooksUrl: string;
   /** Returns the deployment public key, or undefined while it is unavailable. */
@@ -80,7 +82,12 @@ export function createApp(options: AppOptions): Hono {
   }
 
   app.get("/healthz", (c) =>
-    c.json({ ok: true, service: "korrekt", ...(build() ? { build: build() } : {}) }),
+    c.json({
+      ok: true,
+      service: "korrekt",
+      ...(options.instance ? { instance: options.instance } : {}),
+      ...(build() ? { build: build() } : {}),
+    }),
   );
 
   app.get("/readyz", (c) => {

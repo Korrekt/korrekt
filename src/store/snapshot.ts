@@ -8,7 +8,16 @@
  */
 
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
 export interface SnapshotManifest {
@@ -29,12 +38,21 @@ function sha256(bytes: Uint8Array): string {
   return new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 }
 
-/** `GET /db/backup?level=strong`, with the answer's shape checked rather than assumed. */
+/**
+ * `GET /db/backup?level=strong&fmt=delete`, with the answer's shape checked rather than
+ * assumed.
+ *
+ * `fmt=delete` is not cosmetic: rqlite's default copy is in WAL mode, and a WAL database
+ * cannot be opened read-only unless a `-shm` file can be created beside it. A snapshot is
+ * verified from a read-only mount, so the portable format is the one to take.
+ */
 export async function fetchSnapshot(
   storeUrl: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<Uint8Array> {
-  const response = await fetchImpl(`${storeUrl.replace(/\/+$/, "")}/db/backup?level=strong`);
+  const response = await fetchImpl(
+    `${storeUrl.replace(/\/+$/, "")}/db/backup?level=strong&fmt=delete`,
+  );
   if (!response.ok) {
     const body = (await response.text()).slice(0, 200);
     // A store that has never taken a write answers `400 store not open`: there is
@@ -46,6 +64,41 @@ export async function fetchSnapshot(
     throw new SnapshotError("backup failed: the answer is not a SQLite database");
   }
   return bytes;
+}
+
+/**
+ * Loads a verified snapshot into an empty rqlite node.
+ *
+ * `-auto-restore` needs a cloud source, so a drill (or an operator without a bucket)
+ * cannot use it. rqlite's `POST /db/load` takes the SQLite file itself, with the same
+ * verification gate in front: caller verifies first, then this uploads. The endpoint
+ * replaces the node's data, so it must only ever be pointed at a fresh cluster.
+ */
+export async function loadSnapshot(
+  storeUrl: string,
+  bytes: Uint8Array,
+  fetchImpl: typeof fetch = fetch,
+  options: { attempts?: number; delayMs?: number } = {},
+): Promise<void> {
+  const attempts = options.attempts ?? 30;
+  for (let attempt = 1; ; attempt += 1) {
+    const response = await fetchImpl(`${storeUrl.replace(/\/+$/, "")}/db/load`, {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      // The bytes are a valid body; the DOM typings only name the non-shared Uint8Array.
+      body: bytes as unknown as RequestInit["body"],
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (response.ok) return;
+
+    const body = (await response.text()).slice(0, 200);
+    // A node that just elected a leader answers `500 store not ready` for a moment. That is
+    // a wait, not a refusal; a 4xx or a node that stays unready is the operator's problem.
+    if (response.status < 500 || attempt >= attempts) {
+      throw new SnapshotError(`load failed: ${response.status} ${body}`);
+    }
+    await Bun.sleep(options.delayMs ?? 2_000);
+  }
 }
 
 export function writeSnapshot(
@@ -118,8 +171,7 @@ export function verifySnapshot(
   return { file, manifest, schema };
 }
 
-/** The snapshot is a SQLite file, so its own version table is the honest source. */
-export function snapshotSchema(file: string): number {
+function schemaOf(file: string): number {
   let db: Database | undefined;
   try {
     db = new Database(file, { readonly: true });
@@ -127,12 +179,38 @@ export function snapshotSchema(file: string): number {
       version: number | null;
     } | null;
     return Number(row?.version ?? 0);
-  } catch (error) {
-    throw new SnapshotError(
-      `the snapshot cannot be read: ${error instanceof Error ? error.message : String(error)}`,
-    );
   } finally {
     db?.close();
+  }
+}
+
+/**
+ * The snapshot is a SQLite file, so its own version table is the honest source.
+ *
+ * A WAL-mode snapshot (taken before `fetchSnapshot` asked for `fmt=delete`, or by hand)
+ * needs a `-shm` file to open read-only, which the read-only mount it is verified from
+ * cannot provide. Opening a copy in a writable directory is the honest fallback: the bytes
+ * were checksummed before this, and the snapshot itself is never modified.
+ */
+export function snapshotSchema(file: string): number {
+  try {
+    return schemaOf(file);
+  } catch (first) {
+    let dir: string | undefined;
+    try {
+      dir = mkdtempSync(join(tmpdir(), "korrekt-snapshot-"));
+      const copy = join(dir, "store.db");
+      copyFileSync(file, copy);
+      return schemaOf(copy);
+    } catch (error) {
+      throw new SnapshotError(
+        `the snapshot cannot be read: ${
+          error instanceof Error ? error.message : String(error)
+        } (opened in place: ${first instanceof Error ? first.message : String(first)})`,
+      );
+    } finally {
+      if (dir) rmSync(dir, { recursive: true, force: true });
+    }
   }
 }
 

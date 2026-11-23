@@ -60,6 +60,11 @@ export interface ApiDeps {
   /** Serialized merge queue. Absent in API-only tests. */
   mergeQueue?: MergeQueueService;
   /**
+   * The approval rule rows. Derived from the store's rqlite endpoint when absent, which is
+   * right for a deployment and wrong for a test that owns its own database.
+   */
+  approvalRules?: import("../../policy/approval-rules").ApprovalRuleStore;
+  /**
    * Whether a provider picture may be fetched from a private address. Off by default:
    * the URL comes from an identity claim, not from configuration (0061).
    */

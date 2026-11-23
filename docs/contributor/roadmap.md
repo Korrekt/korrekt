@@ -5,7 +5,7 @@ _can I use it today?_
 
 ## Status
 
-Implemented and tested (864 tests, 7 opt-in integration skips, `bun check` clean), on
+Implemented and tested (873 tests, 8 opt-in integration skips, `bun check` clean), on
 the rqlite store required by [0007](./decisions/0007-persistence-rqlite.md). The
 application boots against a real cluster, applies migrations 1–10, and serves the
 documentation below. `docker compose up -d` is the development environment, and a
@@ -23,6 +23,7 @@ saved file shows up in the tab you already have open
 | rqlite store, migrations, snapshots, strong reads               | implemented                                                                                                                                                                    |
 | Search                                                          | FTS5 for repositories, issues and pulls: a trigram candidate index (0070); qualifier-only queries still scan                                                                   |
 | Performance at an imported volume                               | measured, with the method and the remaining bounds in [performance.md](./performance.md)                                                                                       |
+| Replicas, leases, restore                                       | drilled against containers: three replicas, a killed lease holder, a settled-once webhook, a snapshot read back through the API (`scripts/ha-drill.ts`)                        |
 | Proposal branches (no forks)                                    | implemented: push policy, draft PR per branch, quotas, lifecycle                                                                                                               |
 | CI: pipelines, runner, per-job capabilities, OIDC for jobs      | implemented; per-repository CI push policy enforced in `pre_receive`                                                                                                           |
 | Delivery: webhook queue, email outbox, push mirrors             | implemented                                                                                                                                                                    |

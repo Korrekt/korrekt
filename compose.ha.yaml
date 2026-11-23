@@ -1,0 +1,144 @@
+# The high-availability stack: the development stack with the app replaced by three
+# replicas that share one store.
+#
+#   docker compose -f compose.yaml -f compose.ha.yaml up -d --build
+#
+# This is an override, not a second stack. The base file keeps the pinned Enroute and
+# rqlite images, the network and the volume declarations; what changes is the app (three
+# named replicas, because Compose has no scheduler to spread a `deploy.replicas` count),
+# the proxy (an explicit upstream pool instead of one service name) and the host ports
+# (18080/18443, because the development stack already owns 80/443 on this host).
+#
+# Enroute still publishes nothing: 8080 and 50051 are reachable only on this network (D2),
+# and the `enroute` and `rqlite` services below exist to say that out loud, not to change
+# them. Both keep the tags pinned in `compose.yaml`; nothing here is `latest`.
+#
+# The project name keeps the two stacks' volumes apart. A drill runs
+# `docker compose -f compose.yaml -f compose.ha.yaml down -v` when it finishes.
+name: korrekt-ha
+
+x-ha-environment: &ha-environment
+  PORT: "3000"
+  # Three replicas over one volume: a reload script in a served page would be one
+  # process's opinion, and this stack is not the development loop.
+  KORREKT_LIVE_RELOAD: "0"
+  KORREKT_STORE_URL: http://rqlite:4001
+  ENROUTE_GRPC: enroute:50051
+  # Enroute signs this exact string, so it must match the `proxy` site in Caddyfile.ha.
+  # Every replica verifies against it; the proxy decides which replica answers (D12).
+  ENROUTE_HOOKS_URL: http://proxy/api/enroute/hooks
+  ENROUTE_HOOK_PUBKEY: /keys/hooks-signing-key.pub.pem
+  KORREKT_GIT_URL: http://enroute:8080
+  KORREKT_DATA_DIR: /data
+  KORREKT_PUBLIC_URL: http://github.localhost:18080
+  KORREKT_API_HOST: api.github.localhost
+  # Drill credentials, not secrets: every replica must derive the same session key and
+  # token key or a request would be valid on one replica and invalid on the next. A real
+  # deployment supplies both from its own secret store.
+  KORREKT_TOKEN_SECRET: ${KORREKT_TOKEN_SECRET:-ha-drill-not-a-secret}
+  KORREKT_SESSION_SECRET: ${KORREKT_SESSION_SECRET:-ha-drill-not-a-secret}
+  KORREKT_DEV_LOGIN: "1"
+  KORREKT_OIDC_ISSUER: ""
+  KORREKT_OIDC_CLIENT_ID: ""
+  KORREKT_OIDC_CLIENT_SECRET: ""
+  KORREKT_SMTP_URL: ""
+  KORREKT_WEBHOOK_ALLOW_PRIVATE: "1"
+  KORREKT_AVATAR_ALLOW_PRIVATE: "1"
+
+x-ha-app: &ha-app
+  image: korrekt-ha-app:0.1
+  build:
+    context: .
+    target: app
+  # A replica that loses a migration race exits; it should come back rather than leave the
+  # pool short. The drill disables this on a replica before killing it, because there the
+  # death is the experiment and a restart would hide it.
+  restart: on-failure:3
+  command: ["bun", "src/index.ts"]
+  depends_on:
+    - enroute
+    - rqlite
+  # The webhook receiver in the drill runs on the host; a container reaches it by name.
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  healthcheck:
+    test:
+      [
+        "CMD",
+        "bun",
+        "-e",
+        "(async () => { const r = await fetch('http://127.0.0.1:3000/healthz'); process.exit(r.ok ? 0 : 1); })()",
+      ]
+    interval: 3s
+    timeout: 2s
+    retries: 20
+    start_period: 30s
+  volumes:
+    - enroute-data:/keys:ro
+    - korrekt-data:/data
+    - ./src:/app/src:ro
+    - ./docs:/app/docs:ro
+    - ./scripts:/app/scripts:ro
+
+services:
+  # The base stack's single app is not part of this one. A profile is Compose's way of
+  # saying "declared, not started"; it also stops the proxy's base `depends_on` from
+  # requiring it (see the proxy's `depends_on` below).
+  app:
+    profiles: ["single-replica"]
+
+  # Three replicas, one store. `app-1` is not a leader: nothing is pinned to it, and the
+  # drill kills any of the three. Separate services rather than `--scale` because the proxy
+  # needs three names to load-balance over, and a scaled service has one.
+  app-1:
+    <<: *ha-app
+    environment:
+      <<: *ha-environment
+      KORREKT_INSTANCE: app-1
+  app-2:
+    <<: *ha-app
+    environment:
+      <<: *ha-environment
+      KORREKT_INSTANCE: app-2
+  app-3:
+    <<: *ha-app
+    environment:
+      <<: *ha-environment
+      KORREKT_INSTANCE: app-3
+
+  # `enroute` is inherited unchanged: same pinned tag, still no `ports:`. Named here only
+  # so a reader does not have to open two files to see that D2 still holds.
+  enroute:
+    image: ghcr.io/enroute-sh/enroute:0.4.1
+
+  # One rqlite node. The promise being tested is that the *app* replicas are
+  # interchangeable; a store cluster is a separate drill, and pretending three stateless
+  # apps prove Raft failover would be a false claim (docs/admin/operations.md).
+  rqlite:
+    image: rqlite/rqlite:10.7.4
+
+  # The only public entry point. Two hostnames must reach two services, so a proxy is
+  # required even here; loopback only, on ports the development stack does not use.
+  proxy:
+    image: caddy:2-alpine
+    ports: !override
+      - "127.0.0.1:18080:80"
+      - "127.0.0.1:18443:443"
+    volumes:
+      - ./Caddyfile.ha:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: !override
+      - app-1
+      - app-2
+      - app-3
+      - enroute
+
+  # Not part of this stack. SSO, mail and the CI worker are their own drills; keeping them
+  # out avoids a second set of published ports and a worker that would have to be told
+  # which of the three replicas to lease from.
+  runner:
+    profiles: ["not-in-ha-drill"]
+  idp:
+    profiles: ["not-in-ha-drill"]
+  mail:
+    profiles: ["not-in-ha-drill"]

@@ -62,7 +62,8 @@ services:
       ENROUTE_HOOK_PUBKEY: /keys/hooks-signing-key.pub.pem
       # Unset refuses every Git request, which is the correct failure (D4).
       KORREKT_TOKEN_SECRET: ${KORREKT_TOKEN_SECRET:-}
-      # Review state and assets (D7, D28). Exactly one writer process.
+      # Review state and assets (D7, D28). Assets are per-deployment files; the rows that
+      # describe them are in the store, which is what provides ordering across replicas.
       KORREKT_DATA_DIR: /data
       KORREKT_PUBLIC_URL: ${KORREKT_PUBLIC_URL:-http://github.localhost}
       KORREKT_API_HOST: ${KORREKT_API_HOST:-api.github.localhost}

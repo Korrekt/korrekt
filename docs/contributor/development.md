@@ -127,6 +127,50 @@ repository) and `gh` cannot reach `github.com`. The demo repositories
 (`octocat/enroute-041`, `octocat/widgets`) and their issues, pull requests and
 check runs come with the `korrekt-data` volume; `gh repo list` shows them.
 
+## The HA stack
+
+`compose.ha.yaml` is an **override**, not a second stack: it reuses the pinned Enroute
+and rqlite services and the volumes, and replaces the app with three replicas
+(`app-1`, `app-2`, `app-3`) behind one proxy. It is how the multi-replica promises in
+`docs/admin/operations.md` are exercised, and it is safe to run beside the development
+stack.
+
+```sh
+docker compose -f compose.yaml -f compose.ha.yaml up -d --build   # project korrekt-ha
+docker compose -f compose.yaml -f compose.ha.yaml down -v
+```
+
+- The proxy publishes on loopback **18080/18443** because the development stack owns
+  80/443. `curl -H 'Host: github.localhost' http://127.0.0.1:18080/healthz` shows which
+  replica answered (`instance`). Enroute still publishes nothing (D2).
+- The project name is `korrekt-ha`, so containers are `korrekt-ha-app-1-1` and volumes
+  are `korrekt-ha_*`. Neither `up` nor `down -v` here can touch development data.
+- The single `app` service, the runner, the IdP and the mail sink are disabled by
+  profile: this stack is about the app replicas. Use the development stack for SSO,
+  mail and CI. (The runner is not merely disabled — its `KORREKT_URL` names the single
+  `app` service, so it would not start against this stack without a change.)
+- The source is mounted read-only as in development, so an ordinary edit is picked up by
+  restarting a replica, not by rebuilding:
+
+  ```sh
+  docker compose -f compose.yaml -f compose.ha.yaml restart app-2
+  ```
+
+  Rebuild (`--build`) only when a dependency changes.
+
+The drill does the bring-up and the teardown for you:
+
+```sh
+bun scripts/ha-drill.ts            # run everything, then remove containers and volumes
+bun scripts/ha-drill.ts --keep     # leave the stack up; add --json for a summary line
+bun scripts/ha-drill.ts --only webhook,schema   # re-run named steps on a live stack
+KORREKT_HA=1 bun test tests/ha-live.test.ts     # the same drill through the test runner
+```
+
+It kills replicas on purpose. Every wait in it is bounded, and each failure names the
+step and what was observed. Leave `KORREKT_HA` unset for the normal suite; the live
+test is skipped and nothing needs Docker.
+
 ## Toolchain
 
 Bun only. No npm, pnpm, yarn or Node.

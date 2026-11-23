@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,6 +15,7 @@ import {
   SnapshotError,
   autoRestoreConfig,
   fetchSnapshot,
+  loadSnapshot,
   snapshotSchema,
   verifySnapshot,
   writeSnapshot,
@@ -67,6 +68,17 @@ describe("taking a snapshot", () => {
     );
   });
 
+  test("asks for a snapshot that can be opened read-only", async () => {
+    let seen = "";
+    const fake = (async (input: string | URL | Request) => {
+      seen = String(input);
+      return new Response(snapshotFile(), { status: 200 });
+    }) as unknown as typeof fetch;
+    await fetchSnapshot("http://rqlite:4001/", fake);
+    // rqlite's default copy is WAL mode, which a read-only mount cannot open.
+    expect(seen).toBe("http://rqlite:4001/db/backup?level=strong&fmt=delete");
+  });
+
   test("a store that has never been written to says so", async () => {
     const closed = (async () =>
       new Response("store not open", { status: 400 })) as unknown as typeof fetch;
@@ -102,6 +114,31 @@ describe("verifying a snapshot", () => {
     );
   });
 
+  test("reads a WAL snapshot from a directory it cannot write to", () => {
+    const source = dir("korrekt-wal-src");
+    const file = join(source, "store.db");
+    const db = new Database(file, { create: true });
+    db.exec("PRAGMA journal_mode = WAL");
+    db.exec(
+      "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT, applied_at INTEGER)",
+    );
+    db.prepare("INSERT INTO schema_migrations VALUES (?, ?, ?)").run(
+      EXPECTED_SCHEMA_VERSION,
+      "0001-init.sql",
+      NOW,
+    );
+    db.close();
+
+    // A WAL database needs a -shm file beside it to open read-only; a mount without write
+    // access cannot provide one, so the schema must be read from a copy.
+    chmodSync(source, 0o555);
+    try {
+      expect(snapshotSchema(file)).toBe(EXPECTED_SCHEMA_VERSION);
+    } finally {
+      chmodSync(source, 0o755);
+    }
+  });
+
   test("refuses a directory with no manifest", () => {
     expect(() =>
       verifySnapshot(dir("korrekt-empty"), EXPECTED_SCHEMA_VERSION, snapshotSchema),
@@ -117,5 +154,52 @@ describe("the auto-restore document", () => {
       type: "s3",
       sub: { bucket: "$BUCKET_NAME", path: "korrekt/store.db" },
     });
+  });
+});
+
+describe("loading a snapshot into a fresh node", () => {
+  test("uploads the SQLite file itself to /db/load", async () => {
+    const bytes = snapshotFile();
+    let seen: { url: string; method?: string; contentType: string | null; body: unknown } | null =
+      null;
+    const fake = (async (input: string | URL | Request, init?: RequestInit) => {
+      seen = {
+        url: String(input),
+        ...(init?.method ? { method: init.method } : {}),
+        contentType: new Headers(init?.headers).get("content-type"),
+        body: init?.body,
+      };
+      return new Response("", { status: 200 });
+    }) as unknown as typeof fetch;
+
+    await loadSnapshot("http://restore-rqlite:4001/", bytes, fake);
+
+    expect(seen).toMatchObject({
+      url: "http://restore-rqlite:4001/db/load",
+      method: "POST",
+      contentType: "application/octet-stream",
+    });
+    // The exact array is uploaded: re-encoding a snapshot is how a restore corrupts one.
+    expect(seen!.body).toBe(bytes);
+  });
+
+  test("reports a refused load instead of pretending it worked", async () => {
+    const fake = (async () =>
+      new Response("data already loaded", { status: 409 })) as unknown as typeof fetch;
+    await expect(loadSnapshot("http://rqlite:4001", snapshotFile(), fake)).rejects.toThrow(
+      "load failed: 409",
+    );
+  });
+
+  test("waits for a node that is not ready yet, then loads", async () => {
+    let calls = 0;
+    const fake = (async () => {
+      calls += 1;
+      return calls < 3
+        ? new Response("store not ready", { status: 500 })
+        : new Response("", { status: 200 });
+    }) as unknown as typeof fetch;
+    await loadSnapshot("http://rqlite:4001", snapshotFile(), fake, { delayMs: 1 });
+    expect(calls).toBe(3);
   });
 });

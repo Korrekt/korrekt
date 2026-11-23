@@ -11,3 +11,6 @@ data/
 
 # Scratch space for agent runs; never committed.
 .scratch/
+
+# HA drill scratch space: snapshots and one-off state; never committed.
+.ha-drill/

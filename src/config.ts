@@ -95,6 +95,13 @@ export const config = {
   /** Env-gated development sign-in. Never an implicit fallback (D22). */
   devLogin: process.env.KORREKT_DEV_LOGIN === "1",
 
+  /**
+   * Names this process in `/healthz`. A multiple-replica deployment needs to be able to
+   * say *which* replica answered without reading container labels; the compose HA
+   * override sets it, and an unset value simply leaves the field out.
+   */
+  instance: process.env.KORREKT_INSTANCE,
+
   /** The GHES version the API claims to be (D23). */
   ghesVersion: "3.13.0",
 

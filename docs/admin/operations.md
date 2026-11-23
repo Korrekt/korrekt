@@ -11,30 +11,62 @@
 
 Two things are stateful: the store and object storage.
 
-**The store** is rqlite. Backups are scheduled snapshots written to S3 by the
-application, plus the ledger of schema versions. A snapshot is a consistent SQLite
-database at a point in time.
+**The store** is rqlite. A backup is rqlite's own consistent copy of the SQLite
+database at one point in time — answered by the leader for
+`GET /db/backup?level=strong&fmt=delete` — not a copy of a node's data directory.
+`fmt=delete` is not cosmetic: rqlite's default copy is a WAL database, and a WAL
+database cannot be opened read-only unless a `-shm` file can be written beside it,
+which a verified snapshot mount is not.
+
+```sh
+docker compose exec -T app bun scripts/backup.ts --out /data/backups/2026-11-21
+```
+
+The script writes `store.db` and `manifest.json` (size and sha256 of every file).
+Upload both: a snapshot without its manifest cannot be verified and is refused.
+Scheduling is the platform's job — a cron entry or a systemd timer that runs that
+command and uploads the directory. Korrekt owns no object-store client, and a backup
+taken by a thing that is down is not a backup.
 
 **Objects** are the S3 bucket itself. Use the bucket's own versioning and
 lifecycle rules; Korrekt does not copy them anywhere.
 
-```sh
-bun run backup --to s3://BUCKET/korrekt/store-$(date +%F).db
-```
+The Enroute volume is stateful too. It holds Git objects and refs, it is not in the
+store snapshot, and restoring one without the other gives you a forge whose issue
+history points at commits nobody has. Back it up with Enroute's own procedure.
 
 ## Restore
 
-Restore into an empty cluster, then start the app normally.
+Restore into an empty cluster, then start the app normally. There are two honest
+paths, because rqlite has two.
+
+**A snapshot you have on disk** — verified, then loaded with `POST /db/load`:
 
 ```sh
-bun run restore --from s3://BUCKET/korrekt/store-2026-01-31.db
+# Run where the fresh node is reachable, with the snapshot directory mounted.
+bun run restore --from /snapshots/2026-11-21 --load http://restore-rqlite:4001
 ```
 
-The restore refuses a snapshot whose schema version this binary does not know, and
-refuses one whose bytes do not match the manifest. Both are deliberate: an older binary
-must not open a newer database and guess, and a corrupted snapshot must not be opened at
-all. rqlite 10 restores through `-auto-restore` with an S3 or GCS source, so the script
-prints that configuration rather than pretending a local path works.
+`restore` checks the manifest, every file's checksum and the schema version first,
+then uploads the SQLite file itself. `/db/load` replaces the node's data entirely,
+so the target must be a fresh node with no writes of its own. A node that has just
+elected a leader answers `500 store not ready` for a moment; the script waits for it
+rather than reporting a failure.
+
+**A snapshot in a bucket** — `-auto-restore` is the configuration rqlite starts
+with, printed when `--load` is absent:
+
+```sh
+bun run restore --from ./snapshots/2026-11-21 --s3-url s3://BUCKET/korrekt/store.db
+```
+
+rqlite 10 accepts S3 or GCS there and never a local path. Only the node that becomes
+leader loads the data; the rest replicate it.
+
+Both paths refuse a snapshot whose schema version this binary does not know, and one
+whose bytes do not match the manifest. Both are deliberate: an older binary must not
+open a newer database and guess, a corrupted snapshot must not be opened at all, and a
+replica that booted anyway would serve half-understood data.
 
 ## Upgrades
 
@@ -86,7 +118,102 @@ replicas that match, and a mismatch is loud in the logs.
 Any replica may serve any request. Reads for sessions, tokens, permissions and
 accounts go to the store's leader; lists, issues and search may be answered by any
 node and may be a fraction of a second stale. There is no sticky session and no
-node-local state.
+node-local state. A session cookie and a personal access token are verified against
+the same shared secret and the same store, so a request that landed on one replica is
+valid on the next.
+
+A merge-queue entry is guarded by a lease row whose id is derived from the repository
+and pull number, so two replicas that pick up the same entry insert the same row and
+exactly one claims it. The holder renews while the merge runs; a replica that dies
+stops renewing, the lease expires, and the sweep re-runs that repository. An entry
+that is reclaimed after a merge already landed is settled as merged rather than merged
+again. The webhook and mail queues work the same way, with one lease row per job.
+
+`/healthz` names the replica when `KORREKT_INSTANCE` is set. That number is what
+answers "which one served this", and it is what the drill below reads.
+
+## Drills
+
+Two promises cannot be tested in-process: that several replicas behind one proxy are
+interchangeable, and that a snapshot becomes a running forge again. Both are drilled
+against real containers. Neither runs in `bun test` without its flag.
+
+### The multi-replica drill
+
+```sh
+bun scripts/ha-drill.ts           # run, then remove containers, networks and volumes
+bun scripts/ha-drill.ts --keep    # leave the stack up for inspection
+KORREKT_HA=1 bun test tests/ha-live.test.ts
+```
+
+It brings up `compose.ha.yaml` — the development stack with the app replaced by three
+replicas sharing one rqlite node, behind the same proxy. The proxy publishes on
+loopback 18080/18443 so it can run beside the development stack, Enroute still
+publishes nothing, and the project name is `korrekt-ha`, so it cannot touch
+development containers or volumes. A run takes about two minutes; the long steps are
+lease timeouts, not waits-for-nothing.
+
+| Step                                                                  | Promise it exercises                   | What a failure means                                                                |
+| --------------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------- |
+| Concurrent requests reach more than one replica                       | Any replica may serve any request      | The proxy is pinned to one upstream, or a healthy replica was removed from rotation |
+| A token and a session minted by one replica are accepted by all three | No node-local state                    | A per-process signing key, or a session held in memory                              |
+| A merge lease held by a killed replica is reclaimed after the TTL     | Any replica may claim any row          | A merge stuck in `merging` forever, or two replicas merging one entry               |
+| A webhook delivery whose replica is killed mid-flight is settled once | Queue rows are leases, not attempts    | A delivery sent twice, or lost with the process                                     |
+| A snapshot loads into a fresh node and reads back through the API     | The backup is a database, not a ritual | The backup half of this document is fiction                                         |
+| A replica whose store schema is ahead of its binary refuses to serve  | No half-understood data                | A rollout serving columns its binary does not know                                  |
+
+Each failure is reported with the step, what was expected and what was observed, and
+every wait is bounded — a broken deployment fails the drill rather than hanging it.
+
+**What the drill does not prove.** It runs one rqlite node, so it does not cover losing
+the store: a three-node cluster, leader election and a store outage are a separate
+exercise. It runs one Enroute container, so it does not cover Enroute availability; and
+it does not run SSO, mail or a CI worker. The merge step proves the lease around the
+merge, not a merge through Enroute — that path is covered by unit tests with a fake
+Enroute client. The webhook step kills the replica while its HTTP request is open; it
+does not kill one in the middle of a store write, because a write is one request and
+leaves no half-state to observe.
+
+### The restore drill
+
+`scripts/ha-drill.ts` automates the whole path, and each step can also be run by hand:
+
+1. Snapshot the live store from a replica: `scripts/backup.ts`.
+2. Copy the snapshot out of the container (`docker cp`; create the destination
+   directory first so the copy is not owned by root and cannot be cleaned up).
+3. Start a fresh rqlite node and wait until a write actually lands. Waiting for the
+   HTTP port is not enough: a node still electing answers `503`, and a node before its
+   first log answers `400 store not open`.
+4. Verify and load: `scripts/restore.ts --from <dir> --load <node>`.
+5. Start an app against the restored node and read a known repository and issue back
+   through the API — `GET /api/v3/repos/OWNER/REPO` and its issue list, with a token
+   minted before the snapshot.
+
+**RPO.** A snapshot is one point in time; everything written after it is gone. There is
+no WAL shipping, no continuous archiving and no point-in-time recovery, so the recovery
+point objective is exactly your snapshot interval. A nightly snapshot means up to a day
+of issues, reviews, tokens, merge-queue entries and audit records lost. Take one before
+every upgrade and before any operation you would not want to redo by hand.
+
+**RTO.** Start a node, load the snapshot, boot the app. Measured on this host for the
+drill's small store: about 3.5 seconds from a verified file to an API that answers, of
+which the load itself was milliseconds. It is dominated by database size and disk
+speed, not by the app, because migrations on a matching snapshot are a no-op. Add the
+time to fetch the snapshot (an S3 download) and to point the proxy or DNS at the new
+store.
+
+**What the snapshot does not contain.** Release assets and avatars live on the data
+volume and in the bucket; their recovery point is the bucket's versioning, not this
+file. Git objects and refs live in Enroute's volume with their own procedure. A store
+restored without them describes repositories whose code is gone.
+
+**Queues after a restore.** Lease rows are restored as they were written, so a webhook
+or merge that was in flight is reclaimed when its lease expires — a delay bounded by
+the lease, not a lost job and not a second copy. (Restore a snapshot taken less than a
+lease lifetime ago and the delay is the remainder of that lease.) A delivery that settled has
+its delivery record; one that did not has none, so the retry is the first settlement
+anyone sees. That is why the drill asserts "exactly one success", not "exactly one
+request".
 
 ## Logs
 

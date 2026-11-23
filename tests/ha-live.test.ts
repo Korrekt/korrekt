@@ -1,0 +1,50 @@
+/**
+ * The multi-replica drill, opt-in with KORREKT_HA=1 (the same convention as
+ * KORREKT_INTEGRATION). It drives real containers through `scripts/ha-drill.ts`, because
+ * the promises it checks — the proxy spreading requests, a killed replica's webhook
+ * settling once, a merge lease surviving its holder, a snapshot restored into a fresh
+ * cluster — are properties of the deployment and not of any function in this repository.
+ *
+ * `KORREKT_HA_KEEP=1` leaves the stack up afterwards for inspection.
+ */
+
+import { describe, expect, test } from "bun:test";
+
+const enabled = process.env.KORREKT_HA === "1";
+
+interface Summary {
+  ok: boolean;
+  steps: Array<{ name: string; ok: boolean; detail: string }>;
+}
+
+describe.skipIf(!enabled)("the HA drill", () => {
+  test("every promise is proven against real containers", async () => {
+    const keep = process.env.KORREKT_HA_KEEP === "1";
+    const child = Bun.spawn(["bun", "scripts/ha-drill.ts", "--json", ...(keep ? ["--keep"] : [])], {
+      cwd: new URL("..", import.meta.url).pathname,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+
+    const line = stdout
+      .split("\n")
+      .reverse()
+      .find((candidate) => candidate.trim().startsWith("{"));
+    expect(line, `the drill printed no summary.\n${stdout}\n${stderr}`).toBeDefined();
+    const summary = JSON.parse(line as string) as Summary;
+
+    if (code !== 0) {
+      const failed = summary.steps.filter((step) => !step.ok);
+      throw new Error(
+        `the HA drill failed:\n${failed.map((step) => `- ${step.name}: ${step.detail}`).join("\n")}`,
+      );
+    }
+    expect(summary.ok).toBe(true);
+    expect(summary.steps.length).toBeGreaterThanOrEqual(7);
+  }, 600_000);
+});

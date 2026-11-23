@@ -44,6 +44,7 @@ import type {
   AuditRecord,
   AvatarRecord,
   CheckRunRecord,
+  ClaimByIdOptions,
   CommentRecord,
   CounterRecord,
   DeviceCodeRecord,
@@ -584,6 +585,29 @@ export class LeaseTable {
       if (result.changes === 1) return this.#get(candidate.id);
     }
     return undefined;
+  }
+
+  /**
+   * Claims one named row. The merge queue names its lease after the entry it guards, so
+   * "the next claimable row" is the wrong question: a replica must be able to ask whether
+   * *this* entry is free without racing another entry into its place.
+   */
+  async claimById(id: string, options: ClaimByIdOptions): Promise<LeaseRow | undefined> {
+    if (!options.owner) throw new Error("a lease claim needs an owner");
+    const now = options.now ?? this.#now();
+    const expiresAt = now + (options.ttlSeconds ?? 60);
+    const stateClause = options.state === undefined ? "" : " AND state = ?";
+    const params: SqlValue[] = [options.owner, expiresAt, now, id, now];
+    if (options.state !== undefined) params.push(options.state);
+
+    const result = await this.#driver.execute(
+      `UPDATE leases
+          SET lease_owner = ?, lease_expires_at = ?, attempts = attempts + 1, updated_at = ?
+        WHERE id = ? AND (lease_owner IS NULL OR lease_expires_at IS NULL OR lease_expires_at <= ?)${stateClause}`,
+      params,
+    );
+    if (result.changes !== 1) return undefined;
+    return this.#get(id);
   }
 
   /** Extends a lease the caller still owns. An expired lease cannot be renewed. */

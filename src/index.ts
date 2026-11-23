@@ -231,6 +231,7 @@ const refreshBuild = () => {
 setInterval(refreshBuild, liveReload ? 1_000 : 5_000).unref?.();
 
 export const app = createApp({
+  ...(config.instance ? { instance: config.instance } : {}),
   build: () => build,
   liveReload,
   hooksUrl: config.hooksUrl,
