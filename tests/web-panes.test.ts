@@ -1192,6 +1192,10 @@ describe("a page draws the state it can name", () => {
     expect(page).toContain("Document the backup checksums");
     expect(page).toContain('href="/acme/widgets/pulls?selected=8"');
     expect(page).toContain('href="/acme/widgets/issues?selected=7"');
+    // The store keeps epoch seconds and the card reads a date: without the conversion
+    // every row said "updated 1970-01-21".
+    expect(page).not.toContain("1970-01-");
+    expect(page).toMatch(/updated <time datetime="[^"]+"/);
   });
 
   test("the repository page states the head commit's checks, and no chip when there are none", async () => {

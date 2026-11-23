@@ -1012,7 +1012,9 @@ function workCard(title: string, glyph: IconName, rows: ProfileWork[]) {
               </div>
               <div class="list__meta">
                 <span class="mono">{row.repo}</span> · #{row.number} · updated{" "}
-                <RelativeTime value={row.updatedAt} />
+                {/* The store keeps epoch seconds; `RelativeTime` reads a date. Without
+                    the conversion every card said "updated 1970-01-21". */}
+                <RelativeTime value={row.updatedAt * 1000} />
               </div>
             </div>
           </li>
