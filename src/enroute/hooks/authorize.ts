@@ -1,4 +1,5 @@
 import { mirrorPushRefusal } from "../../api/v3/mirror";
+import { OPAQUE_TOKEN_PREFIX, verifyAccessToken } from "../../auth/access-token";
 import { capabilityActor } from "../../ci/capability";
 import {
   encodeAuthorizeDenied,
@@ -10,7 +11,7 @@ import {
 import { credentialFromAuthorization } from "../../auth/credentials";
 import { runnerScopeOf } from "../../auth/runner";
 import { PROPOSAL_QUOTA } from "../../policy/proposals";
-import { verifyToken } from "./token";
+import type { TokenRegistry } from "../../store/types";
 import { log } from "../../lib/logger";
 
 /**
@@ -32,8 +33,13 @@ const HELP =
 const HELP_MISCONFIGURED = "korrekt has no token secret configured; nobody can authenticate.\n";
 
 export interface AuthorizeDeps {
-  /** HMAC secret for access tokens. Without it, every request is refused. */
+  /** HMAC secret for signed machine credentials. Without it, every signed one is refused. */
   tokenSecret: string | undefined;
+  /**
+   * Personal access tokens (0067). Absent means only signed machine credentials can push;
+   * an opaque token is then refused rather than guessed at.
+   */
+  tokens?: TokenRegistry;
   /**
    * Whether this repository exists.
    *
@@ -87,16 +93,17 @@ export async function decideAuthorize(
 ): Promise<Uint8Array> {
   const repoKey = repoKeyFromPath(call.repoPath);
 
-  const secret = deps.tokenSecret;
-  if (!secret) {
-    log.error("no token secret configured; refusing authorize");
-    return unauthorised(HELP_MISCONFIGURED);
-  }
-
   const authorization = call.headers.find(
     (header) => header.name.toLowerCase() === "authorization",
   )?.value;
   const token = credentialFromAuthorization(authorization);
+
+  // An opaque token proves itself against the registry and never touches the signing
+  // secret (0067); every other credential needs one, and its absence is misconfiguration.
+  if (!deps.tokenSecret && !token?.startsWith(OPAQUE_TOKEN_PREFIX)) {
+    log.error("no token secret configured; refusing authorize");
+    return unauthorised(HELP_MISCONFIGURED);
+  }
 
   if (!token) {
     // A public repository is world-readable (D31), so a clone needs no credential.
@@ -112,7 +119,12 @@ export async function decideAuthorize(
     return unauthorised(HELP);
   }
 
-  const result = await verifyToken(token, secret, now, { isRevoked: deps.isRevoked });
+  const result = await verifyAccessToken(token, {
+    tokenSecret: deps.tokenSecret,
+    ...(deps.tokens ? { registry: deps.tokens } : {}),
+    now,
+    isRevoked: deps.isRevoked,
+  });
   if (!result.ok) {
     // Logged, never returned: which check failed is not the caller's business.
     log.warn("authorize token rejected", { reason: result.reason, repo: call.repoPath });

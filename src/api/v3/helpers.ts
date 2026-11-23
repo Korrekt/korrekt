@@ -17,6 +17,7 @@ import type {
   RepoStore,
   RepositoryMeta,
   Store,
+  TokenRegistry,
   Versioned,
 } from "../../store/types";
 import type { SqlStatement } from "../../store/sql";
@@ -47,6 +48,8 @@ export interface ApiDeps {
   tokenSecret: string | undefined;
   now: () => number;
   isRevoked?: (jti: string) => boolean | Promise<boolean>;
+  /** Personal access tokens (0067). Absent where only signed credentials are expected. */
+  tokens?: TokenRegistry;
   session?: SessionService;
   /** Fan-out for repository webhooks. Absent in API-only tests. */
   webhooks?: WebhookDispatcher;

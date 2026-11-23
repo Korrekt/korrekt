@@ -1,7 +1,13 @@
 # 0004 — Access tokens are opaque rows
 
-- **Status:** Accepted (replaces stateless HMAC tokens with `jti`)
+- **Status:** Superseded for user tokens by [0067](0067-personal-access-tokens.md); the
+  machine-credential half lives in D43 and 0046
 - **Date:** 2026-11-21
+
+> Personal access tokens are registry rows again, as this record says they should be
+> (0067). The implementation below drifted into signed claims between this decision and
+> that one, and 0067 records why the drift was the wrong trade for a PAT. Runner tokens
+> and CI job capabilities are the part that stayed signed.
 
 ## Context
 

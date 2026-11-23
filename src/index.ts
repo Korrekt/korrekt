@@ -141,6 +141,7 @@ const apiDeps: ApiDeps = {
   now,
   allowPrivateAvatars: config.avatarAllowPrivate,
   isRevoked,
+  tokens: store.tokens,
   session,
   webhooks,
   // The store's own view of itself, reduced to the three numbers an operator asks
@@ -239,6 +240,7 @@ export const app = createApp({
     repoExists: (repoKey) => registry.has(repoKey),
     registryReady: () => registry.ready(),
     isRevoked,
+    tokens: store.tokens,
     isPublic: async (repoKey) => (await store.repositories.get(repoKey))?.private === false,
     // Only a pull mirror is read-only to clients. A push mirror is ours to write and
     // somebody else's to receive; refusing client pushes there would be wrong.

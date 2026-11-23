@@ -17,8 +17,10 @@ export const config = {
   hookPublicKeyPath: process.env.ENROUTE_HOOK_PUBKEY ?? "/keys/hooks-signing-key.pub.pem",
 
   /**
-   * HMAC secret for access tokens (D4). Unset means nobody can authenticate,
-   * and every Git request is refused — which is the correct failure.
+   * HMAC secret for signed machine credentials: runner tokens and CI job capabilities
+   * (D43, 0046). Personal access tokens are registry rows and do not use it (0067), so
+   * rotating this does not sign a person out. Unset means no signed credential can be
+   * issued or verified.
    */
   tokenSecret: process.env.KORREKT_TOKEN_SECRET,
 

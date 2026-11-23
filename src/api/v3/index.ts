@@ -58,7 +58,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   // The hook route is mounted elsewhere and never passes through here; these
   // are human and `gh` requests carrying an access token.
   api.use("*", async (c, next) => {
-    if (!deps.tokenSecret && !deps.session?.enabled) {
+    if (!deps.tokenSecret && !deps.session?.enabled && !deps.tokens) {
       log.error("no token secret configured; refusing every API request");
       return apiError(c, 500, "Server Error");
     }
@@ -67,6 +67,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
       tokenSecret: deps.tokenSecret,
       now: deps.now(),
       isRevoked: deps.isRevoked,
+      ...(deps.tokens ? { tokens: deps.tokens } : {}),
       session: deps.session,
     });
 

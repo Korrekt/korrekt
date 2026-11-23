@@ -1,15 +1,18 @@
 /**
- * Stateless access tokens (D4).
+ * Signed machine credentials (D43, 0046).
  *
- * The same token is the Git password and the `gh` token, so it must outlive an
- * OIDC ID token by weeks. It is therefore self-describing and signed rather
- * than looked up: nothing is stored, and checking one costs a single HMAC.
+ * Personal access tokens are opaque registry rows (0067) and never come through here. What
+ * remains signed is the two credentials a machine holds: a pipeline worker's runner token
+ * and one CI job's capability. Both are minted and spent within minutes, nothing lists or
+ * revokes them individually, and verification must not cost a store read — a job cannot
+ * wait on the leader to learn whether it may clone.
  *
  * Format: `k1.<base64url payload>.<base64url HMAC-SHA256 over "k1.<payload>">`
  *
- * The weak point is revocation, by construction: rotating the secret revokes
- * every token at once. A revocation list is the upgrade path; short lifetimes
- * are the mitigation until then.
+ * The weak point is revocation, by construction: rotating the secret revokes every signed
+ * credential at once. That is acceptable for credentials that expire in minutes; it was
+ * the wrong trade for a token a person keeps in a laptop's keychain, which is why those
+ * moved to 0067.
  */
 
 /**

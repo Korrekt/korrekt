@@ -5,9 +5,9 @@ _can I use it today?_
 
 ## Status
 
-Implemented and tested (782 tests, 6 opt-in integration skips, `bun check` clean), on
+Implemented and tested (787 tests, 6 opt-in integration skips, `bun check` clean), on
 the rqlite store required by [0007](./decisions/0007-persistence-rqlite.md). The
-application boots against a real cluster, applies migrations 1–5, and serves the
+application boots against a real cluster, applies migrations 1–6, and serves the
 documentation below. `docker compose up -d` is the development environment, and a
 saved file shows up in the tab you already have open
 ([0066](./decisions/0066-development-loop.md)).
@@ -26,6 +26,7 @@ saved file shows up in the tab you already have open
 | CI: pipelines, runner, per-job capabilities, OIDC for jobs      | implemented; per-repository CI push policy enforced in `pre_receive`                                                                                                           |
 | Delivery: webhook queue, email outbox, push mirrors             | implemented                                                                                                                                                                    |
 | Identity: passkeys, email codes, several providers, recovery    | implemented, including the sign-in page and the console page that adds providers and mints recovery codes                                                                      |
+| Personal access tokens: list, per-row revoke, last used         | implemented as registry rows (0067); runner tokens and CI capabilities stay signed claims                                                                                      |
 | Audit                                                           | fail closed, and the record lands in the same transaction as the mutation for review state and credentials; identity events are ordered before the credential is issued (0038) |
 | Documentation site at `/docs`                                   | implemented                                                                                                                                                                    |
 | Pages UI for every API surface                                  | implemented: repositories, issues, pulls, reviews, approvals, proposals, CI, releases, settings, security, admin                                                               |

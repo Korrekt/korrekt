@@ -22,7 +22,12 @@ import {
   newUserCode,
   normaliseUserCode,
 } from "../auth/device";
-import { AUDIT_ACTIONS, type AuditAction, type DeviceCodeRecord } from "../store/types";
+import {
+  AUDIT_ACTIONS,
+  type AuditAction,
+  type DeviceCodeRecord,
+  type TokenRegistry,
+} from "../store/types";
 import { clientIp, clientUserAgent, recordAudit, selectAudit, auditCsv } from "../lib/audit";
 import { matchesSearchQuery, parseSearchQuery, type SearchSubject } from "../lib/search-query";
 import { enqueueMail } from "../mail/outbox";
@@ -30,7 +35,8 @@ import type { SessionClaims, SessionService } from "../auth/session";
 import type { OidcService } from "../auth/oidc";
 import { randomUrlSafe } from "../auth/oidc";
 import { createSealedStore } from "../auth/sealed";
-import { mintToken, verifyToken } from "../enroute/hooks/token";
+import { ACCESS_TOKEN_SCOPES, mintAccessToken } from "../auth/access-token";
+import { mintToken } from "../enroute/hooks/token";
 import { RESERVED_OWNERS, scopeChoices, type ChromeRepo, repoContext, repoTabs } from "./chrome";
 import { Icon } from "./icons";
 import { Layout } from "./layout";
@@ -1002,21 +1008,42 @@ export function createWeb(deps: WebDeps): Hono {
     }
   }
 
-  function mintAccessToken(claims: SessionClaims, days = 30): string | undefined {
-    if (!deps.tokenSecret) return undefined;
+  /**
+   * The tokens a page can draw (0067). Without a registry an opaque token cannot be
+   * checked, so the page says what is missing instead of showing an empty list that looks
+   * like "you have no tokens".
+   */
+  function tokenRegistry(): TokenRegistry | undefined {
+    return deps.deps.store.tokens;
+  }
+
+  async function renderTokens(
+    c: WebContext,
+    claims: SessionClaims,
+    options: { token?: string; flash?: string } = {},
+  ): Promise<Response> {
+    const registry = tokenRegistry();
+    if (!registry) return c.text("This deployment has no token registry.\n", 500);
+
     const now = deps.now();
-    return mintToken(
-      {
-        sub: claims.sub,
-        login: claims.login,
-        ...(claims.name ? { name: claims.name } : {}),
-        ...(claims.email ? { email: claims.email } : {}),
-        groups: claims.groups,
-        exp: now + days * 86_400,
-        iat: now,
-        jti: crypto.randomUUID(),
-      },
-      deps.tokenSecret,
+    const mine = await registry.listFor(claims.sub);
+    const active = mine
+      .filter((record) => record.revokedAt === undefined && record.expiresAt > now)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    const revoked = mine
+      .filter((record) => record.revokedAt !== undefined)
+      .sort((a, b) => (b.revokedAt ?? 0) - (a.revokedAt ?? 0));
+
+    if (options.token) c.header("cache-control", "no-store");
+    return c.render(
+      <TokensPage
+        viewer={claims.login}
+        tokens={active}
+        revoked={revoked}
+        {...(options.token ? { token: options.token } : {})}
+        {...(options.flash ? { flash: options.flash } : {})}
+      />,
+      { title: "Access tokens", viewer: { login: claims.login } },
     );
   }
 
@@ -1590,12 +1617,52 @@ export function createWeb(deps: WebDeps): Hono {
       );
     }
 
-    const token = mintAccessToken(claims);
+    // A device login ends in the same credential the Access tokens page mints (0067). The
+    // plaintext waits on the device-code row, which is the one-time delivery channel and is
+    // pruned an hour after expiry; the registry itself keeps only the hash.
+    const now = deps.now();
+    const registry = tokenRegistry();
+    let token: string | undefined;
+    let tokenId: string | undefined;
+    let tokenName: string | undefined;
+
+    if (registry) {
+      const minted = mintAccessToken({
+        name: `device: ${record.clientId || "unknown client"}`.slice(0, 80),
+        sub: claims.sub,
+        login: claims.login,
+        groups: claims.groups,
+        scopes: ACCESS_TOKEN_SCOPES,
+        now,
+        expiresAt: now + 90 * 86_400,
+      });
+      await registry.create(minted.record, minted.hash);
+      token = minted.token;
+      tokenId = minted.record.id;
+      tokenName = minted.record.name;
+    } else {
+      // A store with no registry has nowhere to keep a row; the signed claim is the only
+      // credential such a deployment can issue. Production always has the registry (0067).
+      token = deps.tokenSecret
+        ? mintToken(
+            {
+              sub: claims.sub,
+              login: claims.login,
+              groups: claims.groups,
+              exp: now + 90 * 86_400,
+              iat: now,
+              jti: crypto.randomUUID(),
+            },
+            deps.tokenSecret,
+          )
+        : undefined;
+    }
+
     if (!token) {
       return c.render(
         <DevicePage
           login={claims.login}
-          error="This installation has no token secret; tokens cannot be issued."
+          error="This installation cannot issue tokens: no token registry and no token secret."
         />,
         { title: "Connect a device", viewer: { login: claims.login } },
       );
@@ -1616,7 +1683,11 @@ export function createWeb(deps: WebDeps): Hono {
       action: "device.approve",
       claims,
       target: record.clientId || "device",
-      detail: { client_id: record.clientId },
+      detail: {
+        client_id: record.clientId,
+        ...(tokenId ? { id: tokenId } : {}),
+        ...(tokenName ? { name: tokenName } : {}),
+      },
     });
     return c.render(<DevicePage login={claims.login} approved />, {
       title: "Device approved",
@@ -2433,34 +2504,51 @@ export function createWeb(deps: WebDeps): Hono {
   });
 
   web.get("/settings/tokens", async (c) => {
-    const login = await viewer(c);
-    if (!login) return c.redirect("/login", 303);
-    return c.render(<TokensPage viewer={login} />, {
-      title: "Access tokens",
-      viewer: { login },
-    });
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+    const status = c.req.query("status");
+    const flash =
+      status === "revoked"
+        ? "Token revoked."
+        : status === "already"
+          ? "That token was already revoked."
+          : undefined;
+    return renderTokens(c, claims, flash ? { flash } : {});
   });
 
   web.post("/settings/tokens", async (c) => {
     const claims = await sessionClaims(c);
     if (!claims) return c.redirect("/login", 303);
-    if (!deps.tokenSecret) return c.text("KORREKT_TOKEN_SECRET is not configured\n", 500);
+    const registry = tokenRegistry();
+    if (!registry) return c.text("This deployment has no token registry.\n", 500);
 
     const form = await c.req.parseBody();
-    const days = Math.min(365, Math.max(1, Math.floor(Number(form.days ?? "30")) || 30));
-    const token = mintAccessToken(claims, days);
-    if (!token) return c.text("KORREKT_TOKEN_SECRET is not configured\n", 500);
+    const name = String(form.name ?? "").trim();
+    if (!name) return c.text("Give the token a name.\n", 422);
+    if (name.length > 80) return c.text("Keep the name to 80 characters or fewer.\n", 422);
 
+    const days = Math.min(365, Math.max(1, Math.floor(Number(form.days ?? "90")) || 90));
+    const now = deps.now();
+    const minted = mintAccessToken({
+      name,
+      sub: claims.sub,
+      login: claims.login,
+      groups: claims.groups,
+      scopes: ACCESS_TOKEN_SCOPES,
+      now,
+      expiresAt: now + days * 86_400,
+    });
+    await registry.create(minted.record, minted.hash);
+
+    // The record's id and label, never the secret or its hash (0067).
     await auditWeb(c, deps, {
       action: "token.create",
       claims,
       target: claims.login,
-      detail: { days, source: "browser" },
+      detail: { id: minted.record.id, name, days, source: "browser" },
     });
-    return c.render(<TokensPage viewer={claims.login} token={token} />, {
-      title: "Access tokens",
-      viewer: { login: claims.login },
-    });
+
+    return renderTokens(c, claims, { token: minted.token });
   });
 
   web.get("/settings/security", async (c) => {
@@ -2594,44 +2682,33 @@ export function createWeb(deps: WebDeps): Hono {
   web.post("/settings/tokens/revoke", async (c) => {
     const claims = await sessionClaims(c);
     if (!claims) return c.redirect("/login", 303);
-    if (!deps.tokenSecret) return c.text("KORREKT_TOKEN_SECRET is not configured\n", 500);
+    const registry = tokenRegistry();
+    if (!registry) return c.text("This deployment has no token registry.\n", 500);
 
     const form = await c.req.parseBody();
     if (String(form.confirm ?? "") !== "1") {
       return c.text("Confirm the revocation first. Nothing was changed.\n", 422);
     }
-    const token = String(form.token ?? "").trim();
-    const result = await verifyToken(token, deps.tokenSecret, deps.now());
+    const id = String(form.id ?? "").trim();
+    if (!id) return c.redirect("/settings/tokens", 303);
 
-    let flash = "That token could not be verified.";
-    if (result.ok && result.claims.jti) {
-      try {
-        await deps.deps.store.revocations.put(
-          {
-            id: result.claims.jti,
-            sub: result.claims.sub,
-            exp: result.claims.exp,
-            revokedAt: deps.now(),
-            version: 1,
-          },
-          0,
-        );
-        flash = "Token revoked.";
-        await auditWeb(c, deps, {
-          action: "token.revoke",
-          claims,
-          target: result.claims.sub,
-          detail: { jti: result.claims.jti },
-        });
-      } catch {
-        flash = "That token was already revoked.";
-      }
+    // A token id is not a capability to revoke someone else's credential: the row must be
+    // the caller's, and a row that is not theirs is answered like one that does not exist.
+    const record = await registry.get(id);
+    if (!record || record.sub !== claims.sub) return c.text("No such token.\n", 404);
+
+    const revoked = await registry.revoke(id, deps.now());
+    // A second revoke changes nothing, so it records nothing: an audit entry for a
+    // mutation that did not happen is worse than none (0038).
+    if (revoked) {
+      await auditWeb(c, deps, {
+        action: "token.revoke",
+        claims,
+        target: record.login,
+        detail: { id: record.id, name: record.name },
+      });
     }
-
-    return c.render(<TokensPage viewer={claims.login} flash={flash} />, {
-      title: "Access tokens",
-      viewer: { login: claims.login },
-    });
+    return c.redirect(`/settings/tokens?status=${revoked ? "revoked" : "already"}`, 303);
   });
 
   // The mark from the sign-in, at 32px. One file, no icon font, no sprite.

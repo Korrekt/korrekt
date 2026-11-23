@@ -21,12 +21,13 @@ export function createGraphQLRouter(deps: ApiDeps): Hono<ApiEnv> {
   const router = new Hono<ApiEnv>();
 
   router.use("*", async (c, next) => {
-    if (!deps.tokenSecret) return apiError(c, 500, "Server Error");
+    if (!deps.tokenSecret && !deps.tokens) return apiError(c, 500, "Server Error");
 
     const result = await authenticate(c.req.raw.headers, {
       tokenSecret: deps.tokenSecret,
       now: deps.now(),
       isRevoked: deps.isRevoked,
+      ...(deps.tokens ? { tokens: deps.tokens } : {}),
       session: deps.session,
     });
 

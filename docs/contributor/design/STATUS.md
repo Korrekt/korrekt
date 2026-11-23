@@ -121,7 +121,7 @@ that has drifted.
      pulls consoles, including the issues console underneath the palette overlay: neither
      list has a search of its own, and issue search scans rather than indexes, so a tab that
      implies an instant filter promises a performance the product cannot keep.
-3. **Mocks corrected against the product, and one kept as a debt.** A whole-product audit
+3. **Mocks corrected against the product, and the one debt paid.** A whole-product audit
    found three surface mocks drawing what Korrekt cannot answer.
    - `repo.html` no longer prints a last-commit message and an age on every tree row —
      `ListCommits` has no path filter, the same reason STATUS removed _Touching this file_ —
@@ -131,13 +131,12 @@ that has drifted.
      a per-person preference and a contribution graph is an aggregate over every actor's
      history; neither is state the product keeps. The person's fields (bio, location, site,
      pronouns), the follow action and their open work stay.
-   - `settings.html` **keeps** its Active tokens table and its page-head **Create token**:
-     this one is owed product work, not mock drift. The page ships a create form and a
-     revoke-by-JTI form — no list, no scopes, no page-head action. A token is minted as a
-     signed claim with an expiry, and its creation is audited (`token.create`), so the table
-     is the shape those fields ask for — name, scopes, last used, expires, a per-row revoke
-     and the one primary in the head. It needs a registry the product does not keep yet;
-     until then the mock is the target, not a description of the page.
+   - `settings.html` **kept** its Active tokens table and its page-head **Create token** as
+     owed product work rather than mock drift, and that debt is now paid (0067). A personal
+     access token is an opaque registry row with a name, scopes, an expiry and a last-used
+     stamp, so the page draws the table the mock asked for, revokes a single row, and puts
+     the one primary in the head. The plaintext is shown once, at creation; the store keeps
+     only its hash. The mock's **Revoked tokens** table is drawn from the same rows.
 4. **Visual QA** — the final pass is a visit to each page against its mock in both themes.
    A mismatch found there is a product bug unless it needs a new component; a new component
    lands in the framework first, with a mock. Verified so far in light and dusk: the

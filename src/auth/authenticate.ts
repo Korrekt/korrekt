@@ -1,4 +1,6 @@
-import { verifyToken, type TokenClaims } from "../enroute/hooks/token";
+import type { TokenClaims } from "../enroute/hooks/token";
+import type { TokenRegistry } from "../store/types";
+import { verifyAccessToken } from "./access-token";
 import { credentialFromAuthorization } from "./credentials";
 import { claimsFromSession, type SessionService } from "./session";
 
@@ -17,10 +19,13 @@ export const ANONYMOUS_CLAIMS: TokenClaims = {
 export type AuthResult = { ok: true; claims: TokenClaims } | { ok: false; reason: string };
 
 export interface AuthenticateOptions {
+  /** `KORREKT_TOKEN_SECRET`, used by signed machine credentials only (0067). */
   tokenSecret: string | undefined;
   now: number;
   /** Revoked `jti`s (D24). */
   isRevoked?: (jti: string) => boolean | Promise<boolean>;
+  /** Personal access tokens (0067). Absent where only signed credentials are expected. */
+  tokens?: TokenRegistry;
   /** Browser sessions, accepted alongside a token. */
   session?: SessionService;
 }
@@ -38,15 +43,14 @@ export async function authenticate(
   const credential = credentialFromAuthorization(headers.get("authorization"));
 
   if (credential) {
-    if (!options.tokenSecret) {
-      return { ok: false, reason: "no token secret configured" };
-    }
-
-    const result = await verifyToken(credential, options.tokenSecret, options.now, {
+    // No early secret check: an opaque token (0067) is verified against the registry and
+    // never uses the signing secret, so rotating that secret cannot sign anybody out.
+    return verifyAccessToken(credential, {
+      tokenSecret: options.tokenSecret,
+      ...(options.tokens ? { registry: options.tokens } : {}),
+      now: options.now,
       isRevoked: options.isRevoked,
     });
-
-    return result.ok ? result : { ok: false, reason: result.reason };
   }
 
   if (options.session?.enabled) {

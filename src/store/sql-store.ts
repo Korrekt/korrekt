@@ -15,6 +15,7 @@ import { join } from "node:path";
 
 import { ConflictError, NotFoundError } from "./jsonl";
 import { SchemaMismatchError, schemaVersion } from "./migrate";
+import { createTokenRegistry } from "./token-registry";
 import { EXPECTED_SCHEMA_VERSION } from "./schema";
 import {
   type AsyncCollection,
@@ -54,6 +55,7 @@ import type {
   StarRecord,
   StatusRecord,
   TeamRecord,
+  TokenRegistry,
   UserRecord,
   Versioned,
   WatchRecord,
@@ -151,6 +153,8 @@ export interface SqlStore {
   readonly follows: AsyncCollection<FollowRecord>;
   readonly groupWebhooks: AsyncCollection<GroupWebhookRecord>;
   readonly groupWebhookDeliveries: AsyncCollection<GroupWebhookDeliveryRecord>;
+  /** Personal access tokens (0067), kept in their own table so lookup is by hash. */
+  readonly tokens: TokenRegistry;
   /** Append-only; there is no update path and `delete` throws. */
   appendAudit(record: AuditRecord): Promise<AuditRecord>;
   /**
@@ -627,6 +631,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
   const groupWebhooks = globalCollection<GroupWebhookRecord>("groupWebhooks");
   const groupWebhookDeliveries =
     globalCollection<GroupWebhookDeliveryRecord>("groupWebhookDeliveries");
+  const tokens = createTokenRegistry(driver);
   const audit = new SqlAuditCollection(driver);
   const leases = new LeaseTable(driver, now);
 
@@ -731,6 +736,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
     follows,
     groupWebhooks,
     groupWebhookDeliveries,
+    tokens,
     leases,
     schemaVersion: () => schemaVersion(driver),
     async search(input) {

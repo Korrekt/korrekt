@@ -49,13 +49,14 @@ pretending to accept them. Roles inside an organisation are GitHub's:
 
 ## Tokens and credentials
 
-Personal tokens, repository deploy tokens, runner credentials and
-organisation-level tokens. Each is opaque, hashed at rest, lists its scopes, its
-last use and its expiry, and can be revoked individually. There is no "never
-expires".
+A personal access token is an opaque string, and the store keeps only its hash. Its
+row carries the label, the scopes, the last use and the expiry, which is what
+**Settings → Access tokens** lists; revoking one row revokes one token. There is no
+"never expires". The plaintext is shown once, at creation, and cannot be recovered.
 
-A runner's capability is minted per job and lasts minutes; a runner never holds a
-token that can push to the branch it is building.
+A runner credential and a CI job's capability are signed claims instead: they are
+minted and spent within minutes, and nothing lists or revokes them individually. A
+runner never holds a token that can push to the branch it is building.
 
 ## Review policy
 

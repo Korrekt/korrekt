@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 
 import { renderMarkdown } from "../lib/markdown";
+import type { AccessTokenRecord } from "../store/types";
 import { FileIcon, FolderIcon } from "./file-icon";
 import { Icon } from "./icons";
 import { MarkdownEditor } from "./markdown-editor";
@@ -751,6 +752,8 @@ export function SettingsLayout(props: {
   active: string;
   items: SettingsNavItem[];
   heading?: string;
+  /** The page's one primary, in the head where the mock puts it. */
+  actions?: Child;
   children: Child;
 }) {
   // The rail's title names the place ("Settings"); the page names the thing being set
@@ -780,6 +783,7 @@ export function SettingsLayout(props: {
               <h1 class="crumbs">{heading}</h1>
               {props.description ? <p class="lede row-gap">{props.description}</p> : null}
             </div>
+            {props.actions ? <div class="cluster">{props.actions}</div> : null}
           </div>
           <div class="settings-body">{props.children}</div>
         </div>
@@ -2182,9 +2186,9 @@ export function DevicePage(props: {
         )}
 
         <p class="muted">
-          A device token carries your groups, so it can read and write everything you can. Revoke it
-          under <a href="/settings/tokens">Access tokens</a> by rotating the signing secret, or ask
-          an administrator to revoke its identifier.
+          A device token carries your groups, so it can read and write everything you can. It is a
+          personal access token: revoke it under <a href="/settings/tokens">Access tokens</a> and
+          the next request with it is refused.
         </p>
       </div>
     </div>
@@ -2532,28 +2536,137 @@ export function LoginPage(props: {
   );
 }
 
-export function TokensPage(props: { viewer: string; token?: string; flash?: string }) {
+/** Unix seconds as a relative time; `—` when the fact has not happened. */
+function TokenTime(props: { at?: number }) {
+  if (props.at === undefined) return <span class="muted">—</span>;
+  return <RelativeTime value={new Date(props.at * 1000).toISOString()} />;
+}
+
+/**
+ * Access tokens (0067). The table is the reason tokens moved into the registry: it can
+ * only be drawn because a token is a row, not a signed claim. The plaintext is shown here
+ * once, in the response to the POST that created it, and never stored.
+ */
+export function TokensPage(props: {
+  viewer: string;
+  tokens: AccessTokenRecord[];
+  revoked: AccessTokenRecord[];
+  token?: string;
+  flash?: string;
+}) {
   return (
     <SettingsLayout
       title="Settings"
-      description="Tokens are how scripts and gh authenticate."
+      description="Tokens act as you. Give each one an expiry you will remember to renew."
       active="tokens"
       items={SETTINGS_NAV}
+      actions={
+        <a class="btn btn--primary" href="#create-token">
+          Create token
+        </a>
+      }
     >
       {props.flash ? <StatusMessage>{props.flash}</StatusMessage> : null}
+
       {props.token ? (
         <SettingsCard title="Your new token">
-          <p class="muted">
-            This is the only time it is shown. Copy it into the client now; revoking it later
-            records its identifier and nothing else.
-          </p>
-          <pre class="token-box">
-            <code>{props.token}</code>
-          </pre>
+          <div class="notice">
+            <Icon name="lock" size={20} />
+            <div>
+              This is the only time it is shown. Copy it now: the forge keeps a hash, so nobody —
+              not even an administrator — can read it again.
+            </div>
+          </div>
+          <input
+            class="input mono"
+            value={props.token}
+            readonly
+            autocomplete="off"
+            spellcheck={false}
+            aria-label="Your new access token"
+          />
+          <p class="field__hint">Treat it like a password, and store it where one goes.</p>
         </SettingsCard>
       ) : null}
 
-      <SettingsCard title="Create a token">
+      <section class="card">
+        <div class="card__head">
+          <h2 class="card__title">
+            Active tokens <span class="pill">{props.tokens.length}</span>
+          </h2>
+          <div class="cluster">
+            <span class="muted small">Shown once at creation, never again</span>
+          </div>
+        </div>
+        <div class="card__body card__body--tight">
+          {props.tokens.length === 0 ? (
+            <p class="muted">
+              No active tokens. Create one for <code class="mono">gh</code> or a script.
+            </p>
+          ) : (
+            <table class="table">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Scopes</th>
+                  <th scope="col">Created</th>
+                  <th scope="col">Last used</th>
+                  <th scope="col">Expires</th>
+                  <th scope="col">
+                    <span class="visually-hidden">Revoke</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {props.tokens.map((token) => (
+                  <tr>
+                    <td>
+                      <b>{token.name}</b>
+                    </td>
+                    <td>
+                      <span class="cluster cluster--tight">
+                        {token.scopes.map((scope) => (
+                          <span class="pill pill--plain">{scope}</span>
+                        ))}
+                      </span>
+                    </td>
+                    <td class="muted">
+                      <TokenTime at={token.createdAt} />
+                    </td>
+                    <td class="muted">
+                      {token.lastUsedAt === undefined ? (
+                        "Never"
+                      ) : (
+                        <TokenTime at={token.lastUsedAt} />
+                      )}
+                    </td>
+                    <td class="muted">
+                      <TokenTime at={token.expiresAt} />
+                    </td>
+                    <td style="text-align: right">
+                      <form method="post" action="/settings/tokens/revoke" class="form">
+                        <input type="hidden" name="id" value={token.id} />
+                        <label class="check-row">
+                          <input type="checkbox" name="confirm" value="1" required />
+                          <span class="small">Confirm</span>
+                        </label>
+                        <button class="btn btn--sm" type="submit">
+                          Revoke
+                        </button>
+                      </form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+        <div class="card__foot">
+          <span class="muted small">The forge stores only a hash of each secret.</span>
+        </div>
+      </section>
+
+      <SettingsCard title="Create a token" id="create-token">
         <form method="post" action="/settings/tokens" class="form">
           <div class="notice">
             <Icon name="lock" size={20} />
@@ -2563,8 +2676,8 @@ export function TokensPage(props: { viewer: string; token?: string; flash?: stri
             </div>
           </div>
           <label class="field">
-            <span class="field__label">Label</span>
-            <input class="input" name="label" placeholder="Laptop" />
+            <span class="field__label">Name</span>
+            <input class="input" name="name" placeholder="Laptop" required maxlength={80} />
             <span class="field__hint">Something you will recognise in six months.</span>
           </label>
           <label class="field">
@@ -2575,9 +2688,9 @@ export function TokensPage(props: { viewer: string; token?: string; flash?: stri
               type="number"
               min="1"
               max="365"
-              value="30"
+              value="90"
             />
-            <span class="field__hint">Days from today.</span>
+            <span class="field__hint">Days from today. One year at most.</span>
           </label>
           <div class="form__actions">
             <button class="btn btn--primary" type="submit">
@@ -2587,26 +2700,35 @@ export function TokensPage(props: { viewer: string; token?: string; flash?: stri
         </form>
       </SettingsCard>
 
-      <SettingsCard title="Revoke a token">
-        <form method="post" action="/settings/tokens/revoke" class="form">
-          <label class="field">
-            <span class="field__label">Token</span>
-            <input class="input mono" name="token" placeholder="k1.…" required />
-            <span class="field__hint">
-              Revoking is immediate: the next request with this token is refused.
-            </span>
-          </label>
-          <label class="check-row">
-            <input type="checkbox" name="confirm" value="1" required />
-            <span>I understand this token stops working immediately.</span>
-          </label>
-          <div class="form__actions">
-            <button class="btn btn--danger" type="submit">
-              Revoke
-            </button>
-          </div>
-        </form>
-      </SettingsCard>
+      <section class="card">
+        <div class="card__head">
+          <h2 class="card__title">Revoked tokens</h2>
+        </div>
+        <div class="card__body card__body--tight">
+          {props.revoked.length === 0 ? (
+            <p class="muted">Nothing revoked.</p>
+          ) : (
+            <table class="table">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Revoked</th>
+                </tr>
+              </thead>
+              <tbody>
+                {props.revoked.map((token) => (
+                  <tr>
+                    <td>{token.name}</td>
+                    <td class="muted">
+                      <TokenTime at={token.revokedAt} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </section>
     </SettingsLayout>
   );
 }
