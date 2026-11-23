@@ -65,6 +65,31 @@ A valid token that is too narrow is `403`, distinct from `401` ("not who you say
 from a route's own `403` ("the account may not"). The two headers carry the distinction a
 client needs: the scopes it has and the scope the operation accepts.
 
+### Pre-0069 rows
+
+Before this record every token minted here carried exactly
+`["repo", "read:org", "read:user", "user:email"]`, and nothing checked it. That row is a
+compatibility case, answered in one place (`effectiveTokenScopes` in `src/auth/scopes.ts`):
+
+- An **empty** scope list, or one that names a scope only the pre-0069 list carried
+  (`read:user`, `user:email`), is treated as carrying the full `TOKEN_SCOPES` set. Those
+  tokens were minted to be unrestricted; refusing `/user`, hooks, CI control and
+  repository deletion would silently brick them.
+- A list made only of modern scope names is enforced **exactly as stored**. In particular
+  `["repo"]` stays narrow, even though `repo` also appears in the legacy list: it is a
+  token somebody narrowed after enforcement existed.
+
+Normalisation happens where the credential is verified, not at each route, so
+`X-OAuth-Scopes`, enforcement and the Git authorize hook all see the same effective set.
+A header that reported the stored four while the token could do six would under-report
+what the token can do, which is the opposite of what `gh` reads it for.
+
+**Removal condition:** delete `LEGACY_TOKEN_SCOPES` and the normalisation branch when no
+pre-0069 row exists. For this project the condition is already true — Korrekt has not
+shipped and there are no production installs — so the shim exists only to protect a
+development instance and anyone who tested, and should be removed in the first cleanup
+after those rows are gone.
+
 ### The budgets
 
 | Principal                       | `core`       | `search`      | `graphql`    |
@@ -108,10 +133,9 @@ RETURNING window_start, used
 - `/rate_limit` peeks the three buckets without spending them and reports the caller's
   real numbers. It is itself charged to `core`, so its body and its headers agree.
 
-The counter's schema is migration 0007 (the table) and 0008 (its window index); the
-sequence must stay contiguous because the boot gate refuses a hole. Rows are small and
-bounded by principals and three resources; old windows are harmless and can be pruned by
-`(resource, window_start)`.
+The counter's schema is migration `0007-api-usage.sql` (the table and its window index).
+Rows are small and bounded by principals and three resources; old windows are harmless
+and can be pruned by `(resource, window_start)`.
 
 A deployment whose store is the JSONL double (hook-only tests) has no counter table. There
 the router keeps a process-local Map. That is honest for a test and **not** a replica-safe
@@ -123,11 +147,10 @@ budget; every deployment that serves people has the SQL store and injects its `u
   `ACCESS_TOKEN_SCOPES`, which is the vocabulary, so `gh auth login` keeps working and a
   fresh token behaves as it did before enforcement. Narrowing is a property of a row
   minted with fewer scopes; the UI does not yet offer a picker.
-- **Old rows need re-minting.** A token minted before 0069 carries `repo`, `read:org`,
-  `read:user` and `user:email`. It can still read and write repository data, but not hooks,
-  workflows, repository deletion or profile edits, and `read:user`/`user:email` now gate
-  nothing. Korrekt has not shipped, so no outside holder changes behaviour; the fix is a
-  new token (0067's reasoning).
+- **Old rows are not bricked.** A token minted before 0069 is normalised to the full
+  vocabulary at verification, so it keeps the reach it had when it was minted. A token
+  minted with a modern, narrower list is enforced exactly. `read:user` and `user:email`
+  are never enforced names; their only role is to identify a pre-0069 row.
 - **A narrow token is refused on a public read.** `GET /repos/{owner}/{repo}` through a
   token without `repo` is `403` even when the repository is public, although the same
   request without a credential is `200`. The token is a ceiling on what *this credential*

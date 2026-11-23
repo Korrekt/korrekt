@@ -37,7 +37,9 @@ what the account may do, and the scope list narrows it further.
 | `user`            | Your own profile, emails, passkeys, follows, stars and notification preferences.                                   |
 
 A token minted from the Access tokens page or by `gh auth login` carries all six, so it
-behaves like your account. Narrow it only if you are minting the row yourself; a token
+behaves like your account. A token minted before enforcement existed carries the full set
+too; its `read:user`/`user:email` entries identify such a row and gate nothing by
+themselves. Narrow it only if you are minting the row yourself; a token
 missing `repo` cannot read a private repository or push, and a token missing
 `admin:repo_hook`, `workflow`, `delete_repo` or `user` is refused on those operations.
 

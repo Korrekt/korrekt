@@ -322,7 +322,21 @@ describe("real API budgets (0069)", () => {
     expect(body.rate.remaining).toBe(4998);
     expect(body.rate.reset).toBe(Number(report.headers.get("x-ratelimit-reset")));
     expect(body.rate.resource).toBe("core");
-    expect(Object.keys(body.resources)).toEqual(["core", "search", "graphql"]);
+    expect(Object.keys(body.resources)).toEqual([
+      "core",
+      "search",
+      "graphql",
+      "integration_manifest",
+      "source_import",
+      "code_scanning_upload",
+    ]);
+    // The three GitHub keys this installation does not count separately are core-shaped,
+    // so a client that reads them never sees a missing key.
+    expect(body.resources.integration_manifest).toMatchObject({
+      limit: 5000,
+      used: body.rate.used,
+      resource: "integration_manifest",
+    });
   });
 
   test("a scope denial is a charged request and carries the budget headers", async () => {

@@ -16,3 +16,8 @@ CREATE TABLE api_usage (
   used INTEGER NOT NULL,
   PRIMARY KEY (principal, resource)
 );
+
+-- The upsert path needs only the primary key. This index answers the two queries that do
+-- not: an operator asking what a resource has spent in a window, and a pruner deleting
+-- every row whose window ended. Without it, either is a scan of every principal.
+CREATE INDEX api_usage_by_window ON api_usage (resource, window_start);

@@ -407,6 +407,12 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         core: json(windows.core, "core"),
         search: json(windows.search, "search"),
         graphql: json(windows.graphql, "graphql"),
+        // GitHub's shape has these three buckets. This installation has no separate
+        // counter for them, so they are answered from `core` rather than dropped: a
+        // client that reads the key should not see it disappear.
+        integration_manifest: json(windows.core, "integration_manifest"),
+        source_import: json(windows.core, "source_import"),
+        code_scanning_upload: json(windows.core, "code_scanning_upload"),
       },
       rate: json(windows.core, "core"),
     });

@@ -14,7 +14,7 @@
 
 import { verifyToken, type TokenClaims, type TokenResult } from "../enroute/hooks/token";
 import type { AccessTokenRecord, TokenRegistry } from "../store/types";
-import { ACCESS_TOKEN_SCOPES } from "./scopes";
+import { ACCESS_TOKEN_SCOPES, effectiveTokenScopes } from "./scopes";
 
 export { ACCESS_TOKEN_SCOPES };
 
@@ -161,6 +161,7 @@ async function verifyOpaque(
 
   // The scope list travels with the verified credential, not in the claims: a signed
   // machine token has no scopes, and putting them in `TokenClaims` would let a route
-  // forget that distinction (0069).
-  return { ok: true, claims: claimsOf(record), scopes: record.scopes };
+  // forget that distinction (0069). Normalise here so every consumer — enforcement, the
+  // Git authorize hook and `X-OAuth-Scopes` — sees the same effective set.
+  return { ok: true, claims: claimsOf(record), scopes: effectiveTokenScopes(record.scopes) };
 }

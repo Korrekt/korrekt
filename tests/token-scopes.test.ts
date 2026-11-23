@@ -7,7 +7,7 @@ import { createApp } from "../src/app";
 import type { ApiDeps } from "../src/api/v3/helpers";
 import { mintAccessToken } from "../src/auth/access-token";
 import { createSessionService } from "../src/auth/session";
-import { TOKEN_SCOPES } from "../src/auth/scopes";
+import { LEGACY_TOKEN_SCOPES, TOKEN_SCOPES } from "../src/auth/scopes";
 import type { EnrouteClient } from "../src/enroute/api/client";
 import type { EnrouteRepository } from "../src/enroute/api/repository";
 import { loadMigrations, migrate } from "../src/store/migrate";
@@ -291,5 +291,101 @@ describe("personal access token scopes (0069)", () => {
     const response = await request("/api/v3/user/orgs");
     expect(response.status).toBe(200);
     expect(response.headers.get("x-oauth-scopes")).toBe("read:org");
+  });
+
+  test("a pre-0069 token is treated as carrying the full vocabulary", async () => {
+    const { app, store } = await harness([...TOKEN_SCOPES]);
+    const legacy = mintAccessToken({
+      name: "pre-0069",
+      sub: "user-legacy",
+      login: "legacy",
+      groups: ["korrekt:acme:admin"],
+      scopes: [...LEGACY_TOKEN_SCOPES],
+      now: NOW,
+      expiresAt: NOW + 3600,
+    });
+    await store.tokens.create(legacy.record, legacy.hash);
+    const call = (path: string, init: RequestInit = {}) =>
+      app.request(path, {
+        ...init,
+        headers: {
+          authorization: `Bearer ${legacy.token}`,
+          ...(init.headers as Record<string, string> | undefined),
+        },
+      });
+
+    const user = await call("/api/v3/user");
+    expect(user.status).toBe(200);
+    // The header reports the effective set. Showing the four stored names would
+    // under-report what the token can do, and `gh auth status` reads this header.
+    expect(user.headers.get("x-oauth-scopes")).toBe(TOKEN_SCOPES.join(", "));
+
+    const hooks = await call("/api/v3/repos/acme/widgets/hooks");
+    expect(hooks.status).toBe(200);
+    expect(hooks.headers.get("x-oauth-scopes")).toBe(TOKEN_SCOPES.join(", "));
+
+    const dispatch = await call("/api/v3/repos/acme/widgets/actions/workflows/999/dispatches", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    // Past the scope gate: the fake workflow id is the handler's 404, not a 403.
+    expect(dispatch.status).toBe(404);
+  });
+
+  test("an empty scope list is a pre-0069 row and keeps the full vocabulary", async () => {
+    const { app, store } = await harness([...TOKEN_SCOPES]);
+    const empty = mintAccessToken({
+      name: "empty",
+      sub: "user-empty",
+      login: "empty",
+      groups: ["korrekt:acme:admin"],
+      scopes: [],
+      now: NOW,
+      expiresAt: NOW + 3600,
+    });
+    await store.tokens.create(empty.record, empty.hash);
+    const response = await app.request("/api/v3/user", {
+      headers: { authorization: `Bearer ${empty.token}` },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-oauth-scopes")).toBe(TOKEN_SCOPES.join(", "));
+  });
+
+  test("a token narrowed to repo after 0069 stays narrow", async () => {
+    const { app, store } = await harness([...TOKEN_SCOPES]);
+    const narrow = mintAccessToken({
+      name: "narrow",
+      sub: "user-narrow",
+      login: "narrow",
+      groups: ["korrekt:acme:admin"],
+      scopes: ["repo"],
+      now: NOW,
+      expiresAt: NOW + 3600,
+    });
+    await store.tokens.create(narrow.record, narrow.hash);
+    const call = (path: string, init: RequestInit = {}) =>
+      app.request(path, {
+        ...init,
+        headers: {
+          authorization: `Bearer ${narrow.token}`,
+          ...(init.headers as Record<string, string> | undefined),
+        },
+      });
+
+    for (const path of [
+      "/api/v3/user",
+      "/api/v3/repos/acme/widgets/hooks",
+      "/api/v3/repos/acme/widgets/actions/workflows/999/dispatches",
+    ]) {
+      const response = await call(
+        path,
+        path.endsWith("dispatches")
+          ? { method: "POST", body: "{}", headers: { "content-type": "application/json" } }
+          : {},
+      );
+      expect(response.status).toBe(403);
+      expect(response.headers.get("x-oauth-scopes")).toBe("repo");
+    }
   });
 });
