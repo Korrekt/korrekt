@@ -1128,6 +1128,10 @@ svg {
 
 .list {
   display: grid;
+  /* A track sized `auto` takes its min-content width, so a line that cannot wrap widens
+     the row past the card instead of ellipsising inside it. One line of repository name
+     is enough to do that; pinning the track keeps every list inside its surface. */
+  grid-template-columns: minmax(0, 1fr);
 }
 .list__row {
   display: flex;
@@ -1164,6 +1168,19 @@ svg {
   align-items: center;
   gap: var(--s2);
   flex-wrap: wrap;
+}
+/* A repository row is one line: the description rides after the name and is the part
+   that gives. Two lines made a row's height depend on whether it had a description and
+   how long it was (50, 75 or 99px in one card), so no two rows shared a baseline. */
+.list--repos .list__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list__desc {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 14.5px;
 }
 .list__end {
   display: flex;

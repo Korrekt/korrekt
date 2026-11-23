@@ -2394,7 +2394,7 @@ export function HomePage(props: { repos: RepoSummary[]; viewer: string | null })
         </section>
       ) : (
         <section class="card">
-          <ul class="list">
+          <ul class="list list--repos">
             {props.repos.map((repo) => (
               <li class="list__row">
                 <span class="list__icon">
@@ -2406,8 +2406,17 @@ export function HomePage(props: { repos: RepoSummary[]; viewer: string | null })
                     <span class={repo.private ? "pill pill--draft" : "pill"}>
                       {repo.private ? "Private" : "Public"}
                     </span>
+                    {/* One line, so the description gives way first; the title carries the
+                        whole sentence once the row truncates it. */}
+                    {repo.description ? (
+                      <>
+                        {" "}
+                        <span class="list__desc" title={repo.description}>
+                          {repo.description}
+                        </span>
+                      </>
+                    ) : null}
                   </div>
-                  {repo.description ? <div class="list__meta">{repo.description}</div> : null}
                 </div>
                 <div class="list__end">
                   <RelativeTime value={repo.pushed_at ?? repo.updated_at} />

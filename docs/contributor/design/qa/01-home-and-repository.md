@@ -8,9 +8,10 @@ then switch the masthead theme and re-check the colour rows in dusk.
 
 - [ ] **`/` — the masthead.** Two rows, black in both themes, the yellow K at the start.
       Wrong if: the masthead takes the page's surface instead of black.
-- [ ] **`/` — the repository rows.** One card; each row is one repository, with its
-      description and age.
-      Wrong if: the card has a radius or a shadow; a row is taller than 56px.
+- [ ] **`/` — the repository rows.** One card; each row is one line — name, visibility pill,
+      the description where there is width for it, the age at the right.
+      Wrong if: the card has a radius or a shadow; a row is taller than 56px; a description
+      wraps onto a second line or shoves the age out of the row.
 - [ ] **The repository page — head.** Name and owner, visibility pill, Watch/Star/Clone,
       then the branch picker, the branch and tag counts, and the checks chip.
       Wrong if: the checks chip is green when nothing ran; a Fork button appears.
