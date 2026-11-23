@@ -23,6 +23,32 @@ These cards do not re-check class names or markup — the audit in `STATUS.md` d
 They check colour, contrast, spacing rhythm, hover and focus, sticky behaviour, and real
 content (long names, many labels).
 
+## The pass that produced these cards
+
+Walked on 2026-11-23, `3e1c3d4` to `cb65fee`, on the demo instance at 1280 wide unless a
+card names another width. Nine cards produced a product fix; two produced only a correction
+to the card itself. The fixes are in that range, so a re-run checks the fixes rather than
+the original.
+
+| Card | What the walk found                                                                                                                                                                             |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Watch printed the star count and the two toggles disagreed; a home row's height followed its description (50, 75, 99px in one card); `private` was a boolean where the product needs four rungs |
+| 2    | `Files changed` stranded on its own line and read as a heading; the foot placed the record inside a count of the list; rows printed `13 hours ago` where the mock draws `3d`                    |
+| 3    | The tree's bar repeated the repository the masthead already names; the foot said `changes commit here`, a note from the mock                                                                    |
+| 4    | A `.md` file opened in a bare textarea; upload was already right                                                                                                                                |
+| 5    | The profile dated every work card `1970-01-21` — epoch seconds read as milliseconds                                                                                                             |
+| 6    | Two yellow `Create token` buttons on one screen; Delete account had no Cancel; `Signed-in browsers` was a quiet link that read as a heading                                                     |
+| 7    | Unread wore the green open glyph and read the purple merged one, and marking read rewrote the event's time; admin, audit and docs held                                                          |
+| 8    | The repository's Danger zone had no quiet way back beside the red button                                                                                                                        |
+| 9    | The card's 423px was wrong: the list is 500 at 1000 — corrected here, not in the product                                                                                                        |
+| 10   | The footer no longer carries a count beside the record — corrected here                                                                                                                         |
+| 11   | `.field input` beat `.visually-hidden`, so the avatar picker's hidden input widened every page below ~1030 with no visible cause                                                                |
+
+Not changed, because these are design calls rather than defects: the console's right-hand
+rail repeats the left rail and the tabs, as the mock draws it; the filter strip opens above
+the control that toggles it; and the import still lacks webhooks, organisations, teams and
+LFS.
+
 ## The pages
 
 | Card                                                                | Sitting | What it covers                                           |
