@@ -9,8 +9,11 @@
       Wrong if: a long detail wraps inside a cell and breaks the table's columns.
 - [ ] **Docs.** The rail of groups, the article card, the prose measure, the table skin.
       Wrong if: the prose runs the full window instead of a reading measure.
-- [ ] **Notifications.** Cards of rows and the unread marks.
-      Wrong if: the unread mark is a grey dot.
+- [ ] **Notifications.** Cards of rows, a solid dot for unread and a hollow ring for read.
+      Mark one read: it keeps its age and its place.
+      Wrong if: the mark is a grey dot, or the open/shut glyph — that says what the record
+      is, not whether you have read it, and a closed issue would wear the green ring; or
+      marking a thread read turns its age into `just now`.
 
 **Done when** all four look right in both themes.
 

@@ -5154,16 +5154,14 @@ export function NotificationsPage(props: { threads: NotificationThread[] }) {
           <ul class="list">
             {props.threads.map((thread) => (
               <li class="list__row">
+                {/* Read/unread has its own mark: the open and shut glyphs say what a record
+                    is, and a notification about a closed issue would have worn the green
+                    "open" ring. */}
                 <span
-                  class={
-                    thread.unread
-                      ? "state state--open state__icon"
-                      : "state state--shut state__icon"
-                  }
+                  class={thread.unread ? "notify-mark" : "notify-mark notify-mark--read"}
+                  role="img"
                   aria-label={thread.unread ? "Unread" : "Read"}
-                >
-                  <Icon name={thread.unread ? "open" : "shut"} size={22} />
-                </span>
+                />
                 <div class="list__main">
                   <div class="list__title">
                     <a href={notificationHref(thread)}>{thread.subject.title}</a>

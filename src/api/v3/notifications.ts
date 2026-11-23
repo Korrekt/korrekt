@@ -75,7 +75,9 @@ async function threadJson(
     reason: notification.reason,
     unread: notification.unread,
     updated_at: iso(notification.updatedAt),
-    last_read_at: notification.unread ? null : iso(notification.updatedAt),
+    last_read_at: notification.unread
+      ? null
+      : iso(notification.lastReadAt ?? notification.updatedAt),
     url: apiUrl(deps, `/notifications/threads/${numericId(notification.id)}`),
     subscription_url: apiUrl(deps, `/repos/${notification.repo}/subscription`),
   };
@@ -90,7 +92,9 @@ async function markRead(
     {
       ...notification,
       unread: false,
-      updatedAt: deps.now(),
+      // The event's time stays the event's time. Reading a thread used to rewrite it,
+      // which made the row say "just now" and jump to the top of a newest-first list.
+      lastReadAt: deps.now(),
       version: notification.version + 1,
     },
     notification.version,

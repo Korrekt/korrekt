@@ -651,6 +651,9 @@ export interface NotificationRecord extends Versioned {
   title: string;
   url: string;
   unread: boolean;
+  /** When it was last read. Separate from `updatedAt`, which is when the event happened:
+      marking a thread read must not move it up a "newest first" list. */
+  lastReadAt?: number;
   updatedAt: number;
 }
 

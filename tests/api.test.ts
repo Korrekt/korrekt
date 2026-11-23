@@ -5246,5 +5246,24 @@ describe("notification repository visibility", () => {
     // A notification about a pull opens the pulls console, not the issues one.
     expect(page).toContain('href="/acme/widgets/pull/12"');
     expect(page).not.toContain("http://api.github.localhost/repos/acme/widgets/issues/7");
+    // Read/unread has its own mark: the open/shut glyphs describe a record, and a
+    // notification about a closed issue would have worn the green "open" ring.
+    expect(page).toContain('class="notify-mark"');
+    expect(page).toContain('aria-label="Unread"');
+    expect(page).not.toContain('state state--open state__icon" aria-label="Unread"');
+
+    // Marking a thread read is not an event: `updated_at` is when the thing happened, so
+    // the row keeps its place in a newest-first list and its age.
+    const read = await request(`/api/v3/notifications/threads/${listed[0].id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ read: true }),
+    });
+    expect(read.status).toBe(200);
+    const after = await json(await request("/api/v3/notifications"));
+    const same = after.find((entry: { id: number }) => entry.id === listed[0].id);
+    expect(same.unread).toBe(false);
+    expect(same.updated_at).toBe(listed[0].updated_at);
+    expect(same.last_read_at).not.toBe(null);
   });
 });

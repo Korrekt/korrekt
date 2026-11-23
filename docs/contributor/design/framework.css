@@ -1205,6 +1205,29 @@ svg {
   font-weight: 400;
   font-size: 14.5px;
 }
+/* A notification row marks read/unread, not a record's state. The slot is 22px because
+   every list's state glyph is, so the titles line up with the ones in a console. A solid
+   dot for unread and a hollow ring for read means shape carries it as well as colour, and
+   green keeps meaning open, purple merged. */
+.notify-mark {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.notify-mark::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+.notify-mark--read::before {
+  background: none;
+  border: 1.5px solid var(--line-strong);
+}
+
 .list__end {
   display: flex;
   align-items: center;
