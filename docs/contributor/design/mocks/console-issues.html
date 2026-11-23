@@ -131,7 +131,7 @@
       <section class="console-main">
         <div class="console-bar">
           <h1>Issues<span class="muted num">12</span></h1>
-          <span class="muted">octocat/enroute-041</span>
+          <span class="muted console-bar__repo">octocat/enroute-041</span>
           <div class="cluster">
             <a class="btn btn--sm btn--quiet" href="#">Labels</a>
             <a class="btn btn--sm btn--quiet" href="#">Milestones</a>
@@ -275,10 +275,15 @@
 
       <footer class="console-foot">
         <span><b>#41</b> selected of 12</span>
-        <span class="sep">|</span>
-        <span>Showing <span id="shown">10</span> of 12 open issues</span>
-        <span class="sep">|</span>
-        <span>octocat/enroute-041</span>
+        <!-- The slice and the repository are the heading's and the masthead's; they are
+             one element so the narrow layout can drop all of it, separators included,
+             and keep the selection and `Load more` (the bar's measured overflow). -->
+        <span class="console-foot__extra">
+          <span class="sep">|</span>
+          <span>Showing <span id="shown">10</span> of 12 open issues</span>
+          <span class="sep">|</span>
+          <span>octocat/enroute-041</span>
+        </span>
         <div class="cluster">
           <a class="more" href="#" id="more">Load more</a>
         </div>
@@ -462,11 +467,12 @@
               "</span>" +
               '<span class="crow-meta"><span data-icon="comment" data-icon-size="14"></span>' +
               it.c +
-              " · " +
+              // The author and age are the pane's head at a narrow width.
+              '<span class="crow-byline"> · ' +
               it.who +
               " · " +
               short(it.when) +
-              "</span>" +
+              "</span></span>" +
               "</a>"
             );
           })

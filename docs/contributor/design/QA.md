@@ -55,10 +55,38 @@ The rules are in `framework.css` and are reasoned about in `STATUS.md`; check th
   the first record is not pushed a screen down. A console with a selected record shows the
   record and a **Back to …** link.
 - **720** — the masthead keeps the K, truncates the scope pill and folds search into the
-  palette; console rows drop labels and meta so the title survives; the status bar scrolls
-  to `Load more` rather than hiding it.
+  palette; console rows keep their labels out of the list.
 - **375** — a table in a card scrolls inside the card instead of being clipped. Nothing is
   reachable only by guessing: every pane that hides has a control that opens it.
+- **320** — the same as 375 with less room: the bar's action row wraps rather than clips.
+
+### The four things the first pass got wrong, at 375 and 320
+
+These were measured at 375×800 and are worth re-measuring; a regression here is the bug.
+
+1. **The issues console bar** (`/{owner}/{repo}/issues`) must be two rows, not three, and
+   every action must be on screen: `Labels`, `Milestones`, `New issue`. The repository name
+   must not be in the bar (the masthead's scope and the heading already say it). Wrong if a
+   button is clipped at the bar's right edge, if the bar is 48px tall with its cluster
+   spilling out, or if the cluster overlaps the bar's bottom rule. At 320 the cluster may
+   wrap inside the bar; a wrapped button is fine, a clipped one is not.
+2. **A row's title** on that console — and on `/{owner}/{repo}/pulls` — must read as a
+   title, not ten characters. The author and age are gone from the row (the pane it opens
+   names them); the comment count and a `Draft` marker stay. Wrong if `Blame is…` truncates
+   at 375, if the comment count disappears, or if `Draft` disappears with the byline.
+3. **The status bar** must show `#41 selected of 24` and `Load more` without a horizontal
+   scroll or a clipped link. `Showing 10 of 24 open issues` and the repository name are
+   hidden here; the heading says both. Wrong if `Load more` is cut off, if the bar scrolls
+   sideways, or if the footer shows a separator with nothing between them.
+4. **The masthead's scope pill** must read `enroute-041`, truncated with an ellipsis if it
+   must be, and never `/ enroute-041` or `enroute-04` with the owner gone and a slash left
+   behind. The palette button is hidden at 375 (a touch layout has no keyboard door); the
+   theme switch and the account avatar stay. Wrong if the pill collapses to an icon and a
+   slash, if the leaf is clipped mid-word without an ellipsis, or if the masthead overflows
+   the viewport.
+
+At 320, repeat 1–4: the bar is allowed to grow a third row, the scope pill narrower, the
+title shorter. Nothing may be clipped or scrolled off the page.
 
 Wrong at any width: a horizontal scrollbar on the page itself; a nav item that is not on
 screen and cannot be reached; a rail that overlaps the content; a table column that is

@@ -196,17 +196,24 @@ answer, the mock where it asked for state nothing keeps.
 Reasoned from the framework's own media queries and checked in the rendered routes, not
 looked at in a browser. The human pass is `QA.md`.
 
-| Width | What the framework does                                                                                                                                     | What the audit changed                                                                                                                              |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1280  | Everything shows: 248/244 rail, fluid middle, 300/380 facts and record                                                                                      | Nothing                                                                                                                                             |
-| 1180  | `.desk` facts collapse; a console's record pane collapses, and `console--thread` keeps list and record by dropping the rail instead                         | Nothing; the thread rule was already right                                                                                                          |
-| 900   | Desks are one column; a filter desk's rail becomes the `Filters`/`Contents` disclosure; a console with a selected record shows the record and the back link | Product: the disclosure was missing from settings and docs, so the rail vanished with the navigation on it                                          |
-| 720   | Masthead narrows; console rows drop labels and meta; the status bar scrolls to `Load more`                                                                  | Framework: wordmark becomes the K, the scope pill truncates, search folds into the palette, `.crow` keeps two text columns, `.console-foot` scrolls |
-| 375   | Card tables scroll inside the card instead of being clipped                                                                                                 | Framework: `.card__body--tight` gains `overflow-x: auto`, and `.table-scroll` is the framework's                                                    |
+| Width | What the framework does                                                                                                                                     | What the audit changed                                                                                                                                   |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1280  | Everything shows: 248/244 rail, fluid middle, 300/380 facts and record                                                                                      | Nothing                                                                                                                                                  |
+| 1180  | `.desk` facts collapse; a console's record pane collapses, and `console--thread` keeps list and record by dropping the rail instead                         | Nothing; the thread rule was already right                                                                                                               |
+| 900   | Desks are one column; a filter desk's rail becomes the `Filters`/`Contents` disclosure; a console with a selected record shows the record and the back link | Product: the disclosure was missing from settings and docs, so the rail vanished with the navigation on it                                               |
+| 720   | Masthead narrows: the wordmark becomes the K, the scope pill truncates, search folds into the palette                                                       | Nothing in this pass; the console rule that lived here never applied (a media query adds no specificity, so it lost to the component it meant to change) |
+| 640   | The console bar grows and wraps; a row drops its byline; the footer drops the slice and the repository                                                      | Framework + product: `.console-bar__repo`, `.crow-byline` and `.console-foot__extra` exist so a narrow rule can drop exactly the part that costs room    |
+| 480   | The scope keeps the leaf and drops the owner and its slash; the palette button goes; a page head's actions sit under the title                              | Framework: `.context__sep`/`.context__name` hide together, `.context__leaf` ellipsizes, `.scope` gets a max-width, `.btn--count` stops reserving 7.25rem |
+| 375   | Card tables scroll inside the card instead of being clipped                                                                                                 | Framework: `.card__body--tight` gains `overflow-x: auto`, and `.table-scroll` is the framework's                                                         |
 
 Nothing in the sweep hides a control without another way to reach its content: a hidden rail
 has the disclosure, a hidden list has the back link, a clipped table scrolls, and a hidden
-search has the palette button.
+search has the palette button (which itself goes only where there is no keyboard).
+
+The 640 and 480 rules were added after a human pass measured the console and masthead at
+375×800: the bar's cluster stacked into three lines, the row's byline left the title ten
+characters, the footer pushed `Load more` past its overflow, and the scope collapsed to a
+lone slash. `QA.md` names the four checks; the pixels there are re-measured by hand.
 
 ## Next step
 

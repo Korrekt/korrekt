@@ -48,7 +48,7 @@
       <section class="console-main">
         <div class="console-bar">
           <h1>Pull requests<span class="muted num">12</span></h1>
-          <span class="muted">octocat/enroute-041</span>
+          <span class="muted console-bar__repo">octocat/enroute-041</span>
           <div class="cluster">
             <a class="btn btn--sm btn--primary" href="#">New pull request</a>
           </div>
@@ -183,10 +183,12 @@
 
       <footer class="console-foot">
         <span><b>#42</b> selected of 12</span>
-        <span class="sep">|</span>
-        <span>Showing <span id="shown">10</span> of 12 open pull requests</span>
-        <span class="sep">|</span>
-        <span>octocat/enroute-041</span>
+        <span class="console-foot__extra">
+          <span class="sep">|</span>
+          <span>Showing <span id="shown">10</span> of 12 open pull requests</span>
+          <span class="sep">|</span>
+          <span>octocat/enroute-041</span>
+        </span>
         <div class="cluster">
           <a class="more" href="#" id="more">Load more</a>
         </div>
@@ -320,8 +322,8 @@
       function render() {
         list.innerHTML = PULLS.slice(0, limit)
           .map(function (it, i) {
-            // A row carries the draft marker and nothing else: the review's verdict is the
-            // pane's business, and the product has no slot for it in the row.
+            // A row carries the draft marker and the byline. No comment count: the API
+            // answers `comments: 0` for a pull, so a number here would be invented.
             var meta = it.draft ? '<span class="pill pill--draft">Draft</span>' : "";
             return (
               '<a class="crow" href="#" data-i="' +
@@ -338,13 +340,13 @@
               "</span>" +
               '<span class="crow-meta">' +
               meta +
-              '<span data-icon="comment" data-icon-size="14"></span>' +
-              it.c +
-              " · " +
+              // The author and age are the pane's head at a narrow width; the draft
+              // marker stays on the row.
+              '<span class="crow-byline">' +
               it.who +
               " · " +
               short(it.when) +
-              "</span>" +
+              "</span></span>" +
               "</a>"
             );
           })

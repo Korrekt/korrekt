@@ -363,6 +363,29 @@ function form(fields: Record<string, string>): RequestInit {
 }
 
 describe("the approvals UI", () => {
+  test("a pull row's draft marker survives the narrow layout, its byline does not", async () => {
+    const { app, signedIn } = await fixture();
+    const cookie = await signedIn("alice", ["korrekt:acme:read"]);
+    const page = await (
+      await app.request("/acme/widgets/pulls?selected=1", { headers: { cookie } })
+    ).text();
+
+    expect(page).toContain('class="muted console-bar__repo"');
+    expect(page).toContain('class="console-foot__extra"');
+
+    const row = page.slice(
+      page.indexOf('class="crow"'),
+      page.indexOf("</a>", page.indexOf('class="crow"')),
+    );
+    // `Draft` is the row's own state, so it lives outside the byline that a phone width
+    // hides; the author and age live inside it.
+    expect(row).toContain('class="pill pill--draft"');
+    expect(row).toContain('class="crow-byline"');
+    const byline = row.slice(row.indexOf('class="crow-byline"'));
+    expect(byline).toContain("dana");
+    expect(byline).not.toContain("Draft");
+  });
+
   test("the merge box lists every requirement with its audience and counted approvals", async () => {
     const { app, signedIn, write, approve } = await fixture();
     await write(2, [

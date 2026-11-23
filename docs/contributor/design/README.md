@@ -133,9 +133,11 @@ Page view and no Page/Console switch to keep in step.
 - The record pane collapses at 1180px and the rail at 860px; the list is always the list.
   On the issues and pulls consoles (`console--thread`) the rail is what steps aside at
   1180px, and at 900px the list and the record take turns: a selected record is the page,
-  with a **Back to …** link. Below 720px a row keeps its state, number and title — labels
-  and meta live in the pane it opens — and the status bar scrolls to `Load more` rather than
-  hiding it.
+  with a **Back to …** link. Below 640px the bar grows and wraps instead of clipping (its
+  copy of the repository goes first), a row keeps its state, number, title, comment count
+  and draft marker while its author and age (`.crow-byline`) move to the pane it opens, and
+  the status bar drops the slice and the repository so `Load more` stays on it. Below 480px
+  the masthead's scope keeps the leaf and drops the owner and its slash.
 - The bar carries the current state's count beside the title (`Issues 11`, `Pull requests 12`).
 - The tabs show both counts; both states are read once so rail and tabs agree.
 - The status bar reports selection, the shown slice (`Showing 10 of 12 open issues`) and a

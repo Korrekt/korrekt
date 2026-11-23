@@ -429,6 +429,36 @@ describe("a console pane fails on its own", () => {
     expect(page).not.toContain('href="other/repo#9"');
   });
 
+  test("a console row keeps the title's room at a narrow width", async () => {
+    const { web, signedIn } = fixture();
+    const cookie = await signedIn();
+    const page = await (
+      await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+
+    // The bar's copy of the repository is the first thing a phone width drops: the
+    // masthead's scope and the heading already name it, and the actions need the room.
+    expect(page).toContain('class="muted console-bar__repo"');
+
+    // The footer's slice and repository are one element, so one rule can drop them
+    // together and keep the selection and `Load more`.
+    expect(page).toContain('class="console-foot__extra"');
+    const extra = page.slice(page.indexOf('class="console-foot__extra"'));
+    expect(extra).toContain("Showing");
+    expect(extra).toContain("acme/widgets");
+
+    // The author and age are the byline; the comment count is not, because it stays
+    // when the byline goes.
+    const row = page.slice(
+      page.indexOf('class="crow"'),
+      page.indexOf("</a>", page.indexOf('class="crow"')),
+    );
+    expect(row).toContain('class="crow-meta"');
+    expect(row).toContain('class="crow-byline"');
+    expect(row.indexOf('class="crow-byline"')).toBeGreaterThan(row.indexOf('class="crow-meta"'));
+    expect(row.slice(row.indexOf('class="crow-byline"'))).toContain("octocat");
+  });
+
   test("a failed references read leaves the record and its conversation readable", async () => {
     const { web, signedIn } = fixture({
       fail: (path) => path === "/repos/acme/widgets/issues/1/links",

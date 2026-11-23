@@ -2458,6 +2458,15 @@ svg {
 .console-foot .cluster {
   margin-left: auto;
   gap: var(--s4);
+  /* The way to the rest of the list never shrinks. Between 641 and the width where the
+     whole footer fits, the middle truncates instead of pushing `Load more` past the
+     footer's hidden overflow. */
+  flex: none;
+}
+.console-foot__extra > span:not(.sep) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .console-foot .more {
   color: var(--ink);
@@ -2471,6 +2480,12 @@ svg {
 }
 .console-foot .sep {
   color: var(--line-strong);
+}
+/* The foot's optional middle — the slice and the repository — is one element so a narrow
+   width can drop all of it, separators included, in one rule. On a wide screen it has no
+   box of its own: its children are the footer's flex items. */
+.console-foot__extra {
+  display: contents;
 }
 .console--wide {
   grid-template-columns: 260px minmax(0, 1fr) 400px;
@@ -2494,31 +2509,6 @@ svg {
     grid-template-columns: minmax(0, 1fr);
   }
   .console-rail {
-    display: none;
-  }
-}
-
-/*
- * A console row at a phone's width. The number and the title must survive; two labels and
- * a comment count beside an author are what a 343px list cannot hold, and as `auto` grid
- * columns they would push the title to nothing rather than shrink. The pane the row opens
- * carries both, so nothing is lost that the reader cannot get one tap later.
- */
-@media (max-width: 720px) {
-  .crow {
-    grid-template-columns: 22px 56px minmax(0, 1fr);
-  }
-  .crow-labels,
-  .crow-meta {
-    display: none;
-  }
-  /* The status bar reports more than a phone can show, and `Load more` sits at its end.
-     Hiding the overflow would hide the only way to the rest of the list, so it scrolls. */
-  .console-foot {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .console-foot::-webkit-scrollbar {
     display: none;
   }
 }
@@ -2560,6 +2550,11 @@ svg {
   font-weight: 700;
   letter-spacing: -0.01em;
   white-space: nowrap;
+  /* A code console's heading is a path: one unbroken token that would otherwise push
+     the bar's actions out of the bar at any width. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .console-bar h1 .num {
   margin-left: var(--s2);
@@ -2568,6 +2563,10 @@ svg {
 }
 .console-bar .muted {
   font-size: 14px;
+  /* A ref or repository name is one token; it truncates rather than widening the bar. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .console-bar .cluster {
   margin-left: auto;
@@ -3644,4 +3643,93 @@ svg {
 .empty strong {
   color: var(--ink);
   font-size: 17px;
+}
+
+/* --------------------------------------------------------------------------
+ * Narrow widths: the shell and the console
+ *
+ * Measured at 375x800 on the issues console, not guessed: the bar's action cluster
+ * stacked into three lines inside a 48px bar, a row's byline left the title about ten
+ * characters, the status bar pushed `Load more` past its hidden overflow, and the scope
+ * pill collapsed its owner to a lone slash. Every rule here fixes something that was
+ * unreachable or clipped. They sit at the end of the file because a media query adds no
+ * specificity: the same rules earlier lost to the components they meant to change.
+ * -------------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  /* The bar grows rather than clipping. At 375 the title is ~71px and the cluster
+     ~250px: they share a row when they can and take two when they cannot. The repository
+     is named by the masthead's scope and by the heading, so its copy here is the first
+     thing to go. */
+  .console-bar {
+    height: auto;
+    min-height: 48px;
+    padding-block: var(--s2);
+    row-gap: var(--s2);
+    flex-wrap: wrap;
+  }
+  .console-bar__repo {
+    display: none;
+  }
+  .console-bar .cluster {
+    margin-left: 0;
+    flex-wrap: nowrap;
+  }
+  /* The byline moves to the pane: the head it opens names the author and the age. The
+     comment count and a draft marker stay on the row, and the title gets the room. */
+  .console--thread .crow {
+    grid-template-columns: 22px 46px minmax(0, 1fr) auto;
+    gap: var(--s2);
+  }
+  .crow-byline {
+    display: none;
+  }
+
+  /* The status bar keeps what only it can say — which record is selected, and the way to
+     the rest of the list. The slice and the repository are the heading's and the
+     masthead's, and they were pushing `Load more` off the end. */
+  .console-foot {
+    overflow: hidden;
+  }
+  .console-foot__extra {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  /* At 320 the bar's own cluster has to wrap; a clipped button is worse than a taller
+     bar. */
+  .console-bar .cluster {
+    flex-wrap: wrap;
+  }
+
+  /* The scope pill owns the room between the K and the tools. The palette button is a
+     keyboard door, and a touch layout has no keyboard to open it with; without it the
+     pill is wide enough that the leaf truncates instead of the owner vanishing behind a
+     lonely slash. */
+  .header__top .palette-open {
+    display: none;
+  }
+  .scope {
+    max-width: 60vw;
+  }
+  .context__name,
+  .context__sep {
+    display: none;
+  }
+  .context__leaf {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* A page head's actions sit under the title at a phone's width instead of being
+     pushed to the far edge by the auto margin, and a count button is as wide as what it
+     says rather than 7.25rem apiece. */
+  .page__head .cluster {
+    margin-left: 0;
+  }
+  .btn--count {
+    min-width: 0;
+  }
 }

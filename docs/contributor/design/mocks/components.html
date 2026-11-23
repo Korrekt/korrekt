@@ -141,6 +141,47 @@
         padding: var(--s3);
         background: var(--header-bg);
       }
+      /* The narrow frame shows the result of the @media (max-width: 640px) block at the end
+         of framework.css at a desktop width. These rules mirror that block for this page
+         only; when the block changes, this changes with it. */
+      .spec-phone {
+        width: 375px;
+        max-width: 100%;
+        border: 1px solid var(--line-strong);
+        overflow: hidden;
+        background: var(--paper);
+      }
+      .spec-phone .console-bar {
+        height: auto;
+        min-height: 48px;
+        padding-block: var(--s2);
+        row-gap: var(--s2);
+        flex-wrap: wrap;
+      }
+      .spec-phone .console-bar__repo {
+        display: none;
+      }
+      .spec-phone .console-bar .cluster {
+        margin-left: 0;
+        flex-wrap: nowrap;
+      }
+      .spec-phone .console--thread .crow {
+        grid-template-columns: 22px 46px minmax(0, 1fr) auto;
+        gap: var(--s2);
+      }
+      .spec-phone .crow-byline {
+        display: none;
+      }
+      .spec-phone .console-foot__extra {
+        display: none;
+      }
+      /* 320px: the actions always take their own row, and may wrap inside it. */
+      .spec-phone--320 {
+        width: 320px;
+      }
+      .spec-phone--320 .console-bar .cluster {
+        flex-wrap: wrap;
+      }
       .chrome-stage .spec-label {
         margin-right: auto;
         color: var(--header-muted);
@@ -947,7 +988,10 @@
             <span class="num">#41</span>
             <span class="crow-title">Selected row in a console list</span>
             <span class="crow-labels"><span class="lbl lbl--bug">bug</span></span>
-            <span class="crow-meta">anner · 3d</span>
+            <span class="crow-meta">
+              <span data-icon="comment" data-icon-size="14"></span>6
+              <span class="crow-byline"> · anner · 3d</span>
+            </span>
           </div>
           <div class="crow crow--file" style="padding: 0 var(--s2)">
             <span data-file-icon="folder-base" data-file-icon-size="16"></span>
@@ -1215,6 +1259,95 @@
         <a href="console-code.html">console-code</a>; the palette is at
         <a href="console-palette.html">console-palette</a>.
       </p>
+
+      <h3>At 375px</h3>
+      <p class="spec-note">
+        The frame is 375px wide, the width the bar was measured at. The bar grows instead of
+        clipping and takes a second row for its actions; the repository name leaves it, because the
+        masthead's scope and the heading already say which repository this is. A row's author and
+        age move to the pane it opens — the comment count stays — so the title keeps the row. The
+        footer keeps the selection and <span class="mono">Load more</span> and drops the slice and
+        the repository. The rules are the <span class="mono">max-width: 640px</span> block at the
+        end of <span class="mono">framework.css</span>; the frame repeats them so this page can show
+        the result at a desktop width.
+      </p>
+      <div class="spec-phone">
+        <div
+          class="console console--thread"
+          style="height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 26px"
+        >
+          <section class="console-main">
+            <div class="console-bar">
+              <h1>Issues<span class="muted num">12</span></h1>
+              <span class="muted console-bar__repo">octocat/enroute-041</span>
+              <div class="cluster">
+                <a class="btn btn--sm btn--quiet" href="#">Labels</a>
+                <a class="btn btn--sm btn--quiet" href="#">Milestones</a>
+                <button class="btn btn--sm btn--primary" type="button">New issue</button>
+              </div>
+            </div>
+            <div class="console-tabs">
+              <a class="console-tab" href="#" aria-current="page"
+                ><span data-icon="open" data-icon-size="14"></span>Open 12</a
+              >
+              <a class="console-tab" href="#"
+                ><span data-icon="shut" data-icon-size="14"></span>Closed 34</a
+              >
+            </div>
+            <div class="console-list" style="overflow: visible; padding-top: var(--s2)">
+              <a class="crow" href="#" aria-current="true">
+                <span
+                  class="state state--open state__icon"
+                  data-icon="open"
+                  data-icon-size="18"
+                ></span>
+                <span class="num">#41</span>
+                <span class="crow-title"
+                  >Hook verifier accepts a covered-component list that omits content-digest</span
+                >
+                <span class="crow-meta">
+                  <span data-icon="comment" data-icon-size="14"></span>6
+                  <span class="crow-byline"> · anner · 3d</span>
+                </span>
+              </a>
+            </div>
+          </section>
+          <footer class="console-foot" role="status">
+            <span><b>#41</b> selected of 24</span>
+            <span class="console-foot__extra">
+              <span class="sep">|</span>
+              <span>Showing 10 of 24 open issues</span>
+              <span class="sep">|</span>
+              <span>octocat/enroute-041</span>
+            </span>
+            <div class="cluster"><a class="more" href="#">Load more</a></div>
+          </footer>
+        </div>
+      </div>
+      <p class="spec-note">
+        At 375 the title and the three actions share a row when the count is short and take two when
+        it is not; at 320 the actions always take their own row, and wrap inside it if they must.
+        Either way every action is on screen — the first pass showed three lines inside a 48px bar
+        with `Labels` and `New issue` clipped out.
+      </p>
+      <div class="spec-phone spec-phone--320">
+        <div
+          class="console console--thread"
+          style="height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto"
+        >
+          <section class="console-main">
+            <div class="console-bar">
+              <h1>Issues<span class="muted num">12</span></h1>
+              <span class="muted console-bar__repo">octocat/enroute-041</span>
+              <div class="cluster">
+                <a class="btn btn--sm btn--quiet" href="#">Labels</a>
+                <a class="btn btn--sm btn--quiet" href="#">Milestones</a>
+                <button class="btn btn--sm btn--primary" type="button">New issue</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
 
       <h2>Rules</h2>
       <div class="do-dont">

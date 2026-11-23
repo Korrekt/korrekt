@@ -663,7 +663,9 @@ export function IssueConsolePage(props: {
               </span>
             )}
           </h1>
-          <span class="muted">{props.repo.full_name}</span>
+          {/* The masthead's scope and the heading already name the repository; at a
+              phone's width this copy was taking the room the actions need. */}
+          <span class="muted console-bar__repo">{props.repo.full_name}</span>
           {/* The rail filters by labels and milestones; the pages that create and edit them
               were reachable only from each other, so neither could be found from here. */}
           <div class="cluster">
@@ -739,10 +741,14 @@ export function IssueConsolePage(props: {
                 <span class="crow-meta">
                   <Icon name="comment" size={14} />
                   {issue.comments}
-                  {" · "}
-                  {issue.user?.login ?? "unknown"}
-                  {" · "}
-                  <RelativeTime value={issue.updated_at} />
+                  {/* The author and age are the pane's head at a narrow width; at this
+                      width they were taking the room the title needed. */}
+                  <span class="crow-byline">
+                    {" · "}
+                    {issue.user?.login ?? "unknown"}
+                    {" · "}
+                    <RelativeTime value={issue.updated_at} />
+                  </span>
                 </span>
               </a>
             );
@@ -971,21 +977,29 @@ export function IssueConsolePage(props: {
             <b>{selected ? `#${selected.number}` : "none"}</b> selected
             {props.recordsFailure ? null : ` of ${props.issues.length}`}
           </span>
-          <span class="sep">|</span>
           {props.recordsFailure ? (
-            // Zero would be a claim about the world; the count was never read.
-            <span>the counts could not be read</span>
+            // Zero would be a claim about the world; the count was never read. A failed
+            // read is not a filter, so it is not hidden with the extra below.
+            <>
+              <span class="sep">|</span>
+              <span>the counts could not be read</span>
+            </>
           ) : (
-            <span>
-              Showing {visible.length} of {props.issues.length} {props.state} issues
+            // The slice and the repository are the heading's and the masthead's; at a
+            // phone's width they pushed `Load more` off the end of the bar.
+            <span class="console-foot__extra">
+              <span class="sep">|</span>
+              <span>
+                Showing {visible.length} of {props.issues.length} {props.state} issues
+              </span>
+              <span class="sep">|</span>
+              <span>
+                {props.repo.full_name}
+                {props.label ? ` · label: ${props.label}` : ""}
+                {props.assignee ? ` · assignee: ${props.assignee}` : ""}
+              </span>
             </span>
           )}
-          <span class="sep">|</span>
-          <span>
-            {props.repo.full_name}
-            {props.label ? ` · label: ${props.label}` : ""}
-            {props.assignee ? ` · assignee: ${props.assignee}` : ""}
-          </span>
           {props.recordsFailure ? null : (
             <div class="cluster">
               {props.moreHref ? (
@@ -1235,7 +1249,7 @@ export function PullConsolePage(props: {
               </span>
             )}
           </h1>
-          <span class="muted">{props.repo.full_name}</span>
+          <span class="muted console-bar__repo">{props.repo.full_name}</span>
           <div class="cluster">
             {props.canWrite ? (
               <a class="btn btn--sm btn--primary" href={`${base}/pulls/new`}>
@@ -1289,13 +1303,17 @@ export function PullConsolePage(props: {
                 </span>
                 <span class="num">#{pull.number}</span>
                 <span class="crow-title">{pull.title}</span>
-                {/* The draft marker rides in the byline: this list is drawn in the thread
-                    layout, whose row has no separate slot for a tag. */}
+                {/* This list is drawn in the thread layout, whose row has no separate
+                    slot for a tag, so the draft marker rides in the meta cell. */}
                 <span class="crow-meta">
+                  {/* The draft marker is the row's own state, so it stays outside the
+                      byline and survives the narrow layout; the author and age do not. */}
                   {pull.draft ? <span class="pill pill--draft">Draft</span> : null}
-                  {pull.user?.login ?? "unknown"}
-                  {" · "}
-                  <RelativeTime value={pull.updated_at} />
+                  <span class="crow-byline">
+                    {pull.user?.login ?? "unknown"}
+                    {" · "}
+                    <RelativeTime value={pull.updated_at} />
+                  </span>
                 </span>
               </a>
             );
@@ -1622,17 +1640,23 @@ export function PullConsolePage(props: {
             <b>{selected ? `#${selected.number}` : "none"}</b> selected
             {props.recordsFailure ? null : ` of ${props.pulls.length}`}
           </span>
-          <span class="sep">|</span>
           {props.recordsFailure ? (
-            // Zero would be a claim about the world; the count was never read.
-            <span>the counts could not be read</span>
+            // Zero would be a claim about the world; the count was never read. A failed
+            // read is not a filter, so it is not hidden with the extra below.
+            <>
+              <span class="sep">|</span>
+              <span>the counts could not be read</span>
+            </>
           ) : (
-            <span>
-              Showing {visible.length} of {props.pulls.length} {props.state} pull requests
+            <span class="console-foot__extra">
+              <span class="sep">|</span>
+              <span>
+                Showing {visible.length} of {props.pulls.length} {props.state} pull requests
+              </span>
+              <span class="sep">|</span>
+              <span>{props.repo.full_name}</span>
             </span>
           )}
-          <span class="sep">|</span>
-          <span>{props.repo.full_name}</span>
           {props.recordsFailure ? null : (
             <div class="cluster">
               {props.moreHref ? (
