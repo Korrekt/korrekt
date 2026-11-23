@@ -93,20 +93,23 @@ curl --cacert data/caddy-root.crt https://api.github.localhost/healthz
 
 ### Getting a token
 
-`bun scripts/mint-token.ts` signs a token with the same secret the app was
-given, so it must run with that secret. Read it from the container rather than
-sourcing `.env`: not every value there is quoted, so `. ./.env` tries to execute
-part of `ENROUTE_HOOKS_FLAGS`.
+A personal access token is a row in the store (0067), so the script has to run
+where the store is reachable: inside the app container.
 
 ```sh
-export KORREKT_TOKEN_SECRET="$(docker compose exec -T app printenv KORREKT_TOKEN_SECRET)"
-bun scripts/mint-token.ts --sub user-1 --login octocat --groups korrekt:octocat:admin
+docker compose exec -T app bun scripts/mint-token.ts \
+  --name laptop --sub user-1 --login octocat --groups korrekt:octocat:admin
 ```
 
-`--sub` is required and is the identity; `--login` defaults to it. `--groups`
-decides what the token may do — `korrekt:<org>:<role>`, for example
-`korrekt:acme:write` — and `--days` defaults to 30. `--name` and `--email` are
-optional.
+It prints the token once — the store keeps only its hash — and the row appears
+under **Settings → Access tokens**, where it can be revoked. `--sub` is required
+and is the identity; `--login` defaults to it; `--groups` decides what the token
+may do — `korrekt:<org>:<role>`, for example `korrekt:acme:write`; `--name`
+defaults to `cli`; `--days` defaults to 90.
+
+`KORREKT_TOKEN_SECRET` is not involved. It signs runner tokens and CI job
+capabilities (D43, 0046), which expire in minutes; rotating it does not sign a
+person out.
 
 Then log `gh` in, in a config directory of its own so real `github.com`
 credentials are never read or written:
