@@ -23,14 +23,14 @@ cannot refuse anything, which makes it a promise the server does not keep.
 Six scopes, each of which gates at least one route. A name nothing checks is worse than an
 absent one: it makes the token page claim a restriction the server does not apply.
 
-| Scope              | Gates                                                                                                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repo`             | Repository data: reads of a private repository, all writes, issues, pulls, releases, search, checks, the runner protocol, and Git access (clone and push).      |
-| `read:org`         | Reading an organisation, its members, its teams, its audit log and `/user/orgs`.                                                                               |
-| `admin:repo_hook`  | Repository and organisation webhooks, including their deliveries and pings.                                                                                     |
-| `workflow`         | Starting, cancelling and re-running a pipeline: every write under `/repos/{owner}/{repo}/actions`.                                                              |
-| `delete_repo`      | `DELETE /repos/{owner}/{repo}`, and only that: deleting a hook, label or branch is a different operation with a different scope.                                |
-| `user`             | The caller's own profile, emails, passkeys, follows, stars, subscriptions and notification preferences.                                                        |
+| Scope             | Gates                                                                                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repo`            | Repository data: reads of a private repository, all writes, issues, pulls, releases, search, checks, the runner protocol, and Git access (clone and push). |
+| `read:org`        | Reading an organisation, its members, its teams, its audit log and `/user/orgs`.                                                                           |
+| `admin:repo_hook` | Repository and organisation webhooks, including their deliveries and pings.                                                                                |
+| `workflow`        | Starting, cancelling and re-running a pipeline: every write under `/repos/{owner}/{repo}/actions`.                                                         |
+| `delete_repo`     | `DELETE /repos/{owner}/{repo}`, and only that: deleting a hook, label or branch is a different operation with a different scope.                           |
+| `user`            | The caller's own profile, emails, passkeys, follows, stars, subscriptions and notification preferences.                                                    |
 
 `gist` is absent because no gist route exists. `admin:org`, `write:org` and
 `admin:org_hook` are absent because this installation maps org writes onto `repo` and org
@@ -92,10 +92,10 @@ after those rows are gone.
 
 ### The budgets
 
-| Principal                       | `core`       | `search`      | `graphql`    |
-| ------------------------------- | ------------ | ------------- | ------------ |
-| authenticated (token or session) | 5,000 / hour | 30 / minute   | 5,000 / hour |
-| anonymous (per client address)   | 60 / hour    | 30 / minute   | 60 / hour    |
+| Principal                        | `core`       | `search`    | `graphql`    |
+| -------------------------------- | ------------ | ----------- | ------------ |
+| authenticated (token or session) | 5,000 / hour | 30 / minute | 5,000 / hour |
+| anonymous (per client address)   | 60 / hour    | 30 / minute | 60 / hour    |
 
 Each resource is a separate bucket, so a search cannot spend the read budget and a GraphQL
 query cannot spend the REST budget. The principal is the token or session subject; an
@@ -153,7 +153,7 @@ budget; every deployment that serves people has the SQL store and injects its `u
   are never enforced names; their only role is to identify a pre-0069 row.
 - **A narrow token is refused on a public read.** `GET /repos/{owner}/{repo}` through a
   token without `repo` is `403` even when the repository is public, although the same
-  request without a credential is `200`. The token is a ceiling on what *this credential*
+  request without a credential is `200`. The token is a ceiling on what _this credential_
   may do; an anonymous request is the way to read what the world may read. The alternative
   — silently falling back to the account's public access — would make the scope list false.
 - **Organisation administration rides on `repo`.** There is no site-admin or org-admin
