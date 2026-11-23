@@ -19,7 +19,8 @@ At 1000 the list and the record share the width and the rail steps aside.
       edge with no sideways scroll that reaches it; a vertical scrollbar appears in the strip;
       scrolling vertically moves the other groups.
 - [ ] **While open.** The list and the record stay side by side; the record pane keeps its
-      full height (a strip must not shorten the column it spans); the list keeps about 423px.
+      full height (a strip must not shorten the column it spans); the two columns stay even:
+      500px each at this window.
 - [ ] **The page itself.** No horizontal scrollbar on the document.
 
 **Done when** the bar is readable and the strip is usable with one scroll direction.
