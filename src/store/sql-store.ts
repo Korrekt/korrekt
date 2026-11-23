@@ -18,6 +18,18 @@ import { SchemaMismatchError, schemaVersion } from "./migrate";
 import { findReferences } from "./links";
 import { createTokenRegistry } from "./token-registry";
 import { createApiUsageStore } from "./api-usage";
+import {
+  commentTextIndex,
+  issueTextIndex,
+  pullTextIndex,
+  reviewCommentTextIndex,
+  searchIndexedComments,
+  searchIssueCandidates,
+  type IndexedComment,
+  type IssueCandidateInput,
+  type ScopeCandidates,
+  type TextIndexer,
+} from "./search-index";
 import { EXPECTED_SCHEMA_VERSION } from "./schema";
 import {
   type AsyncCollection,
@@ -192,6 +204,18 @@ export interface SqlStore {
    * caller's punctuation cannot turn into query syntax.
    */
   search(input: SearchInput): Promise<SearchHit[]>;
+  /**
+   * Subjects the issue/pull candidate index can nominate for these terms (0070).
+   * `undefined` means the index cannot answer and the caller must scan.
+   */
+  searchIssueCandidates(
+    input: IssueCandidateInput,
+  ): Promise<Map<string, ScopeCandidates> | undefined>;
+  /** Comment fragments the matcher needs, for the subjects the index nominated. */
+  searchIndexedComments(input: {
+    scope: string;
+    subjects: Array<{ kind: "issue" | "pull"; subject: string }>;
+  }): Promise<Map<string, IndexedComment[]>>;
   avatarDir(): string;
   repo(key: string): SqlRepoStore;
   flush(): Promise<void>;
@@ -315,6 +339,11 @@ class SqlCounters implements AsyncCollection<CounterRecord> {
       "weak",
     );
     return rows.map((row) => this.#decode(row));
+  }
+
+  async listByIds(ids: readonly string[]): Promise<CounterRecord[]> {
+    const wanted = new Set(ids);
+    return (await this.list()).filter((record) => wanted.has(record.id));
   }
 
   async size(): Promise<number> {
@@ -671,6 +700,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
       kind: string,
       search?: (record: T) => SearchDocument | undefined,
       links?: (record: T) => LinkRow[],
+      textIndex?: TextIndexer<T>,
     ): AsyncCollection<T> =>
       new SqlCollection<T>({
         driver,
@@ -679,23 +709,38 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
         now,
         ...(search ? { search } : {}),
         ...(links ? { links } : {}),
+        ...(textIndex ? { textIndex } : {}),
       });
 
     const counters = new SqlCounters(driver, key);
 
     const state: SqlRepoStore = {
       key,
-      issues: scoped<IssueRecord>("issues", issueSearch, (issue) =>
-        referenceRows(issue.body, issue.number),
+      issues: scoped<IssueRecord>(
+        "issues",
+        issueSearch,
+        (issue) => referenceRows(issue.body, issue.number),
+        issueTextIndex(key),
       ),
-      comments: scoped<CommentRecord>("comments", undefined, (comment) =>
-        referenceRows(comment.body, comment.subjectNumber),
+      comments: scoped<CommentRecord>(
+        "comments",
+        undefined,
+        (comment) => referenceRows(comment.body, comment.subjectNumber),
+        commentTextIndex(key),
       ),
-      pulls: scoped<PullRecord>("pulls", pullSearch, (pull) =>
-        referenceRows(pull.body, pull.number),
+      pulls: scoped<PullRecord>(
+        "pulls",
+        pullSearch,
+        (pull) => referenceRows(pull.body, pull.number),
+        pullTextIndex(key),
       ),
       reviews: scoped<ReviewRecord>("reviews"),
-      reviewComments: scoped<ReviewCommentRecord>("reviewComments"),
+      reviewComments: scoped<ReviewCommentRecord>(
+        "reviewComments",
+        undefined,
+        undefined,
+        reviewCommentTextIndex(key),
+      ),
       labels: scoped<LabelRecord>("labels"),
       milestones: scoped<MilestoneRecord>("milestones"),
       protections: scoped<ProtectionRecord>("protections"),
@@ -853,6 +898,8 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
       );
       return rows;
     },
+    searchIssueCandidates: (input) => searchIssueCandidates(driver, input),
+    searchIndexedComments: (input) => searchIndexedComments(driver, input),
     appendAudit: (record) => audit.append(record),
     async putWithAudit(collection, record, expectedVersion, entry) {
       const atomic = collection as unknown as {

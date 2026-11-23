@@ -3,8 +3,9 @@
  *
  * The unit tests run on `bun:sqlite`, which cannot prove the things that only rqlite
  * decides: that a multi-statement request is one transaction, that a query at `strong`
- * consistency is answered by the leader, that FTS5 is compiled into the published image,
- * and that a snapshot is a SQLite file we could restore from.
+ * consistency is answered by the leader, that FTS5 (including the trigram tokenizer and
+ * JSON1, which the issue index needs) is compiled into the published image, and that a
+ * snapshot is a SQLite file we could restore from.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -146,5 +147,24 @@ describe.skipIf(!enabled)("the store on a real rqlite", () => {
     );
     expect(rows).toEqual([{ title: "hello" }]);
     await driver.exec("DROP TABLE fts_probe");
+  }, 30_000);
+
+  test("the pinned image carries the trigram tokenizer and JSON1", async () => {
+    const driver = rqliteDriver({ url: URL });
+    await driver.exec("CREATE VIRTUAL TABLE ngram_probe USING fts5(text, tokenize = 'trigram')");
+    await driver.execute("INSERT INTO ngram_probe (text) VALUES (?)", ["The needle is here"]);
+    // Substring, not word prefix: the issue index (0070) is built on this answer.
+    const rows = await driver.query<{ text: string }>(
+      "SELECT text FROM ngram_probe WHERE ngram_probe MATCH ?",
+      ['"eedl"'],
+    );
+    expect(rows).toEqual([{ text: "The needle is here" }]);
+
+    const json = await driver.query<{ value: number }>(
+      `SELECT json_extract('{"a":7}', '$.a') AS value`,
+    );
+    expect(Number(json[0]?.value)).toBe(7);
+
+    await driver.exec("DROP TABLE ngram_probe");
   }, 30_000);
 });

@@ -62,6 +62,21 @@ prints that configuration rather than pretending a local path works.
    answer `0`. A pull with more than 300 commits stays uncounted: the walk is bounded, and
    a capped number is not reported as a total.
 
+6. Derive the issue and pull search index if you are upgrading from a version before it.
+   The migration creates the tables and marks the index incomplete when the store already
+   holds records; until the backfill runs, search scans and is correct but slow. It is not
+   run at boot because a real instance's backfill exceeds the store client's timeout, and a
+   boot that fails is worse than a search that is slow until the command is run.
+
+   ```sh
+   docker compose exec -T app bun scripts/backfill-search.ts --dry-run
+   docker compose exec -T app bun scripts/backfill-search.ts
+   ```
+
+   A fresh install needs no backfill: it starts complete, and every later write maintains
+   its own index rows. The script prints the row counts it would derive; it is idempotent
+   and safe to run while replicas serve.
+
 A replica whose schema version does not match refuses to serve rather than
 serving half-understood data. During a rollout this means traffic drains to the
 replicas that match, and a mismatch is loud in the logs.

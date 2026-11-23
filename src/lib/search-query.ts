@@ -248,7 +248,7 @@ const TEXT_FIELDS: Record<SearchSubjectKind, readonly string[]> = {
   repository: ["name", "description", "topics", "readme"],
 };
 
-function textFields(query: SearchQuery, kind: SearchSubjectKind): readonly string[] | null {
+export function textFields(query: SearchQuery, kind: SearchSubjectKind): readonly string[] | null {
   const chosen = query.clauses
     .filter((clause) => clause.qualifier === "in" && !clause.negated)
     .map((clause) => clause.value.toLowerCase());

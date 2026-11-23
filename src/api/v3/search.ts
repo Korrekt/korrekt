@@ -2,13 +2,17 @@ import type { Hono } from "hono";
 
 import {
   compareSubjects,
+  hasQualifier,
   matchesSearchQuery,
   parseSearchQuery,
   queryValues,
   resolveLogin,
+  textFields,
   type SearchQuery,
   type SearchSubject,
 } from "../../lib/search-query";
+import type { Collection, Versioned } from "../../store/types";
+import type { SearchField } from "../../store/search-index";
 import {
   accessOf,
   apiUrl,
@@ -144,6 +148,22 @@ const MAX_COMMITS = 500;
 const MAX_FILES = 500;
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_FILE_BYTES = 256 * 1024;
+
+/**
+ * Fetch the candidates the index nominated. A broad term can name most of a repository,
+ * and then one scan beats thousands of point reads; a selective term is the other way.
+ */
+async function loadSome<T extends Versioned>(
+  collection: Collection<T>,
+  ids: Set<string> | undefined,
+): Promise<T[]> {
+  if (ids === undefined) return collection.list();
+  if (ids.size === 0) return [];
+  // A term that appears everywhere nominates most of the repository; one ordered read
+  // is then cheaper than the chunks. A selective term is the other way round.
+  if (ids.size > 20_000) return (await collection.list()).filter((record) => ids.has(record.id));
+  return collection.listByIds([...ids]);
+}
 
 export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/search/code", async (c) => {
@@ -439,7 +459,87 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const claims = c.get("claims");
     const query = parseSearchQuery(c.req.query("q") ?? "");
     const viewer = claims.login;
-    const matched: Array<{ item: Record<string, unknown>; subject: SearchSubject }> = [];
+    const matched: Array<{
+      subject: SearchSubject;
+      build: () => Promise<Record<string, unknown>>;
+    }> = [];
+
+    // `in:` narrows the fields the terms are read from. An `in:` naming a field an issue
+    // cannot answer makes a text query match nothing, not everything — the parser's rule.
+    const fieldsForTerms = query.terms.length > 0 ? textFields(query, "issue") : null;
+    if (query.terms.length > 0 && fieldsForTerms === null) {
+      return sendJson(c, { total_count: 0, incomplete_results: false, items: [] });
+    }
+    const indexFields: SearchField[] = (fieldsForTerms ?? ["title", "body", "comments"]).map(
+      (field) => (field === "comments" ? "comment" : (field as "title" | "body")),
+    );
+    const commentsInText = fieldsForTerms === null || fieldsForTerms.includes("comments");
+    const needsComments =
+      (query.terms.length > 0 && commentsInText) ||
+      hasQualifier(query, "mentions") ||
+      query.sort?.field === "comments";
+    const needsMilestones = hasQualifier(query, "milestone");
+    const needsReviews = hasQualifier(query, "reviewed-by");
+
+    // The n-gram index (0070) nominates subjects that could contain the terms. It is a
+    // filter, never the answer: the same matcher still decides. Without the index (the
+    // JSONL test double) or for a term too short to be an n-gram, `candidates` stays
+    // undefined and the route scans, which is the old behaviour.
+    const indexedStore = deps.store as {
+      searchIssueCandidates?: (input: {
+        terms: string[];
+        fields: SearchField[];
+        scope?: string;
+      }) => Promise<Map<string, { issues: Set<string>; pulls: Set<string> }> | undefined>;
+      searchIndexedComments?: (input: {
+        scope: string;
+        subjects: Array<{ kind: "issue" | "pull"; subject: string }>;
+      }) => Promise<Map<string, Array<{ id: string; author: string; text: string }>>>;
+    };
+    const repos = queryValues(query, "repo");
+    // The scope filter is only an optimisation, and it compares exactly. A `repo:` whose
+    // spelling differs from the registry still matches through `repoAllowed`'s
+    // case-insensitive comparison, so it must not be pushed into the index as a filter.
+    const onlyRepo = repos.positive[0];
+    const singleScope =
+      repos.positive.length === 1 &&
+      repos.negative.length === 0 &&
+      onlyRepo !== undefined &&
+      deps.registry.has(onlyRepo)
+        ? onlyRepo
+        : undefined;
+    const candidates =
+      query.terms.length > 0 && indexedStore.searchIssueCandidates
+        ? await indexedStore.searchIssueCandidates({
+            terms: query.terms,
+            fields: indexFields,
+            ...(singleScope ? { scope: singleScope } : {}),
+          })
+        : undefined;
+
+    interface ThreadEntry {
+      texts: string[];
+      mentions: string[];
+    }
+    const addThread = (
+      map: Map<string, ThreadEntry>,
+      kind: "issue" | "pull",
+      number: number,
+      body: string,
+      author: string,
+    ) => {
+      const key = `${kind}:${number}`;
+      const entry = map.get(key) ?? { texts: [], mentions: [] };
+      entry.texts.push(body);
+      // A mention only counts when somebody else wrote it: your own words do not put
+      // the subject on your status page.
+      if (author.toLowerCase() !== viewer.toLowerCase()) {
+        entry.mentions.push(...mentionedLogins(body));
+      }
+      map.set(key, entry);
+    };
+    const threadOf = (map: Map<string, ThreadEntry>, kind: "issue" | "pull", number: number) =>
+      map.get(`${kind}:${number}`) ?? { texts: [], mentions: [] };
 
     for (const key of deps.registry.keys()) {
       if (!repoAllowed(query, key)) continue;
@@ -447,44 +547,55 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       // A repository with no metadata is private; search must not disclose it.
       if (!meta || !canRead(await accessOf(c), key, meta)) continue;
 
-      const repo = deps.store.repo(key);
-      const comments = await repo.comments.list();
-      const milestones = new Map(
-        (await repo.milestones.list()).map((item) => [item.number, item.title]),
-      );
+      const narrowed = candidates?.get(key);
+      // The terms appear nowhere in this repository's issues, pulls or comments.
+      if (candidates && !narrowed) continue;
+      const issueIds = narrowed?.issues;
+      const pullIds = narrowed?.pulls;
 
-      const reviewComments = new Map<number, Array<{ body: string; login: string }>>();
-      for (const comment of await repo.reviewComments.list()) {
-        const bodies = reviewComments.get(comment.pullNumber) ?? [];
-        bodies.push({ body: comment.body, login: comment.author.login });
-        reviewComments.set(comment.pullNumber, bodies);
+      const repo = deps.store.repo(key);
+      const threadMap = new Map<string, ThreadEntry>();
+
+      if (needsComments) {
+        if (candidates && issueIds && pullIds && indexedStore.searchIndexedComments) {
+          const indexed = await indexedStore.searchIndexedComments({
+            scope: key,
+            subjects: [
+              ...[...issueIds].map((subject) => ({ kind: "issue" as const, subject })),
+              ...[...pullIds].map((subject) => ({ kind: "pull" as const, subject })),
+            ],
+          });
+          for (const [threadKey, list] of indexed) {
+            const [kind, number] = threadKey.split(":");
+            if (kind !== "issue" && kind !== "pull") continue;
+            for (const comment of list) {
+              addThread(threadMap, kind, Number(number), comment.text, comment.author);
+            }
+          }
+        } else {
+          // Read each collection once. The old loop asked every issue for its comments,
+          // which is quadratic in the discussion and was the larger half of the cost.
+          for (const comment of await repo.comments.list()) {
+            addThread(
+              threadMap,
+              comment.subjectType,
+              comment.subjectNumber,
+              comment.body,
+              comment.author.login,
+            );
+          }
+          for (const comment of await repo.reviewComments.list()) {
+            addThread(threadMap, "pull", comment.pullNumber, comment.body, comment.author.login);
+          }
+        }
       }
 
-      // A mention only counts when somebody else wrote it: your own words do not put
-      // the subject on your status page.
-      const thread = (subjectType: "issue" | "pull", number: number) => {
-        const texts: string[] = [];
-        const mentions: string[] = [];
-        const record = (body: string, author: string) => {
-          texts.push(body);
-          if (author.toLowerCase() === viewer.toLowerCase()) return;
-          mentions.push(...mentionedLogins(body));
-        };
-        for (const comment of comments) {
-          if (comment.subjectType !== subjectType || comment.subjectNumber !== number) continue;
-          record(comment.body, comment.author.login);
-        }
-        // Review comments are comments on the pull request too, and `mentions:` has to
-        // find a person named in one or `gh status` stays blind to review threads.
-        if (subjectType === "pull") {
-          for (const comment of reviewComments.get(number) ?? [])
-            record(comment.body, comment.login);
-        }
-        return { texts, mentions };
-      };
+      const milestones = needsMilestones
+        ? new Map((await repo.milestones.list()).map((item) => [item.number, item.title]))
+        : new Map<number, string>();
 
-      for (const issue of await repo.issues.list()) {
-        const discussion = thread("issue", issue.number);
+      for (const issue of await loadSome(repo.issues, issueIds)) {
+        const discussion = threadOf(threadMap, "issue", issue.number);
         const texts = discussion.texts;
         const bodyMentions =
           issue.author.login.toLowerCase() === viewer.toLowerCase()
@@ -514,20 +625,22 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         };
         if (!matchesSearchQuery(query, subject, { viewer })) continue;
         matched.push({
-          item: await issueSearchJson(deps, key, issue, false, texts.length),
           subject,
+          build: () => issueSearchJson(deps, key, issue, false, texts.length),
         });
       }
 
       const reviewedBy = new Map<number, string[]>();
-      for (const review of await repo.reviews.list()) {
-        const logins = reviewedBy.get(review.pullNumber) ?? [];
-        logins.push(review.author.login);
-        reviewedBy.set(review.pullNumber, logins);
+      if (needsReviews) {
+        for (const review of await repo.reviews.list()) {
+          const logins = reviewedBy.get(review.pullNumber) ?? [];
+          logins.push(review.author.login);
+          reviewedBy.set(review.pullNumber, logins);
+        }
       }
 
-      for (const pull of await repo.pulls.list()) {
-        const discussion = thread("pull", pull.number);
+      for (const pull of await loadSome(repo.pulls, pullIds)) {
+        const discussion = threadOf(threadMap, "pull", pull.number);
         const texts = discussion.texts;
         const bodyMentions =
           pull.author.login.toLowerCase() === viewer.toLowerCase()
@@ -557,37 +670,40 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
         };
         if (!matchesSearchQuery(query, subject, { viewer })) continue;
         matched.push({
-          item: await issueSearchJson(
-            deps,
-            key,
-            {
-              number: pull.number,
-              title: pull.title,
-              body: pull.body,
-              state: pull.state,
-              author: pull.author,
-              labels: pull.labels ?? [],
-              assignees: pull.assignees ?? [],
-              createdAt: pull.createdAt,
-              updatedAt: pull.updatedAt,
-              ...(pull.closedAt ? { closedAt: pull.closedAt } : {}),
-            },
-            true,
-            texts.length,
-          ),
           subject,
+          build: () =>
+            issueSearchJson(
+              deps,
+              key,
+              {
+                number: pull.number,
+                title: pull.title,
+                body: pull.body,
+                state: pull.state,
+                author: pull.author,
+                labels: pull.labels ?? [],
+                assignees: pull.assignees ?? [],
+                createdAt: pull.createdAt,
+                updatedAt: pull.updatedAt,
+                ...(pull.closedAt ? { closedAt: pull.closedAt } : {}),
+              },
+              true,
+              texts.length,
+            ),
         });
       }
     }
 
     matched.sort((left, right) => compareSubjects(query, left.subject, right.subject));
-    const items = matched.map((entry) => entry.item);
     const page = pagination(c);
-    setLink(c, items.length, page);
+    setLink(c, matched.length, page);
+    // Build only the page: a search that matched thousands of rows answered with thirty,
+    // and rendering every match only to drop most of it is work no client asked for.
+    const items = await Promise.all(paginate(matched, page).map((entry) => entry.build()));
     return sendJson(c, {
-      total_count: items.length,
+      total_count: matched.length,
       incomplete_results: false,
-      items: paginate(items, page),
+      items,
     });
   });
 

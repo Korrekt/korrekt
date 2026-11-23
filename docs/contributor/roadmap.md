@@ -5,9 +5,9 @@ _can I use it today?_
 
 ## Status
 
-Implemented and tested (848 tests, 6 opt-in integration skips, `bun check` clean), on
+Implemented and tested (859 tests, 7 opt-in integration skips, `bun check` clean), on
 the rqlite store required by [0007](./decisions/0007-persistence-rqlite.md). The
-application boots against a real cluster, applies migrations 1–9, and serves the
+application boots against a real cluster, applies migrations 1–10, and serves the
 documentation below. `docker compose up -d` is the development environment, and a
 saved file shows up in the tab you already have open
 ([0066](./decisions/0066-development-loop.md)).
@@ -21,7 +21,8 @@ saved file shows up in the tab you already have open
 | Check runs, statuses, merge gate                                | implemented; one gate shared by REST, GraphQL and the queue                                                                                                                    |
 | Approvals: floor, fallback, stacking path rules, "Approving as" | implemented                                                                                                                                                                    |
 | rqlite store, migrations, snapshots, strong reads               | implemented                                                                                                                                                                    |
-| Search                                                          | FTS5 for repositories; issues and pulls still scan, because their matcher reads comments the index does not carry                                                              |
+| Search                                                          | FTS5 for repositories, issues and pulls: a trigram candidate index (0070); qualifier-only queries still scan                                                                   |
+| Performance at an imported volume                               | measured, with the method and the remaining bounds in [performance.md](./performance.md)                                                                                       |
 | Proposal branches (no forks)                                    | implemented: push policy, draft PR per branch, quotas, lifecycle                                                                                                               |
 | CI: pipelines, runner, per-job capabilities, OIDC for jobs      | implemented; per-repository CI push policy enforced in `pre_receive`                                                                                                           |
 | Delivery: webhook queue, email outbox, push mirrors             | implemented                                                                                                                                                                    |

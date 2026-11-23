@@ -802,6 +802,8 @@ export interface ApiUsageStore {
 export interface Collection<T extends Versioned> {
   get(id: string): Promise<T | undefined>;
   list(): Promise<T[]>;
+  /** The named records, in the collection's own order. One read, not one per id. */
+  listByIds(ids: readonly string[]): Promise<T[]>;
   /** `expectedVersion` 0 means "must not exist"; undefined means "no check". */
   put(record: T, expectedVersion?: number): Promise<T>;
   delete(id: string, expectedVersion?: number): Promise<void>;

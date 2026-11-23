@@ -190,6 +190,15 @@ export class JsonlCollection<T extends Versioned> implements Collection<T> {
     return [...this.#map.values()];
   }
 
+  async listByIds(ids: readonly string[]): Promise<T[]> {
+    const records: T[] = [];
+    for (const id of new Set(ids)) {
+      const record = this.#map.get(id);
+      if (record) records.push(record);
+    }
+    return records;
+  }
+
   async nextVersion(id: string): Promise<number> {
     return (this.#map.get(id)?.version ?? 0) + 1;
   }

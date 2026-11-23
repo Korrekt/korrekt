@@ -13,12 +13,15 @@
 
 import { ConflictError, CorruptStoreError, NotFoundError } from "./jsonl";
 import type { SqlDriver, SqlStatement, SqlValue } from "./sql";
+import type { TextIndexer } from "./search-index";
 import type { AuditAction, AuditRecord, Versioned } from "./types";
 
 /** The async counterpart of `Collection<T>` in types.ts. */
 export interface AsyncCollection<T extends Versioned> {
   get(id: string): Promise<T | undefined>;
   list(): Promise<T[]>;
+  /** The named records, in the collection's own order, in bounded chunks. */
+  listByIds(ids: readonly string[]): Promise<T[]>;
   /** `expectedVersion` 0 means "must not exist"; undefined means "no check". */
   put(record: T, expectedVersion?: number): Promise<T>;
   delete(id: string, expectedVersion?: number): Promise<void>;
@@ -70,6 +73,11 @@ export interface SqlCollectionOptions<T extends Versioned> {
    * a revoked membership that is still readable for a second is an access control bug.
    */
   strong?: boolean;
+  /**
+   * The issue/pull candidate index (0070). Its statements join the record write in the
+   * same batch, so the index cannot lag the mutation.
+   */
+  textIndex?: TextIndexer<T>;
 }
 
 interface RecordRow {
@@ -125,6 +133,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
   readonly #search: ((record: T) => SearchDocument | undefined) | undefined;
   readonly #links: ((record: T) => LinkRow[]) | undefined;
   readonly #strong: boolean;
+  readonly #textIndex: TextIndexer<T> | undefined;
 
   constructor(options: SqlCollectionOptions<T>) {
     this.#driver = options.driver;
@@ -134,6 +143,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
     this.#search = options.search;
     this.#links = options.links;
     this.#strong = options.strong ?? false;
+    this.#textIndex = options.textIndex;
   }
 
   async #row(id: string): Promise<RecordRow | undefined> {
@@ -181,6 +191,26 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
       this.#strong ? "strong" : "weak",
     );
     return rows.map((row) => this.#decode(row, row.id));
+  }
+
+  async listByIds(ids: readonly string[]): Promise<T[]> {
+    const wanted = [...new Set(ids)];
+    const records: T[] = [];
+    // SQLite's variable limit is a runtime surprise; 500 keeps every statement bounded.
+    for (let index = 0; index < wanted.length; index += 500) {
+      const chunk = wanted.slice(index, index + 500);
+      const rows = await this.#driver.query<RecordRow>(
+        `SELECT id, version, doc, created_at, updated_at
+           FROM records
+          WHERE kind = ? AND scope = ?
+            AND id IN (${chunk.map(() => "?").join(", ")})
+          ORDER BY updated_at ASC, id ASC`,
+        [this.#kind, this.#scope, ...chunk],
+        this.#strong ? "strong" : "weak",
+      );
+      for (const row of rows) records.push(this.#decode(row, row.id));
+    }
+    return records;
   }
 
   async size(): Promise<number> {
@@ -358,6 +388,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
         ];
     statements.push(...this.#searchStatements(record));
     statements.push(...this.#linkStatements(record));
+    if (this.#textIndex) statements.push(...this.#textIndex.put(record));
     return statements;
   }
 
@@ -392,6 +423,9 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
   async #prepareDelete(id: string, expectedVersion?: number): Promise<SqlStatement[]> {
     const current = await this.#row(id);
     if (!current) throw new NotFoundError(`${id} does not exist`);
+    // Only the indexed kinds need the record's fields; a collection without an index
+    // must not start failing a delete on a document it never had to read.
+    const record = this.#textIndex ? this.#decode(current, id) : undefined;
 
     if (expectedVersion !== undefined && current.version !== expectedVersion) {
       throw new ConflictError(
@@ -407,6 +441,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
       },
       ...this.#removeSearchStatements(id),
       ...this.#removeLinkStatements(id),
+      ...(this.#textIndex && record ? this.#textIndex.remove(record) : []),
     ];
   }
 
@@ -501,6 +536,11 @@ export class SqlAuditCollection implements AsyncCollection<AuditRecord> {
       "weak",
     );
     return rows.map(auditRecord);
+  }
+
+  async listByIds(ids: readonly string[]): Promise<AuditRecord[]> {
+    const wanted = new Set(ids);
+    return (await this.list()).filter((record) => wanted.has(record.id));
   }
 
   async size(): Promise<number> {
