@@ -142,21 +142,15 @@
         background: var(--header-bg);
       }
       /* The narrow frame shows the result of the @media (max-width: 640px) block at the end
-         of framework.css at a desktop width. These rules mirror that block for this page
-         only; when the block changes, this changes with it. */
+         of framework.css at a desktop width. The bar's own wrapping is a base rule, so it
+         needs no mirror. These rules mirror that block for this page only; when the block
+         changes, this changes with it. */
       .spec-phone {
         width: 375px;
         max-width: 100%;
         border: 1px solid var(--line-strong);
         overflow: hidden;
         background: var(--paper);
-      }
-      .spec-phone .console-bar {
-        height: auto;
-        min-height: 48px;
-        padding-block: var(--s2);
-        row-gap: var(--s2);
-        flex-wrap: wrap;
       }
       .spec-phone .console-bar__repo {
         display: none;

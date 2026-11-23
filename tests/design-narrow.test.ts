@@ -78,10 +78,32 @@ describe("the console rail's disclosure", () => {
     expect(narrow).toContain("display: inline-flex;");
     // The rail is the checkbox's following sibling, so no `:has` is needed to reveal it.
     expect(narrow).toContain(".console--thread > .console-filters:checked ~ .console-rail");
+    // Capped, with groups that wrap rather than stacking as columns: the cap must not
+    // turn the strip into a second vertical scroller beside its horizontal one.
+    expect(narrow).toContain("max-height: 7rem;");
     expect(narrow).toContain("overflow: auto;");
+    expect(narrow).toContain("flex-wrap: wrap;");
+    expect(narrow).toContain("max-width: 16rem;");
+    // A group too long for 16rem widens instead of growing a fourth row under the cap.
+    expect(narrow).toContain("max-width: 36rem;");
+    expect(narrow).toContain("nth-of-type(7)");
+    expect(narrow).toContain("flex-basis: 100%;");
     // The strip sits above the list; the record pane spans the strip's row and keeps its
     // full height rather than being shortened by the filters.
     expect(narrow).toContain("grid-row: 1 / 3;");
+  });
+
+  test("the bar wraps by its column, and the label never breaks", () => {
+    const css = read("framework.css");
+    const bar = css.indexOf(".console-bar {");
+    const barBase = css.slice(bar, css.indexOf(".console-bar h1", bar));
+    // No media query: a 500px column at a 1000px window would never see one.
+    expect(barBase).toContain("flex-wrap: wrap;");
+    expect(barBase).toContain("height: auto;");
+    expect(barBase).toContain("min-height: 48px;");
+    expect(barBase).toContain("row-gap: var(--s2);");
+    const toggle = css.indexOf(".filter-toggle {");
+    expect(css.slice(toggle, css.indexOf("}", toggle))).toContain("white-space: nowrap;");
   });
 });
 

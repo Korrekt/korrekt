@@ -51,9 +51,9 @@ The rules are in `framework.css` and are reasoned about in `STATUS.md`; check th
 - **1180** — a three-column desk's facts rail collapses; a console's record pane collapses,
   and on the issues/pulls consoles the _rail_ steps aside so the list and the record still
   share. The rail is behind a **Filters** control at the start of the console bar; opening
-  it shows the groups as a horizontal strip above the list without taking the record pane's
-  column. A two-column desk (the repository overview) is already one column here, so its
-  facts follow the content instead of disappearing.
+  it shows the groups as wrapped rows in a capped strip above the list without taking the
+  record pane's column. A two-column desk (the repository overview) is already one column
+  here, so its facts follow the content instead of disappearing.
 - **900** — a desk is one column and its facts follow the content. A filter desk's rail
   (settings, docs) becomes the **Filters/Contents** disclosure; opening it shows the groups
   as a horizontal strip, and the first record is not pushed a screen down. A console with a
@@ -73,13 +73,23 @@ the repository's facts at 1180, so a width could only be worked around by editin
 
 1. **The issues console at 1000** (`/{owner}/{repo}/issues`, and pulls likewise). The rail
    column is not drawn and a **Filters** control sits at the start of the bar, before the
-   heading. Closed, no rail and no strip are drawn. Open it by clicking or by tabbing to the
-   checkbox and pressing Space: the control reads **Hide filters**, the groups appear as one
-   horizontal strip above the list, and the list and record pane stay side by side. The same
-   control closes it. Wrong if the rail is simply absent, if opening it replaces or covers
-   the record pane, if the control is missing, or if a keyboard user cannot reach or toggle
-   it. At 1000 the strip scrolls sideways rather than clipping a group; at 720 and 375 it is
-   the only way to the filters and must still be on the bar and toggle the strip.
+   heading. Closed, no rail and no strip are drawn. The bar is **two rows**, because its
+   500px column is narrower than the toggle, the heading, the repository and the actions:
+   **Hide filters** is on one line, the heading reads `Issues 24` in full, the repository
+   name does not truncate, and the action cluster stays inside the bar. Wrong if any of
+   those wrap, truncate or meet the edge — the window media queries cannot see this column,
+   so the bar must wrap by its own rule.
+   Open the strip by clicking the label or by tabbing to the checkbox and pressing Space:
+   the control reads **Hide filters**, its groups are **wrapped rows of links**, and the
+   list and record pane stay side by side with the record pane at full height. The strip is
+   capped and scrolls **sideways only**; no group is clipped mid-list, and its own vertical
+   scrollbar must not appear. Wrong if a group is a tall column showing two of its links, if
+   `REPORTER` is cut at the right edge with no sideways scroll that reaches it, or if
+   scrolling vertically moves the other groups. The same control closes it.
+   At **375** the bar keeps its phone rules (the repository copy is gone) and the strip sits
+   above the list without covering the list or the footer; every group is reachable by
+   scrolling sideways only. The bar's second row costs the list about 40px (463 → ~423 at
+   1000); that is the price of the heading and actions being readable.
 2. **A repository's facts at 1000** (`/{owner}/{repo}`). About, Releases and Contributors
    sit below the tree and README, full width, in that order. Wrong if they are still hidden
    or if they sit above the content. At 720 and 375 the same order holds; nothing about the
