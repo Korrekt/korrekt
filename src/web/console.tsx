@@ -2232,9 +2232,14 @@ export function BlobConsolePage(props: {
           <span>
             {binary ? `${props.size} bytes` : countedLines(lines.length)} · {props.ref}
           </span>
-          <div class="cluster">
-            <span>{props.canWrite ? "changes commit here" : "read-only console"}</span>
-          </div>
+          {/* The slot exists to warn that nothing will save. With write access there is
+              nothing to warn about — and "changes commit here" was a note left in the mock,
+              not a sentence. */}
+          {props.canWrite ? null : (
+            <div class="cluster">
+              <span>read-only console</span>
+            </div>
+          )}
         </>
       }
     />
@@ -2428,9 +2433,14 @@ export function DirectoryConsolePage(props: {
             {dirs} {dirs === 1 ? "folder" : "folders"} · {files} {files === 1 ? "file" : "files"} ·{" "}
             {props.ref}
           </span>
-          <div class="cluster">
-            <span>{props.canWrite ? "changes commit here" : "read-only console"}</span>
-          </div>
+          {/* The slot exists to warn that nothing will save. With write access there is
+              nothing to warn about — and "changes commit here" was a note left in the mock,
+              not a sentence. */}
+          {props.canWrite ? null : (
+            <div class="cluster">
+              <span>read-only console</span>
+            </div>
+          )}
         </>
       }
     />
