@@ -2274,7 +2274,10 @@ export function DirectoryConsolePage(props: {
   const dirs = props.entries.filter((entry) => entry.type === "dir").length;
   const files = props.entries.length - dirs;
   const parent = props.path.split("/").slice(0, -1).join("/");
-  const title = props.path ? `${props.repo.name}/${props.path}` : props.repo.name;
+  // The masthead already names the repository, one row above; repeating it here said
+  // nothing about where in the repository you are. The bar is the path, the way the blob
+  // console's bar is the file.
+  const title = props.path ? `${props.path}/` : "/";
 
   return (
     <ConsoleShell
@@ -2295,7 +2298,11 @@ export function DirectoryConsolePage(props: {
       }
       bar={
         <>
-          <h1 class="mono" style="font-size: 14.5px; font-weight: 600">
+          <h1
+            class="mono"
+            style="font-size: 14.5px; font-weight: 600"
+            aria-label={props.path ? `Directory ${props.path}` : "Repository root"}
+          >
             {title}
           </h1>
           <span class="muted">on {props.ref}</span>

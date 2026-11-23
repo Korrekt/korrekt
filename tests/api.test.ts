@@ -2010,6 +2010,18 @@ describe("repository routes", () => {
     // The middle pane is a listing of the directory, in the console's own row shape.
     expect(html).toContain('class="crow crow--file"');
     expect(html).toContain("index.ts");
+    // The bar is where you are, not what the masthead already says: the repository's name
+    // appeared here twice, once in the pill above.
+    expect(html).toContain('aria-label="Directory src"');
+    expect(html).toMatch(/<h1[^>]*aria-label="Directory src"[^>]*>\s*src\/<\/h1>/);
+    expect(html).not.toMatch(/<h1[^>]*>\s*widgets\/src<\/h1>/);
+  });
+
+  test("the tree's root bar is the root, not the repository's name", async () => {
+    const { app } = await fixture();
+    const html = await (await app.request("/acme/widgets/tree/main")).text();
+    expect(html).toContain('aria-label="Repository root"');
+    expect(html).not.toMatch(/<h1[^>]*>\s*widgets\s*<\/h1>/);
   });
 
   test("a file inside a directory keeps the tree expanded to that file", async () => {
