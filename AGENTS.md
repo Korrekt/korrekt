@@ -148,7 +148,7 @@ The visual contract is `docs/contributor/design/`. A component lands there with 
 mock before the product uses it, and a product markup change updates its mock in the
 same commit; when the mock asks for state the substrate cannot answer, the mock
 moves and says why. [`docs/contributor/design/QA.md`](docs/contributor/design/QA.md)
-is the page-by-page checklist for the part only eyes can verify.
+is the index of one-sitting cards for the part only eyes can verify.
 
 ## Style
 

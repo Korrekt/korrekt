@@ -141,7 +141,7 @@ that has drifted.
      the one primary in the head. The plaintext is shown once, at creation; the store keeps
      only its hash. The mock's **Revoked tokens** table is drawn from the same rows.
 4. **Visual QA** — the structural half is the table below; the half that needs eyes is
-   [`QA.md`](QA.md), one sitting, both themes, exact addresses. A mismatch found there is a
+   [`QA.md`](QA.md), a card per sitting, both themes, exact addresses. A mismatch found there is a
    product bug unless it needs a new component; a new component lands in the framework
    first, with a mock. Verified so far in light and dusk: the palette (places, the page's
    own records group, filtering that hides an emptied group), the code pane with find
