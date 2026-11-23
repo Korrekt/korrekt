@@ -56,6 +56,14 @@ export interface ConsoleShellProps {
    * that pane, so neither is the narrow one.
    */
   thread?: boolean;
+  /**
+   * A record is selected. Below 900px there is no room for the list and the pane at once,
+   * so this class makes the pane the page; the back link is where the list comes back.
+   */
+  reading?: boolean;
+  /** Where the back link returns to — the same list, without `selected`. */
+  backHref?: string;
+  backLabel?: string;
   side: Child;
   foot: Child;
   /**
@@ -69,7 +77,7 @@ export interface ConsoleShellProps {
 
 export function ConsoleShell(props: ConsoleShellProps) {
   const shell = props.thread
-    ? "console console--thread"
+    ? `console console--thread${props.reading ? " console--reading" : ""}`
     : props.wide
       ? "console console--wide"
       : "console";
@@ -92,6 +100,12 @@ export function ConsoleShell(props: ConsoleShellProps) {
         </div>
       </section>
       <aside class="console-side" aria-label="Record">
+        {props.reading && props.backHref ? (
+          <a class="con__back" href={props.backHref}>
+            <Icon name="arrow-left" size={15} />
+            {props.backLabel ?? "Back to list"}
+          </a>
+        ) : null}
         {props.side}
       </aside>
       <footer class="console-foot" role="status">
@@ -384,6 +398,16 @@ export function RecordReply(props: {
   );
 }
 
+/** The list itself, with the filters the reader chose and no selection. */
+function issueListHref(props: { base: string; state: string; label?: string; assignee?: string }) {
+  const params = new URLSearchParams();
+  if (props.state !== "open") params.set("state", props.state);
+  if (props.label) params.set("labels", props.label);
+  if (props.assignee) params.set("assignee", props.assignee);
+  const query = params.toString();
+  return query ? `${props.base}/issues?${query}` : `${props.base}/issues`;
+}
+
 /** One row per issue. The href is the same list with a different selection. */
 function issueHref(props: {
   base: string;
@@ -422,6 +446,8 @@ export function IssueConsolePage(props: {
   recordsFailure?: PaneFailure;
   /** The selected record's own read answered 5xx. */
   recordFailure?: PaneFailure;
+  /** The address names a record (`?selected=`), not just the one the console drew first. */
+  reading?: boolean;
   /** The repository's labels, so the pane can set the whole set from its own picker. */
   labels?: Array<{ name: string; color: string }>;
   /** The repository's assignable people, for the same reason. */
@@ -433,12 +459,21 @@ export function IssueConsolePage(props: {
   const labelTallies = tallyLabels(props.issues);
   const rail = railLabels(labelTallies);
   const repoLabels = sortLabels(props.labels ?? []);
+  const listHref = issueListHref({
+    base,
+    state: props.state,
+    label: props.label,
+    assignee: props.assignee,
+  });
   const people = countBy(props.issues, (issue) => issue.user?.login);
   const selected = props.selected;
 
   return (
     <ConsoleShell
       thread
+      reading={props.reading === true}
+      backHref={listHref}
+      backLabel="Back to issues"
       rail={
         <>
           <div class="rail-section">
@@ -992,6 +1027,8 @@ export function PullConsolePage(props: {
   pulls: PullRow[];
   state: string;
   selected: PullRow | null;
+  /** The address names a record (`?selected=`), not just the one the console drew first. */
+  reading?: boolean;
   counts: { open: number; closed: number };
   limit: number;
   moreHref?: string;
@@ -1040,10 +1077,14 @@ export function PullConsolePage(props: {
   const selected = props.selected;
   const checks = props.checks ?? [];
   const merged = selected?.state === "merged";
+  const listHref = `${base}/pulls${props.state === "open" ? "" : `?state=${props.state}`}`;
 
   return (
     <ConsoleShell
       thread
+      reading={props.reading === true}
+      backHref={listHref}
+      backLabel="Back to pull requests"
       rail={
         <>
           <div class="rail-section">

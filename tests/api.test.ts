@@ -3352,6 +3352,57 @@ describe("labels and issue editing in the browser", () => {
     ).text();
     before(labelsPage, ">alpha<", ">zulu<");
   });
+
+  test("a selected record is a reading state with a way back to the list", async () => {
+    const { app } = await fixture();
+
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        login: "octocat",
+        sub: "user-1",
+        groups: ["korrekt:acme:write"].join(","),
+      }).toString(),
+      redirect: "manual",
+    });
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+    const created = await app.request("/acme/widgets/issues", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ title: "Read me", body: "" }).toString(),
+      redirect: "manual",
+    });
+    expect(created.status).toBe(303);
+    await app.request("/acme/widgets/labels", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ name: "bug", color: "d73a4a", description: "" }).toString(),
+      redirect: "manual",
+    });
+    await app.request("/acme/widgets/issues/1/labels", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ labels: "bug" }).toString(),
+      redirect: "manual",
+    });
+
+    // Below 900px the pane and the list take turns, so the pane has to say how to go back.
+    const withSelection = await (
+      await app.request("/acme/widgets/issues?labels=bug&selected=1", { headers: { cookie } })
+    ).text();
+    expect(withSelection).toMatch(/class="console console--thread console--reading"/);
+    expect(withSelection).toContain('<a class="con__back" href="/acme/widgets/issues?labels=bug">');
+    expect(withSelection).toContain("Back to issues");
+
+    // With nothing selected the list is the page, and there is nothing to go back from.
+    const without = await (
+      await app.request("/acme/widgets/issues", { headers: { cookie } })
+    ).text();
+    expect(without).toMatch(/class="console console--thread"/);
+    expect(without).not.toContain('class="con__back"');
+  });
 });
 
 describe("OAuth device flow", () => {

@@ -2786,13 +2786,37 @@ svg {
   }
 }
 @media (max-width: 900px) {
-  /* One column has no room for both, and the list is the way from one record to the next,
-     so the record pane steps aside and a row opens the record's own page. */
+  /* One column has no room for both, so the list and the record take turns. The list is the
+     default; a selection makes the pane the page, because on this width `?selected=` is the
+     only way to open a record — the record's own page is a redirect into this one. */
   .console--thread {
     grid-template-columns: minmax(0, 1fr);
   }
   .console--thread .console-side {
     display: none;
+  }
+  .console--thread.console--reading .console-main {
+    display: none;
+  }
+  .console--thread.console--reading .console-side {
+    display: block;
+  }
+}
+/* The way out of a reading pane, drawn only where the list is not beside it. */
+.con__back {
+  display: none;
+  align-items: center;
+  gap: var(--s1);
+  padding: var(--s3) var(--s3) 0;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.con__back svg {
+  color: var(--muted);
+}
+@media (max-width: 900px) {
+  .con__back {
+    display: inline-flex;
   }
 }
 /* A conversation is read on the page's paper, not on the chrome's. */

@@ -61,7 +61,10 @@
         font: 600 12.5px var(--mono);
         color: var(--muted);
       }
-      .bar {
+      /* The header's own strip. Not `.bar`: that is the framework's milestone progress
+         bar, and a local class of the same name inherited its 10px height and its green
+         `> span` fill — the spacer went solid open-green. */
+      .stage--bar {
         display: flex;
         align-items: center;
         gap: var(--s2);
@@ -151,7 +154,7 @@
         The trigger keeps the control shape of its place: an icon button in the header, the avatar
         button, or a bordered button on paper. The panel is not in the layout until the menu opens.
       </p>
-      <div class="bar">
+      <div class="stage--bar">
         <details class="menu">
           <summary class="menu__trigger icon-btn" aria-label="Create new">
             <span data-icon="plus" data-icon-size="20"></span>

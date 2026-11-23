@@ -4536,6 +4536,7 @@ export function createWeb(deps: WebDeps): Hono {
         label={filters.label}
         assignee={filters.assignee}
         selected={selected}
+        reading={Number.isFinite(wanted) && wanted > 0}
         counts={counts}
         limit={limit}
         moreHref={loadMoreHref(c, limit, issues.length)}
@@ -5230,6 +5231,7 @@ export function createWeb(deps: WebDeps): Hono {
         pulls={pulls}
         state={state}
         selected={selected}
+        reading={Number.isFinite(wanted) && wanted > 0}
         counts={counts}
         limit={limit}
         moreHref={loadMoreHref(c, limit, pulls.length)}

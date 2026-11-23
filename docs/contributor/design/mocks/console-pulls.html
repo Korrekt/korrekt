@@ -11,7 +11,7 @@
   <body data-ctx="repo" data-active="pulls">
     <div id="site-header"></div>
 
-    <div class="console console--thread">
+    <div class="console console--thread console--reading">
       <aside class="console-rail">
         <div class="rail-section">
           <p class="rail-title">State</p>
@@ -67,6 +67,10 @@
       </section>
 
       <aside class="console-side" id="detail">
+        <a class="con__back" href="#">
+          <span data-icon="arrow-left" data-icon-size="15"></span>
+          Back to pull requests
+        </a>
         <div class="con__head">
           <div class="cluster" style="gap: var(--s2)">
             <span class="mono muted" id="d-num">#42</span>
