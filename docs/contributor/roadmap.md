@@ -5,9 +5,9 @@ _can I use it today?_
 
 ## Status
 
-Implemented and tested (827 tests, 6 opt-in integration skips, `bun check` clean), on
+Implemented and tested (848 tests, 6 opt-in integration skips, `bun check` clean), on
 the rqlite store required by [0007](./decisions/0007-persistence-rqlite.md). The
-application boots against a real cluster, applies migrations 1–8, and serves the
+application boots against a real cluster, applies migrations 1–9, and serves the
 documentation below. `docker compose up -d` is the development environment, and a
 saved file shows up in the tab you already have open
 ([0066](./decisions/0066-development-loop.md)).
@@ -31,6 +31,7 @@ saved file shows up in the tab you already have open
 | Audit                                                           | fail closed, and the record lands in the same transaction as the mutation for review state and credentials; identity events are ordered before the credential is issued (0038) |
 | Documentation site at `/docs`                                   | implemented                                                                                                                                                                    |
 | Pages UI for every API surface                                  | implemented: repositories, issues, pulls, reviews, approvals, proposals, CI, releases, settings, security, admin                                                               |
+| Import from Forgejo/GitHub                                      | implemented as a one-way CLI: dry run, explicit author map, resumable ledger, refs via Enroute's `FetchFromRemote` (0068)                                                      |
 
 ## Phases
 
@@ -73,6 +74,7 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | Custom roles                                                    | no, fixed GitHub roles                      |
 | Wiki, registry, pages, discussions, gists, sponsors, codespaces | no, by decision                             |
 | Mirroring                                                       | pull and push                               |
+| Import from Forgejo or GitHub                                   | yes, one-way CLI (0068)                     |
 
 ## Divergences, stated plainly
 

@@ -52,7 +52,8 @@ function numberParam(c: ApiContext, name = "number"): number | undefined {
   return Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
-function labelColour(value: unknown): string {
+/** Exported for the importer (0068), which must normalise a source's colour the same way. */
+export function labelColour(value: unknown): string {
   const raw = typeof value === "string" ? value.replace(/^#/, "") : "";
   return /^[0-9a-fA-F]{6}$/.test(raw) ? raw.toLowerCase() : "ededed";
 }

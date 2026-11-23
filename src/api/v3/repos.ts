@@ -299,8 +299,8 @@ async function createRepository(
  * The trunk rule every new repository gets: the default branch moves only through a pull
  * request, never by a force-push or a delete.
  */
-async function bootstrapDefaultProtection(
-  deps: ApiDeps,
+export async function bootstrapDefaultProtection(
+  deps: Pick<ApiDeps, "store">,
   key: string,
   defaultBranch: string,
 ): Promise<void> {

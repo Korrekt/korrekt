@@ -906,6 +906,8 @@ export const AUDIT_ACTIONS = [
   "run.create",
   "run.cancel",
   "admin.revoke",
+  "import.repository",
+  "import.record",
 ] as const;
 
 /**

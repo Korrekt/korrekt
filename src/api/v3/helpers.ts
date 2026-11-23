@@ -225,7 +225,7 @@ export async function putWithAudit<T extends Versioned>(
  * function is what keeps the two from drifting into two audit formats.
  */
 export async function putWithAuditInput<T extends Versioned>(
-  deps: ApiDeps,
+  deps: Pick<ApiDeps, "store">,
   collection: Collection<T>,
   record: T,
   expectedVersion: number | undefined,

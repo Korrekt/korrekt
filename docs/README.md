@@ -25,6 +25,7 @@ what you read matches the version you are running.
 - [Installation](./admin/installation.md) — the compose stack, storage, TLS, first sign-in
 - [Configuration](./admin/configuration.md) — every setting and what it changes
 - [Administration](./admin/administration.md) — people, organisations, tokens, providers
+- [Importing from Forgejo or GitHub](./admin/import.md) — one-way, resumable, with an author map
 - [Review policy](./admin/review-policy.md) — floor, fallback and per-path requirements
 - [Operations](./admin/operations.md) — backup, restore, upgrades, logs
 - [Security](./admin/security.md) — trust boundaries, secrets, and what we do not defend against

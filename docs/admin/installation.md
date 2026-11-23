@@ -56,6 +56,22 @@ Git server that will answer anyone.
 5. Create your first repository. A push cannot create one; the repository is
    created explicitly, then you push to it.
 
+## Importing an existing instance
+
+If you are replacing a Forgejo, Gitea or GitHub repository, Korrekt can copy its Git
+history, issues, pulls, comments, labels, milestones and reviews. It is a one-way,
+administrator-run CLI, and the first run should be a dry run: it lists every author
+that has no entry in your map and writes nothing.
+
+```sh
+docker compose exec -T app bun scripts/import.ts \
+  --from https://git.example.com --token "$SOURCE_TOKEN" \
+  --repository acme/widgets --dry-run
+```
+
+See [Importing from Forgejo or GitHub](./import.md) for the full procedure, what is
+not carried, and how a second run resumes rather than duplicating.
+
 ## Local development
 
 `github.localhost` is the only host `gh` will talk to over plain HTTP, which is why
