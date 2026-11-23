@@ -1622,10 +1622,10 @@ svg {
   font-weight: 680;
   border-color: var(--ink);
 }
-/* A subtab row that sits above a page's title is navigation, not part of the title: the
-   heading keeps the same 24px it leaves below itself, or the current tab's underline reads
-   as a rule through the top of the word. */
-.subtabs + .page__head {
+/* A subtab row is navigation, and everything under it is the page: the next block starts
+   24px below the row, or the current tab's underline reads as a rule through the top of
+   whatever comes next — a heading, a filter bar, a card. */
+.subtabs + * {
   margin-top: var(--s5);
 }
 

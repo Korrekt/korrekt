@@ -78,6 +78,12 @@
   flex: 0 1 22rem;
 }
 
+/* The state filter is a control above the list, not a bar attached to it: it keeps the
+   page rhythm on both sides (the framework gives it the top; this is the bottom). */
+.filters-bar {
+  margin-bottom: var(--s5);
+}
+
 /* The reply card is denser than a page card: its head and body sit closer to the
    editor, because the editor already has its own bar and inset. */
 .comment-card .card__head {
