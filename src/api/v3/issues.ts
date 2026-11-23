@@ -3,6 +3,7 @@ import type { Hono } from "hono";
 import { notify } from "../../policy/notifications";
 import { commentPayload, issuePayload } from "../../webhooks/payloads";
 import { ConflictError } from "../../store/jsonl";
+import { filterInSql } from "../../store/sql-collection";
 import type {
   Actor,
   CommentRecord,
@@ -10,6 +11,8 @@ import type {
   LabelRecord,
   MilestoneRecord,
   PullRecord,
+  RecordFilter,
+  RecordOrder,
   RepoStore,
 } from "../../store/types";
 import {
@@ -70,14 +73,56 @@ export function labelJson(deps: ApiDeps, key: string, label: LabelRecord): Recor
   };
 }
 
+/**
+ * Open and closed issues for one milestone. A count in the store, not a read of the whole
+ * issue collection: a page of a hundred rows must not cost a hundred scans (performance.md).
+ */
+interface MilestoneCounts {
+  open: number;
+  closed: number;
+}
+
+async function milestoneCounts(
+  deps: ApiDeps,
+  key: string,
+  number: number,
+  cache?: IssueListCache,
+): Promise<MilestoneCounts> {
+  const issues = deps.store.repo(key).issues;
+  const count = issues.count?.bind(issues);
+  const read = async (): Promise<MilestoneCounts> => {
+    if (!count) {
+      const assigned = (await issues.list()).filter((issue) => issue.milestone === number);
+      return {
+        open: assigned.filter((issue) => issue.state === "open").length,
+        closed: assigned.filter((issue) => issue.state === "closed").length,
+      };
+    }
+    const [open, closed] = await Promise.all([
+      count({ milestone: number, state: "open" }),
+      count({ milestone: number, state: "closed" }),
+    ]);
+    return { open, closed };
+  };
+
+  if (!cache) return read();
+  // One read per milestone on the page: the same milestone repeats across rows.
+  cache.milestoneCounts ??= new Map();
+  let pending = cache.milestoneCounts.get(number);
+  if (!pending) {
+    pending = read();
+    cache.milestoneCounts.set(number, pending);
+  }
+  return pending;
+}
+
 async function milestoneJson(
   deps: ApiDeps,
   key: string,
   milestone: MilestoneRecord,
+  cache?: IssueListCache,
 ): Promise<Record<string, unknown>> {
-  const assigned = (await deps.store.repo(key).issues.list()).filter(
-    (issue) => issue.milestone === milestone.number,
-  );
+  const counts = await milestoneCounts(deps, key, milestone.number, cache);
 
   return {
     url: apiUrl(deps, `/repos/${key}/milestones/${milestone.number}`),
@@ -89,8 +134,8 @@ async function milestoneJson(
     title: milestone.title,
     description: milestone.description || null,
     creator: milestone.creator ? await userJson(deps, milestone.creator.login) : null,
-    open_issues: assigned.filter((issue) => issue.state === "open").length,
-    closed_issues: assigned.filter((issue) => issue.state === "closed").length,
+    open_issues: counts.open,
+    closed_issues: counts.closed,
     state: milestone.state,
     created_at: iso(milestone.createdAt),
     updated_at: iso(milestone.updatedAt),
@@ -125,6 +170,26 @@ interface IssueSubject {
 interface IssueListCache extends JsonCache {
   comments?: Promise<Map<string, number>>;
   milestones?: Promise<Map<number, MilestoneRecord>>;
+  milestoneCounts?: Map<number, Promise<MilestoneCounts>>;
+}
+
+/**
+ * Comments on one subject, when there is no page cache to read the count from.
+ *
+ * A count when the store can answer one: one issue must not read every comment in the
+ * repository to say how many its discussion holds (performance.md).
+ */
+async function commentTotal(
+  repo: RepoStore,
+  subjectType: "issue" | "pull",
+  number: number,
+): Promise<number> {
+  if (repo.commentCounts) {
+    return (await repo.commentCounts(subjectType, [number])).get(number) ?? 0;
+  }
+  return (await repo.comments.list()).filter(
+    (comment) => comment.subjectType === subjectType && comment.subjectNumber === number,
+  ).length;
 }
 
 async function issueSubjectJson(
@@ -175,10 +240,7 @@ async function issueSubjectJson(
     : undefined);
   const comments = commentCounts
     ? (commentCounts.get(`${issue.subjectType}:${issue.number}`) ?? 0)
-    : (await repo.comments.list()).filter(
-        (comment) =>
-          comment.subjectType === issue.subjectType && comment.subjectNumber === issue.number,
-      ).length;
+    : await commentTotal(repo, issue.subjectType, issue.number);
 
   const url = apiUrl(deps, `/repos/${key}/issues/${issue.number}`);
 
@@ -207,7 +269,7 @@ async function issueSubjectJson(
     locked: issue.locked,
     assignee: issue.assignees[0] ? await userJson(deps, issue.assignees[0]) : null,
     assignees: await Promise.all(issue.assignees.map((login) => userJson(deps, login))),
-    milestone: milestone ? await milestoneJson(deps, key, milestone) : null,
+    milestone: milestone ? await milestoneJson(deps, key, milestone, cache) : null,
     comments,
     created_at: iso(issue.createdAt),
     updated_at: iso(issue.updatedAt),
@@ -454,69 +516,164 @@ export async function normaliseLabels(
   return [...new Set(result)];
 }
 
+/** Everything the issue list narrows and orders by, parsed once. */
+export interface IssueListQuery {
+  filter: RecordFilter;
+  order: RecordOrder;
+  /**
+   * False when SQL cannot answer this query exactly — an unknown parameter, a milestone
+   * that is not a number. The scan below ignores what it cannot parse, exactly as before.
+   */
+  expressible: boolean;
+}
+
+const ISSUE_LIST_PARAMS = new Set([
+  "state",
+  "labels",
+  "creator",
+  "assignee",
+  "milestone",
+  "sort",
+  "direction",
+  "page",
+  "per_page",
+]);
+
+/**
+ * Reads the query string into the filter both paths evaluate.
+ *
+ * The parameters and values are the ones this route has always honoured; a parameter it
+ * does not know keeps the question open, so the answer comes from the scan rather than
+ * from a filter that quietly dropped it.
+ */
+export function issueListQuery(query: Record<string, string>): IssueListQuery {
+  const state = query.state ?? "open";
+  const labels = (query.labels ?? "")
+    .split(",")
+    .map((label) => label.trim())
+    .filter(Boolean);
+
+  const filter: RecordFilter = {
+    ...(state === "all" ? {} : { state }),
+    ...(labels.length > 0 ? { labels } : {}),
+    ...(query.creator ? { author: query.creator } : {}),
+    ...(query.assignee ? { assignee: query.assignee } : {}),
+  };
+
+  let expressible = Object.keys(query).every((name) => ISSUE_LIST_PARAMS.has(name));
+
+  const milestone = query.milestone;
+  if (milestone) {
+    if (milestone === "none") filter.milestone = "none";
+    else if (/^-?\d+$/.test(milestone)) filter.milestone = Number(milestone);
+    // The scan compares against `NaN` and keeps nothing; only the scan can say that.
+    else expressible = false;
+  }
+
+  const sort = query.sort ?? "created";
+  const order: RecordOrder = {
+    field: sort === "updated" ? "updatedAt" : sort === "comments" ? "commentCount" : "createdAt",
+    direction: query.direction === "asc" ? "asc" : "desc",
+  };
+
+  return { filter, order, expressible };
+}
+
+/**
+ * The list the route answered before the store could narrow: filter in memory, then sort.
+ *
+ * It is both the fallback for a query SQL cannot express and the reference the paged path
+ * must equal, so it keeps the original comparators — including that sorting is stable, so
+ * two records with the same key stay in `list()`'s order.
+ */
+export function selectIssues(items: readonly IssueRecord[], query: IssueListQuery): IssueRecord[] {
+  const { filter } = query;
+  const selected = items.filter((issue) => {
+    if (filter.state !== undefined && issue.state !== filter.state) return false;
+    if (filter.stateNot !== undefined && issue.state === filter.stateNot) return false;
+    if (filter.labels) {
+      for (const label of filter.labels) {
+        const wanted = label.toLowerCase();
+        if (!issue.labels.some((name) => name.toLowerCase() === wanted)) return false;
+      }
+    }
+    if (filter.author !== undefined && issue.author.login !== filter.author) return false;
+    if (filter.assignee === "none") {
+      if (issue.assignees.length !== 0) return false;
+    } else if (filter.assignee !== undefined && !issue.assignees.includes(filter.assignee)) {
+      return false;
+    }
+    if (filter.milestone === "none") {
+      if (issue.milestone !== undefined) return false;
+    } else if (filter.milestone !== undefined && issue.milestone !== filter.milestone) {
+      return false;
+    }
+    return true;
+  });
+
+  const direction = query.order.direction === "asc" ? 1 : -1;
+  const key = query.order.field;
+  // `filter` already returned a fresh array, so sorting it in place mutates nothing of the
+  // caller's.
+  return selected.sort((left, right) =>
+    left[key] < right[key] ? -direction : left[key] > right[key] ? direction : 0,
+  );
+}
+
 export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/repos/:owner/:repo/issues", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
     if (loaded instanceof Response) return loaded;
 
     const repo = deps.store.repo(loaded.key);
-    let items = await repo.issues.list();
-
-    const state = c.req.query("state") ?? "open";
-    if (state !== "all") items = items.filter((issue) => issue.state === state);
-
-    const labels = (c.req.query("labels") ?? "")
-      .split(",")
-      .map((label) => label.trim())
-      .filter(Boolean);
-    if (labels.length > 0) {
-      items = items.filter((issue) =>
-        labels.every((label) =>
-          issue.labels.some((name) => name.toLowerCase() === label.toLowerCase()),
-        ),
-      );
-    }
-
-    const creator = c.req.query("creator");
-    if (creator) {
-      items = items.filter((issue) => issue.author.login === creator);
-    }
-
-    const assignee = c.req.query("assignee");
-    if (assignee) {
-      items = items.filter((issue) =>
-        assignee === "none" ? issue.assignees.length === 0 : issue.assignees.includes(assignee),
-      );
-    }
-
-    const milestone = c.req.query("milestone");
-    if (milestone) {
-      items = items.filter((issue) =>
-        milestone === "none"
-          ? issue.milestone === undefined
-          : issue.milestone === Number(milestone),
-      );
-    }
-
-    const sort = c.req.query("sort") ?? "created";
-    const direction = c.req.query("direction") === "asc" ? 1 : -1;
-    items.sort((left, right) => {
-      const key =
-        sort === "updated" ? "updatedAt" : sort === "comments" ? "commentCount" : "createdAt";
-      return left[key] < right[key] ? -direction : left[key] > right[key] ? direction : 0;
-    });
-
+    const issues = repo.issues;
+    const query = issueListQuery(c.req.query());
     const page = pagination(c);
+
+    const render = async (items: IssueRecord[]) => {
+      // One cache for the whole page: a hundred rows must not cost a hundred reads of the
+      // same labels, milestones and comment list (see JsonCache).
+      const cache = newJsonCache() as IssueListCache;
+      // Counted, not listed: reading every comment to count a page's discussion was most
+      // of this route's cost at an imported volume (performance.md).
+      if (repo.commentCounts) {
+        cache.comments = repo
+          .commentCounts(
+            "issue",
+            items.map((issue) => issue.number),
+          )
+          .then((counts) => {
+            const keyed = new Map<string, number>();
+            for (const [number, count] of counts) keyed.set(`issue:${number}`, count);
+            return keyed;
+          });
+      }
+      return sendJson(
+        c,
+        await Promise.all(items.map((issue) => issueJson(deps, loaded.key, issue, repo, cache))),
+      );
+    };
+
+    // The page and its total are asked of the store only when SQL means exactly what the
+    // scan below means. Anything else — an unknown parameter, a label `NOCASE` cannot fold
+    // — takes the scan, which is still the answer the route always gave.
+    if (query.expressible && filterInSql(query.filter) && issues.listPage && issues.count) {
+      const [items, total] = await Promise.all([
+        issues.listPage({
+          limit: page.perPage,
+          offset: (page.page - 1) * page.perPage,
+          filter: query.filter,
+          order: query.order,
+        }),
+        issues.count(query.filter),
+      ]);
+      setLink(c, total, page);
+      return render(items);
+    }
+
+    const items = selectIssues(await issues.list(), query);
     setLink(c, items.length, page);
-    // One cache for the whole page: a hundred rows must not cost a hundred reads of the
-    // same labels, milestones and comment list (see JsonCache).
-    const cache = newJsonCache() as IssueListCache;
-    return sendJson(
-      c,
-      await Promise.all(
-        paginate(items, page).map((issue) => issueJson(deps, loaded.key, issue, repo, cache)),
-      ),
-    );
+    return render(paginate(items, page));
   });
 
   api.post("/repos/:owner/:repo/issues", async (c) => {

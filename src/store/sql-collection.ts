@@ -14,21 +14,18 @@
 import { ConflictError, CorruptStoreError, NotFoundError } from "./jsonl";
 import type { SqlDriver, SqlStatement, SqlValue } from "./sql";
 import type { TextIndexer } from "./search-index";
-import type { AuditAction, AuditRecord, Versioned } from "./types";
+import type {
+  AuditAction,
+  AuditRecord,
+  Collection,
+  ListPage,
+  RecordFilter,
+  RecordOrder,
+  Versioned,
+} from "./types";
 
-/** The async counterpart of `Collection<T>` in types.ts. */
-export interface AsyncCollection<T extends Versioned> {
-  get(id: string): Promise<T | undefined>;
-  list(): Promise<T[]>;
-  /** The named records, in the collection's own order, in bounded chunks. */
-  listByIds(ids: readonly string[]): Promise<T[]>;
-  /** `expectedVersion` 0 means "must not exist"; undefined means "no check". */
-  put(record: T, expectedVersion?: number): Promise<T>;
-  delete(id: string, expectedVersion?: number): Promise<void>;
-  nextVersion(id: string): Promise<number>;
-  has(id: string): Promise<boolean>;
-  size(): Promise<number>;
-}
+/** The async counterpart of `Collection<T>` in types.ts — the same contract, one name. */
+export type AsyncCollection<T extends Versioned> = Collection<T>;
 
 export interface SearchDocument {
   title: string;
@@ -125,6 +122,89 @@ function conflict(error: unknown, id: string): Error {
   return error instanceof Error ? error : new Error(message);
 }
 
+/**
+ * The fields a `RecordOrder` can name, as SQL.
+ *
+ * The two timestamps read the columns, not the document: `stamps()` writes a record's own
+ * `createdAt`/`updatedAt` into them, `list()` already orders by `updated_at`, and reading
+ * an integer column is what keeps a 100k-row page from parsing every document to sort it.
+ * `commentCount` has no column, so it is the one expression.
+ */
+const ORDER_FIELDS = {
+  createdAt: "created_at",
+  updatedAt: "updated_at",
+  commentCount: "json_extract(doc, '$.commentCount')",
+} as const satisfies Record<RecordOrder["field"], string>;
+
+/**
+ * The clauses a filter compiles to. `listPage` and `count` share this so a page and its
+ * total cannot describe different sets; the routes' in-memory fallback evaluates the same
+ * `RecordFilter`, and the equivalence test holds the two answers equal.
+ *
+ * Labels are stored as bare names on an issue or pull, not as label objects, so the array
+ * element itself is compared. `json_extract(value, '$.name')` would match nothing here and
+ * silently select an empty set.
+ */
+function recordWhere(filter: RecordFilter): { clauses: string[]; params: SqlValue[] } {
+  const clauses: string[] = [];
+  const params: SqlValue[] = [];
+
+  if (filter.state !== undefined) {
+    clauses.push("json_extract(doc, '$.state') = ?");
+    params.push(filter.state);
+  }
+  if (filter.stateNot !== undefined) {
+    clauses.push("json_extract(doc, '$.state') <> ?");
+    params.push(filter.stateNot);
+  }
+  for (const label of filter.labels ?? []) {
+    // `NOCASE` is SQLite's ASCII-only fold; `filterInSql` refuses anything it cannot fold.
+    clauses.push(
+      `EXISTS (SELECT 1 FROM json_each(json_extract(doc, '$.labels'))
+                WHERE value = ? COLLATE NOCASE)`,
+    );
+    params.push(label);
+  }
+  if (filter.milestone === "none") {
+    clauses.push("json_extract(doc, '$.milestone') IS NULL");
+  } else if (filter.milestone !== undefined) {
+    clauses.push("json_extract(doc, '$.milestone') = ?");
+    params.push(filter.milestone);
+  }
+  if (filter.assignee === "none") {
+    clauses.push("COALESCE(json_array_length(json_extract(doc, '$.assignees')), 0) = 0");
+  } else if (filter.assignee !== undefined) {
+    clauses.push(
+      `EXISTS (SELECT 1 FROM json_each(json_extract(doc, '$.assignees')) WHERE value = ?)`,
+    );
+    params.push(filter.assignee);
+  }
+  if (filter.author !== undefined) {
+    clauses.push("json_extract(doc, '$.author.login') = ?");
+    params.push(filter.author);
+  }
+  if (filter.head !== undefined) {
+    clauses.push("json_extract(doc, '$.headRef') = ?");
+    params.push(filter.head);
+  }
+  if (filter.base !== undefined) {
+    clauses.push("json_extract(doc, '$.baseRef') = ?");
+    params.push(filter.base);
+  }
+
+  return { clauses, params };
+}
+
+/**
+ * Whether SQL can answer this filter with exactly the records the in-memory scan would
+ * keep. Only labels can differ: SQLite's `NOCASE` folds ASCII, while the route compares
+ * `toLowerCase()`, so a label with a non-ASCII letter would select a different set. Such a
+ * query takes the scan rather than being answered slightly wrong.
+ */
+export function filterInSql(filter: RecordFilter): boolean {
+  return (filter.labels ?? []).every((label) => /^[\x00-\x7f]*$/.test(label));
+}
+
 export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
   readonly #driver: SqlDriver;
   readonly #kind: string;
@@ -217,6 +297,44 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
     const rows = await this.#driver.query<{ count: number }>(
       "SELECT COUNT(*) AS count FROM records WHERE kind = ? AND scope = ?",
       [this.#kind, this.#scope],
+      this.#strong ? "strong" : "weak",
+    );
+    return Number(rows[0]?.count ?? 0);
+  }
+
+  /**
+   * One page without loading the pages before it (performance.md).
+   *
+   * The tiebreak is `updated_at ASC, id ASC` because that is `list()`'s order, and the
+   * routes sort a stable array: two records with the same sort key kept the order the
+   * collection gave them. Repeating it here is what keeps a page byte-identical.
+   */
+  async listPage(page: ListPage): Promise<T[]> {
+    const limit = Math.max(0, Math.trunc(page.limit));
+    if (limit === 0 || !Number.isFinite(limit)) return [];
+    const offset = Math.max(0, Math.trunc(page.offset));
+    const where = recordWhere(page.filter);
+    const direction = page.order.direction === "asc" ? "ASC" : "DESC";
+    const rows = await this.#driver.query<RecordRow>(
+      `SELECT id, version, doc, created_at, updated_at
+         FROM records
+        WHERE kind = ? AND scope = ?${where.clauses.map((clause) => ` AND ${clause}`).join("")}
+        ORDER BY ${ORDER_FIELDS[page.order.field]} ${direction}, updated_at ASC, id ASC
+        LIMIT ? OFFSET ?`,
+      [this.#kind, this.#scope, ...where.params, limit, Number.isFinite(offset) ? offset : 0],
+      this.#strong ? "strong" : "weak",
+    );
+    return rows.map((row) => this.#decode(row, row.id));
+  }
+
+  /** The size of the set `listPage` pages through, for the same filter. */
+  async count(filter: RecordFilter = {}): Promise<number> {
+    const where = recordWhere(filter);
+    const rows = await this.#driver.query<{ count: number }>(
+      `SELECT COUNT(*) AS count
+         FROM records
+        WHERE kind = ? AND scope = ?${where.clauses.map((clause) => ` AND ${clause}`).join("")}`,
+      [this.#kind, this.#scope, ...where.params],
       this.#strong ? "strong" : "weak",
     );
     return Number(rows[0]?.count ?? 0);

@@ -118,6 +118,14 @@ export interface SqlRepoStore {
    * is not a fact about anything.
    */
   links(number: number): Promise<IssueLink[]>;
+  /**
+   * Comment counts for a page of subjects, in one grouped query.
+   *
+   * `kind = 'comments'` is written as a literal rather than bound so SQLite can prove the
+   * partial index from 0011 applies; reading all the comments to count them per issue was
+   * most of the issue list's cost (performance.md).
+   */
+  commentCounts(type: "issue" | "pull", numbers: readonly number[]): Promise<Map<number, number>>;
   /** Until uploads move to object storage (0024), logs and assets are still files. */
   runDir(runId: string): string;
   assetsDir(releaseId: string): string;
@@ -850,6 +858,28 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
           out.push({ scope: row.target_scope, number: Number(row.target_number) });
         }
         return out;
+      },
+
+      async commentCounts(type, numbers) {
+        const wanted = [...new Set(numbers)];
+        const counts = new Map<number, number>();
+        // Same 500-row chunking as `listByIds`: the store's variable limit is a runtime
+        // surprise, and `json_each` keeps this one statement per chunk.
+        for (let index = 0; index < wanted.length; index += 500) {
+          const chunk = wanted.slice(index, index + 500);
+          const rows = await driver.query<{ subject: number; count: number }>(
+            `SELECT json_extract(doc, '$.subjectNumber') AS subject, COUNT(*) AS count
+               FROM records
+              WHERE kind = 'comments' AND scope = ?
+                AND json_extract(doc, '$.subjectType') = ?
+                AND json_extract(doc, '$.subjectNumber') IN (SELECT value FROM json_each(?))
+              GROUP BY subject`,
+            [key, type, JSON.stringify(chunk)],
+            "weak",
+          );
+          for (const row of rows) counts.set(Number(row.subject), Number(row.count));
+        }
+        return counts;
       },
 
       runDir(runId) {

@@ -28,6 +28,8 @@ import type { ApiDeps } from "../src/api/v3/helpers";
 import type { EnrouteClient } from "../src/enroute/api/client";
 import { EnrouteError } from "../src/enroute/grpc/status";
 import { mintToken } from "../src/enroute/hooks/token";
+import { windowStart } from "../src/store/api-usage";
+import type { ApiUsageStore } from "../src/store/types";
 import type { RepositoryRegistry } from "../src/enroute/api/registry";
 import { loadMigrations, migrate } from "../src/store/migrate";
 import { EXPECTED_SCHEMA_VERSION } from "../src/store/schema";
@@ -589,6 +591,29 @@ interface Scenario {
   cold?: boolean;
 }
 
+/** A usage store that allows every request, so the harness measures routes, not budgets. */
+function unlimitedUsage(): ApiUsageStore {
+  const answered = (input: { limit: number; now: number; windowSeconds: number }, used: number) => {
+    const start = windowStart(input.now, input.windowSeconds);
+    return {
+      limit: input.limit,
+      used,
+      remaining: input.limit - used,
+      reset: start + input.windowSeconds,
+      windowStart: start,
+      allowed: true,
+    };
+  };
+  return {
+    async charge(input) {
+      return answered(input, 1);
+    },
+    async peek(input) {
+      return answered(input, 0);
+    },
+  };
+}
+
 const TOKEN_SECRET = "bench-secret";
 const TOKEN = mintToken(
   {
@@ -782,6 +807,11 @@ async function main(): Promise<void> {
       ghesVersion: "3.13.0",
       tokenSecret: TOKEN_SECRET,
       now: () => NOW,
+      // The budget is measured by its own tests. With the fixture's frozen clock a fixed
+      // window never rolls, so 0069's thirty-a-minute search bucket would refuse the
+      // thirty-first search sample and the run would stop with a 429 that says nothing
+      // about the route being measured.
+      usage: unlimitedUsage(),
     };
 
     const app = createApp({

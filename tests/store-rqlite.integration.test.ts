@@ -165,6 +165,23 @@ describe.skipIf(!enabled)("the store on a real rqlite", () => {
     );
     expect(Number(json[0]?.value)).toBe(7);
 
+    // Migration 0011 indexes a document field. An expression index is what turns "how
+    // many comments does each of these subjects hold" from a scan of every comment into a
+    // lookup, and a partial one is only usable if the planner can prove its predicate.
+    await driver.exec("CREATE TABLE index_probe (scope TEXT NOT NULL, doc TEXT NOT NULL)");
+    await driver.exec(
+      `CREATE INDEX index_probe_subject
+         ON index_probe (scope, json_extract(doc, '$.subject'))
+         WHERE scope = 'x'`,
+    );
+    const plan = await driver.query<{ detail: string }>(
+      `EXPLAIN QUERY PLAN
+       SELECT doc FROM index_probe
+        WHERE scope = 'x' AND json_extract(doc, '$.subject') = '1'`,
+    );
+    expect(plan.map((row) => row.detail).join(" ")).toContain("index_probe_subject");
+    await driver.exec("DROP TABLE index_probe");
+
     await driver.exec("DROP TABLE ngram_probe");
   }, 30_000);
 });

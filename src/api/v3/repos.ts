@@ -74,8 +74,14 @@ export async function listRepositoriesFor(
   const visibility = c.req.query("visibility") ?? "all";
   const sort = c.req.query("sort") ?? "updated";
   const direction = c.req.query("direction") === "asc" ? 1 : -1;
+  // Resolved once per request. `repositoryJson` would otherwise resolve it again for
+  // every repository, which reads the group rosters once per row (performance.md).
+  const access = await accessOf(c);
 
-  const items: Array<{ json: Record<string, unknown>; sortKey: string }> = [];
+  // The page is what gets JSON. Building a document for every repository — with its
+  // counts and owner — to then keep a hundred of them made this route's cost follow the
+  // repository count instead of the page size.
+  const items: Array<{ meta: RepositoryMeta; repo: EnrouteRepository; sortKey: string }> = [];
 
   for (const key of deps.registry.keys()) {
     if (ownerFilter && ownerOf(key) !== ownerFilter) continue;
@@ -90,13 +96,14 @@ export async function listRepositoriesFor(
     }
 
     const meta = await metaFor(deps, key, repo, claims);
-    if (!canRead(await accessOf(c), key, meta)) continue;
+    if (!canRead(access, key, meta)) continue;
     if (options.publicOnly && meta.private) continue;
     if (visibility === "public" && meta.private) continue;
     if (visibility === "private" && !meta.private) continue;
 
     items.push({
-      json: await repositoryJson(deps, meta, repo, claims),
+      meta,
+      repo,
       sortKey:
         sort === "full_name"
           ? key
@@ -114,7 +121,11 @@ export async function listRepositoriesFor(
   setLink(c, items.length, page);
   return sendJson(
     c,
-    paginate(items, page).map((item) => item.json),
+    await Promise.all(
+      paginate(items, page).map((item) =>
+        repositoryJson(deps, item.meta, item.repo, claims, access),
+      ),
+    ),
   );
 }
 

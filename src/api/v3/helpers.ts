@@ -801,6 +801,21 @@ export async function storePullStats(
   return false;
 }
 
+/**
+ * How many records hold one state, as a count when the store can answer one.
+ *
+ * Listing both collections to count what was open is what made a page of the repository
+ * list cost ~800 ms at an imported volume (performance.md); the scan stays only for a
+ * store that cannot narrow.
+ */
+async function countState<T extends Versioned & { state?: string }>(
+  collection: Collection<T>,
+  state: string,
+): Promise<number> {
+  if (collection.count) return collection.count({ state });
+  return (await collection.list()).filter((record) => record.state === state).length;
+}
+
 export async function repositoryJson(
   deps: ApiDeps,
   meta: RepositoryMeta,
@@ -819,13 +834,13 @@ export async function repositoryJson(
   const push = repo.lastPush ?? meta.updatedAt;
   // Counts are queries now, not a projection (0007): the store answers, nothing caches.
   const bucket = deps.store.repo(key);
-  const stargazers = await bucket.stars.size();
-  const subscribers = await bucket.watches.size();
-  const issues = await bucket.issues.list();
-  const pulls = await bucket.pulls.list();
-  const openIssues =
-    issues.filter((issue) => issue.state === "open").length +
-    pulls.filter((pull) => pull.state === "open").length;
+  const [stargazers, subscribers, openIssueCount, openPullCount] = await Promise.all([
+    bucket.stars.size(),
+    bucket.watches.size(),
+    countState(bucket.issues, "open"),
+    countState(bucket.pulls, "open"),
+  ]);
+  const openIssues = openIssueCount + openPullCount;
 
   return {
     id: numericId(`repo:${key}`),
