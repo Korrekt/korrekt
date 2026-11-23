@@ -51,13 +51,13 @@ serve the API; the SQL store is what production injects.
 
 ## Secrets
 
-| Secret              | Where it lives           | Rotation                           |
-| ------------------- | ------------------------ | ---------------------------------- |
-| session secret      | environment              | signs everyone out                 |
-| hook public key     | environment (production) | with Enroute's key                 |
-| OIDC client secrets | store                    | in the provider settings           |
-| mirror credentials  | store, encrypted         | in the mirror settings             |
-| CI OIDC signing key | environment              | invalidates outstanding job tokens |
+| Secret              | Where it lives                                               | Rotation                           |
+| ------------------- | ------------------------------------------------------------ | ---------------------------------- |
+| session secret      | environment                                                  | signs everyone out                 |
+| hook public key     | a file the environment points at                             | with Enroute's key                 |
+| OIDC client secrets | store for provider rows; the upstream one in the environment | in the provider settings           |
+| mirror credentials  | store, encrypted                                             | in the mirror settings             |
+| CI OIDC signing key | environment                                                  | invalidates outstanding job tokens |
 
 The store is treated as privileged: it holds session ids, token hashes and
 provider secrets. Protecting it is protecting all three.

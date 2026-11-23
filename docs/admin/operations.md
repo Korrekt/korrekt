@@ -2,14 +2,21 @@
 
 ## Health
 
-- `GET /healthz` — process is up and the store is reachable.
+- `GET /healthz` — the process is up. Liveness only; it reads nothing, so a dead store
+  does not make it fail.
+- `GET /readyz` — `200` when this replica can serve: the repository registry has loaded
+  and the store reports no corruption. `503` otherwise, with `details` naming the
+  registry, the repository count and the corruption state. Point the proxy and any
+  orchestrator at this one.
+- `GET /metrics` — the counters this process keeps, in Prometheus text form.
 - `GET /api/v3/meta` — the advertised version and instance identity.
-- The status bar in the console shows store health and queue depth for
-  administrators.
+- `GET /api/v3/admin/diagnostics` — the stored schema version, corruption state, the
+  lease queues with their oldest entry's age, and the store's status. Administrator
+  token required; there is no page for it yet.
 
 ## Backup
 
-Two things are stateful: the store and object storage.
+Three things are stateful: the store, the app's data volume and Enroute's objects.
 
 **The store** is rqlite. A backup is rqlite's own consistent copy of the SQLite
 database at one point in time — answered by the leader for
@@ -25,11 +32,16 @@ docker compose exec -T app bun scripts/backup.ts --out /data/backups/2026-11-21
 The script writes `store.db` and `manifest.json` (size and sha256 of every file).
 Upload both: a snapshot without its manifest cannot be verified and is refused.
 Scheduling is the platform's job — a cron entry or a systemd timer that runs that
-command and uploads the directory. Korrekt owns no object-store client, and a backup
-taken by a thing that is down is not a backup.
+command and uploads the directory. A backup taken by a thing that is down is not a
+backup.
 
-**Objects** are the S3 bucket itself. Use the bucket's own versioning and
-lifecycle rules; Korrekt does not copy them anywhere.
+**Uploads** are files under `KORREKT_DATA_DIR` on the app's data volume: avatars,
+release assets and run artifacts. Korrekt owns no object-store client
+([0024](../contributor/decisions/0024-file-storage.md) intends S3 objects and has not
+been implemented), so back that volume up with the platform's volume snapshot or a file
+copy and mount it into every replica: any replica may be asked to serve a download.
+Losing the volume loses every avatar and release download while the store still
+describes them.
 
 The Enroute volume is stateful too. It holds Git objects and refs, it is not in the
 store snapshot, and restoring one without the other gives you a forge whose issue
@@ -223,10 +235,10 @@ speed, not by the app, because migrations on a matching snapshot are a no-op. Ad
 time to fetch the snapshot (an S3 download) and to point the proxy or DNS at the new
 store.
 
-**What the snapshot does not contain.** Release assets and avatars live on the data
-volume and in the bucket; their recovery point is the bucket's versioning, not this
-file. Git objects and refs live in Enroute's volume with their own procedure. A store
-restored without them describes repositories whose code is gone.
+**What the snapshot does not contain.** Release assets, avatars and run artifacts live
+on the app's data volume; their recovery point is the volume backup, not this file. Git
+objects and refs live in Enroute's volume with their own procedure. A store restored
+without them describes repositories whose code is gone.
 
 **Queues after a restore.** Lease rows are restored as they were written, so a webhook
 or merge that was in flight is reclaimed when its lease expires — a delay bounded by
@@ -238,10 +250,11 @@ request".
 
 ## Logs
 
-Structured JSON on stdout: request id, actor, route, status, duration, and the
-decision taken by the policy evaluator for anything that was refused. Secrets and
-tokens are never logged; a value that looks like a credential is redacted before
-it reaches a log line.
+Structured JSON on stdout: request id, actor, route, status, duration, and the decision
+taken by the policy evaluator for anything that was refused. No call site passes a token
+or a password to a log line today, and an audit record drops a field whose name looks like
+a credential (`src/lib/audit.ts`); the logger itself does not scrub, so a new line that
+names a secret would print it.
 
 ## Queues
 
@@ -253,7 +266,7 @@ two numbers worth alerting on.
 ## Routine checks
 
 - Snapshot restored somewhere, recently enough that you would trust it.
-- Object bucket has versioning on.
+- The uploads volume backed up, and mounted into every replica that serves downloads.
 - No queue older than its oldest expected retry.
 - Nobody has a token with no expiry (there is no such token; if you see one, it is
   a bug worth reporting).

@@ -38,12 +38,13 @@ repository:
 
 ```sh
 curl -X POST -H "Authorization: Bearer $TOKEN" \
-  -d '{"name":"lint","conclusion":"success","head_sha":"'"$SHA"'"}' \
+  -d '{"name":"lint","status":"completed","conclusion":"success","head_sha":"'"$SHA"'"}' \
   https://HOST/api/v3/repos/OWNER/REPO/check-runs
 ```
 
-A required check with **no result blocks** the merge. Silence is the failure a
-required check exists to prevent.
+A completed run needs a conclusion; a report without a status is refused, because
+"completed" is what makes the result final. A required check with **no result
+blocks** the merge. Silence is the failure a required check exists to prevent.
 
 ## Jobs and capabilities
 

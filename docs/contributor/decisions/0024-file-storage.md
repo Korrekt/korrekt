@@ -3,6 +3,15 @@
 - **Status:** Accepted
 - **Date:** 2026-11-21
 
+## Implementation status
+
+As of 2026-11-23 the code writes avatars, release assets and run artifacts under
+`KORREKT_DATA_DIR` on the app's data volume (`avatarDir()`, `assetsDir()`, `runDir()`
+in `src/store/`); there is no S3 client in the dependency tree. The volume is therefore
+the third stateful thing beside the store and Enroute's objects, and a replica that
+serves a download must mount it. The published documentation describes that reality and
+points here rather than describing this decision as if it had shipped.
+
 ## Context
 
 Release assets, uploaded avatars and attachments have to live somewhere. A

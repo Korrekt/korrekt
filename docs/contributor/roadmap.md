@@ -5,9 +5,9 @@ _can I use it today?_
 
 ## Status
 
-Implemented and tested (898 tests, 8 opt-in integration skips, `bun check` clean), on
+Implemented and tested (over 900 tests, 8 opt-in integration skips, `bun check` clean), on
 the rqlite store required by [0007](./decisions/0007-persistence-rqlite.md). The
-application boots against a real cluster, applies migrations 1–10, and serves the
+application boots against a real cluster, applies migrations 1–11, and serves the
 documentation below. `docker compose up -d` is the development environment, and a
 saved file shows up in the tab you already have open
 ([0066](./decisions/0066-development-loop.md)).
@@ -21,6 +21,7 @@ saved file shows up in the tab you already have open
 | Check runs, statuses, merge gate                                | implemented; one gate shared by REST, GraphQL and the queue                                                                                                                                                           |
 | Approvals: floor, fallback, stacking path rules, "Approving as" | implemented                                                                                                                                                                                                           |
 | rqlite store, migrations, snapshots, strong reads               | implemented                                                                                                                                                                                                           |
+| Uploads: avatars, release assets, run artifacts                 | implemented on the data volume. Object storage (0024) is **not** implemented: the volume is stateful and every replica that serves a download must mount it                                                           |
 | Search                                                          | FTS5 for repositories, issues and pulls: a trigram candidate index (0070); qualifier-only queries still scan                                                                                                          |
 | Performance at an imported volume                               | measured, with the method and the remaining bounds in [performance.md](./performance.md)                                                                                                                              |
 | Replicas, leases, restore, store failover                       | drilled against containers: three replicas, a killed lease holder, a settled-once webhook, a snapshot read back through the API, and a three-voter store whose leader is killed (election 0.9–2.2 s, writes continue) |
@@ -109,6 +110,26 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   rounded down, and rounding has a wrong direction.
 - **Four visibility levels.** `organisation` is reported as `private` over the API
   because GitHub has no fourth level.
+- **Uploads sit on the data volume, not in object storage.** [0024](./decisions/0024-file-storage.md)
+  decided they should be S3 objects so that a replica owns nothing; the code still
+  writes avatars, release assets and run artifacts under `KORREKT_DATA_DIR`. Until that
+  is implemented, the volume is the third stateful thing beside the store and Enroute's
+  objects, and a multi-host deployment has to share or replicate it. The published
+  documentation says so instead of describing the intended shape.
+- **Request changes is a record, not a gate.** A `changes_requested` review is stored,
+  exported over REST and GraphQL and shown in the conversation, but the merge gate counts
+  approvals only (`src/policy/approvals.ts`). GitHub blocks on it. Making it block here
+  needs a decision about what clears it — the author's next approval, any new push, or an
+  explicit dismissal — so the published documentation describes what happens today.
+- **Closing keywords are text, not actions.** `fixes #12` becomes a link because a
+  reference is recorded when the body is written (0071); merging the pull request does
+  not close the issue. GitHub's closing grammar would need a merge-time mutation with
+  its own failure mode, and until it exists the published documentation says to close
+  the issue explicitly.
+- **There is no local signup.** An account is created by an identity-provider sign-in
+  that asserts a verified email; emailed codes and passkeys prove an account that exists.
+  The stored `accounts.selfRegistration` flag is validated and read by nothing, so an
+  instance with no provider can only make accounts through the development switch.
 
 ## Not planned
 

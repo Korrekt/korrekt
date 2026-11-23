@@ -15,7 +15,10 @@ provider, a mail sink and runners. Nothing runs on the host.
 ## Requirements
 
 - Docker or Podman with Compose v2
-- An S3-compatible object store (MinIO is in the development stack)
+- A durable volume for the app's data directory. Uploads (avatars, release assets, run
+  artifacts) live there today; [0024](../contributor/decisions/0024-file-storage.md)
+  intends object storage instead, and that is not implemented yet, so every replica that
+  serves a download needs the same volume
 - A hostname and a TLS certificate for the proxy
 - Roughly 1 GB of RAM for the app, plus whatever runners need
 
@@ -50,9 +53,17 @@ Git server that will answer anyone.
 
 3. Confirm the app is up: `curl -fsS https://HOST/api/v3/meta` should answer with
    the advertised enterprise version.
-4. Sign in. With an identity provider configured, the first account to sign in
-   becomes the instance administrator. Without one, use the bootstrap code printed
-   once at startup in the app's logs.
+4. Sign in. An account is created by an identity-provider sign-in — the provider
+   asserting a verified email — and administration is membership of the `korrekt:admin`
+   group in that provider's groups claim. There is no local signup yet: with no provider,
+   the development switch (`KORREKT_DEV_LOGIN=1`) makes an account, and a token minted
+   inside the container acts as one deliberately:
+
+   ```sh
+   docker compose exec -T app bun scripts/mint-token.ts \
+     --name bootstrap --sub <your-subject> --login <you> --groups korrekt:admin
+   ```
+
 5. Create your first repository. A push cannot create one; the repository is
    created explicitly, then you push to it.
 

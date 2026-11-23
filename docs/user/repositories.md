@@ -32,15 +32,19 @@ editor's credential store keeps it out of shell history.
 
 ## Files, history and blame
 
-Each repository has a file browser with a path bar, per-file history, blame that
-groups by commit, and side-by-side or unified diffs. All of it is the API rendered:
-`GET /repos/{o}/{r}/contents/…`, `/commits`, `/git/blame/…`.
+Each repository has a file browser with a path bar, blame that groups by commit,
+unified diffs, and a History tab for the ref's commits. There is no
+path-filtered history — the substrate has no commit query that takes a path — so a
+file's own answer is **Last touched**: the distinct commits blame attributes to it,
+newest first. All of it is the API rendered:
+`GET /repos/{o}/{r}/contents/…`, `/commits`, `/blame/{ref}/…`.
 
 ## Branches and tags
 
-Branches and tags are listed with their last commit, ahead/behind counts against
-the default branch, and whether they are protected. Deleting a branch is a settings
-action, not a push.
+Branches and tags are listed with the head commit's short id, whether they are the
+default and whether they are protected; a proposal branch also names its owner and pull
+request. Ahead/behind is not a column — **Compare** opens the diff that answers it. Deleting
+a branch is a settings action, not a push.
 
 ## Creating a repository
 
@@ -50,8 +54,9 @@ repositories.
 
 ## Releases
 
-A release is a tag plus notes plus assets. Assets are stored in object storage and
-served by the instance, so any replica can serve any download.
+A release is a tag plus notes plus assets. Assets are stored on the instance's data
+volume and served by the instance, so every replica that serves downloads must mount
+that volume.
 
 ## Mirroring
 

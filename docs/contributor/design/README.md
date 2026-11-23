@@ -1,7 +1,8 @@
 # Korrekt design framework
 
 The visual contract for the product, and the reference implementation of it. One stylesheet,
-one interface icon library plus a file-type set, two small scripts, plain HTML mocks, no build step.
+one interface icon library plus a file-type set, one small behaviour script, plain HTML
+mocks, no build step.
 
 - **View it:** open [`index.html`](index.html) in a browser, then
   [`mocks/components.html`](mocks/components.html) and [`mocks/icons.html`](mocks/icons.html).

@@ -6,14 +6,20 @@ optional and off until you turn it on.
 ## What you are told about
 
 - a pull request assigned to you, or where your review is requested
-- a reply in a thread you are watching
-- a mention
+- a comment on an issue or pull request you opened or are assigned to
 - a check that failed on your pull request
+- a pull request on your work changing state, including one that merged
+
+Writing `@someone` does not notify them: a mention is searchable (`mentions:@me`) but it
+does not raise a notification of its own.
 
 ## Watching
 
-You watch what you participate in. Every issue and pull request has a watch
-control: watching, participating, or ignoring.
+**Watch** on a repository is a bookmark, not a mailbox: it lists the repository under
+your subscriptions (`GET /user/subscriptions`) and says so on the page, and it changes
+nothing about which notifications arrive. Notifications follow participation — the
+reasons above. There is no per-thread subscribe or ignore control; the fine control is
+per-reason email in your settings.
 
 ## Where they appear
 

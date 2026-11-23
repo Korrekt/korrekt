@@ -6,16 +6,8 @@ services:
   # never be reachable from outside this network (D2).
   enroute:
     image: ghcr.io/enroute-sh/enroute:0.4.1
-    # Hooks stay off until Phase 0.5 is green. Enable with ENROUTE_HOOKS_FLAGS,
-    # see .env.example and docs/phase-0-1-checklist.md.
-    #
-    # A fork is filled by fetching the parent from this listener (D46), which is an
-    # http fetch to a private address on this network, so Enroute must permit private
-    # remotes. `enroute dev` writes `git.allow_private_remotes = true` into the
-    # configuration it generates — there is no flag or environment variable for it, and
-    # `dev` ignores ENROUTE_CONFIG — which is why this stack needs no extra key. A
-    # `serve` deployment must set it in its own [git] table; without it every fork
-    # answers 502 and says the repository is empty (docs/0003-operations.md).
+    # Hooks stay off until the instance is ready to enforce them. Enable with
+    # ENROUTE_HOOKS_FLAGS, see .env.example for the flags that must be enabled together.
     command: >
       dev --dir /data --host 0.0.0.0 ${ENROUTE_HOOKS_FLAGS:-}
     volumes:
@@ -62,15 +54,16 @@ services:
       ENROUTE_HOOK_PUBKEY: /keys/hooks-signing-key.pub.pem
       # Unset refuses every Git request, which is the correct failure (D4).
       KORREKT_TOKEN_SECRET: ${KORREKT_TOKEN_SECRET:-}
-      # Review state and assets (D7, D28). Assets are per-deployment files; the rows that
-      # describe them are in the store, which is what provides ordering across replicas.
+      # Uploads: avatars, release assets and run artifacts. 0024 intends object storage
+      # and is not implemented, so this volume is stateful and must be mounted into every
+      # replica that serves a download. The rows describing the files are in the store.
       KORREKT_DATA_DIR: /data
       KORREKT_PUBLIC_URL: ${KORREKT_PUBLIC_URL:-http://github.localhost}
       KORREKT_API_HOST: ${KORREKT_API_HOST:-api.github.localhost}
-      # Enroute's Git listener as this process reaches it (D46). A fork is filled by
-      # fetching the parent from here, not through the proxy: `*.localhost` resolves to
-      # loopback inside a container, so the public URL is not an address this process can
-      # use for an internal fetch.
+      # Enroute's Git listener as this process reaches it (D46): a private-network
+      # address, not the public URL, which is the proxy and resolves to loopback inside a
+      # container. Nothing dials it since 0049 removed the fork copy; it stays because
+      # compose.yaml and the operator documentation name the setting.
       KORREKT_GIT_URL: ${KORREKT_GIT_URL:-http://enroute:8080}
       # Sessions need a secret; without one browser sign-in is unavailable.
       KORREKT_SESSION_SECRET: ${KORREKT_SESSION_SECRET:-}

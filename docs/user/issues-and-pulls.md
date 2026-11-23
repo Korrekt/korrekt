@@ -3,11 +3,14 @@
 ## Issues
 
 An issue has a title, a body written in markdown, labels, a milestone, assignees
-and a conversation. References like `#12` link, and closing keywords
-(`fixes #12`) close on merge.
+and a conversation. References like `#12` link, and the console records the ones a
+body or comment names. A closing keyword (`fixes #12`) is only text: merging does not
+close the issue, so close it explicitly.
 
-Filters work the way they do on GitHub: `is:open`, `label:bug`, `assignee:@me`,
-and combinations. They are the same filters the API accepts.
+The console's rail filters by state and by label; the bar's filter narrows the rows
+you are looking at by text. The list API takes GitHub's parameters — `state=`,
+`labels=`, `assignee=`, `creator=`. The `is:`/`label:` qualifier syntax belongs to
+[search](./search.md), not to a repository's issue list.
 
 ## Pull requests
 

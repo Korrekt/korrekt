@@ -3,7 +3,7 @@
 Korrekt has no passwords. There is nothing to store, leak, rotate or reset, and
 no "forgot password" page to phish.
 
-An account is proved in one of three ways, and an instance may offer any
+An existing account is proved in one of three ways, and an instance may offer any
 combination of them. `/login` shows the ones this one has.
 
 | Method         | What it needs                                                                 | Where it is managed     |
@@ -11,6 +11,10 @@ combination of them. `/login` shows the ones this one has.
 | Single sign-on | An OIDC provider the operator configured                                      | At the provider         |
 | Emailed code   | A mailbox the instance can send from, plus a verified address on your account | **Settings → Emails**   |
 | Passkey        | An authenticator: this device's unlock, a security key, or a synced passkey   | **Settings → Security** |
+
+An account has to exist before any of this works: a single sign-on sign-in creates it,
+and there is no local signup yet — an emailed code or a passkey proves an account that is
+already there, it does not start one.
 
 ## Emailed code
 

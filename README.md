@@ -177,8 +177,10 @@ cp .env.example .env        # fill in the hostname and secrets
 docker compose up -d
 ```
 
-Then open `https://HOST` and sign in. The first account becomes the
-administrator. A push cannot create a repository; create one, then push to it.
+Then open `https://HOST` and sign in through your identity provider; that sign-in is what
+creates the account. Administration is membership of the `korrekt:admin` group in the
+provider's groups claim — there is no local signup yet. A push cannot create a
+repository; create one, then push to it.
 
 Local development uses `github.localhost`, the only host `gh` will accept over
 plain HTTP.
@@ -209,15 +211,17 @@ inside the image, so it matches the version you run.
 
 ## Where it stands
 
-Usable and tested: roughly 410 tests, `bun check` clean. Git over HTTPS with
-authorization on fetch and push; REST and GraphQL subsets `gh` uses; issues,
-pull requests, reviews, checks and statuses; branch protection; releases and
-assets; webhooks; pipelines with a leased runner; notifications and opt-in mail;
-audit log; backup and restore.
+Usable and tested: over 900 tests, `bun check` clean. Git over HTTPS with authorization
+on fetch and push; REST and GraphQL subsets `gh` uses; issues, pull requests,
+reviews, per-path approvals, checks and statuses; branch protection; releases and
+assets; webhooks; proposal branches instead of forks; pipelines with a leased
+runner; notifications and opt-in mail; audit log; backup and restore; the
+documentation site this README points at.
 
-In flight: moving the store to rqlite so replicas are disposable and routable,
-proposal branches replacing forks, the richer approval rules, and this
-documentation site. `docs/contributor/roadmap.md` keeps the list honest.
+Not done: uploads still live on the data volume rather than in object storage
+([0024](docs/contributor/decisions/0024-file-storage.md)), and the import carries
+no webhooks, organisations or teams. `docs/contributor/roadmap.md` keeps the list
+honest.
 
 ## The rules we do not bend
 

@@ -5,10 +5,17 @@ more permissions.
 
 ## People
 
-- Accounts are created by sign-in, not by an administrator. Whether that is
-  allowed is the signup setting.
-- Accounts are **deactivated, never deleted**. Content stays attributed, and a
-  deactivated account cannot sign in, push, or approve.
+- Accounts are created by an identity-provider sign-in, not by an administrator. There is
+  no local signup: the stored `accounts.selfRegistration` flag is validated and nothing
+  reads it yet, so an account exists only after a provider vouched for a verified email
+  (or after the development switch made one).
+- An account **deletes itself** under **Settings → Delete account**, typing its login to
+  confirm. The user row, follows and avatar go; sessions are ended and revoked, so the
+  browser stops working. Content stays, attributed to the login it was written under,
+  because issue and commit records name a login rather than pointing at the user row.
+  The last administrator of a Korrekt-managed group is refused with `409` until someone
+  else can administer it. There is no administrator-side deactivation switch: a departed
+  person's tokens are revoked individually and their sessions end on sign-out.
 - Email is required for every account. The handle is derived from it and can be
   changed; the identity of the account is its id, so citations survive a rename.
 - Recovery is an email code first. When email is gone too, an administrator mints
