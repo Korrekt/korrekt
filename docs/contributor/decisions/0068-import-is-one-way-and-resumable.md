@@ -30,9 +30,12 @@ needs to run again is a new run, not a sync.
 The binding rules below are what the implementation may not trade away.
 
 1. **One-way and non-destructive.** Import never overwrites a record that already
-   exists. A run that finds a target issue, label, milestone or pull already present
-   reports it and leaves it alone — even when the source has changed since. A repository
-   that already exists is used as-is; its metadata is not rewritten.
+   exists. A run that finds a target issue, label, milestone, pull or release already
+   present reports it and leaves it alone — even when the source has changed since. A
+   repository that already exists is used as-is; its metadata is not rewritten. The one
+   addition is an asset an interrupted run did not finish: it is appended to the release
+   this import wrote, under the source asset's derived id. That completes the same
+   imported record; it never changes a field the source supplied.
 2. **Every imported record is keyed by its source id.** The ledger is
    `(source base URL, source object type, source id)`. The base is the source
    repository's own URL — `https://host/owner/name` — not the API root: Forgejo ids are
@@ -60,16 +63,19 @@ The binding rules below are what the implementation may not trade away.
 
 ## What the importer carries
 
-Repository metadata, Git refs (`refs/heads/` and `refs/tags/` via Enroute's
-`FetchFromRemote`), labels, milestones, issues, issue and pull conversation comments,
-pulls (head/base, open/closed/merged, draft, labels, assignees, milestone), reviews and
-review comments. A completed fetch is its own ledger row, so a rerun does not move refs
-again: by then somebody may have pushed here, and rewinding them would be a mirror's
-behaviour, not an import's. A fetch that failed has no row and is retried.
+Repository metadata — description, visibility, homepage, topics and archived flag —
+Git refs (`refs/heads/` and `refs/tags/` via Enroute's `FetchFromRemote`), labels,
+milestones, issues, issue and pull conversation comments, pulls (head/base,
+open/closed/merged, draft, labels, assignees, milestone), reviews, review comments and
+releases with their assets and bytes. A completed fetch is its own ledger row, so a
+rerun does not move refs again: by then somebody may have pushed here, and rewinding
+them would be a mirror's behaviour, not an import's. A fetch that failed has no row and
+is retried.
 
-Source creation, update, close and submission times are preserved, as are the source
-issue, pull and milestone numbers so that `#12` in a body still refers to the same
-thing.
+Source creation, update, close, submission and publication times are preserved, as are
+the source issue, pull and milestone numbers so that `#12` in a body still refers to the
+same thing. A release keeps its draft and prerelease flags; a draft has no publication
+time here, because nothing published it.
 
 Nothing in the Git wire protocol is implemented here. Enroute performs the fetch
 (`0058`, D44) and the importer passes the source URL, a credential and two ref prefixes.
@@ -101,10 +107,13 @@ local session never matches it, and the review gate compares logins, not subject
 - **No email matching.** Forgejo and GitHub do not reliably expose an author's address,
   so the importer does not pretend to know it. The dry run's unmapped-author list is
   the map you have to write.
-- **Not carried:** forks, wikis, releases and assets, packages, CI history, avatars,
-  organisations and teams, webhooks (and their secrets), stars, watches,
-  notifications, reactions, saved replies, issue and pull subscriptions, and LFS
-  objects (0019). A repository that depends on LFS needs a different migration.
+- **Not carried:** forks, wikis, packages, CI history, avatars, organisations and
+  teams (and their membership and roles), webhooks (and their secrets and delivery
+  history), stars, watches, notifications, reactions, saved replies, issue and pull
+  subscriptions, and LFS objects (0019). A repository that depends on LFS needs a
+  different migration. A release asset the source will not serve — forbidden to the
+  token, or larger than one transfer allows — is reported per asset; the release lands
+  without it and a later run retries it.
 - **Object format is Enroute's default.** The repository is created without naming an
   object format, so it takes the deployment's default (SHA-1 unless configured). A
   SHA-256 source is refused by the fetch rather than converted; converting hashes is not
@@ -139,6 +148,16 @@ local session never matches it, and the review gate compares logins, not subject
 
 - Interrupting a run is safe. The next run starts by constructing the set of source ids
   already in the ledger and skips them.
+- Releases and assets are ledgered separately. A rerun reads two small rows and fetches
+  no bytes again; an asset that landed before the run stopped is found at the path its
+  derived id names and resumed rather than downloaded again. Because the id is derived
+  from the source id rather than random, the file and the ledger agree across runs.
+- An interrupted release is completed by appending the missing asset to the record this
+  import wrote. A release that changed at the source since it was imported is reported
+  and left alone instead, so the repair cannot become a silent update.
+- Asset bytes live on the data volume beside the ones the release API uploads, so a
+  backup, restore and download path need no special case. The cost is that a large
+  release is large: the volume must hold the Git objects and the assets together.
 - A record written but not yet ledgered (a crash between the two writes) is found on the
   next run as an existing target record: it is reported, not overwritten, and not
   duplicated.

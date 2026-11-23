@@ -1,9 +1,9 @@
 # Importing from Forgejo or GitHub
 
-Korrekt can ingest an existing repository — its Git history, labels, milestones,
-issues, pull requests, comments and reviews — from a Forgejo, Gitea or GitHub
-instance. Import is **one-way**: the source is only read. There is no ongoing
-relationship afterwards, and no live sync.
+Korrekt can ingest an existing repository — its Git history, repository metadata,
+labels, milestones, issues, pull requests, comments, reviews, releases and their
+assets — from a Forgejo, Gitea or GitHub instance. Import is **one-way**: the source is
+only read. There is no ongoing relationship afterwards, and no live sync.
 
 The whole design is recorded in
 [0068](../contributor/decisions/0068-import-is-one-way-and-resumable.md). This page
@@ -129,23 +129,58 @@ The repository name is kept.
 
 What it does, in order:
 
-1. Creates the Korrekt repository with the source's default branch, visibility and
-   description. An existing repository is used as-is; its metadata is not rewritten.
+1. Creates the Korrekt repository with the source's default branch, visibility,
+   description, homepage, topics and archived flag. An existing repository is used
+   as-is; none of its metadata is rewritten.
 2. Fetches `refs/heads/` and `refs/tags/` through Enroute's `FetchFromRemote`. Korrekt
    does not speak the Git protocol itself. The fetch happens only when the import
    created the repository: importing into a repository that was already here never
    moves its refs.
 3. Imports labels, then milestones, then issues and their comments, then pulls with
    their conversation comments, reviews and review comments.
-4. Preserves source numbers, timestamps, open/closed/merged state, labels, mapped
-   assignees and milestones.
+4. Imports releases, their assets and their bytes, last: an asset can be large, and a
+   source that serves the review state but not its releases should not leave the
+   issues half-imported.
+5. Preserves source numbers, timestamps, open/closed/merged state, labels, mapped
+   assignees, milestones and release fields.
+
+## Releases and assets
+
+A release arrives with its tag, target commitish, name, body, draft and prerelease
+flags and creation and publication times. Its assets are downloaded with the source
+token from the `browser_download_url` the source names (Forgejo's
+`/releases/{id}/assets` shape is asked for when the release payload does not carry the
+list) and written to the same data-volume path the release API serves from. The asset
+record keeps the measured byte size, content type and the source's download count.
+
+Each release and each asset has its own ledger key. A rerun therefore compares the
+ledger and fetches nothing it already has. If a run is interrupted after an asset's
+bytes have landed but before the release was recorded, the next run finds the file at
+its derived name and resumes; it does not download the bytes again. A release that was
+imported without an asset (the source refused it, or the transfer failed) is completed
+on a later run, provided the release itself has not changed at the source.
+
+An asset that is missing or forbidden is reported against that asset and does not stop
+the release: the release imports with whatever landed, and the failed asset is retried
+on the next run. A source that serves assets only to a browser session will return
+401/403 for them; use a token that can download release files.
+
+Assets live on the deployment's data volume, uncompressed. A repository with a large
+release is that much data plus the Git objects; check free space before importing one,
+and remember that a backup of the volume carries the assets too. A GitHub asset URL
+usually redirects to a signed storage host; the importer follows the redirect, and the
+source token is not forwarded to that host (the signature is the credential). A source
+that requires the token on the redirected URL will refuse the transfer, which is
+reported per asset.
 
 ## It is resumable
 
 Every imported record is recorded in the `import_ledger` table by
 `(source repository URL, source object type, source id)`. The repository URL is part of
 the key because Forgejo ids are per repository. Before writing anything, a run asks the
-ledger. Interrupt it, run it again, and it continues where it stopped.
+ledger. Interrupt it, run it again, and it continues where it stopped. Releases and
+assets use the same table; an asset row names the release directory and file it
+produced.
 
 A record that changed at the source since it was imported is reported as
 "changed at the source, not overwritten" and left alone. Import is a copy taken once,
@@ -160,8 +195,16 @@ import is about to take.
 
 ## What it does not carry
 
-- Forks, wikis, releases and assets, packages, CI history, avatars, organisations,
-  teams, webhooks, stars, watches, notifications, reactions and LFS objects.
+This is the honest list; none of it is imported today.
+
+- Forks, wikis, packages and package registries, CI history and logs, avatars, stars
+  and watches.
+- Organisations and teams (and their membership), repository collaborators and their
+  roles. The target owner must already exist; see above.
+- Webhooks, their events and secrets, and webhook delivery history. An imported
+  repository gets no webhook.
+- Notifications of any kind for imported records, and reactions (emoji) on issues,
+  pulls and comments.
 - Issue and pull **subscriptions**, saved replies, and review-thread resolution state.
 - Author email addresses — the source usually does not expose them, so mapping is
   explicit through `--users`.
@@ -174,8 +217,9 @@ import is about to take.
   but Korrekt has no forks, so its diff cannot be shown here. A pull whose head branch
   was deleted at the source has its recorded commit id but no object here; its diff is
   unavailable for the same reason.
-- Webhook deliveries and notifications for imported records. An imported comment from
-  2019 should not page somebody today; the records arrive silently.
+- A release asset larger than the source will serve in one transfer, or one whose URL
+  requires credentials the source does not accept: the asset fails, the release lands,
+  and the failure is listed. The run is safe to repeat.
 
 Imported approvals are real reviews. On an **open** pull, an imported approval can
 count toward a merge requirement if its commit still matches the head. If that is
@@ -194,10 +238,11 @@ A single source list is refused rather than truncated past 100,000 rows (2,000 p
 50). A source that stops answering fails the page after 30 seconds; the run is safe to
 repeat, and the ledger keeps what already landed.
 
-A failed Git fetch does not stop the review-state import: the repository exists and
-the rest lands. Repeat the command later; the fetch is retried because a completed one
-is what leaves a ledger row, and the ledger keeps the already-imported records from
-being written twice. Once a fetch has completed it is not repeated, so a rerun cannot
+A failed asset does not stop its release, and a failed release does not stop the
+reviews; each failure is listed and the run exits `1`. A failed Git fetch does not stop
+the review-state import: the repository exists and the rest lands. Repeat the command
+later; the fetch is retried because a completed one is what leaves a ledger row, and the
+ledger keeps the already-imported records from being written twice. Once a fetch has completed it is not repeated, so a rerun cannot
 rewind branches pushed here in the meantime. Keeping refs current afterwards is what a
 mirror is for.
 
