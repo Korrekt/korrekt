@@ -3722,6 +3722,12 @@ svg {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* The scope's glyph and its chevron cost 39px between them, and at this width they are
+     the difference between "e…" and a name a person can recognise. The pill is still a
+     button: it opens the menu when touched, chevron or not. */
+  .menu.scope .context > .icon {
+    display: none;
+  }
 
   /* A page head's actions sit under the title at a phone's width instead of being
      pushed to the far edge by the auto margin, and a count button is as wide as what it
