@@ -33,22 +33,22 @@ supersedes the old, not an edit and not a code comment that disagrees.
 
 Each of these has a silent failure mode. They are not stylistic.
 
-| #   | Rule                                                                                              | Why                                                                              |
-| --- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| 1   | Never install Enroute on the host. Containers only, tag pinned in `compose.yaml`, never `latest`. | `latest` moves; a minor version can change the storage format                    |
-| 2   | Never publish Enroute's ports `8080` or `50051`.                                                  | It terminates no TLS and authenticates no API caller                             |
-| 3   | Read the hook body **once** as bytes: `new Uint8Array(await c.req.arrayBuffer())`                 | The signature covers the exact bytes that arrived; re-encoding breaks every call |
-| 4   | Never `c.req.json()` on the hook route                                                            | Same reason, and it fails as a 400 with no clue                                  |
-| 5   | Verify signatures against `ENROUTE_HOOKS_URL`, never the arriving `Host`/path                     | A proxy rewrites those; Enroute signed the configured string                     |
-| 6   | Verify the `Content-Digest` against the bytes yourself                                            | The signature covers the _header_, never the body                                |
-| 7   | Refuse any covered-component list except `("@method" "@authority" "@path" "content-digest")`      | Otherwise a caller drops `content-digest` and signs nothing about the body       |
-| 8   | Take the algorithm from the key, never from `alg` in the message                                  | A caller who picks `alg` picks something it can forge                            |
-| 9   | Every hook failure fails closed                                                                   | A failing hook fails the Git request. That is correct                            |
-| 10  | Merges are commits Korrekt pushes, never `UpdateRefs`                                             | `UpdateRefs` does not run `pre_receive`, so it bypasses all policy               |
-| 11  | A push may not create a repository                                                                | Answer `DENIAL_NOT_FOUND` for unknown keys, or anyone can mint repos             |
-| 12  | No replica may hold unique state                                                                  | Any node serves any request; the store (rqlite) provides ordering                |
-| 13  | An audit record is written in the same transaction as the mutation                                | A successful mutation with no record does not exist                              |
-| 14  | Push only to `origin` — `Korrekt/korrekt`, which is **private** — and never force-push `main`     | Anything else publishes unreviewed work or rewrites shared history               |
+| #   | Rule                                                                                              | Why                                                                                |
+| --- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 1   | Never install Enroute on the host. Containers only, tag pinned in `compose.yaml`, never `latest`. | `latest` moves; a minor version can change the storage format                      |
+| 2   | Never publish Enroute's ports `8080` or `50051`.                                                  | It terminates no TLS and authenticates no API caller                               |
+| 3   | Read the hook body **once** as bytes: `new Uint8Array(await c.req.arrayBuffer())`                 | The signature covers the exact bytes that arrived; re-encoding breaks every call   |
+| 4   | Never `c.req.json()` on the hook route                                                            | Same reason, and it fails as a 400 with no clue                                    |
+| 5   | Verify signatures against `ENROUTE_HOOKS_URL`, never the arriving `Host`/path                     | A proxy rewrites those; Enroute signed the configured string                       |
+| 6   | Verify the `Content-Digest` against the bytes yourself                                            | The signature covers the _header_, never the body                                  |
+| 7   | Refuse any covered-component list except `("@method" "@authority" "@path" "content-digest")`      | Otherwise a caller drops `content-digest` and signs nothing about the body         |
+| 8   | Take the algorithm from the key, never from `alg` in the message                                  | A caller who picks `alg` picks something it can forge                              |
+| 9   | Every hook failure fails closed                                                                   | A failing hook fails the Git request. That is correct                              |
+| 10  | Merges are commits Korrekt pushes, never `UpdateRefs`                                             | `UpdateRefs` does not run `pre_receive`, so it bypasses all policy                 |
+| 11  | A push may not create a repository                                                                | Answer `DENIAL_NOT_FOUND` for unknown keys, or anyone can mint repos               |
+| 12  | No replica may hold unique state                                                                  | Any node serves any request; the store orders writes, and work is claimed by lease |
+| 13  | An audit record is written in the same transaction as the mutation                                | A successful mutation with no record does not exist                                |
+| 14  | Push only to `origin` — `Korrekt/korrekt`, which is **private** — and never force-push `main`     | Anything else publishes unreviewed work or rewrites shared history                 |
 
 ## Toolchain
 
@@ -56,7 +56,7 @@ Each of these has a silent failure mode. They are not stylistic.
 and is committed.
 
 ```sh
-docker compose up -d  # the whole development stack, and the only command for it
+docker compose up -d  # the development stack; its one command
 bun install
 bun test              # must pass before every commit
 bun check             # must be clean before every commit (`tsc --noEmit`, built in)
@@ -67,8 +67,10 @@ bun fmt               # the formatter; must leave no diff (`bun fmt --check`)
 the runner, the development IdP and the mail sink — and the app container runs
 **this checkout**: `src`, `docs` and `scripts` are mounted and it runs under
 `bun --watch`, so a saved file is live on `http://github.localhost` in about a
-second. Never add a second compose file or a profile flag to get that behaviour;
-one command is the contract. `--build` is for dependency changes only.
+second. The development loop is that one command; never add a stack or a profile
+flag to get it. `compose.ha.yaml` is the one exception, and it is an **override**
+for the multi-replica drill only: its project name, ports and containers are its
+own. `--build` is for dependency changes only.
 
 This file describes the development stack. Production packaging is a separate,
 later concern and must not be invented piecemeal.
@@ -98,13 +100,14 @@ tag moves with it.
 `.reference/enroute/` is a shallow clone of `enroute-sh/enroute` at the tag pinned
 in `compose.yaml`. **Read it instead of fetching from the web.**
 
-| Path                                                        | Contains                              |
-| ----------------------------------------------------------- | ------------------------------------- |
-| `.reference/enroute/docs/reference/hooks.md`                | Every hook field                      |
-| `.reference/enroute/docs/reference/verify-the-signature.md` | Signing spec and test vector          |
-| `.reference/enroute/docs/reference/limits.md`               | What the substrate cannot do          |
-| `.reference/enroute/proto/`                                 | The contract; `proto/` here is a copy |
-| `.reference/enroute/docs/build/0*.md`                       | The seven-chapter TypeScript tutorial |
+| Path                                                        | Contains                                            |
+| ----------------------------------------------------------- | --------------------------------------------------- |
+| `.reference/enroute/docs/reference/hooks.md`                | Every hook field                                    |
+| `.reference/enroute/docs/reference/verify-the-signature.md` | Signing spec and test vector                        |
+| `.reference/enroute/docs/reference/limitations.md`          | What the substrate cannot do                        |
+| `.reference/enroute/docs/reference/fetch-from-a-remote.md`  | `FetchFromRemote`, used by mirrors and the importer |
+| `.reference/enroute/proto/`                                 | The contract; `proto/` here is a copy               |
+| `.reference/enroute/docs/build/0*.md`                       | The seven-chapter TypeScript tutorial               |
 
 It is gitignored. Recreate with:
 
@@ -133,6 +136,19 @@ The hook path is security-critical. Tests are not optional there.
 - `Bun.markdown` passes raw HTML through. User content must be escaped first and
   the generated links allowlisted (`src/lib/markdown.ts`). Documentation is user
   content for this purpose.
+- Container tests are opt-in twice over: `KORREKT_INTEGRATION=1` for the real
+  rqlite, `KORREKT_HA=1` for the replica drill. `bun scripts/ha-drill.ts` is the
+  full three-replica run; it uses its own compose project and never touches the
+  development stack. `bun scripts/bench.ts` is the volume measurement — its numbers
+  belong in `docs/contributor/performance.md`, not in a commit message.
+
+## Design
+
+The visual contract is `docs/contributor/design/`. A component lands there with a
+mock before the product uses it, and a product markup change updates its mock in the
+same commit; when the mock asks for state the substrate cannot answer, the mock
+moves and says why. [`docs/contributor/design/QA.md`](docs/contributor/design/QA.md)
+is the page-by-page checklist for the part only eyes can verify.
 
 ## Style
 
