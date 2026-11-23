@@ -1349,18 +1349,6 @@ export function PullConsolePage(props: {
                 <span class={statePill(selected.state, selected.draft)}>
                   {stateWord(selected.state, selected.draft)}
                 </span>
-                <span class="muted" style="margin-left: auto; font-size: 12.5px">
-                  {props.filesFailure ? (
-                    "size unknown"
-                  ) : (
-                    <>
-                      {selected.changed_files ?? 0}
-                      {selected.changed_files === 1 ? " file" : " files"} ·{" "}
-                      <b style="color: var(--open)">+{selected.additions ?? 0}</b>{" "}
-                      <b style="color: var(--fail)">−{selected.deletions ?? 0}</b>
-                    </>
-                  )}
-                </span>
               </div>
               <p class="side-title">{selected.title}</p>
               <p class="side-meta">
@@ -1520,6 +1508,28 @@ export function PullConsolePage(props: {
                   </dd>
                 </div>
               ) : null}
+              {/* A fact, not an action: the quiet button this replaces wrapped onto its
+                  own line under the action buttons, where it read as a heading with
+                  nothing beneath it, and the head printed the same numbers. */}
+              <div class="con__fact">
+                <dt>Files</dt>
+                <dd>
+                  {props.filesFailure ? (
+                    <a href={`${base}/pull/${selected.number}/files`}>Files changed</a>
+                  ) : (
+                    <>
+                      <a class="con__file-link" href={`${base}/pull/${selected.number}/files`}>
+                        {selected.changed_files ?? 0}
+                        {selected.changed_files === 1 ? " file changed" : " files changed"}
+                        <Icon name="arrow-right" size={14} />
+                      </a>
+                      {" · "}
+                      <b style="color: var(--open)">+{selected.additions ?? 0}</b>{" "}
+                      <b style="color: var(--fail)">−{selected.deletions ?? 0}</b>
+                    </>
+                  )}
+                </dd>
+              </div>
               <div class="con__fact">
                 <dt>Merge</dt>
                 <dd>
@@ -1623,9 +1633,6 @@ export function PullConsolePage(props: {
                   </button>
                 </form>
               ) : null}
-              <a class="btn btn--sm btn--quiet" href={`${base}/pull/${selected.number}/files`}>
-                Files changed
-              </a>
             </div>
           </>
         ) : (

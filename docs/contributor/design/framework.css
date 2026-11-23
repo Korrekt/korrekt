@@ -3250,6 +3250,15 @@ svg {
   overflow-wrap: anywhere;
 }
 /* The record's own commands, in one row at the foot of the pane. */
+/* A fact that is also the way to the thing it counts: the files row links to the diff
+   beside its own numbers, so the pane needs no separate button for it. */
+.con__file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-weight: 650;
+}
+
 .con__acts {
   display: flex;
   align-items: center;
