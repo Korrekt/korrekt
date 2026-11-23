@@ -28,6 +28,27 @@ One module answers every access question, for REST, GraphQL, pages and the
 `authorize` hook. A merge is a pushed commit, so `pre_receive` runs; a merge never
 moves a ref to skip policy. A push cannot create a repository.
 
+## Tokens and budgets
+
+A personal access token is a row in the store, and its scope list is enforced on REST,
+GraphQL and the Git authorize hook (0069). The six scopes are `repo`, `read:org`,
+`admin:repo_hook`, `workflow`, `delete_repo` and `user`; a token is a ceiling under the
+account, so the account's roles still decide and the list only narrows. A session cookie
+is the account and is not scope-limited. A refusal is `403` with `X-OAuth-Scopes` and
+`X-Accepted-OAuth-Scopes`, so a client can tell which scope was missing.
+
+Budgets are real, per principal and resource: 5,000 requests an hour for an authenticated
+caller, 60 an hour for an anonymous address, 30 a minute for search, and a separate
+GraphQL bucket with the same hourly numbers. The counter is a store row charged by one
+conditional upsert, so every replica spends the same budget, and a refusal writes nothing.
+A store that cannot be read answers `500` rather than allowing the request. `GET
+/api/v3/rate_limit` reports the caller's actual counters, and every response carries them
+in `X-RateLimit-*`.
+
+The exception is a deployment whose store is the JSONL double used by hook-only tests:
+it keeps a process-local counter. That shape is not replica-safe and must not be used to
+serve the API; the SQL store is what production injects.
+
 ## Secrets
 
 | Secret              | Where it lives           | Rotation                           |
@@ -48,8 +69,10 @@ provider secrets. Protecting it is protecting all three.
   policy; the audit log records it, nothing prevents it.
 - **Untrusted CI on a shared runner.** A job's capability is limited, but the
   machine it runs on is not. Run untrusted pipelines on disposable workers.
-- **Denial of service by volume.** Quotas and rate limits bound the cheap abuse;
-  they do not stop a determined flood.
+- **Denial of service by volume.** Per-principal budgets bound the cheap abuse and a
+  flood from one address is refused (`429`), but an attacker with many addresses is
+  still a volume problem the application does not solve; a proxy-level limit is the
+  layer for that.
 - **Secrets in your repository.** Korrekt serves what you commit.
 
 ## Reporting

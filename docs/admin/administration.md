@@ -51,8 +51,10 @@ pretending to accept them. Roles inside an organisation are GitHub's:
 
 A personal access token is an opaque string, and the store keeps only its hash. Its
 row carries the label, the scopes, the last use and the expiry, which is what
-**Settings → Access tokens** lists; revoking one row revokes one token. There is no
-"never expires". The plaintext is shown once, at creation, and cannot be recovered.
+**Settings → Access tokens** lists; revoking one row revokes one token. The scopes are
+enforced on REST, GraphQL and Git (0069), and the same row needs no key rotation to
+revoke. There is no "never expires". The plaintext is shown once, at creation, and cannot
+be recovered.
 
 A runner credential and a CI job's capability are signed claims instead: they are
 minted and spent within minutes, and nothing lists or revokes them individually. A

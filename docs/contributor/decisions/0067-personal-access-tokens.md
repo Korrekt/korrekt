@@ -1,6 +1,7 @@
 # 0067 — Personal access tokens are registry rows
 
-- **Status:** Accepted (supersedes the user-token half of [0004](0004-tokens.md))
+- **Status:** Accepted (supersedes the user-token half of [0004](0004-tokens.md); the
+  scope-enforcement follow-up is [0069](0069-token-scopes-are-enforced-and-budgets-are-real.md))
 - **Date:** 2026-11-23
 
 ## Context
@@ -65,9 +66,10 @@ once, in the response to the request that created it, and is never stored.
   on the Access tokens page and can be revoked there.
 - The OAuth device flow ends in the same registry row, so `gh auth login` produces a
   token that the page can list and revoke.
-- Scopes are recorded and displayed, but enforcement is still the person's own access:
-  a token carries the groups it was minted with. Narrowing that is follow-up work, not a
-  claim this page makes.
+- Scopes are recorded, displayed and **enforced**; that follow-up is
+  [0069](0069-token-scopes-are-enforced-and-budgets-are-real.md). A token is a ceiling
+  under the account: it carries the groups it was minted with, and its scope list narrows
+  what those groups can do. The Access tokens page now shows a list the server checks.
 - A store with no token registry (the JSONL double used by hook-only tests) has nowhere
   to put a row; there the signed path remains the only credential and keeps working.
   Every deployment that serves people has the registry, and there a signed user claim is
