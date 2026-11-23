@@ -1355,6 +1355,11 @@ export function DeleteAccountPage(props: { login: string }) {
             <button class="btn btn--danger" type="submit">
               Delete my account
             </button>
+            {/* A confirmation offers a way not to confirm (0009): the red button is the
+                decision, and the quiet one beside it is the answer "no". */}
+            <a class="btn btn--quiet" href="/settings/profile">
+              Cancel
+            </a>
           </div>
         </form>
       </SettingsCard>
@@ -2812,6 +2817,10 @@ function TokenTime(props: { at?: number }) {
  * Access tokens (0067). The table is the reason tokens moved into the registry: it can
  * only be drawn because a token is a row, not a signed claim. The plaintext is shown here
  * once, in the response to the POST that created it, and never stored.
+ *
+ * The page has no head action: the form's own submit is the one primary. A yellow anchor
+ * down to a yellow submit put two buttons called Create token on the same screen, and only
+ * one of them creates anything.
  */
 export function TokensPage(props: {
   tokens: AccessTokenRecord[];
@@ -2825,11 +2834,6 @@ export function TokensPage(props: {
       description="Tokens act as you. Give each one an expiry you will remember to renew."
       active="tokens"
       items={SETTINGS_NAV}
-      actions={
-        <a class="btn btn--primary" href="#create-token">
-          Create token
-        </a>
-      }
     >
       {props.flash ? <StatusMessage>{props.flash}</StatusMessage> : null}
 

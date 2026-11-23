@@ -77,7 +77,9 @@ export function SecuritySettingsPage(props: {
           <button class="btn btn--primary" type="button" id="passkey-add">
             Add a passkey
           </button>
-          <a class="btn btn--quiet" href="/settings/sessions">
+          {/* A bordered secondary: `--quiet` has no chrome, so beside the primary it read
+              as a heading for a list that is not there. */}
+          <a class="btn" href="/settings/sessions">
             Signed-in browsers
           </a>
         </div>
