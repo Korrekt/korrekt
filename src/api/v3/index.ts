@@ -13,6 +13,7 @@ import {
 import { acceptedScopes, scopesAllow } from "./scopes";
 import { enforceBudget, rateResourceOf } from "../rate-limit";
 import { createMemoryApiUsageStore } from "../../store/api-usage";
+import { visibilityOf } from "../../store/types";
 import { TOKEN_SCOPES } from "../../auth/scopes";
 import { registerGitDataRoutes, registerContentsRoutes } from "./git-data";
 import { registerIssueRoutes } from "./issues";
@@ -59,7 +60,7 @@ async function publicRead(method: string, path: string, deps: ApiDeps): Promise<
 
   const key = `${decodeURIComponent(match[1] ?? "")}/${decodeURIComponent(match[2] ?? "")}`;
   const meta = await deps.store.repositories.get(key);
-  return meta !== undefined && !meta.private;
+  return meta !== undefined && visibilityOf(meta) === "public";
 }
 
 export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {

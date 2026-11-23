@@ -115,6 +115,41 @@ export interface MirrorRecord {
   consecutiveFailures?: number;
 }
 
+/**
+ * Who may read a repository (0073): the world, any signed-in account on this instance,
+ * the owning group, or only the people it was granted to.
+ */
+export type Visibility = "public" | "internal" | "organisation" | "private";
+
+/** Narrowest last; the order is the ladder, not an alphabetical accident. */
+export const VISIBILITIES: readonly Visibility[] = [
+  "public",
+  "internal",
+  "organisation",
+  "private",
+];
+
+export const VISIBILITY_LABELS: Record<Visibility, string> = {
+  public: "Public",
+  internal: "Internal",
+  organisation: "Organisation",
+  private: "Private",
+};
+
+export function isVisibility(value: unknown): value is Visibility {
+  return typeof value === "string" && (VISIBILITIES as readonly string[]).includes(value);
+}
+
+/**
+ * The one place a record's visibility is decided. Records written before 0073 carry only
+ * `private`, where true meant "the owning group can read it" — which is `organisation`
+ * now — so an upgrade changes nobody's access.
+ */
+export function visibilityOf(record: { visibility?: Visibility; private?: boolean }): Visibility {
+  if (isVisibility(record.visibility)) return record.visibility;
+  return record.private === false ? "public" : "organisation";
+}
+
 export interface RepositoryMeta extends Versioned {
   key: string;
   description: string;
@@ -122,6 +157,14 @@ export interface RepositoryMeta extends Versioned {
   homepage?: string;
   /** Lowercase, hyphenated, at most twenty — GitHub's own limits. */
   topics?: string[];
+  /**
+   * Who may read the repository (0073). Absent on records written before the ladder
+   * existed; `visibilityOf` reads `private` for those, so an upgrade changes no one's
+   * access. New writes set this and leave `private` to the compatibility answer.
+   */
+  visibility?: Visibility;
+  /** The pre-0073 field: true meant the owning group could read it. Kept so an old
+   * record still answers; `visibilityOf` is the only reader that should consult it. */
   private: boolean;
   archived: boolean;
   defaultBranch: string;

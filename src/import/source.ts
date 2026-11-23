@@ -10,6 +10,8 @@
 
 import { rename, unlink } from "node:fs/promises";
 
+import { isVisibility, type Visibility } from "../store/types";
+
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface SourceRepository {
@@ -20,6 +22,8 @@ export interface SourceRepository {
   homepage: string;
   topics: string[];
   private: boolean;
+  /** GitHub's own ladder; absent on a source old enough to send only `private`. */
+  visibility?: Visibility;
   archived: boolean;
   defaultBranch: string;
   createdAt?: number;
@@ -320,6 +324,7 @@ function parseRepository(raw: Record<string, unknown>): SourceRepository {
       ? raw.topics.filter((topic): topic is string => typeof topic === "string")
       : [],
     private: raw.private === true,
+    ...(isVisibility(raw.visibility) ? { visibility: raw.visibility } : {}),
     archived: raw.archived === true,
     defaultBranch: text(raw.default_branch) || "main",
     ...(time(raw.created_at) !== undefined ? { createdAt: time(raw.created_at) } : {}),

@@ -44,6 +44,7 @@ import type {
   ReviewCommentRecord,
   ReviewRecord,
 } from "../../store/types";
+import { visibilityOf, type Visibility } from "../../store/types";
 import { commitJson } from "./git-data";
 import { labelJson, normaliseLabels, stringList } from "./issues";
 import { log } from "../../lib/logger";
@@ -230,7 +231,7 @@ async function pullJson(
         node_id: nodeId("Repository", headKey),
         name: headName,
         full_name: headKey,
-        private: (await deps.store.repositories.get(headKey))?.private ?? false,
+        ...(await repositoryStubVisibility(deps, headKey)),
         owner: await userJson(deps, headOwner),
         url: apiUrl(deps, `/repos/${headKey}`),
         html_url: htmlUrl(deps, `/${headKey}`),
@@ -246,7 +247,7 @@ async function pullJson(
         node_id: nodeId("Repository", key),
         name,
         full_name: key,
-        private: (await deps.store.repositories.get(key))?.private ?? false,
+        ...(await repositoryStubVisibility(deps, key)),
         owner: await userJson(deps, owner),
         url: apiUrl(deps, `/repos/${key}`),
         html_url: htmlUrl(deps, `/${key}`),
@@ -990,6 +991,20 @@ export function selectPulls(items: readonly PullRecord[], query: PullListQuery):
     const value = left[key] - right[key];
     return value === 0 ? 0 : value > 0 ? direction : -direction;
   });
+}
+
+/**
+ * The repository stub inside a pull's head and base. GitHub asks two questions — the
+ * boolean and the ladder — and a client that reads the wrong one should not disagree
+ * with the repository it points at.
+ */
+async function repositoryStubVisibility(
+  deps: ApiDeps,
+  key: string,
+): Promise<{ private: boolean; visibility: Visibility }> {
+  const meta = await deps.store.repositories.get(key);
+  const visibility: Visibility = meta ? visibilityOf(meta) : "organisation";
+  return { private: visibility !== "public", visibility };
 }
 
 export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {

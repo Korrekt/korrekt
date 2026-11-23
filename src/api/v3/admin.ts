@@ -7,7 +7,7 @@ import { reapAll, retentionFromEnv, runRetention } from "../../ci/queue";
 import { config } from "../../config";
 import { auditCsv, selectAudit, type AuditQuery } from "../../lib/audit";
 import { membershipSource } from "../../policy/access";
-import type { RepoStore } from "../../store/types";
+import { type RepoStore, visibilityOf } from "../../store/types";
 import {
   accessOf,
   apiUrl,
@@ -414,7 +414,8 @@ export function registerAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       (await deps.store.repositories.list()).map((repository) => ({
         key: repository.key,
         description: repository.description,
-        private: repository.private,
+        private: visibilityOf(repository) !== "public",
+        visibility: visibilityOf(repository),
         archived: repository.archived,
         default_branch: repository.defaultBranch,
         created_at: repository.createdAt,

@@ -54,6 +54,7 @@ import type {
   RepositoryMeta,
   Store,
   Versioned,
+  Visibility,
 } from "../store/types";
 
 /** The synthetic creator of an imported repository: the import is the actor, not a person. */
@@ -411,6 +412,7 @@ function repositoryMeta(
     homepage: string;
     topics: string[];
     private: boolean;
+    visibility?: Visibility;
     archived: boolean;
     defaultBranch: string;
     createdAt?: number;
@@ -424,7 +426,11 @@ function repositoryMeta(
     description: source.description,
     ...(source.homepage ? { homepage: source.homepage } : {}),
     ...(source.topics.length > 0 ? { topics: source.topics } : {}),
-    private: source.private,
+    // A source that names its rung is believed; one that predates the ladder sent only
+    // `private`, and "private" is the rung that grants the fewest people access — an
+    // import must not widen what the source kept shut.
+    visibility: source.visibility ?? (source.private ? "private" : "public"),
+    private: (source.visibility ?? (source.private ? "private" : "public")) !== "public",
     archived: source.archived,
     defaultBranch: source.defaultBranch.replace(/^refs\/heads\//, "") || "main",
     createdAt: source.createdAt ?? now,

@@ -1033,6 +1033,37 @@
         </div>
 
         <div class="spec-box">
+          <span class="spec-label">visibility chooser</span>
+          <div class="field">
+            <span class="field__label">Visibility</span>
+            <label class="check-row"
+              ><input type="radio" name="visibility" value="public" /><span
+                ><b>Public</b> — Anyone on this host, signed in or not.</span
+              ></label
+            >
+            <label class="check-row"
+              ><input type="radio" name="visibility" value="internal" /><span
+                ><b>Internal</b> — Anyone signed in to this instance.</span
+              ></label
+            >
+            <label class="check-row"
+              ><input type="radio" name="visibility" value="organisation" checked /><span
+                ><b>Organisation</b> — Members of the owning group.</span
+              ></label
+            >
+            <label class="check-row"
+              ><input type="radio" name="visibility" value="private" /><span
+                ><b>Private</b> — Only the people it is granted to.</span
+              ></label
+            >
+          </div>
+          <p>
+            Four radios, not a checkbox, because four words have to be read to choose one. A new
+            repository starts on Organisation.
+          </p>
+        </div>
+
+        <div class="spec-box">
           <span class="spec-label">.table</span>
           <table class="table">
             <thead>
@@ -1071,8 +1102,26 @@
             <span class="pill pill--fail">401</span>
             <span class="pill pill--warn">Skew</span>
             <span class="pill pill--info">Mirrored</span>
-            <span class="pill">Public</span>
           </div>
+          <div class="cluster">
+            <span class="pill pill--public"
+              ><span data-icon="globe" data-icon-size="13"></span>Public</span
+            >
+            <span class="pill pill--internal"
+              ><span data-icon="people" data-icon-size="13"></span>Internal</span
+            >
+            <span class="pill pill--organisation"
+              ><span data-icon="org" data-icon-size="13"></span>Organisation</span
+            >
+            <span class="pill pill--private"
+              ><span data-icon="lock" data-icon-size="13"></span>Private</span
+            >
+          </div>
+          <p>
+            The visibility ladder (0073): one hue per rung, narrowest last, with an icon so the word
+            is not the only carrier. Public is green like Open because it says the same kind of
+            thing — this is for anyone; private is the only rung drawn in a warning hue.
+          </p>
           <div class="cluster">
             <span class="lbl lbl--bug">bug</span>
             <span class="lbl lbl--feature">security</span>

@@ -1,7 +1,13 @@
 import type { Child } from "hono/jsx";
 
 import { renderMarkdown } from "../lib/markdown";
-import type { AccessTokenRecord } from "../store/types";
+import {
+  isVisibility,
+  VISIBILITIES,
+  VISIBILITY_LABELS,
+  type AccessTokenRecord,
+  type Visibility,
+} from "../store/types";
 import { FileIcon, FolderIcon } from "./file-icon";
 import { Icon, type IconName } from "./icons";
 import { MarkdownEditor } from "./markdown-editor";
@@ -144,6 +150,8 @@ export interface RepoSummary {
   full_name: string;
   name: string;
   description?: string | null;
+  /** The ladder (0073); `private` is kept for an answer that predates it. */
+  visibility?: string | null;
   private?: boolean;
   default_branch?: string;
   updated_at?: string;
@@ -162,6 +170,69 @@ export interface RepoSummary {
   viewer_starred?: boolean;
   viewer_watching?: boolean;
   permissions?: { admin?: boolean; push?: boolean; pull?: boolean };
+}
+
+/** What each rung promises, in the words the chooser shows. */
+export const VISIBILITY_HINTS: Record<Visibility, string> = {
+  public: "Anyone on this host, signed in or not.",
+  internal: "Anyone signed in to this instance.",
+  organisation: "Members of the owning group.",
+  private: "Only the people it is granted to.",
+};
+
+const VISIBILITY_ICONS: Record<Visibility, IconName> = {
+  public: "globe",
+  internal: "people",
+  organisation: "org",
+  private: "lock",
+};
+
+/**
+ * A page can be handed the ladder, the legacy boolean, or both (0073): the API answers
+ * both, a projection row may answer one. Deciding here keeps every surface agreeing.
+ */
+export function visibilityNamed(record: {
+  visibility?: string | null;
+  private?: boolean;
+}): Visibility {
+  if (isVisibility(record.visibility)) return record.visibility;
+  return record.private ? "organisation" : "public";
+}
+
+/**
+ * One pill for the ladder, so a repository names the same state the same way everywhere.
+ * The word is the answer; the icon and the wash only help scanning.
+ */
+export function VisibilityPill(props: { visibility?: string | null; private?: boolean }) {
+  const visibility = visibilityNamed(props);
+  return (
+    <span class={`pill pill--${visibility}`}>
+      <Icon name={VISIBILITY_ICONS[visibility]} size={13} />
+      {VISIBILITY_LABELS[visibility]}
+    </span>
+  );
+}
+
+/** The four rungs as radios, for the create form and the settings page. */
+export function VisibilityField(props: { value: Visibility }) {
+  return (
+    <div class="field">
+      <span class="field__label">Visibility</span>
+      {VISIBILITIES.map((visibility) => (
+        <label class="check-row">
+          <input
+            type="radio"
+            name="visibility"
+            value={visibility}
+            checked={props.value === visibility}
+          />
+          <span>
+            <b>{VISIBILITY_LABELS[visibility]}</b> — {VISIBILITY_HINTS[visibility]}
+          </span>
+        </label>
+      ))}
+    </div>
+  );
 }
 
 /**
@@ -1087,9 +1158,7 @@ export function ProfilePage(props: {
                     ) : null}
                   </div>
                   <div class="list__end">
-                    <span class={repo.private ? "pill pill--draft" : "pill pill--open"}>
-                      {repo.private ? "Private" : "Public"}
-                    </span>
+                    <VisibilityPill visibility={repo.visibility} private={repo.private} />
                     <span class="muted small">
                       Updated <RelativeTime value={repo.pushed_at ?? repo.updated_at} />
                     </span>
@@ -1306,7 +1375,7 @@ export function AppearancePage(props: { theme: "system" | "light" | "dusk"; save
  * to do is ask which one — listed only where the viewer may actually open it.
  */
 export function PickIssueRepoPage(props: {
-  repos: Array<{ full_name: string; private?: boolean }>;
+  repos: Array<{ full_name: string; visibility?: string | null; private?: boolean }>;
   archived: number;
 }) {
   return (
@@ -1336,9 +1405,7 @@ export function PickIssueRepoPage(props: {
                   </div>
                 </div>
                 <div class="list__end">
-                  <span class={repo.private ? "pill pill--draft" : "pill pill--open"}>
-                    {repo.private ? "Private" : "Public"}
-                  </span>
+                  <VisibilityPill visibility={repo.visibility} private={repo.private} />
                   <a class="btn btn--sm" href={`/${repo.full_name}/issues/new`}>
                     New issue
                   </a>
@@ -1607,9 +1674,7 @@ export function GroupPage(props: {
                   ) : null}
                 </div>
                 <div class="list__end">
-                  <span class={repo.private ? "pill pill--draft" : "pill pill--open"}>
-                    {repo.private ? "Private" : "Public"}
-                  </span>
+                  <VisibilityPill visibility={repo.visibility} private={repo.private} />
                 </div>
               </li>
             ))}
@@ -2403,9 +2468,7 @@ export function HomePage(props: { repos: RepoSummary[]; viewer: string | null })
                 <div class="list__main">
                   <div class="list__title">
                     <a href={`/${repo.full_name}`}>{repo.full_name}</a>{" "}
-                    <span class={repo.private ? "pill pill--draft" : "pill"}>
-                      {repo.private ? "Private" : "Public"}
-                    </span>
+                    <VisibilityPill visibility={repo.visibility} private={repo.private} />
                     {/* One line, so the description gives way first; the title carries the
                         whole sentence once the row truncates it. */}
                     {repo.description ? (
@@ -2942,9 +3005,7 @@ export function RepoPage(props: {
             <span>{props.repo.name}</span>
           </h1>
           <div class="cluster row-gap">
-            <span class={props.repo.private ? "pill pill--draft" : "pill"}>
-              {props.repo.private ? "Private" : "Public"}
-            </span>
+            <VisibilityPill visibility={props.repo.visibility} private={props.repo.private} />
             {props.repo.archived ? <span class="pill pill--draft">Archived</span> : null}
           </div>
         </div>
@@ -3716,9 +3777,9 @@ export function NewRepoPage(props: { viewer: string }) {
           <span class="field__label">Description</span>
           <input class="input" name="description" placeholder="What is this for?" />
         </label>
-        <label class="check-row">
-          <input type="checkbox" name="private" value="1" /> <span>Private</span>
-        </label>
+        {/* The ladder starts at Organisation: a repository nobody outside the group can
+            reach is the safe default, and the chooser shows the other three. */}
+        <VisibilityField value="organisation" />
         <label class="check-row">
           <input type="checkbox" name="auto_init" value="1" checked /> <span>Add a README</span>
         </label>
@@ -4635,10 +4696,7 @@ export function RepoSettingsPage(props: {
                   Comma separated, up to 20. Lowercase letters, numbers and dashes.
                 </span>
               </label>
-              <label class="check-row">
-                <input type="checkbox" name="private" value="1" checked={props.repo.private} />
-                <span>Private</span>
-              </label>
+              <VisibilityField value={visibilityNamed(props.repo)} />
               <label class="check-row">
                 <input type="checkbox" name="archived" value="1" checked={props.repo.archived} />
                 <span>Archived — read-only, and the reason is shown on every page</span>
@@ -5130,7 +5188,7 @@ export function ExplorePage(props: {
                   </div>
                 </div>
                 <div class="list__end">
-                  {repo.private ? <span class="pill pill--draft">Private</span> : null}
+                  <VisibilityPill visibility={repo.visibility} private={repo.private} />
                   {repo.archived ? <span class="pill pill--plain">Archived</span> : null}
                 </div>
               </li>
@@ -5496,6 +5554,7 @@ export interface AdminGroups {
 export interface AdminRepository {
   key: string;
   description: string;
+  visibility?: string | null;
   private: boolean;
   archived: boolean;
   default_branch: string;
@@ -6065,9 +6124,10 @@ export function AdminPage(props: {
                       </a>
                     </td>
                     <td>
-                      <span class={`pill ${repository.private ? "pill--draft" : "pill--open"}`}>
-                        {repository.private ? "Private" : "Public"}
-                      </span>{" "}
+                      <VisibilityPill
+                        visibility={repository.visibility}
+                        private={repository.private}
+                      />{" "}
                       {repository.archived ? <span class="pill pill--draft">Archived</span> : null}
                     </td>
                     <td>

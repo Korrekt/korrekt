@@ -1,5 +1,6 @@
 import type { IconName } from "./icons";
 import { canRead, type Access } from "../policy/access";
+import { visibilityOf, type Visibility } from "../store/types";
 
 /**
  * Where the shell is, and what belongs to it (0065).
@@ -52,7 +53,12 @@ const SCOPE_LIMIT = 8;
  * that costs a request per page is a header that shows up in the latency of everything.
  */
 export function scopeChoices(
-  repositories: Array<{ key: string; private: boolean; updatedAt: number }>,
+  repositories: Array<{
+    key: string;
+    visibility?: Visibility;
+    private?: boolean;
+    updatedAt: number;
+  }>,
   access: Access,
   currentKey?: string,
 ): ScopeChoice[] {
@@ -78,7 +84,7 @@ export function scopeChoices(
       label: meta.key,
       icon: "repo" as IconName,
       ...(meta.key === currentKey ? { current: true } : {}),
-      ...(meta.private ? { locked: true } : {}),
+      ...(visibilityOf(meta) === "public" ? {} : { locked: true }),
     })),
   ];
 }

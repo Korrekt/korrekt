@@ -21,7 +21,7 @@
  */
 
 import type { TokenClaims } from "../enroute/hooks/token";
-import type { GroupRecord, Store } from "../store/types";
+import { type GroupRecord, type Store, type Visibility, visibilityOf } from "../store/types";
 
 export interface Access {
   login: string;
@@ -147,10 +147,30 @@ export function canAdminister(access: Access, repoKey: string): boolean {
   return access.adminGroups.has(ownerOf(repoKey)) || access.repoAdmins.has(repoKey);
 }
 
-export function canRead(access: Access, repoKey: string, meta: { private: boolean }): boolean {
+/**
+ * Whether this person may read the repository (0073's ladder).
+ *
+ * Public is the world, internal is anyone signed in (a deployment's own people),
+ * organisation is the owning group's readers and writers, and private is narrower still:
+ * writing the group or being granted this repository, but not merely reading the group.
+ */
+export function canRead(
+  access: Access,
+  repoKey: string,
+  meta: { visibility?: Visibility; private?: boolean },
+): boolean {
   if (canWrite(access, repoKey)) return true;
-  if (!meta.private) return true;
-  return access.reads.has(ownerOf(repoKey)) || access.repoReads.has(repoKey);
+  switch (visibilityOf(meta)) {
+    case "public":
+      return true;
+    case "internal":
+      // NO_ACCESS has no login; an anonymous request is the only reader this excludes.
+      return access.login !== "";
+    case "organisation":
+      return access.reads.has(ownerOf(repoKey)) || access.repoReads.has(repoKey);
+    case "private":
+      return access.repoReads.has(repoKey);
+  }
 }
 
 export function isGroupAdmin(access: Access, group: string): boolean {
@@ -170,7 +190,7 @@ export function isGroupAdmin(access: Access, group: string): boolean {
 export function canProposeHead(
   access: Access,
   baseKey: string,
-  baseMeta: { private: boolean },
+  baseMeta: { visibility?: Visibility; private?: boolean },
   headKey: string,
 ): boolean {
   if (!canRead(access, baseKey, baseMeta)) return false;
@@ -183,8 +203,7 @@ export async function visibleGroup(store: Store, access: Access, group: string):
   if (isGroupAdmin(access, group) || access.reads.has(group)) return true;
   const repositories = await store.repositories.list();
   return repositories.some(
-    (record) =>
-      ownerOf(record.key) === group && (!record.private || canRead(access, record.key, record)),
+    (record) => ownerOf(record.key) === group && canRead(access, record.key, record),
   );
 }
 

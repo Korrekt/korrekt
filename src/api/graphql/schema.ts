@@ -22,6 +22,7 @@ import type {
   ReviewRecord,
   TeamRecord,
 } from "../../store/types";
+import { visibilityOf } from "../../store/types";
 import { ConflictError } from "../../store/jsonl";
 import { createPullRequestTrigger } from "../../ci/trigger";
 import { notify } from "../../policy/notifications";
@@ -1462,7 +1463,7 @@ async function repoObject(
     ownerLogin: ownerOf(key),
     description: meta.description || null,
     homepageUrl: meta.homepage || null,
-    isPrivate: meta.private,
+    isPrivate: visibilityOf(meta) !== "public",
     // No fork network (0049): the field is part of the schema `gh` asks for, so it answers
     // false rather than disappearing.
     isFork: false,
@@ -1576,8 +1577,10 @@ async function connection(
 
     const meta = await metaFor(ctx.deps, key, repo, ctx.claims);
     if (!canRead(await contextAccess(ctx), key, meta)) continue;
-    if (args.privacy === "PUBLIC" && meta.private) continue;
-    if (args.privacy === "PRIVATE" && !meta.private) continue;
+    // GraphQL's enum has two values; the ladder folds into it here, not in the store.
+    const state = visibilityOf(meta);
+    if (args.privacy === "PUBLIC" && state !== "public") continue;
+    if (args.privacy === "PRIVATE" && state === "public") continue;
 
     const object = await repoObject(ctx, meta, repo);
     const field = args.orderBy?.field ?? "PUSHED_AT";

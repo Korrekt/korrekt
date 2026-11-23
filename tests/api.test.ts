@@ -3105,6 +3105,124 @@ describe("header and creation entry points", () => {
   });
 });
 
+describe("the visibility ladder", () => {
+  async function signIn(
+    app: Awaited<ReturnType<typeof fixture>>["app"],
+    groups = "korrekt:acme:write",
+  ) {
+    const login = await app.request("/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ login: "octocat", sub: "user-1", groups }).toString(),
+      redirect: "manual",
+    });
+    return (login.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  }
+
+  test("the wire carries the rung, and the boolean agrees with it", async () => {
+    const { request } = await fixture();
+
+    const created = await request("/api/v3/orgs/acme/repos", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "internal-tools", visibility: "internal" }),
+    });
+    expect(created.status).toBe(201);
+    expect(await json(created)).toMatchObject({ visibility: "internal", private: true });
+
+    // The filter answers the rung it was asked for, and nothing from another one. The
+    // fixture's registry is what the listing walks, so the repository it holds is the one
+    // the filter is asked about.
+    await request("/api/v3/repos/acme/widgets", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ visibility: "organisation" }),
+    });
+    const at = async (visibility: string) =>
+      (
+        await json<Array<{ full_name: string }>>(
+          await request(`/api/v3/users/acme/repos?visibility=${visibility}`),
+        )
+      ).map((repo) => repo.full_name);
+    expect(await at("organisation")).toEqual(["acme/widgets"]);
+    expect(await at("internal")).toEqual([]);
+
+    const edited = await request("/api/v3/repos/acme/internal-tools", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ visibility: "public" }),
+    });
+    expect(await json(edited)).toMatchObject({ visibility: "public", private: false });
+
+    // A client written before the ladder sends `private`. It still means what it meant.
+    const legacy = await request("/api/v3/orgs/acme/repos", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "legacy-client", private: true }),
+    });
+    expect(await json(legacy)).toMatchObject({ visibility: "organisation", private: true });
+  });
+
+  test("the create form asks for one of four, and sends the answer", async () => {
+    const { app, request } = await fixture();
+    const cookie = await signIn(app);
+
+    const form = await (await app.request("/new", { headers: { cookie } })).text();
+    for (const [value, label] of [
+      ["public", "Public"],
+      ["internal", "Internal"],
+      ["organisation", "Organisation"],
+      ["private", "Private"],
+    ]) {
+      expect(form).toContain(`name="visibility" value="${value}"`);
+      expect(form).toContain(`<b>${label}</b>`);
+    }
+    // Organisation is where a new repository starts: the rung that is closed to the
+    // street but open to the group the repository belongs to.
+    expect(form).toMatch(/value="organisation"\s+checked/);
+
+    const created = await app.request("/new", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        owner: "acme",
+        name: "quiet-thing",
+        visibility: "private",
+      }).toString(),
+      redirect: "manual",
+    });
+    expect(created.status).toBe(303);
+    expect(await json(await request("/api/v3/repos/acme/quiet-thing"))).toMatchObject({
+      visibility: "private",
+      private: true,
+    });
+  });
+
+  test("the settings form answers with the rung it has, and the page draws it", async () => {
+    const { app } = await fixture();
+    // Repository settings are for the people who administer the repository (0005).
+    const cookie = await signIn(app, "korrekt:acme:admin");
+
+    const settings = await (
+      await app.request("/acme/widgets/settings/general", { headers: { cookie } })
+    ).text();
+    expect(settings).toContain('name="visibility" value="private"');
+    expect(settings).toMatch(/value="public"\s+checked/);
+
+    const saved = await app.request("/acme/widgets/settings", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ visibility: "internal" }).toString(),
+      redirect: "manual",
+    });
+    expect(saved.status).toBe(303);
+
+    const page = await (await app.request("/acme/widgets", { headers: { cookie } })).text();
+    expect(page).toContain("pill--internal");
+    expect(page).toContain("Internal");
+  });
+});
+
 describe("labels and issue editing in the browser", () => {
   test("creates, edits and deletes a label, and edits an issue", async () => {
     const { app } = await fixture();
@@ -3996,7 +4114,9 @@ describe("audit log", () => {
       scope: "acme/audit-demo",
       target: "acme/audit-demo",
       actor: { login: "octocat" },
-      detail: { private: true, default_branch: "main" },
+      // `private: true` on the wire is `organisation` on the ladder: the rung that
+      // means what the boolean used to.
+      detail: { visibility: "organisation", default_branch: "main" },
     });
     expect(body.audit_log[0].ip).toBeUndefined();
   });

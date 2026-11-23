@@ -1049,6 +1049,29 @@ svg {
   border-color: transparent;
   font-variant-numeric: tabular-nums;
 }
+/* The visibility ladder (0073). Four rungs, four hues, so the reach of a repository is
+   answered by colour before the word is read: open to the world, open to this instance,
+   open to its group, open to nobody who was not named. */
+.pill--public {
+  background: var(--open-wash);
+  color: var(--open);
+  border-color: transparent;
+}
+.pill--internal {
+  background: var(--info-wash);
+  color: var(--info);
+  border-color: transparent;
+}
+.pill--organisation {
+  background: var(--merged-wash);
+  color: var(--merged);
+  border-color: transparent;
+}
+.pill--private {
+  background: var(--warn-wash);
+  color: var(--warn);
+  border-color: transparent;
+}
 .tag {
   display: inline-flex;
   align-items: center;

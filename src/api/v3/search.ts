@@ -11,7 +11,7 @@ import {
   type SearchQuery,
   type SearchSubject,
 } from "../../lib/search-query";
-import type { Collection, Versioned } from "../../store/types";
+import { type Collection, type Versioned, visibilityOf } from "../../store/types";
 import type { SearchField } from "../../store/search-index";
 import {
   accessOf,
@@ -381,7 +381,8 @@ export function registerSearchRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
           repository: {
             id: numericId(key),
             full_name: key,
-            private: meta.private,
+            private: visibilityOf(meta) !== "public",
+            visibility: visibilityOf(meta),
             html_url: htmlUrl(deps, `/${key}`),
           },
         });

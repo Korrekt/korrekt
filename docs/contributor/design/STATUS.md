@@ -43,6 +43,12 @@ typography beyond what `components.html` shows — that last one lives in the pr
     that clears 4.5:1 on it, not a wash of that hue over the surface. A scoped label
     (`Risk::High`) is that same chip in two parts — the scope on the hue at 18% black, the
     value on the hue — and the rail groups its values under the scope.
+11. Visibility is a four-rung ladder — **public, internal, organisation, private** — and
+    every surface names the rung with the same pill: green, blue, purple, orange, in that
+    order, each with an icon. `private` on the record is answered from the ladder, and a
+    record written before it reads as `organisation`, so an upgrade changes no one's
+    access. Above the ladder, a repository's `private` boolean is true for every rung but
+    public.
 
 ## Product implementation
 
@@ -62,6 +68,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Row density                                                 | Dense only      | **Removed**: the switch, its cookie and the `data-density` rules are gone; the framework's 36px rows are the only height                                                                                                       |
 | Repository overview                                         | Yes             | **Implemented**: page head, the head commit's checks, commit card, tree list, README card, facts rail                                                                                                                          |
 | Home / repository list                                      | Yes             | **Implemented**: page head, then one card of rows, each one line — the description sits on the name's line and ellipsises, so every row is the same height                                                                     |
+| Repository visibility                                       | Yes             | **Implemented** (0073): `VisibilityPill` everywhere a repository is listed, four radios on create and in settings, `visibility` and `private` both answered on the wire; `organisation` is what `private: true` always meant   |
 | Issue / pull detail                                         | Yes             | **Implemented** in the console pane — the record, its thread, the reply, its facts and commands. `/issues/:n` and `/pull/:n` are 303s to `?selected=n`: there is no second rendering left to drift                             |
 | Markdown writing                                            | Yes             | **Implemented**: `.md-editor` toolbar + Write/Preview; preview uses the stored-comment renderer                                                                                                                                |
 | Documentation site                                          | Yes             | **Implemented**: rail of groups, article card, prose measure and the table skin                                                                                                                                                |

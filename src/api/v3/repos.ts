@@ -24,6 +24,7 @@ import {
   sendJson,
   setLink,
   unprocessable,
+  visibilityFromBody,
   type Access,
   type ApiDeps,
   type ApiEnv,
@@ -31,7 +32,12 @@ import {
 import type { EnrouteRepository } from "../../enroute/api/repository";
 import type { TokenClaims } from "../../enroute/hooks/token";
 import { clientIp, clientUserAgent } from "../../lib/audit";
-import type { RepositoryMeta } from "../../store/types";
+import {
+  isVisibility,
+  visibilityOf,
+  type RepositoryMeta,
+  type Visibility,
+} from "../../store/types";
 import { removeRepositoryDirectory } from "../../store/store";
 import {
   mirrorJson,
@@ -56,6 +62,11 @@ async function readJson(
   }
 }
 
+/** What a visibility write stores: the ladder, and the boolean a rollback would read. */
+function withVisibility(visibility: Visibility): Pick<RepositoryMeta, "visibility" | "private"> {
+  return { visibility, private: visibility !== "public" };
+}
+
 function boolean(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
 }
@@ -71,7 +82,10 @@ export async function listRepositoriesFor(
   options: { publicOnly?: boolean } = {},
 ): Promise<Response> {
   const claims = c.get("claims");
-  const visibility = c.req.query("visibility") ?? "all";
+  // An unknown value is not an empty list: GitHub's clients send `all|public|private`,
+  // and a typo should read as "no filter" rather than as "nothing is visible".
+  const asked = c.req.query("visibility");
+  const visibility = isVisibility(asked) || asked === "all" ? asked : "all";
   const sort = c.req.query("sort") ?? "updated";
   const direction = c.req.query("direction") === "asc" ? 1 : -1;
   // Resolved once per request. `repositoryJson` would otherwise resolve it again for
@@ -97,9 +111,11 @@ export async function listRepositoriesFor(
 
     const meta = await metaFor(deps, key, repo, claims);
     if (!canRead(access, key, meta)) continue;
-    if (options.publicOnly && meta.private) continue;
-    if (visibility === "public" && meta.private) continue;
-    if (visibility === "private" && !meta.private) continue;
+    const state = visibilityOf(meta);
+    if (options.publicOnly && state !== "public") continue;
+    // GitHub's filter names public and private; the ladder has two more rungs, and a
+    // caller asking for one of them gets exactly that rung rather than a guess.
+    if (visibility !== "all" && visibility !== state) continue;
 
     items.push({
       meta,
@@ -205,7 +221,7 @@ export async function createRepositoryRecord(
     meta = {
       ...existing,
       description: string(body.description) ?? existing.description,
-      private: boolean(body.private, existing.private),
+      ...withVisibility(visibilityFromBody(body, visibilityOf(existing))),
       updatedAt: now,
       version: existing.version + 1,
     };
@@ -217,7 +233,7 @@ export async function createRepositoryRecord(
       action: "repo.update",
       scope: key,
       target: key,
-      detail: { private: meta.private, default_branch: meta.defaultBranch },
+      detail: { visibility: visibilityOf(meta), default_branch: meta.defaultBranch },
     });
   } else {
     meta = newRepositoryMeta({
@@ -226,14 +242,14 @@ export async function createRepositoryRecord(
       actor,
       now,
       description: string(body.description) ?? "",
-      private: boolean(body.private, true),
+      visibility: visibilityFromBody(body, "organisation"),
     });
     await putWithAuditInput(deps, deps.store.repositories, meta, 0, {
       ...auditBase,
       action: "repo.create",
       scope: key,
       target: key,
-      detail: { private: meta.private, default_branch: meta.defaultBranch },
+      detail: { visibility: visibilityOf(meta), default_branch: meta.defaultBranch },
     });
   }
 
@@ -392,7 +408,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       description: string(body.description) ?? loaded.meta.description,
       homepage: string(body.homepage) ?? loaded.meta.homepage ?? "",
       ...(topics ? { topics } : {}),
-      private: boolean(body.private, loaded.meta.private),
+      ...withVisibility(visibilityFromBody(body, visibilityOf(loaded.meta))),
       archived: boolean(body.archived, loaded.meta.archived),
       updatedAt: deps.now(),
       version: loaded.meta.version + 1,
@@ -411,9 +427,11 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       scope: loaded.key,
       target: loaded.key,
       detail: {
-        private: updated.private,
+        visibility: visibilityOf(updated),
         archived: updated.archived,
-        visibility_changed: updated.private !== loaded.meta.private,
+        // The field keeps its name so a reader of the log keeps working; the value is now
+        // the state rather than a boolean.
+        visibility_changed: visibilityOf(updated) !== visibilityOf(loaded.meta),
         archived_changed: updated.archived !== loaded.meta.archived,
       },
     });
@@ -724,7 +742,7 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
         claims: loaded.claims,
         scope: loaded.key,
         target: loaded.key,
-        detail: { private: loaded.meta.private },
+        detail: { visibility: visibilityOf(loaded.meta) },
       });
     }
     // Only after the record is gone: a directory removed while its meta still names the

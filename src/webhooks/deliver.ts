@@ -19,6 +19,7 @@ import type {
   WebhookDeliveryRecord,
   WebhookRecord,
 } from "../store/types";
+import { visibilityOf } from "../store/types";
 import {
   createMirrorCredentialBox,
   createWebhookSecretBox,
@@ -124,7 +125,8 @@ function repositoryJson(publicUrl: string, meta: RepositoryMeta) {
     node_id: `R_${hashId(meta.key)}`,
     name,
     full_name: meta.key,
-    private: meta.private,
+    private: visibilityOf(meta) !== "public",
+    visibility: visibilityOf(meta),
     owner: {
       login: owner,
       id: hashId(`user:${owner}`),

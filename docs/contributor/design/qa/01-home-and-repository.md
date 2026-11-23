@@ -14,7 +14,8 @@ then switch the masthead theme and re-check the colour rows in dusk.
       wraps onto a second line or shoves the age out of the row.
 - [ ] **The repository page — head.** Name and owner, visibility pill, Watch/Star/Clone,
       then the branch picker, the branch and tag counts, and the checks chip.
-      Wrong if: the checks chip is green when nothing ran; a Fork button appears.
+      Wrong if: the checks chip is green when nothing ran; a Fork button appears; the pill
+      says only Public or Private instead of naming one of the four rungs, or it is grey.
 - [ ] **The repository page — body.** Commit card, tree rows, README card, and the facts
       rail at the right: About, Releases, Contributors.
       Wrong if: a tree row prints a last-commit message or an age; the rail shows Languages;

@@ -11,6 +11,7 @@ import { SchemaMismatchError, migrate } from "./store/migrate";
 import { EXPECTED_SCHEMA_VERSION } from "./store/schema";
 import { rqliteDriver, waitForStore } from "./store/sql";
 import { createSqlStore } from "./store/sql-store";
+import { visibilityOf } from "./store/types";
 import { createMergeQueue } from "./policy/merge-queue";
 import { createCiPolicyStore } from "./ci/policy";
 import { createProposalPolicy } from "./policy/proposals";
@@ -243,7 +244,10 @@ export const app = createApp({
     registryReady: () => registry.ready(),
     isRevoked,
     tokens: store.tokens,
-    isPublic: async (repoKey) => (await store.repositories.get(repoKey))?.private === false,
+    isPublic: async (repoKey) => {
+      const meta = await store.repositories.get(repoKey);
+      return meta !== undefined && visibilityOf(meta) === "public";
+    },
     // Only a pull mirror is read-only to clients. A push mirror is ours to write and
     // somebody else's to receive; refusing client pushes there would be wrong.
     mirrorUpstream: async (repoKey) => {

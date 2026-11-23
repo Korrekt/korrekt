@@ -24,10 +24,13 @@ import {
 } from "../auth/device";
 import {
   AUDIT_ACTIONS,
+  isVisibility,
   type AuditAction,
   type DeviceCodeRecord,
   type TokenRegistry,
+  type Visibility,
 } from "../store/types";
+import { visibilityOf } from "../store/types";
 import { clientIp, clientUserAgent, recordAudit, selectAudit, auditCsv } from "../lib/audit";
 import { matchesSearchQuery, parseSearchQuery, type SearchSubject } from "../lib/search-query";
 import { enqueueMail } from "../mail/outbox";
@@ -324,6 +327,7 @@ interface RepoJson {
   full_name: string;
   name: string;
   description: string | null;
+  visibility?: string;
   private: boolean;
   default_branch: string;
   updated_at: string;
@@ -488,7 +492,7 @@ export function createWeb(deps: WebDeps): Hono {
    */
   const repositoriesByRequest = new WeakMap<
     Request,
-    Array<{ key: string; private: boolean; updatedAt: number }>
+    Array<{ key: string; visibility?: Visibility; private?: boolean; updatedAt: number }>
   >();
 
   function stateCookie(value: string, maxAge: number): string {
@@ -603,7 +607,8 @@ export function createWeb(deps: WebDeps): Hono {
           c.req.raw,
           (await deps.deps.store.repositories.list()).map((meta) => ({
             key: meta.key,
-            private: meta.private,
+            visibility: visibilityOf(meta),
+            private: visibilityOf(meta) !== "public",
             updatedAt: meta.updatedAt,
           })),
         );
@@ -2187,7 +2192,12 @@ export function createWeb(deps: WebDeps): Hono {
 
     for (const meta of await deps.deps.store.repositories.list()) {
       if (meta.createdBy.login === claims.login) {
-        repositories.push({ key: meta.key, description: meta.description, private: meta.private });
+        repositories.push({
+          key: meta.key,
+          description: meta.description,
+          visibility: visibilityOf(meta),
+          private: visibilityOf(meta) !== "public",
+        });
       }
       const repo = deps.deps.store.repo(meta.key);
       for (const issue of await repo.issues.list()) {
@@ -2949,7 +2959,11 @@ export function createWeb(deps: WebDeps): Hono {
     const archived = writable.length - repos.length;
     return c.render(
       <PickIssueRepoPage
-        repos={repos.map((repo) => ({ full_name: repo.full_name, private: repo.private }))}
+        repos={repos.map((repo) => ({
+          full_name: repo.full_name,
+          visibility: repo.visibility,
+          private: repo.private,
+        }))}
         archived={archived}
       />,
       { title: "New issue", viewer: { login } },
@@ -2991,7 +3005,7 @@ export function createWeb(deps: WebDeps): Hono {
       body: JSON.stringify({
         name,
         description: String(form.description ?? ""),
-        private: form.private === "1",
+        visibility: isVisibility(form.visibility) ? form.visibility : "organisation",
         auto_init: form.auto_init === "1",
       }),
     });
@@ -4650,7 +4664,7 @@ export function createWeb(deps: WebDeps): Hono {
     const login = await viewer(c);
     const all = (await apiJson<RepoJson[]>(c, "/repositories?per_page=100")) ?? [];
     const repos = all
-      .filter((repo) => !repo.private)
+      .filter((repo) => repo.visibility === "public")
       .sort((left, right) =>
         (right.pushed_at ?? right.updated_at ?? "").localeCompare(
           left.pushed_at ?? left.updated_at ?? "",
@@ -6340,7 +6354,9 @@ export function createWeb(deps: WebDeps): Hono {
           .map((topic) => topic.trim())
           .filter(Boolean),
         homepage: String(form.homepage ?? "").trim(),
-        private: form.private === "1",
+        // Only an answer the API knows is sent: a form that lost its radios must not
+        // silently change the repository's reach.
+        ...(isVisibility(form.visibility) ? { visibility: form.visibility } : {}),
         archived: form.archived === "1",
       }),
     });

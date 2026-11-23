@@ -20,7 +20,9 @@ import type {
   TokenRegistry,
   ApiUsageStore,
   Versioned,
+  Visibility,
 } from "../../store/types";
+import { isVisibility, visibilityOf } from "../../store/types";
 import type { SqlStatement } from "../../store/sql";
 import {
   buildAuditRecord,
@@ -287,21 +289,40 @@ export async function auditRequest(
   });
 }
 
+/**
+ * The visibility a create or edit asked for. `visibility` is 0073's field; `private` is
+ * what a client written before it sends, and it still means what it meant: false is
+ * public, true is "the owning group may read it".
+ */
+export function visibilityFromBody(
+  body: Record<string, unknown>,
+  fallback: Visibility,
+): Visibility {
+  if (isVisibility(body.visibility)) return body.visibility;
+  if (typeof body.private === "boolean") return body.private ? "organisation" : "public";
+  return fallback;
+}
+
 export function newRepositoryMeta(input: {
   key: string;
   defaultBranch: string;
   actor: Actor;
   now: number;
   description?: string;
+  visibility?: Visibility;
   private?: boolean;
 }): RepositoryMeta {
+  const visibility = input.visibility ?? (input.private === false ? "public" : "organisation");
   return {
     id: input.key,
     key: input.key,
     description: input.description ?? "",
     homepage: "",
     topics: [],
-    private: input.private ?? true,
+    // The ladder is the record; `private` is answered from it so a reader written before
+    // 0073 — or a rollback — still sees the same reach.
+    visibility,
+    private: visibility !== "public",
     archived: false,
     defaultBranch: branchName(input.defaultBranch),
     createdAt: input.now,
@@ -322,8 +343,9 @@ function synthesizedMeta(
     id: key,
     key,
     description: "",
-    // A repository predating metadata is private until somebody says
+    // A repository predating metadata is closed to the owning group until somebody says
     // otherwise. Defaulting to public would disclose it to every token.
+    visibility: "organisation",
     private: true,
     archived: false,
     defaultBranch: branchName(repo.defaultBranch),
@@ -841,13 +863,16 @@ export async function repositoryJson(
     countState(bucket.pulls, "open"),
   ]);
   const openIssues = openIssueCount + openPullCount;
+  const visibility = visibilityOf(meta);
 
   return {
     id: numericId(`repo:${key}`),
     node_id: nodeId("Repository", key),
     name: nameOf(key),
     full_name: key,
-    private: meta.private,
+    // `private` is true for every state but public; `visibility` is the ladder itself,
+    // and it is answered below beside the other settings GitHub groups it with.
+    private: visibility !== "public",
     owner: await userJson(deps, ownerOf(key), claims),
     html_url: htmlUrl(deps, `/${key}`),
     description: meta.description,
@@ -935,7 +960,7 @@ export async function repositoryJson(
     allow_forking: false,
     is_template: false,
     web_commit_signoff_required: false,
-    visibility: meta.private ? "private" : "public",
+    visibility,
     forks: 0,
     // No fork network (0049), so there is never a parent. Null rather than absent, because a
     // client reading `parent.full_name` should get a null and not fall over.

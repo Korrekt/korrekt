@@ -1,6 +1,11 @@
 import type { Hono } from "hono";
 
-import type { GroupRecord, TeamPermission, TeamRecord } from "../../store/types";
+import {
+  type GroupRecord,
+  type TeamPermission,
+  type TeamRecord,
+  visibilityOf,
+} from "../../store/types";
 import { auditCsv, selectAudit } from "../../lib/audit";
 import { isGroupAdmin, membershipSource, type Access, type GroupSource } from "../../policy/access";
 import { queryFrom } from "./admin";
@@ -41,7 +46,7 @@ export function isGroupMember(access: Access, group: string): boolean {
 /** A group with no public repository is private, exactly like the repositories in it. */
 export async function groupIsPublic(deps: ApiDeps, group: string): Promise<boolean> {
   for (const meta of await deps.store.repositories.list()) {
-    if (meta.key.split("/")[0] === group && !meta.private) return true;
+    if (meta.key.split("/")[0] === group && visibilityOf(meta) === "public") return true;
   }
   return false;
 }
@@ -588,7 +593,8 @@ export function registerTeamRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
             name: grant.repo.split("/")[1],
             full_name: grant.repo,
             owner: { login: group, type: "Organization" },
-            private: meta?.private ?? false,
+            private: meta ? visibilityOf(meta) !== "public" : false,
+            visibility: meta ? visibilityOf(meta) : "organisation",
             html_url: `${deps.publicUrl}/${grant.repo}`,
             default_branch: meta?.defaultBranch ?? "main",
             // Korrekt extension: the permission this grant carries.

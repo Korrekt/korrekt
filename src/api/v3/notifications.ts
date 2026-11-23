@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 
-import type { NotificationRecord } from "../../store/types";
+import { type NotificationRecord, visibilityOf } from "../../store/types";
 import { log } from "../../lib/logger";
 import {
   apiUrl,
@@ -25,7 +25,8 @@ import {
  * claiming `private: true` is what makes clients hide a thread the caller already holds.
  */
 async function repositoryPrivate(deps: ApiDeps, key: string): Promise<boolean> {
-  return (await deps.store.repositories.get(key))?.private ?? false;
+  const meta = await deps.store.repositories.get(key);
+  return meta ? visibilityOf(meta) !== "public" : false;
 }
 
 async function threadJson(
