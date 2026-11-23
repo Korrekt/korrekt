@@ -723,7 +723,7 @@ export interface TokenRegistry {
   get(id: string): Promise<AccessTokenRecord | undefined>;
   /** The verification lookup. Strong: a revoked token must not authenticate on a lagging read. */
   findByHash(hash: string): Promise<AccessTokenRecord | undefined>;
-  /** The tokens one person holds. Indexed by `login`, so a settings page is not a scan. */
+  /** The tokens one subject holds, newest first. Indexed by `sub`, so the page is not a scan. */
   listFor(sub: string): Promise<AccessTokenRecord[]>;
   /** Returns undefined when the row was already revoked; a second revoke is harmless. */
   revoke(id: string, at: number): Promise<AccessTokenRecord | undefined>;

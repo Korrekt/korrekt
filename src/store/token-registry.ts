@@ -119,7 +119,7 @@ export function createTokenRegistry(driver: SqlDriver): TokenRegistry {
 
     async listFor(sub) {
       const rows = await driver.query<TokenRow>(
-        `SELECT ${COLUMNS} FROM access_tokens WHERE sub = ? ORDER BY created_at ASC, id ASC`,
+        `SELECT ${COLUMNS} FROM access_tokens WHERE sub = ? ORDER BY created_at DESC, id DESC`,
         [sub],
         "strong",
       );

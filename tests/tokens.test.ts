@@ -361,6 +361,22 @@ describe("the Access tokens page", () => {
     expect(listHtml).not.toContain(token ?? "no-token");
 
     const id = (await store.tokens.listFor("user-1"))[0]?.id ?? "";
+
+    // The row action is a quiet link; the confirmation is the framework's page, and the
+    // button that does it is the solid one.
+    const confirm = await app.request(`/settings/tokens/${id}/revoke`, { headers: { cookie } });
+    expect(confirm.status).toBe(200);
+    const confirmHtml = await confirm.text();
+    expect(confirmHtml).toContain("Revoke token &quot;laptop&quot;");
+    expect(confirmHtml).toContain('class="btn btn--danger"');
+    expect(confirmHtml).toContain('name="confirm" value="1"');
+
+    // A token id that is not the caller's answers like one that does not exist.
+    const foreign = await app.request("/settings/tokens/someone-elses/revoke", {
+      headers: { cookie },
+    });
+    expect(foreign.status).toBe(404);
+
     const revoked = await app.request("/settings/tokens/revoke", {
       method: "POST",
       headers: { cookie, "content-type": "application/x-www-form-urlencoded" },

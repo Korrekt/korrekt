@@ -2548,7 +2548,6 @@ function TokenTime(props: { at?: number }) {
  * once, in the response to the POST that created it, and never stored.
  */
 export function TokensPage(props: {
-  viewer: string;
   tokens: AccessTokenRecord[];
   revoked: AccessTokenRecord[];
   token?: string;
@@ -2609,7 +2608,6 @@ export function TokensPage(props: {
                 <tr>
                   <th scope="col">Name</th>
                   <th scope="col">Scopes</th>
-                  <th scope="col">Created</th>
                   <th scope="col">Last used</th>
                   <th scope="col">Expires</th>
                   <th scope="col">
@@ -2622,6 +2620,9 @@ export function TokensPage(props: {
                   <tr>
                     <td>
                       <b>{token.name}</b>
+                      <div class="muted small">
+                        Created <TokenTime at={token.createdAt} />
+                      </div>
                     </td>
                     <td>
                       <span class="cluster cluster--tight">
@@ -2629,9 +2630,6 @@ export function TokensPage(props: {
                           <span class="pill pill--plain">{scope}</span>
                         ))}
                       </span>
-                    </td>
-                    <td class="muted">
-                      <TokenTime at={token.createdAt} />
                     </td>
                     <td class="muted">
                       {token.lastUsedAt === undefined ? (
@@ -2643,17 +2641,15 @@ export function TokensPage(props: {
                     <td class="muted">
                       <TokenTime at={token.expiresAt} />
                     </td>
+                    {/* A quiet row action and a solid confirmation, which is the framework's
+                        rule for anything destructive (README, "Destructive action"). */}
                     <td style="text-align: right">
-                      <form method="post" action="/settings/tokens/revoke" class="form">
-                        <input type="hidden" name="id" value={token.id} />
-                        <label class="check-row">
-                          <input type="checkbox" name="confirm" value="1" required />
-                          <span class="small">Confirm</span>
-                        </label>
-                        <button class="btn btn--sm" type="submit">
-                          Revoke
-                        </button>
-                      </form>
+                      <a
+                        class="btn btn--sm btn--quiet"
+                        href={`/settings/tokens/${encodeURIComponent(token.id)}/revoke`}
+                      >
+                        Revoke
+                      </a>
                     </td>
                   </tr>
                 ))}

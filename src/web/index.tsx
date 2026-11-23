@@ -1037,7 +1037,6 @@ export function createWeb(deps: WebDeps): Hono {
     if (options.token) c.header("cache-control", "no-store");
     return c.render(
       <TokensPage
-        viewer={claims.login}
         tokens={active}
         revoked={revoked}
         {...(options.token ? { token: options.token } : {})}
@@ -2676,6 +2675,49 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(
       `/settings/security${answer.ok ? "?status=removed" : "?status=refused"}`,
       303,
+    );
+  });
+
+  web.get("/settings/tokens/:id/revoke", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+    const registry = tokenRegistry();
+    if (!registry) return c.text("This deployment has no token registry.\n", 500);
+
+    const record = await registry.get(c.req.param("id"));
+    // Another person's token answers like one that does not exist: a revocation page is
+    // not a way to learn which ids are held.
+    if (!record || record.sub !== claims.sub) return c.text("No such token.\n", 404);
+
+    return c.render(
+      <ConfirmPage
+        title={`Revoke token "${record.name}"`}
+        description="Settings · access tokens"
+        meta={`Expires ${new Date(record.expiresAt * 1000).toISOString().slice(0, 10)}`}
+        consequence="The next request with this token is refused. Any client holding it — gh, a script, a CI job — stops working."
+        stays={
+          <ul>
+            <li>
+              <Icon name="check" size={18} />
+              Its row in Revoked tokens, with its name and when you revoked it.
+            </li>
+            <li>
+              <Icon name="check" size={18} />
+              Every other token you hold, and your browser sessions.
+            </li>
+          </ul>
+        }
+        action="/settings/tokens/revoke"
+        fields={[
+          ["id", record.id],
+          ["confirm", "1"],
+        ]}
+        submit="Revoke token"
+        cancelHref="/settings/tokens"
+        cancelLabel="Keep token"
+        note="Nothing changes until you click."
+      />,
+      { title: "Revoke token", viewer: { login: claims.login } },
     );
   });
 
