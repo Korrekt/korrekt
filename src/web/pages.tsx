@@ -2597,12 +2597,16 @@ export function TokensPage(props: {
             <span class="muted small">Shown once at creation, never again</span>
           </div>
         </div>
-        <div class="card__body card__body--tight">
-          {props.tokens.length === 0 ? (
+        {/* The tight body is for a table that reaches the card's edges; an empty state is
+            a sentence, so it takes the card's own inset instead of none. */}
+        {props.tokens.length === 0 ? (
+          <div class="card__body">
             <p class="muted">
               No active tokens. Create one for <code class="mono">gh</code> or a script.
             </p>
-          ) : (
+          </div>
+        ) : (
+          <div class="card__body card__body--tight">
             <table class="table">
               <thead>
                 <tr>
@@ -2655,8 +2659,8 @@ export function TokensPage(props: {
                 ))}
               </tbody>
             </table>
-          )}
-        </div>
+          </div>
+        )}
         <div class="card__foot">
           <span class="muted small">The forge stores only a hash of each secret.</span>
         </div>
@@ -2700,10 +2704,12 @@ export function TokensPage(props: {
         <div class="card__head">
           <h2 class="card__title">Revoked tokens</h2>
         </div>
-        <div class="card__body card__body--tight">
-          {props.revoked.length === 0 ? (
+        {props.revoked.length === 0 ? (
+          <div class="card__body">
             <p class="muted">Nothing revoked.</p>
-          ) : (
+          </div>
+        ) : (
+          <div class="card__body card__body--tight">
             <table class="table">
               <thead>
                 <tr>
@@ -2722,8 +2728,8 @@ export function TokensPage(props: {
                 ))}
               </tbody>
             </table>
-          )}
-        </div>
+          </div>
+        )}
       </section>
     </SettingsLayout>
   );
