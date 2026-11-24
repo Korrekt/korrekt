@@ -183,6 +183,11 @@ export async function createRepositoryRecord(
     return { ok: false, status: 403, message: `You do not have write access to ${owner}.` };
   }
 
+  // A personal repository starts private: `organisation` names a group that owns the key,
+  // and a login is not a group (0075). Creating in a group keeps the ladder's default.
+  const ownerIsGroup = Boolean(await deps.store.groups.get(owner));
+  const defaultVisibility = ownerIsGroup ? "organisation" : "private";
+
   const defaultBranch = string(body.default_branch) ?? "main";
   if (!/^[A-Za-z0-9._/-]+$/.test(defaultBranch) || defaultBranch.startsWith("/")) {
     return { ok: false, status: 422, message: "Default branch name is invalid." };
@@ -242,7 +247,7 @@ export async function createRepositoryRecord(
       actor,
       now,
       description: string(body.description) ?? "",
-      visibility: visibilityFromBody(body, "organisation"),
+      visibility: visibilityFromBody(body, defaultVisibility),
     });
     await putWithAuditInput(deps, deps.store.repositories, meta, 0, {
       ...auditBase,

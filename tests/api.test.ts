@@ -3140,6 +3140,39 @@ describe("the visibility ladder", () => {
     return sessionCookie(app, { groups: groups.split(",").filter(Boolean) });
   }
 
+  test("a repository under a person is theirs and starts private", async () => {
+    const { app, deps } = await fixture();
+    // Nobody's group: before 0075 this was a 403 on create and a 404 on every read, because
+    // `organisation` names a group and a login is not one.
+    const dana = mintToken(
+      {
+        sub: "user-dana",
+        login: "dana",
+        groups: [],
+        exp: NOW + 3600,
+        iat: NOW,
+        jti: "j-dana",
+      },
+      "test-secret",
+    );
+
+    const created = await app.request("/api/v3/user/repos", {
+      method: "POST",
+      headers: { authorization: `Bearer ${dana}`, "content-type": "application/json" },
+      body: JSON.stringify({ name: "notebook" }),
+    });
+    expect(created.status).toBe(201);
+    expect(await json(created)).toMatchObject({
+      full_name: "dana/notebook",
+      visibility: "private",
+      private: true,
+    });
+
+    const stored = await deps.store.repositories.get("dana/notebook");
+    expect(stored?.visibility).toBe("private");
+    expect(stored?.private).toBe(true);
+  });
+
   test("the wire carries the rung, and the boolean agrees with it", async () => {
     const { request } = await fixture();
 
@@ -3198,9 +3231,9 @@ describe("the visibility ladder", () => {
       expect(form).toContain(`name="visibility" value="${value}"`);
       expect(form).toContain(`<b>${label}</b>`);
     }
-    // Organisation is where a new repository starts: the rung that is closed to the
-    // street but open to the group the repository belongs to.
-    expect(form).toMatch(/value="organisation"\s+checked/);
+    // Private is where a new repository starts: the owner is the common case, and
+    // `organisation` only means something once a group is named as the owner (0075).
+    expect(form).toMatch(/value="private"\s+checked/);
 
     const created = await app.request("/new", {
       method: "POST",

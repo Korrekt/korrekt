@@ -12,6 +12,11 @@ The instance home lists what you can read. Visibility decides who that is:
 - **organisation** — members of the owning organisation
 - **private** — the people and teams it was granted to
 
+The owner is always a member of its repository, at every rung: a repository under your
+own handle is yours to read, write and administer, whether or not a group exists with
+that name. A new repository under a person starts **private**; under a group it starts
+**organisation**, since that rung names the group that owns it.
+
 An `organisation` repository is reported as `private` over the API, because GitHub
 has no fourth level and a client that guessed would be wrong either way.
 
@@ -51,6 +56,10 @@ a branch is a settings action, not a push.
 Creation is explicit. A push cannot create one — an unknown remote answers
 "not found" — because otherwise anyone who can reach the Git port could mint
 repositories.
+
+You can create under your own handle without belonging to any group, and the repository
+is yours: private by default, widenable to internal or public, and administrative through
+its settings page.
 
 ## Releases
 

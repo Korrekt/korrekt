@@ -121,6 +121,17 @@ export async function accessFromClaims(
     }
   }
 
+  // A person owns their own namespace (0075): `POST /user/repos` names the login as the
+  // owner, and until this existed a repository created that way matched no group, so its
+  // creator could not read it. A group that holds the same key wins — that is the group's
+  // namespace, and a login that happens to share a name is not its member.
+  const ownNamespace = !groups.some((record) => record.key === login);
+  if (ownNamespace) {
+    writes.add(login);
+    reads.add(login);
+    adminGroups.add(login);
+  }
+
   // Write implies read.
   for (const group of writes) reads.add(group);
   for (const repo of repoWrites) repoReads.add(repo);

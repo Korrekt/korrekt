@@ -1,6 +1,7 @@
 # 0073 — Visibility is a four-rung ladder, not a boolean
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by [0075](0075-the-owner-is-a-member.md) for a repository a
+  person owns
 - **Date:** 2026-11-23
 
 ## Context

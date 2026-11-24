@@ -3745,9 +3745,11 @@ export function NewRepoPage(props: { viewer: string }) {
           <span class="field__label">Description</span>
           <input class="input" name="description" placeholder="What is this for?" />
         </label>
-        {/* The ladder starts at Organisation: a repository nobody outside the group can
-            reach is the safe default, and the chooser shows the other three. */}
-        <VisibilityField value="organisation" />
+        {/* The field starts at Private, which is what the owner most often wants and what a
+            personal repository gets when the API chooses for it (0075). A group's
+            repository is a deliberate pick rather than the default, because Organisation
+            means "the owning group" and there is none until one is named. */}
+        <VisibilityField value="private" />
         <label class="check-row">
           <input type="checkbox" name="auto_init" value="1" checked /> <span>Add a README</span>
         </label>

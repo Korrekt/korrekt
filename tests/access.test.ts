@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   NO_ACCESS,
   accessFromClaims,
+  canAdminister,
   canRead,
   canWrite,
   isGroupAdmin,
@@ -123,6 +124,26 @@ describe("accessFromClaims", () => {
     const claimed = await accessFromClaims(db, { login: "ghost", groups: ["korrekt:acme:write"] });
     expect(canWrite(claimed, "acme/widgets")).toBe(false);
     expect(canRead(claimed, "acme/widgets", { private: true })).toBe(false);
+  });
+
+  test("a person owns their own namespace, and a group key wins if one exists", async () => {
+    const db = store();
+    // 0075: `POST /user/repos` puts a login where a group key otherwise goes, so the login
+    // has to be a namespace its own account can read, write and administer.
+    const alice = await accessFromClaims(db, { login: "alice", groups: [] });
+    expect(canWrite(alice, "alice/widgets")).toBe(true);
+    expect(canRead(alice, "alice/widgets", { visibility: "private" })).toBe(true);
+    expect(canAdminister(alice, "alice/widgets")).toBe(true);
+    // Their namespace does not reach anybody else's, at any rung.
+    expect(canRead(alice, "bob/widgets", { visibility: "private" })).toBe(false);
+    expect(canRead(alice, "bob/widgets", { visibility: "organisation" })).toBe(false);
+
+    // A group that holds the key is the namespace's owner, not the account whose login
+    // happens to spell it.
+    await group(db, "alice", { membershipSource: "korrekt", members: [], admins: ["someone"] });
+    const shadowed = await accessFromClaims(db, { login: "alice", groups: [] });
+    expect(canWrite(shadowed, "alice/widgets")).toBe(false);
+    expect(canRead(shadowed, "alice/widgets", { visibility: "organisation" })).toBe(false);
   });
 
   test("an instance admin always wins", async () => {
