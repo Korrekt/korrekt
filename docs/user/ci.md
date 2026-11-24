@@ -75,6 +75,12 @@ The runner leases one job at a time, runs it in a container, reports the result 
 asks for the next. Workers hold no state: a machine that dies loses its lease and
 the job is retried elsewhere.
 
+A runner token names one repository, so `KORREKT_RUNNER_REPO` is required with it. A
+worker that is given neither a token nor a repository serves nothing: it says so once and
+stays up, rather than polling a refusal. An opaque personal access token is the one
+credential that may discover repositories (`/user/repos`) instead of being told which one
+to serve.
+
 ## What is not here
 
 - No marketplace of prebuilt actions.

@@ -18,9 +18,14 @@
  * that repository so the job can clone it, and it can lease and report that repository's
  * jobs. It cannot push, which is the point — a build machine that can rewrite the source it
  * is testing is a build machine that eventually does. `KORREKT_RUNNER_REPO` names the
- * repository the token is scoped to; a person's write token still works, and then an empty
- * `KORREKT_RUNNER_REPO` means every repository it can write to, discovered through
+ * repository the token is scoped to; an opaque personal access token still works, and then
+ * an empty `KORREKT_RUNNER_REPO` means every repository it can reach, discovered through
  * `/api/v3/user/repos` and tried in turn until one leases.
+ *
+ * A worker with neither a credential nor a repository names nothing and serves nothing, so
+ * it says so once and stays up. It deliberately does not mint a person-shaped credential to
+ * discover its way in: since 0069 a signed claim that is not a machine claim is refused, and
+ * the loop that used to issue one just produced a 401 every few seconds.
  */
 
 export {};
@@ -31,7 +36,6 @@ import {
   looksLikeRunnerToken,
   mintRunnerToken,
 } from "../auth/runner";
-import { mintToken } from "../enroute/hooks/token";
 
 const url = (process.env.KORREKT_URL ?? "http://github.localhost").replace(/\/+$/, "");
 const runnerName = process.env.KORREKT_RUNNER_NAME ?? `runner-${osHostname()}-${process.pid}`;
@@ -60,6 +64,9 @@ let token = configuredRunnerToken || (process.env.KORREKT_TOKEN ?? "").trim();
 // or the older `KORREKT_TOKEN`, so a dev stack that forwards one name still behaves.
 let scopedCredential = looksLikeRunnerToken(token);
 
+/** Set when the worker has nothing to serve; it then waits instead of polling a refusal. */
+let idle = false;
+
 if (!token) {
   const secret = process.env.KORREKT_TOKEN_SECRET ?? "";
   if (!secret) {
@@ -69,7 +76,18 @@ if (!token) {
     process.exit(2);
   }
   const nowSeconds = Math.floor(Date.now() / 1000);
-  if (configuredRepo) {
+  if (!configuredRepo) {
+    // `docker compose up -d` cannot know a repository key before anyone has created one. A
+    // worker that exits would restart-loop, and one that invents a credential would be
+    // refused (0069), so it stays up and quiet until it is told what to serve.
+    idle = true;
+    console.warn(
+      "no KORREKT_RUNNER_TOKEN and no KORREKT_RUNNER_REPO: nothing to serve. Set\n" +
+        "KORREKT_RUNNER_REPO=owner/name to mint a scoped credential from KORREKT_TOKEN_SECRET\n" +
+        "(development only), or set KORREKT_RUNNER_TOKEN for a deployment's credential (D43),\n" +
+        "then restart this worker.",
+    );
+  } else {
     const minted = mintRunnerToken({
       secret,
       repo: configuredRepo,
@@ -80,30 +98,6 @@ if (!token) {
     scopedCredential = true;
     console.log(
       `no KORREKT_RUNNER_TOKEN: minted a runner token for ${configuredRepo} from KORREKT_TOKEN_SECRET (development only)`,
-    );
-  } else {
-    // `docker compose up -d` cannot know a repository key before anyone has created one, and
-    // a worker that exits on a fresh stack is not an out-of-the-box experience. So the
-    // nameless case mints a development credential that can discover repositories — the one
-    // thing D43 denies a runner token — and says so on every start. Naming a repository is
-    // what makes it scoped, and a deployment passes KORREKT_RUNNER_TOKEN instead.
-    token = mintToken(
-      {
-        sub: "runner",
-        login: "runner",
-        groups: ["korrekt:admin"],
-        exp: nowSeconds + RUNNER_TOKEN_LIFETIME_SECONDS,
-        iat: nowSeconds,
-        jti: crypto.randomUUID(),
-      },
-      secret,
-    );
-    scopedCredential = false;
-    console.warn(
-      "no KORREKT_RUNNER_TOKEN or KORREKT_RUNNER_REPO: minted a development credential that\n" +
-        "can write every repository and serves the ones it can reach. Set KORREKT_RUNNER_REPO\n" +
-        "to scope this worker to one, or KORREKT_RUNNER_TOKEN for a credential that cannot\n" +
-        "push at all (D43).",
     );
   }
 }
@@ -575,6 +569,16 @@ async function runJob(repoKey: string, leaseResponse: LeaseResponse): Promise<bo
       await Bun.$`rm -rf ${workspace}`.quiet().catch(() => undefined);
     }
   }
+}
+
+if (idle) {
+  // An ephemeral worker exists to do one job and exit; a misconfigured one must not hang
+  // the autoscaler that started it.
+  if (ephemeral) process.exit(2);
+  console.log(`runner ${runnerName} → ${url} (idle: nothing configured)`);
+  // A pending promise is what keeps the process, and therefore the container, up:
+  // `docker compose ps` should show a worker that is up and doing nothing, not a crash loop.
+  await new Promise<never>(() => {});
 }
 
 console.log(
