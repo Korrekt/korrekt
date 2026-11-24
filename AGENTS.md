@@ -22,12 +22,17 @@ If a task looks like pack negotiation, it is already solved by Enroute.
 | ---------------------------------- | ----------------------------------------------------------- |
 | `docs/contributor/architecture.md` | The system shape, request path, trust boundaries            |
 | `docs/contributor/decisions/`      | One file per decision, numbered, with rejected alternatives |
-| `docs/contributor/roadmap.md`      | Parity matrix, phases, divergences                          |
+| `docs/contributor/roadmap.md`      | **What is owed**, parity matrix, phases, divergences        |
 | `docs/contributor/design/`         | The visual contract and its reference implementation        |
 | `docs/user/`, `docs/admin/`        | Published documentation, served at `/docs`                  |
 
 A decision is cited by number (`0007`). Changing one means a new record that
 supersedes the old, not an edit and not a code comment that disagrees.
+
+When the next task is not already named, start at **What is owed** in the roadmap: it
+is the ordered queue, each item naming the code path and the decision it needs. Take
+the top item unless the person asking says otherwise. An item leaves that list in the
+commit that closes it.
 
 ## Non-negotiable constraints
 

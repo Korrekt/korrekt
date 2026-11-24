@@ -36,6 +36,49 @@ saved file shows up in the tab you already have open
 | Pages UI for every API surface                                  | implemented: repositories, issues, pulls, reviews, approvals, proposals, CI, releases, settings, security, admin                                                                                                      |
 | Import from Forgejo/GitHub                                      | implemented as a one-way CLI: dry run, explicit author map, resumable ledger, refs via Enroute's `FetchFromRemote` (0068)                                                                                             |
 
+## What is owed
+
+The queue, in the order it is worth doing. Each entry names where the behaviour lives and
+what has to exist before it can change; the _reason_ it is not done is in
+[Divergences](#divergences-stated-plainly) or the decision record named here. An item
+leaves this list in the commit that closes it — not before, and not in a separate one.
+
+1. **A `changes_requested` review blocks a merge.** Today it is recorded, exported and
+   drawn, and the gate counts approvals only (`src/policy/approvals.ts`). A forge whose
+   promise is review will not merge through a hold. Needs a decision on what clears the
+   hold: GitHub's rule is a later approval, or a push that dismisses it.
+2. **Uploads in object storage.** [0024](./decisions/0024-file-storage.md) decided S3 and
+   the code still writes under `KORREKT_DATA_DIR` — `avatarDir()`, `assetsDir()`,
+   `runDir()` in `src/store/sql-store.ts` — so the data volume is stateful and every
+   replica must mount it. The largest item here: signing v4, multipart, presigning, and a
+   migration for files already on disk.
+3. **Import parity.** [0068](./decisions/0068-import-is-one-way-and-resumable.md) carries
+   Git history, issues, pulls, comments, labels, milestones, reviews and releases. It does
+   not carry organisations, teams, collaborators or webhooks (`docs/admin/import.md`),
+   which is what a Forgejo migrator notices first.
+4. **Closing keywords.** `fixes #12` is a link, not an action
+   ([0071](./decisions/0071-linked-is-recorded-not-scanned.md)): merging does not close
+   the issue. Needs a decision, because a merge-time mutation has an ordering problem the
+   link table does not have.
+5. **Local signup.** `accounts.selfRegistration` is validated and read by nothing, so a
+   deployment with no identity provider cannot make an account at all
+   (`src/identity/service.ts`). [0074](./decisions/0074-no-credential-by-email.md) left it
+   open on purpose.
+6. **The HA drill's four uncovered failures.** Two-voter loss, a whole-cluster outage, a
+   lost volume and a network partition are named as not covered in
+   `docs/admin/operations.md` and `tests/ha-live.test.ts`. Measure them or scope them out
+   in that file; either answer is fine, silence is not.
+7. **`/admin/diagnostics` has no page.** The route answers the schema version, corruption,
+   lease queues and store status (`src/api/v3/admin.ts`); nothing renders it.
+
+Two **design calls** wait for a mock rather than a fix, and both are recorded as deliberate
+in [`design/QA.md`](./design/QA.md): the console's right-hand facts rail repeats the left
+rail and the tabs, and the filter strip opens above the control that toggles it.
+
+**Deferred by agreement:** QR approval for a second device. A code minted by a signed-in
+device covers the same ground; a QR would need a match code and the requesting browser
+named on the approval page, or it becomes approval phishing.
+
 ## Phases
 
 1. **Foundations** — compose stack, hooks verified against the published vector,

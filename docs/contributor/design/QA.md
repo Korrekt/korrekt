@@ -45,9 +45,9 @@ the original.
 | 11   | `.field input` beat `.visually-hidden`, so the avatar picker's hidden input widened every page below ~1030 with no visible cause                                                                |
 
 Not changed, because these are design calls rather than defects: the console's right-hand
-rail repeats the left rail and the tabs, as the mock draws it; the filter strip opens above
-the control that toggles it; and the import still lacks webhooks, organisations, teams and
-LFS.
+rail repeats the left rail and the tabs, as the mock draws it, and the filter strip opens
+above the control that toggles it. Both wait for a mock in the roadmap's _What is owed_,
+which is also where the import's missing webhooks, organisations and teams are listed.
 
 ## The pages
 
