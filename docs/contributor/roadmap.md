@@ -129,6 +129,11 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 - **There is no local signup.** An account is created by an identity-provider sign-in
   that asserts a verified email; passkeys and one-time codes prove an account that
   exists. The stored `accounts.selfRegistration` flag is validated and read by nothing.
+- **QR approval is not implemented.** [0003](./decisions/0003-identity.md) promised two ways
+  to sign in on a second device; the user-generated code is one of them and QR approval is
+  the other. A code from a signed-in device covers the same ground with no camera, so the
+  QR is polish rather than a gap — and if it is built, it needs a match code and the
+  requesting browser named on the approval page, or it becomes approval phishing.
 - **No credential is ever emailed.** There is no emailed sign-in code and no emailed
   recovery code (0074). A one-time code is minted by a device that is signed in, or by
   an administrator, and handed over out of band; a mailbox takeover therefore cannot
