@@ -16,9 +16,10 @@ export const REACTIONS: Array<{ content: string; glyph: string; label: string }>
 ];
 
 /**
- * Emoji on one record (0081): a pill per content somebody chose, and one menu that adds
- * or removes the reader's own. One click is one row; a second click on the same content
- * removes it, which is the toggle people expect and what the route does.
+ * Emoji on one record (0081, 0089): one chip per content, each with its count, so the
+ * whole vocabulary is visible without opening anything. One click is one row; a second
+ * click on the same content removes it, which is the toggle people expect and what the
+ * route does. A signed-out reader sees the same counts with nothing to press.
  */
 export function ReactionStrip(props: {
   summary?: ReactionSummaryJson;
@@ -26,35 +27,28 @@ export function ReactionStrip(props: {
   next: string;
   viewer?: string | null;
 }) {
-  const chosen = REACTIONS.filter((reaction) => (props.summary?.[reaction.content] ?? 0) > 0);
   return (
     <div class="reactions">
-      {chosen.map((reaction) => (
-        <span class="pill" title={reaction.label}>
-          <span aria-hidden="true">{reaction.glyph}</span>
-          <span class="visually-hidden">{reaction.label}</span>
-          <span class="num">{props.summary?.[reaction.content] ?? 0}</span>
-        </span>
-      ))}
-      {props.viewer ? (
-        <details class="menu reactions__menu">
-          <summary class="menu__trigger btn btn--sm btn--quiet" aria-label="Add a reaction">
-            <span aria-hidden="true">😊</span>
-          </summary>
-          <div class="menu__panel">
-            {REACTIONS.map((reaction) => (
-              <form method="post" action={props.action}>
-                <input type="hidden" name="content" value={reaction.content} />
-                <input type="hidden" name="next" value={props.next} />
-                <button class="menu__item" type="submit">
-                  <span aria-hidden="true">{reaction.glyph}</span> {reaction.label}
-                  {props.summary?.[reaction.content] ? ` · ${props.summary[reaction.content]}` : ""}
-                </button>
-              </form>
-            ))}
-          </div>
-        </details>
-      ) : null}
+      {REACTIONS.map((reaction) => {
+        const count = props.summary?.[reaction.content] ?? 0;
+        return props.viewer ? (
+          <form method="post" action={props.action}>
+            <input type="hidden" name="content" value={reaction.content} />
+            <input type="hidden" name="next" value={props.next} />
+            <button class="pill reaction" type="submit" title={reaction.label}>
+              <span aria-hidden="true">{reaction.glyph}</span>
+              <span class="num">{count}</span>
+              <span class="visually-hidden">{reaction.label}</span>
+            </button>
+          </form>
+        ) : (
+          <span class="pill reaction" title={`${reaction.label}: ${count}`}>
+            <span aria-hidden="true">{reaction.glyph}</span>
+            <span class="num">{count}</span>
+            <span class="visually-hidden">{reaction.label}</span>
+          </span>
+        );
+      })}
     </div>
   );
 }

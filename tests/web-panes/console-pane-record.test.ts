@@ -163,12 +163,42 @@ describe("the record pane's order", () => {
     ).text();
     const at = (needle: string) => page.indexOf(needle);
     expect(at('class="con__head"')).toBeGreaterThan(-1);
-    // The body is the first thread; its reactions sit under it, then the facts.
-    expect(at('class="con__head"')).toBeLessThan(at("It broke."));
+    // The commands sit with the title; the body leads, then its reactions and the facts.
+    expect(at('class="con__acts"')).toBeGreaterThan(at('class="con__head"'));
+    expect(at('class="con__acts"')).toBeLessThan(at("It broke."));
     expect(at("It broke.")).toBeLessThan(at('class="con__reactions"'));
     expect(at('class="con__reactions"')).toBeLessThan(at('class="con__facts"'));
-    expect(at('class="con__facts"')).toBeLessThan(at('class="con__acts"'));
-    expect(at('class="con__acts"')).toBeLessThan(at('class="con__reply"'));
+    expect(at('class="con__facts"')).toBeLessThan(at('class="con__reply"'));
+    // Edit is a button too: a quiet link on a dark pane reads as a caption.
+    expect(page).not.toContain('btn--quiet" href="/acme/widgets/issues/1/edit"');
+  });
+
+  test("every reaction is a chip with its count", async () => {
+    const { web, signedIn } = fixture();
+    const cookie = await signedIn();
+    const page = await (
+      await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+
+    // The whole vocabulary is on screen as controls, not hidden behind one emoji.
+    expect(page.match(/class="pill reaction"/g)?.length).toBe(8);
+    for (const label of ["Thumbs up", "Thumbs down", "Confused", "Eyes"]) {
+      expect(page).toContain(label);
+    }
+    expect(page).toContain('action="/acme/widgets/issues/1/react"');
+  });
+
+  test("the blocked-by form waits behind one control", async () => {
+    const { web, signedIn } = fixture();
+    const cookie = await signedIn();
+    const page = await (
+      await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+
+    // A reader is not filling this in, so the field is a summary until it is opened.
+    expect(page).toContain('aria-label="Add a blocking issue"');
+    expect(page).toContain('class="facts-panel facts-panel--row"');
+    expect(page).toContain('aria-label="Issue number this one waits for"');
   });
 
   test("replies are below the facts, not beside the record's own words", async () => {

@@ -294,7 +294,13 @@
             <span class="pill pill--open" id="d-state">Open</span>
             <span class="muted" id="d-count" style="font-size: 12.5px; margin-left: auto"></span>
           </div>
-          <p class="side-title" id="d-title"></p>
+          <div class="con__title">
+            <p class="side-title" id="d-title"></p>
+            <div class="con__acts">
+              <button class="btn btn--sm">Close issue</button>
+              <a class="btn btn--sm" href="#">Edit</a>
+            </div>
+          </div>
           <div class="side-meta">
             <span class="avatar avatar--sm" data-user="anner" id="d-avatar"></span>
             <span id="d-byline"></span>
@@ -319,27 +325,34 @@
             </article>
           </div>
 
-          <!-- 0081: what people reacted with, and one menu for the reader's own. Counts only;
-               adding from the pane is the smiley, and a second click on the same emoji is
-               the undo. -->
+          <!-- 0081, 0089: one chip per content with its count; a click is the reader's own
+               reaction, and a second click is the undo. -->
           <div class="con__reactions">
             <div class="reactions">
-              <span class="pill" title="Thumbs up"
-                ><span aria-hidden="true">👍</span><span class="num">2</span></span
-              >
-              <span class="pill" title="Rocket"
-                ><span aria-hidden="true">🚀</span><span class="num">1</span></span
-              >
-              <details class="menu reactions__menu">
-                <summary class="menu__trigger btn btn--sm btn--quiet" aria-label="Add a reaction">
-                  <span aria-hidden="true">😊</span>
-                </summary>
-                <div class="menu__panel">
-                  <button class="menu__item" type="button">👍 Thumbs up</button>
-                  <button class="menu__item" type="button">❤️ Heart</button>
-                  <button class="menu__item" type="button">🚀 Rocket</button>
-                </div>
-              </details>
+              <button class="pill reaction" type="button" title="Thumbs up">
+                <span aria-hidden="true">👍</span><span class="num">2</span>
+              </button>
+              <button class="pill reaction" type="button" title="Thumbs down">
+                <span aria-hidden="true">👎</span><span class="num">0</span>
+              </button>
+              <button class="pill reaction" type="button" title="Laugh">
+                <span aria-hidden="true">😄</span><span class="num">0</span>
+              </button>
+              <button class="pill reaction" type="button" title="Hooray">
+                <span aria-hidden="true">🎉</span><span class="num">0</span>
+              </button>
+              <button class="pill reaction" type="button" title="Confused">
+                <span aria-hidden="true">😕</span><span class="num">0</span>
+              </button>
+              <button class="pill reaction" type="button" title="Heart">
+                <span aria-hidden="true">❤️</span><span class="num">0</span>
+              </button>
+              <button class="pill reaction" type="button" title="Rocket">
+                <span aria-hidden="true">🚀</span><span class="num">1</span>
+              </button>
+              <button class="pill reaction" type="button" title="Eyes">
+                <span aria-hidden="true">👀</span><span class="num">0</span>
+              </button>
             </div>
           </div>
         </div>
@@ -369,18 +382,19 @@
                beside the list they change. -->
           <div class="con__fact">
             <dt>Blocked by</dt>
-            <dd class="stack stack--tight">
-              <div class="cluster" style="gap: var(--s2); min-width: 0">
-                <a class="mono" href="console-issues.html">#39</a>
-                <span class="muted">Hook verifier rejects the published test vector</span>
-                <button class="btn btn--sm btn--quiet" style="margin-left: auto" type="button">
-                  Remove
-                </button>
+            <dd class="cluster" style="gap: var(--s2); align-items: start">
+              <!-- 0082: one relation drawn from both ends; the add and remove controls sit
+                   beside the list they change. The form is one + until it is wanted. -->
+              <div class="stack stack--tight" style="flex: 1; min-width: 0">
+                <div class="cluster" style="gap: var(--s2); min-width: 0">
+                  <a class="mono" href="console-issues.html">#39</a>
+                  <span class="muted">Hook verifier rejects the published test vector</span>
+                  <button class="btn btn--sm btn--quiet" style="margin-left: auto" type="button">
+                    Remove
+                  </button>
+                </div>
               </div>
-              <form class="cluster">
-                <input class="input input--narrow" placeholder="#" aria-label="Issue number" />
-                <button class="btn btn--sm" type="button">Add</button>
-              </form>
+              <button class="btn btn--sm" type="button" aria-label="Add a blocking issue">+</button>
             </dd>
           </div>
           <!-- References are recorded when the body or comment is written (0071), so this
@@ -398,10 +412,6 @@
           </div>
         </dl>
 
-        <div class="con__acts">
-          <button class="btn btn--sm">Close issue</button>
-          <a class="btn btn--sm btn--quiet" href="#">Edit</a>
-        </div>
         <div class="con__thread">
           <article class="con__comment">
             <span class="avatar avatar--sm" data-user="bjorn"></span>

@@ -110,6 +110,11 @@ export interface FixtureOptions {
     title: string | null;
     state: string | null;
   }>;
+  /** What the selected issue waits for and what waits for it (0082). */
+  dependencies?: {
+    blocked_by: Array<{ number: number; title: string; state: string }>;
+    blocking: Array<{ number: number; title: string; state: string }>;
+  };
   /** What the notification preferences endpoint answers, and what it is sent. */
   notificationPrefs?: { email: boolean; events: Record<string, boolean> };
   prefsPuts?: Array<Record<string, unknown>>;

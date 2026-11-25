@@ -57,10 +57,33 @@ export function IssueRecord(props: {
             {selected.comments} {selected.comments === 1 ? "comment" : "comments"}
           </span>
         </div>
-        <p class="side-title">{selected.title}</p>
         {/* No byline here: the record's own words below carry it, and a pane that reads
         a line twice spends the room the reply needs. The labels are a fact row below,
         beside the picker that edits them. */}
+        <div class="con__title">
+          <p class="side-title">{selected.title}</p>
+          {/* The record's own commands belong with its title, where a reader looks for
+              them, not at the foot of the facts. */}
+          {props.viewer ? (
+            <div class="con__acts">
+              <form method="post" action={`${base}/issues/${selected.number}/state`}>
+                <input
+                  type="hidden"
+                  name="state"
+                  value={selected.state === "open" ? "closed" : "open"}
+                />
+                {/* Back to this pane, not to the record's own page. */}
+                <input type="hidden" name="next" value={props.href} />
+                <button class="btn btn--sm" type="submit">
+                  {selected.state === "open" ? "Close issue" : "Reopen issue"}
+                </button>
+              </form>
+              <a class="btn btn--sm" href={`${base}/issues/${selected.number}/edit`}>
+                Edit
+              </a>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       {/* The record's own words and its reactions are one block: the hairline below them
@@ -93,27 +116,6 @@ export function IssueRecord(props: {
         selected={selected}
       />
 
-      <div class="con__acts">
-        {props.viewer ? (
-          <form method="post" action={`${base}/issues/${selected.number}/state`}>
-            <input
-              type="hidden"
-              name="state"
-              value={selected.state === "open" ? "closed" : "open"}
-            />
-            {/* Back to this pane, not to the record's own page. */}
-            <input type="hidden" name="next" value={props.href} />
-            <button class="btn btn--sm" type="submit">
-              {selected.state === "open" ? "Close issue" : "Reopen issue"}
-            </button>
-          </form>
-        ) : null}
-        {props.viewer ? (
-          <a class="btn btn--sm btn--quiet" href={`${base}/issues/${selected.number}/edit`}>
-            Edit
-          </a>
-        ) : null}
-      </div>
       {/* Only the replies: the record's own words are above the facts, so the conversation
       is what is left below them. */}
       {replies.length > 0 ? <RecordThread items={replies} /> : null}

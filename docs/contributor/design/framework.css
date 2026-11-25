@@ -3148,6 +3148,22 @@ svg {
   font-size: 17px;
   line-height: 1.35;
 }
+/* The title and the record's commands share a row: a reader looks for Close and Edit
+   beside the title, not below the facts. */
+.con__title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+.con__title .side-title {
+  flex: 1;
+  min-width: 0;
+}
+.con__head .con__acts {
+  padding: 0;
+  flex: none;
+  margin-left: auto;
+}
 .con__head .side-meta {
   font-size: 13px;
 }
@@ -3313,18 +3329,33 @@ svg {
 .con__reactions {
   padding: 0 var(--s3) var(--s3);
 }
-/* Reactions (0081): the counts people chose, and one menu for the reader's own. */
+/* Reactions (0081, 0089): one chip per content with its count, so every option is a
+   control rather than a menu entry behind a bare emoji. */
 .reactions {
   display: flex;
   align-items: center;
   gap: var(--s1);
   flex-wrap: wrap;
 }
-.reactions__menu {
-  margin: 0;
+/* The form is layout, not a box: the chips flow in the row like their spans. */
+.reactions > form {
+  display: contents;
 }
-.reactions__menu .menu__trigger {
-  padding: 2px 6px;
+.reaction {
+  cursor: pointer;
+  font-family: var(--font);
+}
+.reaction:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-3);
+}
+.reaction .num {
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+span.reaction {
+  cursor: default;
 }
 
 /* The record's own commands, in one row at the foot of the pane. */

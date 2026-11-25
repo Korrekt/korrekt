@@ -209,6 +209,9 @@ export function fixture(options: FixtureOptions = {}) {
       if (url.pathname === "/repos/acme/widgets/issues/1/comments" && request.method === "GET") {
         return jsonResponse(options.comments ?? []);
       }
+      if (url.pathname === "/repos/acme/widgets/issues/1/dependencies") {
+        return jsonResponse(options.dependencies ?? { blocked_by: [], blocking: [] });
+      }
       if (url.pathname === "/repos/acme/widgets/issues/1") return jsonResponse(ISSUE);
       if (url.pathname === "/repos/acme/widgets/issues/1/links") {
         return jsonResponse(options.linked ?? []);

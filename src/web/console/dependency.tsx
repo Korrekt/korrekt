@@ -1,3 +1,5 @@
+import { Icon } from "../icons";
+
 /** An issue this one waits on, or one that waits on it (0082). */
 export interface DependencyRow {
   number: number;
@@ -40,38 +42,47 @@ export function DependencyFacts(props: {
     <>
       <div class="con__fact">
         <dt>Blocked by</dt>
-        <dd class="stack stack--tight">
-          {props.blockedBy.length === 0 ? (
-            <span class="muted">nothing</span>
-          ) : (
-            props.blockedBy.map((issue) =>
-              row(
-                issue,
-                props.canWrite
-                  ? `${props.base}/issues/${props.number}/dependencies/${issue.number}/remove`
-                  : undefined,
-              ),
-            )
-          )}
+        <dd class="cluster" style="gap: var(--s2); align-items: start">
+          <div class="stack stack--tight" style="flex: 1; min-width: 0">
+            {props.blockedBy.length === 0 ? (
+              <span class="muted">nothing</span>
+            ) : (
+              props.blockedBy.map((issue) =>
+                row(
+                  issue,
+                  props.canWrite
+                    ? `${props.base}/issues/${props.number}/dependencies/${issue.number}/remove`
+                    : undefined,
+                ),
+              )
+            )}
+          </div>
+          {/* The form is one button until it is wanted: a row of facts is read, not
+              filled in, and an always-open field costs a line of every read. */}
           {props.canWrite ? (
-            <form
-              method="post"
-              action={`${props.base}/issues/${props.number}/dependencies`}
-              class="cluster"
-            >
-              <input type="hidden" name="next" value={props.next} />
-              <input
-                class="input input--narrow"
-                name="number"
-                inputmode="numeric"
-                required
-                placeholder="#"
-                aria-label="Issue number this one waits for"
-              />
-              <button class="btn btn--sm" type="submit">
-                Add
-              </button>
-            </form>
+            <details class="facts-picker">
+              <summary aria-label="Add a blocking issue" title="Add a blocking issue">
+                <Icon name="plus" size={14} />
+              </summary>
+              <form
+                method="post"
+                action={`${props.base}/issues/${props.number}/dependencies`}
+                class="facts-panel facts-panel--row"
+              >
+                <input type="hidden" name="next" value={props.next} />
+                <input
+                  class="input"
+                  name="number"
+                  inputmode="numeric"
+                  required
+                  placeholder="#"
+                  aria-label="Issue number this one waits for"
+                />
+                <button class="btn btn--sm" type="submit">
+                  Add
+                </button>
+              </form>
+            </details>
           ) : null}
         </dd>
       </div>
