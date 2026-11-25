@@ -144,6 +144,14 @@ local session never matches it, and the review gate compares logins, not subject
   administrative action that performs many mutations, and exempting it would be the one
   place a successful mutation had no record.
 
+## Consequences (extended 2026-11-25: access, teams and hooks)
+
+The import also carries what makes the repository reachable and monitored: the owning
+group with `--create-owner`, the teams that can use it, per-user collaborators
+([0077](0077-collaborators-are-per-repository.md)) and repository webhooks. Mapped logins
+only, never overwritten, and a hook arrives without its secret because neither product
+returns one.
+
 ## Consequences
 
 - Interrupting a run is safe. The next run starts by constructing the set of source ids

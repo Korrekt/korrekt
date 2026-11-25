@@ -43,23 +43,19 @@ what has to exist before it can change; the _reason_ it is not done is in
 [Divergences](#divergences-stated-plainly) or the decision record named here. An item
 leaves this list in the commit that closes it — not before, and not in a separate one.
 
-1. **Import parity.** [0068](./decisions/0068-import-is-one-way-and-resumable.md) carries
-   Git history, issues, pulls, comments, labels, milestones, reviews and releases. It does
-   not carry organisations, teams, collaborators or webhooks (`docs/admin/import.md`),
-   which is what a Forgejo migrator notices first.
-2. **Closing keywords.** `fixes #12` is a link, not an action
+1. **Closing keywords.** `fixes #12` is a link, not an action
    ([0071](./decisions/0071-linked-is-recorded-not-scanned.md)): merging does not close
    the issue. Needs a decision, because a merge-time mutation has an ordering problem the
    link table does not have.
-3. **Local signup.** `accounts.selfRegistration` is validated and read by nothing, so a
+2. **Local signup.** `accounts.selfRegistration` is validated and read by nothing, so a
    deployment with no identity provider cannot make an account at all
    (`src/identity/service.ts`). [0074](./decisions/0074-no-credential-by-email.md) left it
    open on purpose.
-4. **The HA drill's four uncovered failures.** Two-voter loss, a whole-cluster outage, a
+3. **The HA drill's four uncovered failures.** Two-voter loss, a whole-cluster outage, a
    lost volume and a network partition are named as not covered in
    `docs/admin/operations.md` and `tests/ha-live.test.ts`. Measure them or scope them out
    in that file; either answer is fine, silence is not.
-5. **`/admin/diagnostics` has no page.** The route answers the schema version, corruption,
+4. **`/admin/diagnostics` has no page.** The route answers the schema version, corruption,
    lease queues and store status (`src/api/v3/admin.ts`); nothing renders it.
 
 Two **design calls** wait for a mock rather than a fix, and both are recorded as deliberate

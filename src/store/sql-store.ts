@@ -41,6 +41,7 @@ import {
 } from "./sql-collection";
 import type { SqlDriver, SqlStatement, SqlValue } from "./sql";
 import type {
+  CollaboratorRecord,
   ArtifactRecord,
   AuditRecord,
   AvatarRecord,
@@ -176,6 +177,7 @@ export interface SearchInput {
 
 export interface SqlStore {
   readonly objects: ObjectStore;
+  readonly collaborators: AsyncCollection<CollaboratorRecord>;
   readonly repositories: AsyncCollection<RepositoryMeta>;
   readonly revocations: AsyncCollection<RevocationRecord>;
   readonly notifications: AsyncCollection<NotificationRecord>;
@@ -714,6 +716,8 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
   const users = globalCollection<UserRecord>("users", undefined, true);
   const groups = globalCollection<GroupRecord>("groups", undefined, true);
   const teams = globalCollection<TeamRecord>("teams", undefined, true);
+  // Strong: a collaborator grant decides access, and a follower's lag must not hide it.
+  const collaborators = globalCollection<CollaboratorRecord>("collaborators", undefined, true);
   const deviceCodes = globalCollection<DeviceCodeRecord>("deviceCodes", undefined, true);
   const outbox = globalCollection<OutboxRecord>("outbox");
   const avatars = globalCollection<AvatarRecord>("avatars");
@@ -920,6 +924,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
     users,
     groups,
     teams,
+    collaborators,
     deviceCodes,
     audit,
     outbox,

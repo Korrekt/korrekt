@@ -21,7 +21,11 @@ export type ImportSourceType =
   | "review"
   | "review-comment"
   | "release"
-  | "asset";
+  | "asset"
+  | "organisation"
+  | "team"
+  | "collaborator"
+  | "webhook";
 
 export const IMPORT_SOURCE_TYPES: ImportSourceType[] = [
   "repository",
@@ -35,6 +39,10 @@ export const IMPORT_SOURCE_TYPES: ImportSourceType[] = [
   "review-comment",
   "release",
   "asset",
+  "organisation",
+  "team",
+  "collaborator",
+  "webhook",
 ];
 
 export interface ImportLedgerEntry {

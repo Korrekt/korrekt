@@ -121,6 +121,16 @@ export async function accessFromClaims(
     }
   }
 
+  // A collaborator grant is one person on one repository (0077). Additive like a team
+  // grant, and compared by login before anything is added, so it cannot widen anyone else.
+  const collaboratorGrants = store ? await store.collaborators.list() : [];
+  for (const grant of collaboratorGrants) {
+    if (grant.login !== login) continue;
+    if (grant.permission === "write" || grant.permission === "admin") repoWrites.add(grant.repo);
+    else repoReads.add(grant.repo);
+    if (grant.permission === "admin") repoAdmins.add(grant.repo);
+  }
+
   // A person owns their own namespace (0075): `POST /user/repos` names the login as the
   // owner, and until this existed a repository created that way matched no group, so its
   // creator could not read it. A group that holds the same key wins — that is the group's

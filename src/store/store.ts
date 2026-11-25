@@ -5,6 +5,7 @@ import { Bucket, CorruptStoreError } from "./jsonl";
 import { DiskObjectStore, type ObjectStore } from "./objects";
 import { log } from "../lib/logger";
 import type {
+  CollaboratorRecord,
   AuditRecord,
   AvatarRecord,
   ArtifactRecord,
@@ -180,6 +181,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
   const users = global.add<UserRecord>("users", "users.jsonl");
   const groups = global.add<GroupRecord>("groups", "groups.jsonl");
   const teams = global.add<TeamRecord>("teams", "teams.jsonl");
+  const collaborators = global.add<CollaboratorRecord>("collaborators", "collaborators.jsonl");
   const deviceCodes = global.add<DeviceCodeRecord>("deviceCodes", "device-codes.jsonl");
   const audit = global.add<AuditRecord>("audit", "audit.jsonl");
   const outbox = global.add<OutboxRecord>("outbox", "outbox.jsonl");
@@ -309,6 +311,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     users,
     groups,
     teams,
+    collaborators,
     deviceCodes,
     audit,
     outbox,

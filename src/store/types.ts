@@ -584,6 +584,23 @@ export interface TeamGrant {
   permission: TeamPermission;
 }
 
+/**
+ * One person's grant on one repository (0077).
+ *
+ * A team grant reaches everyone in the team; this is the narrow form, and it exists
+ * because a source forge has collaborators and its users expect them to arrive with the
+ * import. Additive like a team grant: it can widen access and never take it away.
+ */
+export interface CollaboratorRecord extends Versioned {
+  /** `<repo>:<login>`: the id and the uniqueness in one string. */
+  id: string;
+  repo: string;
+  login: string;
+  permission: TeamPermission;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface TeamRecord extends Versioned {
   /** `group/slug`; the id and the address in one string. */
   group: string;
@@ -1017,6 +1034,8 @@ export const AUDIT_ACTIONS = [
   "team.delete",
   "team.membership",
   "team.repositories",
+  "collaborator.update",
+  "collaborator.delete",
   "webhook.create",
   "webhook.update",
   "webhook.delete",
@@ -1155,6 +1174,7 @@ export interface Store {
   readonly notifications: Collection<NotificationRecord>;
   readonly users: Collection<UserRecord>;
   readonly groups: Collection<GroupRecord>;
+  readonly collaborators: Collection<CollaboratorRecord>;
   readonly teams: Collection<TeamRecord>;
   readonly deviceCodes: Collection<DeviceCodeRecord>;
   readonly audit: Collection<AuditRecord>;

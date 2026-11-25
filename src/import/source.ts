@@ -53,6 +53,39 @@ export interface SourceUser {
   login: string;
 }
 
+/** The organisation that owns the source repository, when the owner is one (0068). */
+export interface SourceOrganisation {
+  key: string;
+  name: string;
+  description: string;
+  members: string[];
+  /** Owners, where the product exposes them; Forgejo does not, so this may be empty. */
+  admins: string[];
+}
+
+export interface SourceTeam {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  members: string[];
+  maintainers: string[];
+  /** Only teams that can use this repository are imported: a grant here is per repository. */
+  permission: "read" | "write" | "admin";
+}
+
+export interface SourceCollaborator {
+  login: string;
+  permission: "read" | "write" | "admin";
+}
+
+export interface SourceHook {
+  id: string;
+  url: string;
+  events: string[];
+  active: boolean;
+}
+
 export interface SourceIssue {
   id: string;
   number: number;
@@ -174,6 +207,12 @@ export interface SourceClient {
     asset: SourceReleaseAsset,
     path: string,
   ): Promise<{ size: number; contentType: string }>;
+  /** The owner as an organisation, or undefined when the owner is a person. */
+  organisation(): Promise<SourceOrganisation | undefined>;
+  /** Teams of that organisation that can use this repository, with their members. */
+  teams(): Promise<SourceTeam[]>;
+  collaborators(): Promise<SourceCollaborator[]>;
+  hooks(): Promise<SourceHook[]>;
 }
 
 /**
@@ -545,6 +584,13 @@ function parseRelease(
   };
 }
 
+/** GitHub's five role names and Forgejo's three, on the way to the three this forge has. */
+function sourcePermission(value: unknown): "read" | "write" | "admin" {
+  if (value === "admin") return "admin";
+  if (value === "push" || value === "write" || value === "maintain") return "write";
+  return "read";
+}
+
 export interface SourceClientOptions {
   /** The source instance or API URL, as an administrator typed it. */
   from: string;
@@ -770,6 +816,152 @@ export function createSourceClient(options: SourceClientOptions): SourceClient {
         );
       }
       return { size, contentType };
+    },
+    async organisation() {
+      let raw: Record<string, unknown> | undefined;
+      try {
+        raw = object((await request(`/orgs/${encodeURIComponent(owner)}`)).body);
+      } catch (error) {
+        // A 404 is the honest answer for a personal owner: there is no organisation.
+        if (error instanceof SourceError && error.status === 404) return undefined;
+        throw error;
+      }
+      if (!raw) return undefined;
+      const key = text(raw.login) || text(raw.username) || owner;
+      const members = rows(await page(`/orgs/${encodeURIComponent(owner)}/members`), (entry) =>
+        user(entry),
+      ).map((entry) => entry.login);
+      let admins: string[] = [];
+      try {
+        // GitHub understands `role=admin`; Forgejo answers the same member list, so the
+        // filter is a no-op there and the importer asks for an admin explicitly.
+        admins = rows(
+          await page(`/orgs/${encodeURIComponent(owner)}/members`, { role: "admin" }),
+          (entry) => user(entry),
+        ).map((entry) => entry.login);
+      } catch {
+        admins = [];
+      }
+      return {
+        key,
+        name: text(raw.name) || text(raw.full_name) || key,
+        description: text(raw.description),
+        members,
+        admins,
+      };
+    },
+    async teams() {
+      let values: unknown[];
+      try {
+        values = await page(`/orgs/${encodeURIComponent(owner)}/teams`);
+      } catch (error) {
+        // A token that cannot read the organisation's teams is not a reason to abandon
+        // the repository import; the report says nothing arrived.
+        if (error instanceof SourceError && (error.status === 403 || error.status === 404)) {
+          return [];
+        }
+        throw error;
+      }
+      const teams: SourceTeam[] = [];
+      for (const value of values) {
+        const raw = object(value);
+        if (!raw) continue;
+        const id = text(raw.id) || text(raw.slug);
+        const slug =
+          text(raw.slug) ||
+          text(raw.name)
+            .toLowerCase()
+            .replace(/[^a-z0-9._-]+/g, "-");
+        if (!id || !slug) continue;
+        let repos: unknown[] = [];
+        try {
+          repos = await page(`/teams/${encodeURIComponent(id)}/repos`);
+        } catch {
+          // The team's repository list is what decides whether it matters here. A refusal
+          // means "unknown", and importing a grant nobody asked for is worse than none.
+          continue;
+        }
+        const usesRepository = repos.some(
+          (entry) =>
+            text(object(entry)?.full_name).toLowerCase() === options.repository.toLowerCase(),
+        );
+        if (!usesRepository) continue;
+        const members = rows(await page(`/teams/${encodeURIComponent(id)}/members`), (entry) =>
+          user(entry),
+        ).map((entry) => entry.login);
+        let maintainers: string[] = [];
+        try {
+          maintainers = rows(
+            await page(`/teams/${encodeURIComponent(id)}/members`, { role: "maintainer" }),
+            (entry) => user(entry),
+          ).map((entry) => entry.login);
+        } catch {
+          maintainers = [];
+        }
+        teams.push({
+          id,
+          slug,
+          name: text(raw.name) || slug,
+          description: text(raw.description),
+          members,
+          maintainers,
+          permission: sourcePermission(raw.permission),
+        });
+      }
+      return teams;
+    },
+    async collaborators() {
+      const values = await page(`${basePath}/collaborators`);
+      const collaborators: SourceCollaborator[] = [];
+      for (const value of values) {
+        const raw = object(value);
+        const login = raw ? text(raw.login) : "";
+        if (!raw || !login) continue;
+        let permissions = object(raw.permissions);
+        if (!permissions) {
+          // The list does not carry a role in every product version; the single-record
+          // route does, and it is one request per collaborator rather than a guess.
+          try {
+            permissions = object(
+              (await request(`${basePath}/collaborators/${encodeURIComponent(login)}`)).body,
+            )?.permissions as Record<string, unknown> | undefined;
+          } catch {
+            permissions = undefined;
+          }
+        }
+        const permission = permissions
+          ? sourcePermission(
+              permissions.admin === true
+                ? "admin"
+                : permissions.maintain === true || permissions.push === true
+                  ? "write"
+                  : "read",
+            )
+          : "read";
+        collaborators.push({ login, permission });
+      }
+      return collaborators;
+    },
+    async hooks() {
+      const values = await page(`${basePath}/hooks`);
+      const hooks: SourceHook[] = [];
+      for (const value of values) {
+        const raw = object(value);
+        if (!raw) continue;
+        const config = object(raw.config);
+        const url = config ? text(config.url) : "";
+        if (!url) continue;
+        const events = Array.isArray(raw.events)
+          ? raw.events.filter((entry): entry is string => typeof entry === "string")
+          : [];
+        hooks.push({
+          id: text(String(raw.id ?? "")),
+          url,
+          events,
+          active: raw.active !== false,
+        });
+      }
+      return hooks;
     },
   };
 }

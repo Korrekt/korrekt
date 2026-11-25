@@ -2,7 +2,9 @@
 
 Korrekt can ingest an existing repository — its Git history, repository metadata,
 labels, milestones, issues, pull requests, comments, reviews, releases and their
-assets — from a Forgejo, Gitea or GitHub instance. Import is **one-way**: the source is
+assets — from a Forgejo, Gitea or GitHub instance. With the owner's permission it also
+creates the owning group, and it carries the access that goes with the repository: its
+teams and their repository grants, per-user collaborators, and repository webhooks. Import is **one-way**: the source is
 only read. There is no ongoing relationship afterwards, and no live sync.
 
 The whole design is recorded in
@@ -18,10 +20,12 @@ is how to run it.
 - A Korrekt repository name to import into, usually the same `owner/name`. A fresh
   repository is the intended target: imported issues and pulls keep their source
   numbers.
-- An owner that already exists here as a person or a group. The importer refuses a
-  name that is neither, before writing anything, because a repository under a name no
+- An owner that already exists here as a person or a group, or `--create-owner` so the
+  import creates the group from the source organisation. The importer refuses a name
+  that is neither, before writing anything, because a repository under a name no
   account holds is invisible to everyone but an instance administrator. Create the
-  account or group first, or pass `--owner` with one that exists.
+  account or group first, pass `--owner` with one that exists, or ask for the group to be
+  created.
 - A JSON file mapping source logins to Korrekt logins. Without an entry, a record
   whose author is unmapped is **not imported**. Korrekt never guesses who a source
   login is; a same-looking login can be a different person, and the source APIs do
@@ -125,7 +129,8 @@ docker compose exec -T app bun scripts/import.ts \
 ```
 
 Add `--owner someone-else` to import into a different Korrekt owner than the source's.
-The repository name is kept.
+The repository name is kept. Add `--create-owner` when the source owner is an
+organisation and this deployment has no group by that name.
 
 What it does, in order:
 
@@ -143,6 +148,9 @@ What it does, in order:
    issues half-imported.
 5. Preserves source numbers, timestamps, open/closed/merged state, labels, mapped
    assignees, milestones and release fields.
+6. Carries the access that goes with the repository — teams, collaborators and
+   webhooks — last, so a source that refuses its organisation endpoints cannot leave
+   the review state half-imported.
 
 ## Releases and assets
 
@@ -150,8 +158,9 @@ A release arrives with its tag, target commitish, name, body, draft and prerelea
 flags and creation and publication times. Its assets are downloaded with the source
 token from the `browser_download_url` the source names (Forgejo's
 `/releases/{id}/assets` shape is asked for when the release payload does not carry the
-list) and written to the same data-volume path the release API serves from. The asset
-record keeps the measured byte size, content type and the source's download count.
+list) and stored where the release API serves from: the bucket when the deployment has
+one, otherwise the data volume. The asset record keeps the measured byte size, content
+type and the source's download count.
 
 Each release and each asset has its own ledger key. A rerun therefore compares the
 ledger and fetches nothing it already has. If a run is interrupted after an asset's
@@ -194,16 +203,45 @@ Run the import while the instance is quiet. Every write is compare-and-set, so a
 concurrent user is never overwritten, but their request can fail on an issue number the
 import is about to take.
 
+## Access and webhooks
+
+`--create-owner` creates the owning group from the source organisation:
+
+- Its roster is the source's member list, mapped through `--users`; an unmapped member is
+  reported and skipped, like any other person.
+- Its admins are the source's owners where the product names them (GitHub does; Forgejo
+  lists members, not owners), plus `--owner-admin <login>`. Without one mapped admin the
+  import stops before writing anything else: a group nobody can administer is worse than
+  no group.
+
+Teams of that group that can use the repository arrive with their members, maintainers
+and a grant for this repository only. A collaborator arrives as a per-user grant with the
+role the source gave (`admin`, write, or read) — see
+[0077](../contributor/decisions/0077-collaborators-are-per-repository.md). Both are
+mapped through `--users`; an unmapped login is reported and skipped, never guessed. An
+access list the token cannot read is reported in the notes and does not fail the rest of
+the import.
+
+Repository webhooks arrive with their URL, events and active state, filtered to the
+events this forge emits; a hook that listens only for something Korrekt never sends is
+reported and not imported. **Their secret cannot arrive**: neither product returns one,
+so each imported hook is unverified until the receiver's secret is set here. The report
+says so for every hook, because a hook whose deliveries fail every signature check looks
+like a broken forge otherwise.
+
+None of this is overwritten on a later run. The ledger records what this import created;
+a team, grant or hook that already exists is left alone and reported.
+
 ## What it does not carry
 
 This is the honest list; none of it is imported today.
 
 - Forks, wikis, packages and package registries, CI history and logs, avatars, stars
   and watches.
-- Organisations and teams (and their membership), repository collaborators and their
-  roles. The target owner must already exist; see above.
-- Webhooks, their events and secrets, and webhook delivery history. An imported
-  repository gets no webhook.
+- Webhook **secrets** (neither product returns one) and webhook delivery history. The
+  hook itself arrives without a secret; see above.
+- Organisation settings beyond the name, description and roster: security policy, billing
+  and anything else the source stores on the organisation.
 - Notifications of any kind for imported records, and reactions (emoji) on issues,
   pulls and comments.
 - Issue and pull **subscriptions**, saved replies, and review-thread resolution state.

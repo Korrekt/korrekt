@@ -37,6 +37,10 @@ export interface ImportArgs {
   users?: string;
   gitUser?: string;
   dryRun: boolean;
+  /** Create the owning group when the source owner is an organisation. */
+  createOwner?: boolean;
+  /** A Korrekt login to administer that group, when the source does not name one. */
+  ownerAdmin?: string;
 }
 
 export class UsageError extends Error {
@@ -49,7 +53,8 @@ export class UsageError extends Error {
 class HelpRequested extends Error {}
 
 const USAGE = `usage: bun scripts/import.ts --from <base-url> --token <token> --repository <owner/name> \\
-         [--owner <korrekt-owner>] [--users <map.json>] [--git-user <login>] [--dry-run]
+         [--owner <korrekt-owner>] [--users <map.json>] [--git-user <login>] [--dry-run] \\
+         [--create-owner] [--owner-admin <login>]
 
   --from        Forgejo/Gitea web URL (the client appends /api/v1), an API URL ending
                 in /api/v1 or /api/v3, or https://api.github.com
@@ -60,6 +65,10 @@ const USAGE = `usage: bun scripts/import.ts --from <base-url> --token <token> --
   --git-user    Username for the Git fetch's basic auth. Defaults to x-access-token,
                 which GitHub accepts; a Forgejo token may need its owner's login.
   --dry-run     Read the source and print what would happen. Writes nothing.
+  --create-owner  Create the owning group from the source organisation (members and
+                admins, mapped logins only). Without it an unknown owner is refused.
+  --owner-admin   A Korrekt login to administer that group. Needed when the source does
+                not name its owners (Forgejo lists members, not owners).
 
 The import is one-way, admin-run and resumable: a second run skips what the ledger has
 already recorded. See docs/admin/import.md.`;
@@ -80,6 +89,11 @@ export function parseImportArgs(argv: string[]): ImportArgs {
     if (arg === "--help" || arg === "-h") throw new HelpRequested(USAGE);
     if (arg === "--dry-run") {
       parsed.dryRun = true;
+      index += 1;
+      continue;
+    }
+    if (arg === "--create-owner") {
+      parsed.createOwner = true;
       index += 1;
       continue;
     }
@@ -112,6 +126,9 @@ export function parseImportArgs(argv: string[]): ImportArgs {
         break;
       case "--git-user":
         parsed.gitUser = take();
+        break;
+      case "--owner-admin":
+        parsed.ownerAdmin = take();
         break;
       default:
         throw new UsageError(`unknown argument "${arg}"\n\n${USAGE}`);
@@ -266,6 +283,8 @@ async function main(): Promise<void> {
         enroute,
         authors,
         ...(args.owner ? { owner: args.owner } : {}),
+        ...(args.createOwner ? { createOwner: true } : {}),
+        ...(args.ownerAdmin ? { ownerAdmin: args.ownerAdmin } : {}),
         dryRun: args.dryRun,
         now,
         gitCredentials: { username: args.gitUser ?? "x-access-token", password: token },
