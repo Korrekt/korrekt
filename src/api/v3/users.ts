@@ -419,20 +419,6 @@ export function registerUserRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   });
 
   api.get("/zen", (c) => c.text("Correct, then clever."));
-  api.get("/feeds", (c) =>
-    sendJson(c, {
-      timeline_url: apiUrl(deps, "/feeds/timeline"),
-      user_url: apiUrl(deps, "/feeds/user"),
-      current_user_public_url: apiUrl(deps, "/feeds/current_user_public"),
-      current_user_url: apiUrl(deps, "/feeds/current_user"),
-      current_user_actor_url: apiUrl(deps, "/feeds/current_user_actor"),
-      current_user_organization_url: "",
-      current_user_organization_urls: [],
-      security_advisories_url: "",
-      repository_discussions_url: "",
-      repository_discussions_category_url: "",
-    }),
-  );
 
   // A small, honest org surface: an owner exists while its group claim does.
   api.get("/orgs/:org", async (c) => {

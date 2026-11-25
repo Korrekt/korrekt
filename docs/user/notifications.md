@@ -33,3 +33,15 @@ queue, so a relay that is down delays a message rather than losing it, and a
 permanent rejection is not retried.
 
 The address is the one on your account. It is never guessed from your handle.
+
+## Feeds
+
+Every list of records is also an Atom feed: a repository's
+`/feeds/repos/{owner}/{repo}` (issues, pulls and published releases), a person's public
+activity at `/feeds/users/{login}`, and — signed in — your timeline and your own activity
+at `/feeds/timeline`, `/feeds/current_user`, `/feeds/current_user_public` and
+`/feeds/current_user_actor`. `GET /api/v3/feeds` names the URLs this deployment serves.
+
+There is no follow graph, so the timeline is everything in the repositories you can read,
+not the people you follow. A commit feed is `git log`; feeds carry issues, pulls and
+releases only.

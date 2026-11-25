@@ -37,6 +37,7 @@ import { registerCollaboratorRoutes } from "./collaborators";
 import { registerArchiveRoutes } from "./archive";
 import { registerReactionRoutes } from "./reactions";
 import { registerDependencyRoutes } from "./dependencies";
+import { registerFeedRoutes } from "./feeds";
 import { registerRunRoutes } from "./runs";
 import { registerUserRoutes } from "./users";
 import { log } from "../../lib/logger";
@@ -58,6 +59,10 @@ async function publicRead(method: string, path: string, deps: ApiDeps): Promise<
   // filters by `visibleGroup`.
   if (/\/user\/orgs$/.test(path)) return true;
   if (/\/orgs\/[^/]+(?:\/teams(?:\/[^/]+)?)?$/.test(path)) return true;
+
+  // Feeds: a public feed is readable without a credential, and each handler decides —
+  // the timeline and current-user feeds answer 401 themselves (0084).
+  if (/\/feeds(?:\/|$)/.test(path)) return true;
 
   const match = /\/repos\/([^/]+)\/([^/]+)(?:\/|$)/.exec(path);
   if (!match) return false;
@@ -182,6 +187,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   registerArchiveRoutes(api, deps);
   registerReactionRoutes(api, deps);
   registerDependencyRoutes(api, deps);
+  registerFeedRoutes(api, deps);
   registerRunRoutes(api, deps);
   registerProtectionRoutes(api, deps);
   registerApprovalRuleRoutes(api, deps);

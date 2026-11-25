@@ -91,6 +91,7 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | Releases and assets                                             | yes                                         |
 | Notifications                                                   | in-app, email opt-in                        |
 | Reactions on issues, pulls and comments                         | yes (0081)                                  |
+| Atom feeds (repository, person, timeline)                       | yes (0084)                                  |
 | Issue dependencies (blocked by / blocking)                      | yes (0082)                                  |
 | Issue and pull request templates                                | yes (0083), GitHub paths only               |
 | Webhooks                                                        | repository and organisation                 |
