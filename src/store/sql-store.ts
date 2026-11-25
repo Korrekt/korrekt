@@ -49,6 +49,7 @@ import type {
   ClaimByIdOptions,
   CommentRecord,
   CounterRecord,
+  DependencyRecord,
   DeviceCodeRecord,
   FollowRecord,
   GroupRecord,
@@ -92,6 +93,7 @@ export interface SqlRepoStore {
   readonly issues: AsyncCollection<IssueRecord>;
   readonly comments: AsyncCollection<CommentRecord>;
   readonly reactions: AsyncCollection<ReactionRecord>;
+  readonly dependencies: AsyncCollection<DependencyRecord>;
   readonly pulls: AsyncCollection<PullRecord>;
   readonly reviews: AsyncCollection<ReviewRecord>;
   readonly reviewComments: AsyncCollection<ReviewCommentRecord>;
@@ -788,6 +790,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
         pullTextIndex(key),
       ),
       reactions: scoped<ReactionRecord>("reactions"),
+      dependencies: scoped<DependencyRecord>("dependencies"),
       reviews: scoped<ReviewRecord>("reviews"),
       reviewComments: scoped<ReviewCommentRecord>(
         "reviewComments",

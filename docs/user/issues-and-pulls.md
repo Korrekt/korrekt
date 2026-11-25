@@ -17,6 +17,13 @@ you are looking at by text. The list API takes GitHub's parameters — `state=`,
 `labels=`, `assignee=`, `creator=`. The `is:`/`label:` qualifier syntax belongs to
 [search](./search.md), not to a repository's issue list.
 
+## Dependencies
+
+An issue can say it is **blocked by** another issue in the same repository, and the blocker
+shows what it is **blocking**. Both facts are the same relation, so adding or removing one
+changes both records. Dependencies order work; they do not hold a merge — that is what the
+review requirements and checks do.
+
 ## Reactions
 
 Issues, pull requests and comments take emoji: the summary line under a record shows what

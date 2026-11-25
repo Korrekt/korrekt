@@ -143,6 +143,7 @@ import {
   pathHref,
   type BlameRange,
   type CheckRow,
+  type DependencyRow,
   type LinkedRecord,
   type PullRow,
   type ThreadComment,
@@ -4797,6 +4798,15 @@ export function createWeb(deps: WebDeps): Hono {
       }
     }
 
+    // What the selected issue waits for, and what waits for it (0082). One read for the
+    // selected record; the list rows carry no dependency facts.
+    const dependencies = selected
+      ? await apiJson<{ blocked_by: DependencyRow[]; blocking: DependencyRow[] }>(
+          c,
+          `/repos/${key}/issues/${selected.number}/dependencies`,
+        )
+      : undefined;
+
     const linked = selected ? await recordLinks(c, key, selected.number) : { links: [] };
 
     // The pane's label and assignee pickers set the complete set, so they open with the
@@ -4837,6 +4847,7 @@ export function createWeb(deps: WebDeps): Hono {
         assignees={assignees}
         links={linked.links}
         linksFailure={linked.failure}
+        {...(dependencies ? { dependencies } : {})}
       />,
       { title: "Issues", viewer: login ? { login } : null, console: true },
     );
@@ -5101,6 +5112,39 @@ export function createWeb(deps: WebDeps): Hono {
     if (!response.ok) {
       return c.newResponse("Could not update labels\n", response.status as never);
     }
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
+  });
+
+  web.post("/:owner/:repo/issues/:number/dependencies", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/repos/${key}/issues/${number}/dependencies/blocked_by`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ number: Number(form.number) }),
+    });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return fail(c, response.status, error.message ?? "That dependency was not added.", {
+        title: "Issues",
+        viewer: null,
+      });
+    }
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
+  });
+
+  web.post("/:owner/:repo/issues/:number/dependencies/:blocking/remove", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    await apiCall(
+      c,
+      `/repos/${key}/issues/${number}/dependencies/blocked_by/${c.req.param("blocking")}`,
+      { method: "DELETE" },
+    );
     return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
   });
 
@@ -5422,6 +5466,15 @@ export function createWeb(deps: WebDeps): Hono {
         selected = { ...selected, reactions: counts };
       }
     }
+
+    // What the selected issue waits for, and what waits for it (0082). One read for the
+    // selected record; the list rows carry no dependency facts.
+    const dependencies = selected
+      ? await apiJson<{ blocked_by: DependencyRow[]; blocking: DependencyRow[] }>(
+          c,
+          `/repos/${key}/issues/${selected.number}/dependencies`,
+        )
+      : undefined;
 
     const linked = selected ? await recordLinks(c, key, selected.number) : { links: [] };
 

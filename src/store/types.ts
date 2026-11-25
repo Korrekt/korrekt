@@ -201,6 +201,22 @@ export interface IssueRecord extends Versioned {
   closedAt?: number;
 }
 
+/**
+ * One issue waiting on another (0082).
+ *
+ * A relation row rather than a list on either issue: the two directions are one fact, and
+ * a list on one record would need a scan to answer the other. The id names both ends, so
+ * adding the same dependency twice is the same row.
+ */
+export interface DependencyRecord extends Versioned {
+  /** The issue that cannot proceed. */
+  blockedNumber: number;
+  /** The issue it waits for. */
+  blockingNumber: number;
+  createdBy: string;
+  createdAt: number;
+}
+
 export interface CommentRecord extends Versioned {
   subjectType: "issue" | "pull";
   subjectNumber: number;
@@ -982,6 +998,8 @@ export interface RepoStore {
   readonly comments: Collection<CommentRecord>;
   /** Emoji on this repository's issues, pulls and comments (0081). */
   readonly reactions: Collection<ReactionRecord>;
+  /** Which issue waits on which (0082). */
+  readonly dependencies: Collection<DependencyRecord>;
   readonly pulls: Collection<PullRecord>;
   readonly reviews: Collection<ReviewRecord>;
   readonly reviewComments: Collection<ReviewCommentRecord>;
@@ -1074,6 +1092,7 @@ export const AUDIT_ACTIONS = [
   "review.dismiss",
   "issue.delete",
   "issue.lock",
+  "issue.dependency",
   "reaction.add",
   "reaction.remove",
   "issue.close",

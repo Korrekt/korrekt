@@ -284,6 +284,24 @@
             <dt>Milestone</dt>
             <dd>0.4.1</dd>
           </div>
+          <!-- 0082: one relation drawn from both ends; the add and remove controls sit
+               beside the list they change. -->
+          <div class="con__fact">
+            <dt>Blocked by</dt>
+            <dd class="stack stack--tight">
+              <div class="cluster" style="gap: var(--s2); min-width: 0">
+                <a class="mono" href="console-issues.html">#39</a>
+                <span class="muted">Hook verifier rejects the published test vector</span>
+                <button class="btn btn--sm btn--quiet" style="margin-left: auto" type="button">
+                  Remove
+                </button>
+              </div>
+              <form class="cluster">
+                <input class="input input--narrow" placeholder="#" aria-label="Issue number" />
+                <button class="btn btn--sm" type="button">Add</button>
+              </form>
+            </dd>
+          </div>
           <!-- References are recorded when the body or comment is written (0071), so this
                row is a lookup and never a scan. A same-repository reference links, and
                carries the title the pane could read; another repository's record is named

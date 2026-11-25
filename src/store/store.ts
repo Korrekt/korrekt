@@ -19,6 +19,7 @@ import type {
   Collection,
   CommentRecord,
   CounterRecord,
+  DependencyRecord,
   DeviceCodeRecord,
   GroupRecord,
   IssueRecord,
@@ -208,6 +209,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     const issues = bucket.add<IssueRecord>("issues", "issues.jsonl");
     const comments = bucket.add<CommentRecord>("comments", "comments.jsonl");
     const reactions = bucket.add<ReactionRecord>("reactions", "reactions.jsonl");
+    const dependencies = bucket.add<DependencyRecord>("dependencies", "dependencies.jsonl");
     const pulls = bucket.add<PullRecord>("pulls", "pulls.jsonl");
     const reviews = bucket.add<ReviewRecord>("reviews", "reviews.jsonl");
     const reviewComments = bucket.add<ReviewCommentRecord>(
@@ -241,6 +243,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       issues,
       comments,
       reactions,
+      dependencies,
       pulls,
       reviews,
       reviewComments,
