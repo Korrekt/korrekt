@@ -19,6 +19,13 @@ export function apiRuntime(rt: Stage1) {
     const headers = new Headers(init.headers);
     const cookie = c.req.header("cookie");
     if (cookie) headers.set("cookie", cookie);
+    // The budget for an anonymous caller is keyed by client address (0069). Without the
+    // proxy's headers every page's calls land in one `ip:unknown` bucket, so one visitor
+    // spends the hour for all signed-out readers instead of only their own.
+    for (const name of ["x-forwarded-for", "x-real-ip"]) {
+      const address = c.req.header(name);
+      if (address) headers.set(name, address);
+    }
 
     let response: Response;
     try {

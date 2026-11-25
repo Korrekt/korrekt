@@ -32,6 +32,14 @@ export function errorCopy(input: { status: number; message?: string; permission?
         }`,
       };
     }
+    case 429:
+      return {
+        status: 429,
+        message:
+          "This address has spent its request budget for the hour, so the page could " +
+          "not be read. Nothing was changed, and the page is not missing — wait for the " +
+          "budget to reset and try again.",
+      };
     case 502:
       return {
         status: 502,

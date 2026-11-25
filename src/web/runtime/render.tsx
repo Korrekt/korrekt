@@ -31,7 +31,8 @@ export function renderRuntime(rt: Stage2) {
    * plainly, and public browsing must not turn into "sign in first". A browser that *did*
    * present a session the API refused, or was refused a permission, is a different
    * thing: it is told to sign in, or that it may not, and never that the repository does
-   * not exist.
+   * not exist. A spent budget is the same kind of lie: the repository is there, and the
+   * page says the request was refused rather than that the thing is missing.
    */
   function fail(
     c: WebContext,
@@ -43,7 +44,7 @@ export function renderRuntime(rt: Stage2) {
     const presented = Boolean(cookieValue(c.req.header("cookie"), "korrekt_session"));
     const refused =
       status === 404 && refusal
-        ? refusal.status === 403 || (refusal.status === 401 && presented)
+        ? refusal.status === 403 || refusal.status === 429 || (refusal.status === 401 && presented)
         : false;
     const page = errorCopy(
       refused && refusal

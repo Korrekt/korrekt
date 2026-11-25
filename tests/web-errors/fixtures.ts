@@ -163,7 +163,7 @@ export function fixture(enroute: EnrouteClient) {
     return `korrekt_session=${token}`;
   }
 
-  return { app, signedIn, identity, store };
+  return { app, signedIn, identity, store, deps };
 }
 
 export function html(response: Response): Promise<string> {

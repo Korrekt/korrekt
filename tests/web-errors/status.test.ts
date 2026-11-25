@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { EnrouteError } from "../../src/enroute/grpc/status";
-import { cleanup, REPOSITORY, offline, lookup, fixture, html } from "./fixtures";
+import { NOW, cleanup, REPOSITORY, offline, lookup, fixture, html } from "./fixtures";
 
 afterEach(cleanup);
 
@@ -117,5 +117,50 @@ describe("the web tier keeps the status the API gave it", () => {
     // useful answer for a visitor who is not claiming to be anyone.
     const anonymous = await app.request("/acme/hidden");
     expect(anonymous.status).toBe(404);
+  });
+
+  test("a page's calls are charged to the visitor, not to one shared bucket", async () => {
+    const { app, deps } = fixture(lookup(async () => REPOSITORY));
+    const ip = "203.0.113.7";
+
+    await app.request("/acme/widgets", { headers: { "x-forwarded-for": ip } });
+
+    const usage = deps.usage;
+    if (!usage) throw new Error("the fixture has no usage store");
+    const spent = async (principal: string) =>
+      (
+        await usage.peek({
+          principal,
+          resource: "core",
+          limit: 60,
+          windowSeconds: 3600,
+          now: NOW,
+        })
+      ).used;
+
+    // The page's calls cost the visitor their own budget; a caller with no address —
+    // what every page render used to be — spends nothing on their behalf.
+    expect(await spent(`ip:${ip}`)).toBeGreaterThan(0);
+    expect(await spent("ip:unknown")).toBe(0);
+  });
+
+  test("a spent budget is 429, never 'repository not found'", async () => {
+    const { app } = fixture(lookup(async () => REPOSITORY));
+    const ip = "203.0.113.9";
+
+    for (let index = 0; index < 60; index += 1) {
+      const charged = await app.request("/api/v3/repos/acme/widgets", {
+        headers: { "x-forwarded-for": ip },
+      });
+      expect(charged.status).toBe(200);
+    }
+
+    const response = await app.request("/acme/widgets", { headers: { "x-forwarded-for": ip } });
+    expect(response.status).toBe(429);
+
+    const page = await html(response);
+    expect(page).toMatch(/<h1[^>]*>\s*(?:<span>)?429(?:<\/span>)?\s*<\/h1>/);
+    expect(page).toContain("request budget");
+    expect(page).not.toContain("Repository not found");
   });
 });
