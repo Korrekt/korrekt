@@ -43,11 +43,31 @@ what has to exist before it can change; the _reason_ it is not done is in
 [Divergences](#divergences-stated-plainly) or the decision record named here. An item
 leaves this list in the commit that closes it — not before, and not in a separate one.
 
-The queue is empty. Boards ([0085](./decisions/0085-a-board-is-a-strip-of-columns.md)), commit
-signature verification ([0086](./decisions/0086-signatures-are-verified.md)), blocking
+1. **Linked names a record this repository never read.** The fact row in
+   `src/web/console/linked.tsx` draws a cross-repository reference as the name the author
+   wrote — `other/repo#9`, with no title and no state — because [0071](./decisions/0071-linked-is-recorded-not-scanned.md)
+   says never to read another repository. The owner has rejected that: a reference the
+   console cannot resolve must not appear at all, which is what GitHub's own sidebar does.
+   Needs a record superseding 0071's cross-repository clause, the filter in the pane, a
+   decision on whether `GET /repos/:owner/:repo/issues/:number/links` keeps answering rows
+   the pane will not draw, a test that an unresolvable reference draws no row, and the mock's
+   Linked row moved with it.
+
+2. **The spacing scale has holes.** Twenty-two `margin`/`padding` declarations in
+   [`design/framework.css`](./design/framework.css) write literal pixels where the scale
+   has no step: pill and inline-code padding (`0 10px`, `2px 6px`, `2px 5px`), two-pixel
+   icon and checkbox nudges (`.list__icon`, `.feed__item svg`, `.stat__d`,
+   `.confirm__stays svg`, `.check-row input`), `6px` on `.rail-title`, `8px … 2px` on the
+   rail's scoped labels, and the `40px` offset in `.search input` that clears the icon.
+   Each belongs to one component, so each needs its mock before it moves; the scale may
+   need a two-pixel step, or the components may need to snap to `--s1`.
+
+The queue was emptied by Boards ([0085](./decisions/0085-a-board-is-a-strip-of-columns.md)),
+commit signature verification ([0086](./decisions/0086-signatures-are-verified.md)), blocking
 ([0087](./decisions/0087-a-block-hides-one-person.md)) and organisation boards
-([0088](./decisions/0088-an-organisation-may-own-a-board.md)) closed it, in that order: the
-first from the queue, the rest from the owner's list of what parity still meant.
+([0088](./decisions/0088-an-organisation-may-own-a-board.md)), in that order: the first from
+the queue, the rest from the owner's list of what parity still meant. The two items above
+came back from the owner on 2026-11-25, after the console's facts rail was read closely.
 
 What is left is not a queue but two lists below: **Divergences**, which are decisions with a
 reason, and **Not planned**, which are features this product does not want. An item moves
