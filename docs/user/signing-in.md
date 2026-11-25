@@ -65,3 +65,14 @@ Scripts do not use sessions. They use an [access token](./api.md) from
 **Settings → Access tokens**: it is shown once, and it can be revoked
 individually. Revoking a token and signing out everywhere are recorded in the
 audit log with everything else.
+
+## Blocking someone
+
+**Settings → Blocked people** holds the list of people whose activity you do not see. A
+blocked person cannot follow you and you cannot follow them — and any follow that existed
+goes with the block — and their work is left out of your timeline. Nobody is told: the list
+is yours alone, and a refusal looks like any other refusal.
+
+It is not moderation. Their issues, comments and commits stay where they are and everyone
+else still sees them; taking access away from a person is the group or repository role,
+which is recorded in the audit log. The **Block** button on a profile is the same action.

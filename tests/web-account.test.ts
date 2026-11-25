@@ -11,8 +11,8 @@ import type { RepositoryMeta } from "../src/store/types";
 import { createWeb, type WebDeps } from "../src/web/index";
 
 /**
- * What a signature looks like in the web tier (0086): a badge on the commit, and the page
- * that registers the key that makes it appear.
+ * The account surfaces added with 0086 and 0087: the signature badge on a commit, the page
+ * that registers the key that makes it appear, and the list of people a person blocked.
  */
 
 const NOW = 1_700_000_000;
@@ -45,6 +45,8 @@ function fixture(
     verification?: { verified: boolean; reason: string; signature: string | null };
     gpgKeys?: Array<Record<string, unknown>>;
     sshKeys?: Array<Record<string, unknown>>;
+    /** Logins the viewer has blocked (0087). */
+    blocked?: string[];
     fail?: (path: string, method: string) => boolean;
   } = {},
 ) {
@@ -120,6 +122,18 @@ function fixture(
       }
       if (url.pathname === "/repos/acme/widgets") return jsonResponse(REPO);
       if (url.pathname === "/user/gpg_keys") return jsonResponse(options.gpgKeys ?? []);
+      if (url.pathname === "/user/blocked_summary") {
+        return jsonResponse({ blocked: options.blocked ?? [], blocked_by: [] });
+      }
+      if (url.pathname.startsWith("/user/blocks/")) {
+        return (options.blocked ?? []).includes(url.pathname.split("/").pop() ?? "")
+          ? new Response(null, { status: 204 })
+          : jsonResponse({ message: "Not Found" }, 404);
+      }
+      if (url.pathname === "/users/dana") {
+        return jsonResponse({ login: "dana", name: "Dana", followers: 0, following: 0 });
+      }
+      if (url.pathname === "/users/dana/repos") return jsonResponse([]);
       if (url.pathname === "/user/ssh_signing_keys") return jsonResponse(options.sshKeys ?? []);
       if (url.pathname === `/repos/acme/widgets/commits/${SHA}`) {
         return jsonResponse({
@@ -289,5 +303,33 @@ describe("the signing keys page (0086)", () => {
     });
     expect(refusal.status).toBe(303);
     expect(refusal.headers.get("location")).toContain("error=That%20key%20is%20not%20a%20key.");
+  });
+});
+
+describe("blocking in the web tier (0087)", () => {
+  test("the settings page lists who is blocked and can unblock", async () => {
+    const { web, writes, signedIn } = fixture({
+      blocked: ["dana"],
+    });
+    const cookie = await signedIn();
+    const page = await (await web.request("/settings/blocks", { headers: { cookie } })).text();
+    expect(page).toContain("@dana");
+    expect(page).toContain('action="/settings/blocks/dana/remove"');
+    expect(page).toContain('action="/settings/blocks"');
+
+    const unblocked = await web.request("/settings/blocks/dana/remove", {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(unblocked.status).toBe(303);
+    expect(writes).toEqual([{ method: "DELETE", path: "/user/blocks/dana", body: undefined }]);
+  });
+
+  test("a blocked profile offers Unblock instead of Follow", async () => {
+    const { web, signedIn } = fixture({ blocked: ["dana"] });
+    const cookie = await signedIn();
+    const page = await (await web.request("/users/dana", { headers: { cookie } })).text();
+    expect(page).toContain("Unblock");
+    expect(page).not.toContain('action="/users/dana/follow"');
   });
 });

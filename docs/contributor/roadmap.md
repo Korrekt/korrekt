@@ -93,6 +93,7 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | Issue and pull request templates                                | yes (0083), GitHub paths only               |
 | Boards (projects) per repository                                | yes (0085); no organisation boards          |
 | Commit signature verification (GPG, SSH)                        | yes (0086), RSA and Ed25519                 |
+| Blocking a person                                               | yes (0087), private and one-directional     |
 | Webhooks                                                        | repository and organisation                 |
 | Search                                                          | issues, pulls, repositories; code by scan   |
 | Organisations, teams                                            | yes                                         |
@@ -162,6 +163,10 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 - **No time tracking, custom emoji or saved searches.** Each is a small Forgejo feature
   with its own storage and page. They are dropped by the owner's decision, not deferred:
   the value is low enough that they are not on the queue at all.
+- **A block hides, and does not moderate.** [0087](./decisions/0087-a-block-hides-one-person.md):
+  a block refuses follows and takes that person out of the blocker's timeline, and nothing
+  else. Their issues, comments and commits stay where they are and everyone else still sees
+  them — removing a person is the group role, the repository role and the audit record.
 - **QR approval is not implemented.** [0003](./decisions/0003-identity.md) promised two ways
   to sign in on a second device; the user-generated code is one of them and QR approval is
   the other. A code from a signed-in device covers the same ground with no camera, so the

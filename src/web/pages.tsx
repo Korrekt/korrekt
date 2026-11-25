@@ -965,6 +965,7 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   { key: "sessions", label: "Sessions", href: "/settings/sessions", group: "Access" },
   { key: "tokens", label: "Access tokens", href: "/settings/tokens", group: "Access" },
   { key: "keys", label: "Signing keys", href: "/settings/keys", group: "Access" },
+  { key: "blocks", label: "Blocked people", href: "/settings/blocks", group: "Access" },
   { key: "danger", label: "Delete account", href: "/settings/delete", group: "Danger" },
 ];
 
@@ -1046,6 +1047,8 @@ export function ProfilePage(props: {
   };
   /** Whether the viewer follows this person, and whether following is possible at all. */
   following?: boolean;
+  /** Whether the viewer blocked this person (0087), which also hides the follow button. */
+  blocked?: boolean;
   readme?: string | null;
   /** The person's open work, newest first. The cards are drawn only when there is work. */
   openPulls?: ProfileWork[];
@@ -1076,16 +1079,28 @@ export function ProfilePage(props: {
                 Edit profile
               </a>
             ) : (
-              <form method="post" action={`/users/${props.user.login}/follow`}>
-                <input
-                  type="hidden"
-                  name="action"
-                  value={props.following ? "unfollow" : "follow"}
-                />
-                <button class="btn btn--sm" type="submit">
-                  {props.following ? "Unfollow" : "Follow"}
-                </button>
-              </form>
+              <>
+                {/* 0087: a blocked person has no follow button, because the follow would be
+                    refused — a button that can only fail is furniture. */}
+                {props.blocked ? null : (
+                  <form method="post" action={`/users/${props.user.login}/follow`}>
+                    <input
+                      type="hidden"
+                      name="action"
+                      value={props.following ? "unfollow" : "follow"}
+                    />
+                    <button class="btn btn--sm" type="submit">
+                      {props.following ? "Unfollow" : "Follow"}
+                    </button>
+                  </form>
+                )}
+                <form method="post" action={`/users/${props.user.login}/block`}>
+                  <input type="hidden" name="action" value={props.blocked ? "unblock" : "block"} />
+                  <button class="btn btn--sm btn--quiet" type="submit">
+                    {props.blocked ? "Unblock" : "Block"}
+                  </button>
+                </form>
+              </>
             )}
           </div>
         ) : null}

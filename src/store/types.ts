@@ -462,6 +462,20 @@ export interface SshSigningKeyRecord extends Versioned {
   createdAt: number;
 }
 
+/**
+ * One person hiding another (0087).
+ *
+ * The edge is `<blocker>:<blocked>`: blocking twice is the same row, and an unblock is a
+ * delete of that row. It is not moderation — nothing here is visible to anyone else, and no
+ * content is removed. What it does is refuse a follow in either direction and take the
+ * blocked person's activity out of the blocker's dashboards and feeds.
+ */
+export interface BlockRecord extends Versioned {
+  blocker: string;
+  blocked: string;
+  createdAt: number;
+}
+
 export interface FollowRecord extends Versioned {
   follower: string;
   followee: string;
@@ -1144,6 +1158,7 @@ export const AUDIT_ACTIONS = [
   "email.add",
   "email.verify",
   "user.follow",
+  "user.block",
   "passkey.register",
   "passkey.delete",
   "signing_key.add",
@@ -1332,6 +1347,8 @@ export interface Store {
   readonly avatars: Collection<AvatarRecord>;
   readonly sessions: Collection<SessionRecord>;
   readonly follows: Collection<FollowRecord>;
+  /** Blocks, by blocker and blocked login (0087). */
+  readonly blocks: Collection<BlockRecord>;
   /** OpenPGP signing keys, by login (0086). */
   readonly gpgKeys: Collection<GpgKeyRecord>;
   /** SSH signing keys, by login (0086). */

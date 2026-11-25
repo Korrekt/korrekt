@@ -12,6 +12,7 @@ import type {
   JobRecord,
   RunRecord,
   CheckRunRecord,
+  BlockRecord,
   FollowRecord,
   GpgKeyRecord,
   SshSigningKeyRecord,
@@ -194,6 +195,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
   const avatars = global.add<AvatarRecord>("avatars", "avatars.jsonl");
   const sessions = global.add<SessionRecord>("sessions", "sessions.jsonl");
   const follows = global.add<FollowRecord>("follows", "follows.jsonl");
+  const blocks = global.add<BlockRecord>("blocks", "blocks.jsonl");
   const gpgKeys = global.add<GpgKeyRecord>("gpgKeys", "gpg-keys.jsonl");
   const sshSigningKeys = global.add<SshSigningKeyRecord>(
     "sshSigningKeys",
@@ -337,6 +339,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     avatars,
     sessions,
     follows,
+    blocks,
     gpgKeys,
     sshSigningKeys,
     groupWebhooks,

@@ -3,6 +3,7 @@ import type { Hono } from "hono";
 import { atomFeed } from "../../lib/atom";
 import { accessFromClaims, canRead } from "../../policy/access";
 import { activityFeed, repositoryActivity } from "../../policy/activity";
+import { hiddenFor } from "./blocks";
 import { apiError, apiUrl, type ApiContext, type ApiDeps, type ApiEnv } from "./helpers";
 import { visibilityOf, type RepositoryMeta } from "../../store/types";
 
@@ -108,7 +109,11 @@ export function registerFeedRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/feeds/timeline", async (c) => {
     if (!c.get("claims").login) return apiError(c, 401, "Requires authentication");
     const metas = await readableRepositories(c);
-    const items = await activityFeed(deps, metas);
+    // 0087: a blocked person's work is out of the blocker's timeline. Their records stay
+    // where they are — the block hides, it does not delete — and everyone else still sees
+    // them.
+    const hide = await hiddenFor(deps.store, c.get("claims").login);
+    const items = await activityFeed(deps, metas, hide.length > 0 ? { hide } : {});
     return feedFor(c, "Timeline", deps.publicUrl, items);
   });
 

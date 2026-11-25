@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 
+import { blockedBetween, blockView } from "./blocks";
 import {
   accessOf,
   apiError,
@@ -151,6 +152,14 @@ export function registerSocialRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       return apiError(c, 422, "That is not a user handle.");
     }
     if (target === claims.login) return apiError(c, 422, "You cannot follow yourself.");
+
+    // 0087: a block refuses a follow in both directions, whoever asks. The block is not
+    // announced — the refusal reads the same as any other refusal — so it stays one-sided
+    // knowledge, which is the whole point of it.
+    const view = await blockView(deps.store, claims.login);
+    if (blockedBetween(view, target)) {
+      return apiError(c, 403, "Forbidden");
+    }
 
     const id = `${claims.login}->${target}`;
     if (following) {

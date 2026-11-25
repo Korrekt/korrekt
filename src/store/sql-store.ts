@@ -51,6 +51,7 @@ import type {
   CounterRecord,
   DependencyRecord,
   DeviceCodeRecord,
+  BlockRecord,
   FollowRecord,
   GpgKeyRecord,
   SshSigningKeyRecord,
@@ -205,6 +206,8 @@ export interface SqlStore {
   readonly avatars: AsyncCollection<AvatarRecord>;
   readonly sessions: AsyncCollection<SessionRecord>;
   readonly follows: AsyncCollection<FollowRecord>;
+  /** Blocks, by blocker and blocked login (0087). */
+  readonly blocks: AsyncCollection<BlockRecord>;
   /** OpenPGP and SSH signing keys, by login (0086). */
   readonly gpgKeys: AsyncCollection<GpgKeyRecord>;
   readonly sshSigningKeys: AsyncCollection<SshSigningKeyRecord>;
@@ -742,6 +745,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
   const avatars = globalCollection<AvatarRecord>("avatars");
   const sessions = globalCollection<SessionRecord>("sessions", undefined, true);
   const follows = globalCollection<FollowRecord>("follows");
+  const blocks = globalCollection<BlockRecord>("blocks");
   // Strong: a removed key must stop verifying a commit on the next read, not on the next
   // snapshot. The badge is a claim about a person, so a stale one is the wrong direction.
   const gpgKeys = globalCollection<GpgKeyRecord>("gpgKeys", undefined, true);
@@ -973,6 +977,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
     avatars,
     sessions,
     follows,
+    blocks,
     gpgKeys,
     sshSigningKeys,
     groupWebhooks,

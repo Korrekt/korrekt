@@ -21,6 +21,8 @@ export interface ActivityFilter {
   login?: string;
   /** Only repositories a reader with no credential may see. */
   publicOnly?: boolean;
+  /** Logins whose records are left out: the people the reader blocked (0087). */
+  hide?: string[];
 }
 
 export interface ActivityItem extends AtomEntry {
@@ -49,7 +51,8 @@ export async function repositoryActivity(
   const repo = deps.store.repo(meta.key);
   const base = deps.publicUrl.replace(/\/+$/, "");
   const items: ActivityItem[] = [];
-  const matches = (login: string) => filter.login === undefined || filter.login === login;
+  const matches = (login: string) =>
+    (filter.login === undefined || filter.login === login) && !(filter.hide ?? []).includes(login);
 
   for (const issue of (await repo.issues.list()).slice(-SCAN_PER_REPO)) {
     if (!matches(issue.author.login)) continue;
