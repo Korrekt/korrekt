@@ -77,6 +77,11 @@ export function ConsoleShell(props: ConsoleShellProps) {
       {props.thread ? (
         <input class="visually-hidden console-filters" type="checkbox" id="console-filters" />
       ) : null}
+      {/* The rail is the desk's first column above 1180. The strip below is the same
+      content inside the records column, under the bar, so the narrow layout can open the
+      filters beneath the control that opened them. The narrow rule hides `> .console-rail`
+      (this direct child) and shows the strip; the other is `display: none` at all widths,
+      so it adds no links or tab stops. */}
       <aside class="console-rail" aria-label="Filters">
         {props.rail}
       </aside>
@@ -92,6 +97,11 @@ export function ConsoleShell(props: ConsoleShellProps) {
           ) : null}
           {props.bar}
         </div>
+        {props.thread ? (
+          <aside class="console-rail console-rail--strip" aria-label="Filters">
+            {props.rail}
+          </aside>
+        ) : null}
         {props.tabs ? <div class="console-tabs">{props.tabs}</div> : null}
         <div class={props.listClass ? `console-list ${props.listClass}` : "console-list"}>
           {props.list}

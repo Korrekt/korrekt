@@ -20,7 +20,7 @@ These four were regressions once; each is worth re-measuring.
       never `/ enroute-041` or `enroute-04` with the owner gone and a slash left behind. The
       palette button is hidden; the theme switch and the account avatar stay.
       Wrong if: the pill collapses to an icon and a slash, or the masthead overflows.
-- [ ] **With filters open.** The strip sits above the list and covers neither the list nor
+- [ ] **With filters open.** The strip sits under the bar, above the list and covers neither the list nor
       the footer; every group is reachable by scrolling sideways only.
 - [ ] **The whole page.** No horizontal scrollbar on the document.
 

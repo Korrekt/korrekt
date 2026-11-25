@@ -53,9 +53,10 @@ What is left is not a queue but two lists below: **Divergences**, which are deci
 reason, and **Not planned**, which are features this product does not want. An item moves
 from either into a real queue only when the owner says so.
 
-Two **design calls** wait for a mock rather than a fix, and both are recorded as deliberate
-in [`design/QA.md`](./design/QA.md): the console's right-hand facts rail repeats the left
-rail and the tabs, and the filter strip opens above the control that toggles it.
+The two **design calls** recorded in [`design/QA.md`](./design/QA.md) have been decided: the
+console's right-hand facts rail stays as the mock draws it, and the filter strip now opens
+below the control that toggles it, with the mock and the product moved together. Neither is
+waiting for a mock.
 
 **Deferred by agreement:** QR approval for a second device. A code minted by a signed-in
 device covers the same ground; a QR would need a match code and the requesting browser

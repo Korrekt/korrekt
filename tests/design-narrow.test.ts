@@ -43,17 +43,27 @@ describe("the narrow console contract", () => {
 });
 
 describe("the console rail's disclosure", () => {
-  test("both thread mocks put the checkbox before the rail and its label after it", () => {
+  test("both thread mocks place the desk rail, then the strip under the bar", () => {
     for (const mock of ["mocks/console-issues.html", "mocks/console-pulls.html"]) {
       const markup = read(mock);
       const checkbox = markup.indexOf('id="console-filters"');
-      const rail = markup.indexOf('class="console-rail"');
+      const desk = markup.indexOf('<aside class="console-rail">');
       const label = markup.indexOf('for="console-filters"');
-      // The state is a sibling of what it reveals; the label can live in the bar because
+      // The state is a sibling of the desk rail; the label can live in the bar because
       // `for` names the checkbox by id.
       expect(checkbox).toBeGreaterThan(-1);
-      expect(checkbox).toBeLessThan(rail);
-      expect(label).toBeGreaterThan(rail);
+      expect(checkbox).toBeLessThan(desk);
+      expect(label).toBeGreaterThan(desk);
+      // The narrow strip is the same content inside the records column, after the bar and
+      // before the tabs: that is what makes it open below the control.
+      const main = markup.indexOf('class="console-main"');
+      const bar = markup.indexOf('class="console-bar"');
+      const strip = markup.indexOf("console-rail console-rail--strip");
+      const tabs = markup.indexOf('class="console-tabs"');
+      expect(main).toBeGreaterThan(-1);
+      expect(main).toBeLessThan(bar);
+      expect(bar).toBeLessThan(strip);
+      expect(strip).toBeLessThan(tabs);
       expect(markup).toContain('class="filter-toggle"');
       expect(markup).toContain("filter-toggle__closed");
       expect(markup).toContain("filter-toggle__open");
@@ -76,8 +86,10 @@ describe("the console rail's disclosure", () => {
     // Shown only inside the breakpoint, on a bar that is otherwise unchanged.
     expect(narrow).toContain(".console--thread .console-bar > .filter-toggle");
     expect(narrow).toContain("display: inline-flex;");
-    // The rail is the checkbox's following sibling, so no `:has` is needed to reveal it.
-    expect(narrow).toContain(".console--thread > .console-filters:checked ~ .console-rail");
+    // The strip is inside the checked box's following sibling, so no `:has` is needed.
+    expect(narrow).toContain(
+      ".console--thread > .console-filters:checked ~ .console-main .console-rail--strip",
+    );
     // Capped, with groups that wrap rather than stacking as columns: the cap must not
     // turn the strip into a second vertical scroller beside its horizontal one.
     expect(narrow).toContain("max-height: 7rem;");
@@ -88,9 +100,12 @@ describe("the console rail's disclosure", () => {
     expect(narrow).toContain("max-width: 36rem;");
     expect(narrow).toContain("nth-of-type(7)");
     expect(narrow).toContain("flex-basis: 100%;");
-    // The strip sits above the list; the record pane spans the strip's row and keeps its
-    // full height rather than being shortened by the filters.
-    expect(narrow).toContain("grid-row: 1 / 3;");
+    // The strip is inside the records column, below the bar; the record pane keeps the
+    // full height of the one content row rather than being shortened by the filters.
+    expect(narrow).toContain("grid-template-rows: minmax(0, 1fr) 26px;");
+    expect(narrow).not.toContain("grid-row: 1 / 3;");
+    expect(narrow).toContain(".console--thread > .console-rail {");
+    expect(narrow).toContain("display: none;");
   });
 
   test("the bar wraps by its column, and the label never breaks", () => {

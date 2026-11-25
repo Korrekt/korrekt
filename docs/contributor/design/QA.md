@@ -44,10 +44,10 @@ the original.
 | 10   | The footer no longer carries a count beside the record — corrected here                                                                                                                         |
 | 11   | `.field input` beat `.visually-hidden`, so the avatar picker's hidden input widened every page below ~1030 with no visible cause                                                                |
 
-Not changed, because these are design calls rather than defects: the console's right-hand
-rail repeats the left rail and the tabs, as the mock draws it, and the filter strip opens
-above the control that toggles it. Both wait for a mock in the roadmap's _What is owed_,
-which is also where the import's missing webhooks, organisations and teams are listed.
+The two design calls have been decided after a QA pass on 2026-11-25. The console's
+right-hand rail still repeats the left rail and the tabs: that was reviewed and kept, as
+the mock draws it. The filter strip no longer opens above the control that toggles it; it
+opens below the bar, and the mock and the product moved together.
 
 ## The pages
 
