@@ -46,7 +46,7 @@ export function projectJson(deps: ApiDeps, key: string, project: ProjectRecord) 
   };
 }
 
-function columnJson(deps: ApiDeps, key: string, project: ProjectRecord, columnId: string) {
+export function columnJson(deps: ApiDeps, key: string, project: ProjectRecord, columnId: string) {
   const column = project.columns.find((candidate) => candidate.id === columnId);
   return {
     id: numericId(columnId),

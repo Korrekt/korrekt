@@ -196,6 +196,11 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
   const sessions = global.add<SessionRecord>("sessions", "sessions.jsonl");
   const follows = global.add<FollowRecord>("follows", "follows.jsonl");
   const blocks = global.add<BlockRecord>("blocks", "blocks.jsonl");
+  const groupProjects = global.add<ProjectRecord>("groupProjects", "group-projects.jsonl");
+  const groupProjectCards = global.add<ProjectCardRecord>(
+    "groupProjectCards",
+    "group-project-cards.jsonl",
+  );
   const gpgKeys = global.add<GpgKeyRecord>("gpgKeys", "gpg-keys.jsonl");
   const sshSigningKeys = global.add<SshSigningKeyRecord>(
     "sshSigningKeys",
@@ -340,6 +345,8 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     sessions,
     follows,
     blocks,
+    groupProjects,
+    groupProjectCards,
     gpgKeys,
     sshSigningKeys,
     groupWebhooks,

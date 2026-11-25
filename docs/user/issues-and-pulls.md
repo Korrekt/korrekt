@@ -65,9 +65,12 @@ column picker and leaves with **Remove**, and each column has a field that adds 
 number. All of it is plain form posts, so the board works without JavaScript. Deleting a
 column takes its cards with it, and deleting a board takes all of its cards.
 
-Boards belong to the repository, not to an organisation or a person: whoever can read the
-repository can read its boards, and whoever can write can change them. Organisation-wide
-boards and free-form cards that are not issues are not implemented.
+A board belongs to a repository or to an organisation. A repository's boards are read by
+whoever can read the repository and changed by whoever can write it; an organisation's
+boards are read by the organisation's members and changed by its administrators, and a card
+on one names the repository it came from — so a single board can hold work from several
+repositories. A card is always an issue or a pull request, never a free-form note, and
+personal boards do not exist.
 
 ## Pull requests
 

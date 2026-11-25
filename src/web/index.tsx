@@ -98,6 +98,9 @@ import {
   NewPullPage,
   PickIssueRepoPage,
   NewRefPage,
+  type BoardColumn,
+  GroupProjectBoardPage,
+  GroupProjectsPage,
   ProjectBoardPage,
   ProjectsPage,
   NewReleasePage,
@@ -4074,6 +4077,120 @@ export function createWeb(deps: WebDeps): Hono {
       />,
       { title: org.name || group, viewer: login ? { login } : null },
     );
+  });
+
+  /** An organisation's boards (0088): a list, a board, and the forms that move a card. */
+  web.get("/groups/:group/projects", async (c) => {
+    const login = await viewer(c);
+    const claims = await groupClaims(c);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    if (!(await loadGroup(c, group))) return c.notFound();
+    const projects =
+      (await apiJson<Array<{ id: number; name: string; body: string; state: string }>>(
+        c,
+        `/orgs/${group}/projects`,
+      )) ?? [];
+    return c.render(
+      <GroupProjectsPage
+        group={{ login: group }}
+        projects={projects}
+        canAdmin={isGroupAdminClaims(await accessOf(claims), group)}
+      />,
+      { title: "Projects", viewer: login ? { login } : null },
+    );
+  });
+
+  web.get("/groups/:group/projects/:project_id", async (c) => {
+    const login = await viewer(c);
+    const claims = await groupClaims(c);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    if (!(await loadGroup(c, group))) return c.notFound();
+    const board = await apiJson<{
+      project: { id: number; name: string; body: string; state: string };
+      columns: BoardColumn[];
+    }>(c, `/orgs/${group}/projects/${c.req.param("project_id")}/board`);
+    if (!board) return c.notFound();
+    return c.render(
+      <GroupProjectBoardPage
+        group={{ login: group }}
+        project={board.project}
+        columns={board.columns}
+        canAdmin={isGroupAdminClaims(await accessOf(claims), group)}
+      />,
+      { title: board.project.name, viewer: login ? { login } : null },
+    );
+  });
+
+  web.post("/groups/:group/projects", async (c) => {
+    const claims = await groupClaims(c);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    if (!claims) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/orgs/${group}/projects`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: form.name, body: form.body }),
+    });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return fail(c, response.status, error.message ?? "That board was not created.", {
+        title: "Projects",
+        viewer: null,
+      });
+    }
+    const created = (await response.json()) as { id: number };
+    return c.redirect(`/groups/${group}/projects/${created.id}`, 303);
+  });
+
+  web.post("/groups/:group/projects/:project_id/cards", async (c) => {
+    const claims = await groupClaims(c);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    if (!claims) return c.redirect("/login", 303);
+    const projectId = c.req.param("project_id");
+    const form = await c.req.parseBody();
+    const response = await apiCall(
+      c,
+      `/orgs/${group}/projects/columns/${String(form.column_id)}/cards`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ repository: form.repository, number: Number(form.number) }),
+      },
+    );
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return fail(c, response.status, error.message ?? "That card was not added.", {
+        title: "Projects",
+        viewer: null,
+      });
+    }
+    return c.redirect(`/groups/${group}/projects/${projectId}`, 303);
+  });
+
+  web.post("/groups/:group/projects/:project_id/cards/:card_id", async (c) => {
+    const claims = await groupClaims(c);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    if (!claims) return c.redirect("/login", 303);
+    const projectId = c.req.param("project_id");
+    const cardId = c.req.param("card_id");
+    const form = await c.req.parseBody();
+    const wantRemove = form.remove !== undefined;
+    const path = `/orgs/${group}/projects/columns/cards/${cardId}`;
+    const response = wantRemove
+      ? await apiCall(c, path, { method: "DELETE" })
+      : await apiCall(c, path, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ column_id: Number(form.column_id) }),
+        });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return fail(c, response.status, error.message ?? "That card was not moved.", {
+        title: "Projects",
+        viewer: null,
+      });
+    }
+    return c.redirect(`/groups/${group}/projects/${projectId}`, 303);
   });
 
   /**

@@ -759,6 +759,8 @@ export interface ProjectColumn {
 }
 
 export interface ProjectRecord extends Versioned {
+  /** Set for an organisation board (0088); a repository board leaves it out. */
+  group?: string;
   name: string;
   body: string;
   state: "open" | "closed";
@@ -779,6 +781,12 @@ export interface ProjectCardRecord extends Versioned {
   columnId: string;
   subjectKind: "issue" | "pull";
   subjectNumber: number;
+  /**
+   * Which repository the subject lives in (0088). An organisation board spans repositories,
+   * so a card has to say which one; a repository board leaves it out, because its board
+   * already is the answer.
+   */
+  repository?: string;
   position: number;
   createdAt: number;
   updatedAt: number;
@@ -1349,6 +1357,9 @@ export interface Store {
   readonly follows: Collection<FollowRecord>;
   /** Blocks, by blocker and blocked login (0087). */
   readonly blocks: Collection<BlockRecord>;
+  /** Boards owned by an organisation rather than a repository (0088). */
+  readonly groupProjects: Collection<ProjectRecord>;
+  readonly groupProjectCards: Collection<ProjectCardRecord>;
   /** OpenPGP signing keys, by login (0086). */
   readonly gpgKeys: Collection<GpgKeyRecord>;
   /** SSH signing keys, by login (0086). */

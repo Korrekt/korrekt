@@ -1,6 +1,6 @@
 # 0085 — A board is a named strip of columns in one repository
 
-- **Status:** Accepted
+- **Status:** Accepted; scope superseded by [0088](./0088-an-organisation-may-own-a-board.md)
 - **Date:** 2026-12-01
 
 ## Context

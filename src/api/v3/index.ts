@@ -40,6 +40,7 @@ import { registerDependencyRoutes } from "./dependencies";
 import { registerFeedRoutes } from "./feeds";
 import { registerSigningKeyRoutes } from "./signing-keys";
 import { registerBlockRoutes } from "./blocks";
+import { registerGroupProjectRoutes } from "./group-projects";
 import { registerProjectRoutes } from "./projects";
 import { registerRunRoutes } from "./runs";
 import { registerUserRoutes } from "./users";
@@ -193,6 +194,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   registerFeedRoutes(api, deps);
   registerSigningKeyRoutes(api, deps);
   registerBlockRoutes(api, deps);
+  registerGroupProjectRoutes(api, deps);
   registerProjectRoutes(api, deps);
   registerRunRoutes(api, deps);
   registerProtectionRoutes(api, deps);

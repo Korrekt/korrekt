@@ -69,39 +69,39 @@ named on the approval page, or it becomes approval phishing.
 
 Compared with Forgejo and GitHub, because those are what people migrate from.
 
-| Capability                                                      | Korrekt                                     |
-| --------------------------------------------------------------- | ------------------------------------------- |
-| HTTPS Git                                                       | yes                                         |
-| SSH Git                                                         | no, by decision                             |
-| Git LFS                                                         | no, by decision                             |
-| Repositories, branches, tags, blame, diffs, source archives     | yes                                         |
-| Issues, labels, milestones, assignees                           | yes                                         |
-| Pull requests, reviews, review requests                         | yes                                         |
-| Squash merge                                                    | yes                                         |
-| Merge commit, rebase merge                                      | no, by decision                             |
-| Forks                                                           | no, by decision — proposal branches instead |
-| Branch protection, required reviews                             | yes, richer than GitHub                     |
-| Code owners                                                     | approval rules per path instead             |
-| CI: checks and statuses                                         | yes                                         |
-| CI: pipeline runner                                             | yes, own format                             |
-| GitHub Actions                                                  | no, by decision                             |
-| Releases and assets                                             | yes                                         |
-| Notifications                                                   | in-app, email opt-in                        |
-| Reactions on issues, pulls and comments                         | yes (0081)                                  |
-| Atom feeds (repository, person, timeline)                       | yes (0084)                                  |
-| Issue dependencies (blocked by / blocking)                      | yes (0082)                                  |
-| Issue and pull request templates                                | yes (0083), GitHub paths only               |
-| Boards (projects) per repository                                | yes (0085); no organisation boards          |
-| Commit signature verification (GPG, SSH)                        | yes (0086), RSA and Ed25519                 |
-| Blocking a person                                               | yes (0087), private and one-directional     |
-| Webhooks                                                        | repository and organisation                 |
-| Search                                                          | issues, pulls, repositories; code by scan   |
-| Organisations, teams                                            | yes                                         |
-| SSO (OIDC), passkeys, one-time codes                            | yes                                         |
-| Custom roles                                                    | no, fixed GitHub roles                      |
-| Wiki, registry, pages, discussions, gists, sponsors, codespaces | no, by decision                             |
-| Mirroring                                                       | pull and push                               |
-| Import from Forgejo or GitHub                                   | yes, one-way CLI (0068)                     |
+| Capability                                                      | Korrekt                                       |
+| --------------------------------------------------------------- | --------------------------------------------- |
+| HTTPS Git                                                       | yes                                           |
+| SSH Git                                                         | no, by decision                               |
+| Git LFS                                                         | no, by decision                               |
+| Repositories, branches, tags, blame, diffs, source archives     | yes                                           |
+| Issues, labels, milestones, assignees                           | yes                                           |
+| Pull requests, reviews, review requests                         | yes                                           |
+| Squash merge                                                    | yes                                           |
+| Merge commit, rebase merge                                      | no, by decision                               |
+| Forks                                                           | no, by decision — proposal branches instead   |
+| Branch protection, required reviews                             | yes, richer than GitHub                       |
+| Code owners                                                     | approval rules per path instead               |
+| CI: checks and statuses                                         | yes                                           |
+| CI: pipeline runner                                             | yes, own format                               |
+| GitHub Actions                                                  | no, by decision                               |
+| Releases and assets                                             | yes                                           |
+| Notifications                                                   | in-app, email opt-in                          |
+| Reactions on issues, pulls and comments                         | yes (0081)                                    |
+| Atom feeds (repository, person, timeline)                       | yes (0084)                                    |
+| Issue dependencies (blocked by / blocking)                      | yes (0082)                                    |
+| Issue and pull request templates                                | yes (0083), GitHub paths only                 |
+| Boards (projects)                                               | yes (0085, 0088): repository and organisation |
+| Commit signature verification (GPG, SSH)                        | yes (0086), RSA and Ed25519                   |
+| Blocking a person                                               | yes (0087), private and one-directional       |
+| Webhooks                                                        | repository and organisation                   |
+| Search                                                          | issues, pulls, repositories; code by scan     |
+| Organisations, teams                                            | yes                                           |
+| SSO (OIDC), passkeys, one-time codes                            | yes                                           |
+| Custom roles                                                    | no, fixed GitHub roles                        |
+| Wiki, registry, pages, discussions, gists, sponsors, codespaces | no, by decision                               |
+| Mirroring                                                       | pull and push                                 |
+| Import from Forgejo or GitHub                                   | yes, one-way CLI (0068)                       |
 
 ## Divergences, stated plainly
 
@@ -130,11 +130,12 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   a `QUEUED` check from the moment the run is created, and a job whose prerequisite did not
   succeed is settled as `SKIPPED` rather than left pending under a run that is already
   failed.
-- **Boards belong to a repository, not an organisation.** A project is a named strip of
-  columns on one repository, decided in [0085](./decisions/0085-a-board-is-a-strip-of-columns.md).
-  GitHub's projects are owned by a user or an organisation, span repositories and carry
-  free-form cards that are not issues; that shape needs a cross-repository read policy this
-  store does not have, so `has_projects` is honest about a smaller thing than GitHub's.
+- **Boards belong to a repository or an organisation, never a person.** [0085](./decisions/0085-a-board-is-a-strip-of-columns.md)
+  and [0088](./decisions/0088-an-organisation-may-own-a-board.md) give a board one owner and
+  one kind of card: an issue or a pull request in a repository. GitHub's projects are owned
+  by a user, span whatever the viewer can see, and carry free-form cards that are not issues;
+  a personal board and a free-form card each need a rule this store does not have, so
+  `has_projects` is honest about a smaller thing than GitHub's.
 - **No custom roles.** Clients project fixed roles; a custom role would have to be
   rounded down, and rounding has a wrong direction.
 - **Four visibility levels.** `organisation` is reported as `private` over the API

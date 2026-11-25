@@ -1764,8 +1764,16 @@ async function projectCardsFor(
   const cards = (await repo.projectCards.list()).filter(
     (card) => card.subjectKind === kind && card.subjectNumber === number,
   );
-  const nodes = cards.flatMap((card) => {
-    const project = projects.find((candidate) => candidate.id === card.projectId);
+  // 0088: an issue may also sit on an organisation board, which lives in the instance-wide
+  // collections with its own group. Both kinds answer, because both are cards on a board.
+  const groupCards = (await ctx.deps.store.groupProjectCards.list()).filter(
+    (card) => card.repository === key && card.subjectKind === kind && card.subjectNumber === number,
+  );
+  const groupProjects = await ctx.deps.store.groupProjects.list();
+  const nodes = [...cards, ...groupCards].flatMap((card) => {
+    const project =
+      projects.find((candidate) => candidate.id === card.projectId) ??
+      groupProjects.find((candidate) => candidate.id === card.projectId);
     if (!project) return [];
     const column = project.columns.find((candidate) => candidate.id === card.columnId);
     if (!column) return [];
