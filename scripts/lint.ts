@@ -44,7 +44,14 @@ function measure(): FileMeasure[] {
   const measures: FileMeasure[] = [];
   for (const path of trackedFiles()) {
     if (SKIP.has(path)) continue;
-    const bytes = readFileSync(join(root, path));
+    let bytes: Uint8Array;
+    try {
+      bytes = readFileSync(join(root, path));
+    } catch {
+      // Deleted in the worktree but still in the index. A ledger row for it is stale,
+      // which is exactly what the caller should be told.
+      continue;
+    }
     if (isBinary(bytes)) continue;
     measures.push({ path, lines: countLines(bytes.toString("utf8")) });
   }

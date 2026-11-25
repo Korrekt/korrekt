@@ -73,7 +73,6 @@
     "src/web/icons.tsx": 482,
     "src/web/index.tsx": 8909,
     "src/web/layout.tsx": 875,
-    "src/web/pages.tsx": 8275,
     "src/web/public/app.css": 2370,
     "src/webhooks/deliver.ts": 687,
     "tests/access.test.ts": 378,
