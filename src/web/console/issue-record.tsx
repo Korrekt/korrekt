@@ -8,7 +8,7 @@ import { statePill, stateWord } from "./state";
 import { RecordReply, RecordThread, type ThreadComment } from "./thread";
 
 /**
- * The selected issue, read: the head, the conversation, the reply, the facts and the acts.
+ * The selected issue, read: the head, the facts, the acts, the conversation and the reply.
  * The facts are a component of their own because they carry the pickers; the rest is one
  * reading surface and stays in one place.
  */
@@ -51,6 +51,40 @@ export function IssueRecord(props: {
         />
       </div>
 
+      <IssueFacts
+        repo={props.repo}
+        base={base}
+        href={props.href}
+        canWrite={props.canWrite}
+        labels={props.labels}
+        assignees={props.assignees}
+        links={props.links}
+        linksFailure={props.linksFailure}
+        dependencies={props.dependencies}
+        selected={selected}
+      />
+
+      <div class="con__acts">
+        {props.viewer ? (
+          <form method="post" action={`${base}/issues/${selected.number}/state`}>
+            <input
+              type="hidden"
+              name="state"
+              value={selected.state === "open" ? "closed" : "open"}
+            />
+            {/* Back to this pane, not to the record's own page. */}
+            <input type="hidden" name="next" value={props.href} />
+            <button class="btn btn--sm" type="submit">
+              {selected.state === "open" ? "Close issue" : "Reopen issue"}
+            </button>
+          </form>
+        ) : null}
+        {props.viewer ? (
+          <a class="btn btn--sm btn--quiet" href={`${base}/issues/${selected.number}/edit`}>
+            Edit
+          </a>
+        ) : null}
+      </div>
       {/* The body is the first act of the conversation, not a section above it:
       a record and its replies are one thread, which is how it reads. */}
       <RecordThread
@@ -89,41 +123,6 @@ export function IssueRecord(props: {
           <a href="/login">Sign in</a> to comment.
         </p>
       )}
-
-      <IssueFacts
-        repo={props.repo}
-        base={base}
-        href={props.href}
-        canWrite={props.canWrite}
-        labels={props.labels}
-        assignees={props.assignees}
-        links={props.links}
-        linksFailure={props.linksFailure}
-        dependencies={props.dependencies}
-        selected={selected}
-      />
-
-      <div class="con__acts">
-        {props.viewer ? (
-          <form method="post" action={`${base}/issues/${selected.number}/state`}>
-            <input
-              type="hidden"
-              name="state"
-              value={selected.state === "open" ? "closed" : "open"}
-            />
-            {/* Back to this pane, not to the record's own page. */}
-            <input type="hidden" name="next" value={props.href} />
-            <button class="btn btn--sm" type="submit">
-              {selected.state === "open" ? "Close issue" : "Reopen issue"}
-            </button>
-          </form>
-        ) : null}
-        {props.viewer ? (
-          <a class="btn btn--sm btn--quiet" href={`${base}/issues/${selected.number}/edit`}>
-            Edit
-          </a>
-        ) : null}
-      </div>
     </>
   );
 }

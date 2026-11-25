@@ -10,8 +10,8 @@ import { statePill, stateWord } from "./state";
 import { RecordReply, RecordThread, type ThreadItem } from "./thread";
 
 /**
- * The selected pull, read: the head, the holds that block it, the conversation, the review
- * form, the facts and the acts. The facts — the rows the merge gate fills — are beside it.
+ * The selected pull, read: the head, the holds that block it, the facts, the acts, the
+ * conversation and the review form. The facts — the rows the merge gate fills — are beside it.
  */
 export function PullRecord(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
@@ -100,37 +100,6 @@ export function PullRecord(props: {
         </div>
       ) : null}
 
-      <RecordThread
-        items={[
-          {
-            login: selected.user?.login ?? "unknown",
-            when: selected.created_at ?? selected.updated_at,
-            verb: "opened",
-            body: selected.body?.trim() ? selected.body : "_No description provided._",
-          },
-          ...(props.thread ?? []),
-        ]}
-      />
-
-      {props.threadFailure ? (
-        <p class="con__reply-note" style="padding: 0 var(--s3) var(--s3)">
-          The conversation could not be read: {props.threadFailure.message}
-        </p>
-      ) : null}
-
-      {props.viewer && selected.state === "open" ? (
-        <RecordReply
-          action={`${base}/pull/${selected.number}/reviews`}
-          next={props.href}
-          id={`pull-${selected.number}-review`}
-          label="Review"
-          placeholder="Explain your review"
-          review
-          capacities={props.capacities}
-          note="A comment here is a review comment. Approving answers one open requirement (0030)."
-        />
-      ) : null}
-
       <PullFacts
         repo={props.repo}
         base={base}
@@ -205,6 +174,36 @@ export function PullRecord(props: {
           </form>
         ) : null}
       </div>
+      <RecordThread
+        items={[
+          {
+            login: selected.user?.login ?? "unknown",
+            when: selected.created_at ?? selected.updated_at,
+            verb: "opened",
+            body: selected.body?.trim() ? selected.body : "_No description provided._",
+          },
+          ...(props.thread ?? []),
+        ]}
+      />
+
+      {props.threadFailure ? (
+        <p class="con__reply-note" style="padding: 0 var(--s3) var(--s3)">
+          The conversation could not be read: {props.threadFailure.message}
+        </p>
+      ) : null}
+
+      {props.viewer && selected.state === "open" ? (
+        <RecordReply
+          action={`${base}/pull/${selected.number}/reviews`}
+          next={props.href}
+          id={`pull-${selected.number}-review`}
+          label="Review"
+          placeholder="Explain your review"
+          review
+          capacities={props.capacities}
+          note="A comment here is a review comment. Approving answers one open requirement (0030)."
+        />
+      ) : null}
     </>
   );
 }

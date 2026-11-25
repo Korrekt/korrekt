@@ -141,6 +141,45 @@
           </form>
         </div>
 
+        <dl class="con__facts">
+          <div class="con__fact">
+            <dt>Proposal</dt>
+            <dd>@anner owns <code>pr/anner/fix-hooks</code> · ready for review</dd>
+          </div>
+          <div class="con__fact">
+            <dt>Reviewers</dt>
+            <dd class="cluster" style="gap: var(--s2)">
+              <span class="person"
+                ><span class="avatar" data-user="greta" style="width: 16px; height: 16px"></span
+                >greta</span
+              ><span class="muted">awaiting nothing</span>
+            </dd>
+          </div>
+          <div class="con__fact">
+            <dt>Checks</dt>
+            <dd>2 passed, 1 pending</dd>
+          </div>
+          <div class="con__fact">
+            <dt>Merge</dt>
+            <dd>
+              <span class="merge-blocked"
+                >Changes requested by @bjorn; merging waits for their approval or a dismissal</span
+              >
+            </dd>
+          </div>
+          <div class="con__fact">
+            <dt>Queue</dt>
+            <dd>queued</dd>
+          </div>
+        </dl>
+
+        <div class="con__acts">
+          <button class="btn btn--sm">Convert to draft</button>
+          <button class="btn btn--sm">Remove from queue</button>
+          <button class="btn btn--sm btn--primary">Squash and merge</button>
+          <button class="btn btn--sm">Close pull request</button>
+          <a class="btn btn--sm btn--quiet" href="console-pull.html">Files changed</a>
+        </div>
         <div class="con__thread">
           <article class="con__comment">
             <span class="avatar avatar--sm" data-user="anner"></span>
@@ -201,46 +240,6 @@
             <button class="btn btn--sm" type="button">Request changes</button>
           </div>
         </form>
-
-        <dl class="con__facts">
-          <div class="con__fact">
-            <dt>Proposal</dt>
-            <dd>@anner owns <code>pr/anner/fix-hooks</code> · ready for review</dd>
-          </div>
-          <div class="con__fact">
-            <dt>Reviewers</dt>
-            <dd class="cluster" style="gap: var(--s2)">
-              <span class="person"
-                ><span class="avatar" data-user="greta" style="width: 16px; height: 16px"></span
-                >greta</span
-              ><span class="muted">awaiting nothing</span>
-            </dd>
-          </div>
-          <div class="con__fact">
-            <dt>Checks</dt>
-            <dd>2 passed, 1 pending</dd>
-          </div>
-          <div class="con__fact">
-            <dt>Merge</dt>
-            <dd>
-              <span class="merge-blocked"
-                >Changes requested by @bjorn; merging waits for their approval or a dismissal</span
-              >
-            </dd>
-          </div>
-          <div class="con__fact">
-            <dt>Queue</dt>
-            <dd>queued</dd>
-          </div>
-        </dl>
-
-        <div class="con__acts">
-          <button class="btn btn--sm">Convert to draft</button>
-          <button class="btn btn--sm">Remove from queue</button>
-          <button class="btn btn--sm btn--primary">Squash and merge</button>
-          <button class="btn btn--sm">Close pull request</button>
-          <a class="btn btn--sm btn--quiet" href="console-pull.html">Files changed</a>
-        </div>
       </aside>
 
       <footer class="console-foot">

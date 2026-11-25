@@ -153,3 +153,19 @@ describe("a console pane fails on its own", () => {
     expect(page).toContain("Showing 1 of 1 open issues");
   });
 });
+
+describe("the record pane's order", () => {
+  test("the facts and acts are read before the conversation", async () => {
+    const { web, signedIn } = fixture();
+    const cookie = await signedIn();
+    const page = await (
+      await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+    const at = (needle: string) => page.indexOf(needle);
+    expect(at('class="con__head"')).toBeGreaterThan(-1);
+    expect(at('class="con__head"')).toBeLessThan(at('class="con__facts"'));
+    expect(at('class="con__facts"')).toBeLessThan(at('class="con__acts"'));
+    expect(at('class="con__acts"')).toBeLessThan(at('class="con__thread"'));
+    expect(at('class="con__thread"')).toBeLessThan(at('class="con__reply"'));
+  });
+});

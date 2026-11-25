@@ -5,7 +5,7 @@
 **Routes:** `/{owner}/{repo}/issues`, then `?selected=<n>`, then `/{owner}/{repo}/pulls`.
 
 - [ ] **The issues console.** Left rail (state, labels, reporter), 36px rows, the record
-      pane on the right: the issue, its thread, the reply, the facts.
+      pane on the right: the issue, its facts and actions, its thread, the reply.
       Wrong if: rows are 40px or taller; a row prints a full sentence age instead of `14h`;
       the reply is not in the pane; one pane failing blanks the others.
 - [ ] **Open a record (`?selected=<n>`).** The `Linked` facts sit under the record's own

@@ -323,65 +323,6 @@
           </details>
         </div>
 
-        <div class="con__thread">
-          <article class="con__comment">
-            <span class="avatar avatar--sm" data-user="anner" id="d-avatar-body"></span>
-            <div>
-              <div class="con__comment-head">
-                <b id="d-author">anner</b>
-                <span id="d-opened">opened 3 days ago</span>
-              </div>
-              <div class="con__comment-text prose">
-                <p id="d-body"></p>
-              </div>
-            </div>
-          </article>
-
-          <article class="con__comment">
-            <span class="avatar avatar--sm" data-user="bjorn"></span>
-            <div>
-              <div class="con__comment-head">
-                <b>bjorn</b>
-                <span>2 days ago</span>
-              </div>
-              <div class="con__comment-text prose">
-                <p>
-                  Keep the reason list closed, not a formatted string: the wire is what the verifier
-                  reads, and a formatted reason is a second encoding to keep in sync.
-                </p>
-              </div>
-            </div>
-          </article>
-
-          <article class="con__comment">
-            <span class="avatar avatar--sm" data-user="greta"></span>
-            <div>
-              <div class="con__comment-head">
-                <b>greta</b>
-                <span>yesterday</span>
-              </div>
-              <div class="con__comment-text prose">
-                <p>Confirmed on 0.4.1 with a re-signed body. <code>crypto.subtle</code> agrees.</p>
-              </div>
-            </div>
-          </article>
-        </div>
-
-        <form class="con__reply">
-          <div class="md-editor">
-            <div class="md-editor__bar">
-              <div class="md-editor__modes">
-                <button class="md-editor__mode" aria-selected="true" type="button">Write</button>
-                <button class="md-editor__mode" type="button">Preview</button>
-              </div>
-            </div>
-            <textarea class="md-editor__input" rows="3" placeholder="Leave a comment"></textarea>
-          </div>
-          <div class="form__actions">
-            <button class="btn btn--primary btn--sm" type="submit">Comment</button>
-          </div>
-        </form>
-
         <dl class="con__facts">
           <div class="con__fact">
             <dt>Labels</dt>
@@ -440,6 +381,64 @@
           <button class="btn btn--sm">Close issue</button>
           <a class="btn btn--sm btn--quiet" href="#">Edit</a>
         </div>
+        <div class="con__thread">
+          <article class="con__comment">
+            <span class="avatar avatar--sm" data-user="anner" id="d-avatar-body"></span>
+            <div>
+              <div class="con__comment-head">
+                <b id="d-author">anner</b>
+                <span id="d-opened">opened 3 days ago</span>
+              </div>
+              <div class="con__comment-text prose">
+                <p id="d-body"></p>
+              </div>
+            </div>
+          </article>
+
+          <article class="con__comment">
+            <span class="avatar avatar--sm" data-user="bjorn"></span>
+            <div>
+              <div class="con__comment-head">
+                <b>bjorn</b>
+                <span>2 days ago</span>
+              </div>
+              <div class="con__comment-text prose">
+                <p>
+                  Keep the reason list closed, not a formatted string: the wire is what the verifier
+                  reads, and a formatted reason is a second encoding to keep in sync.
+                </p>
+              </div>
+            </div>
+          </article>
+
+          <article class="con__comment">
+            <span class="avatar avatar--sm" data-user="greta"></span>
+            <div>
+              <div class="con__comment-head">
+                <b>greta</b>
+                <span>yesterday</span>
+              </div>
+              <div class="con__comment-text prose">
+                <p>Confirmed on 0.4.1 with a re-signed body. <code>crypto.subtle</code> agrees.</p>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <form class="con__reply">
+          <div class="md-editor">
+            <div class="md-editor__bar">
+              <div class="md-editor__modes">
+                <button class="md-editor__mode" aria-selected="true" type="button">Write</button>
+                <button class="md-editor__mode" type="button">Preview</button>
+              </div>
+            </div>
+            <textarea class="md-editor__input" rows="3" placeholder="Leave a comment"></textarea>
+          </div>
+          <div class="form__actions">
+            <button class="btn btn--primary btn--sm" type="submit">Comment</button>
+          </div>
+        </form>
       </aside>
 
       <footer class="console-foot">
