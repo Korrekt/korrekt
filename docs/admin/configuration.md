@@ -16,16 +16,34 @@ mutation someone should be able to see, not a restart.
 | `KORREKT_PUBLIC_URL`     | the browser-visible URL, used for cookies, clone URLs and every rendered link                      |
 | `KORREKT_API_HOST`       | the host `gh` uses for REST and GraphQL (default `api.github.localhost`)                           |
 | `KORREKT_STORE_URL`      | rqlite endpoint, e.g. `http://rqlite:4001`                                                         |
-| `KORREKT_DATA_DIR`       | where uploads live (default `data`): avatars, release assets and run artifacts                     |
+| `KORREKT_DATA_DIR`       | job logs, and the fallback for uploads when no bucket is configured (default `data`)               |
 | `KORREKT_SESSION_SECRET` | key material for the session cookie; unset means browser sign-in is unavailable, tokens still work |
 | `KORREKT_TOKEN_SECRET`   | HMAC key for runner tokens and CI job capabilities; unset means no signed credential can be issued |
 | `KORREKT_LOG_LEVEL`      | `debug`, `info` (default), `warn` or `error`                                                       |
 | `KORREKT_LOG_FORMAT`     | `json` (default) or `text` for a terminal                                                          |
 
-`KORREKT_DATA_DIR` is stateful. Uploads are files there, not objects in a bucket:
-[0024](../contributor/decisions/0024-file-storage.md) intends S3 and is not
-implemented, so every replica that serves a download must mount the same volume,
-and [Operations](./operations.md) says how to back it up.
+`KORREKT_DATA_DIR` holds job logs and is created on demand. Uploads go there only when no
+bucket is configured ([0024](../contributor/decisions/0024-file-storage.md)), which is the
+single-node shape: with a bucket, a replica owns no file state and the volume does not have
+to be shared. [Operations](./operations.md) says what a backup covers either way.
+
+### Object storage
+
+| Variable                  | Meaning                                                             |
+| ------------------------- | ------------------------------------------------------------------- |
+| `KORREKT_S3_ENDPOINT`     | the S3 API's base URL, e.g. `https://s3.eu-central-1.amazonaws.com` |
+| `KORREKT_S3_BUCKET`       | the bucket Korrekt owns; the app creates it when the policy allows  |
+| `KORREKT_S3_REGION`       | the signing region (default `us-east-1`)                            |
+| `KORREKT_S3_ACCESS_KEY`   | the access key id                                                   |
+| `KORREKT_S3_SECRET_KEY`   | the secret access key                                               |
+| `KORREKT_S3_PREFIX`       | optional key prefix inside the bucket, e.g. `korrekt/`              |
+| `KORREKT_S3_PATH_STYLE`   | `0` for AWS's virtual-host addressing; the default is path style    |
+| `KORREKT_MAX_ASSET_BYTES` | the largest release asset accepted (default 2 GiB)                  |
+
+All four of endpoint, bucket, access key and secret are needed to enable the bucket; a
+partial set is refused with a warning and uploads stay on the volume. Downloads are always
+served by the app, never by a presigned URL, so a link handed to a browser cannot outlive
+the session that was allowed to have it. An asset above 64 MiB is uploaded in parts.
 
 There is no signup or session-lifetime variable. `GET /api/v3/admin/identity`
 reports the current policy and `PATCH /api/v3/admin/identity/settings` changes it:
@@ -91,13 +109,13 @@ token minted in the last hour.
 
 Retention is one pass, not a separate daemon:
 
-| Variable                              | Default | What it bounds                                  |
-| ------------------------------------- | ------- | ----------------------------------------------- |
-| `KORREKT_RETENTION_INTERVAL`          | `3600`  | seconds between passes; `0` disables the timer  |
-| `KORREKT_RUN_RETENTION_COUNT`         | `100`   | run history kept regardless of age              |
-| `KORREKT_RUN_RETENTION_DAYS`          | `30`    | how long a run survives                         |
-| `KORREKT_ARTIFACT_RETENTION_DAYS`     | `30`    | how long artifact bytes stay on the data volume |
-| `KORREKT_NOTIFICATION_RETENTION_DAYS` | `90`    | how long a read notification thread stays       |
+| Variable                              | Default | What it bounds                                 |
+| ------------------------------------- | ------- | ---------------------------------------------- |
+| `KORREKT_RETENTION_INTERVAL`          | `3600`  | seconds between passes; `0` disables the timer |
+| `KORREKT_RUN_RETENTION_COUNT`         | `100`   | run history kept regardless of age             |
+| `KORREKT_RUN_RETENTION_DAYS`          | `30`    | how long a run survives                        |
+| `KORREKT_ARTIFACT_RETENTION_DAYS`     | `30`    | how long artifact bytes stay in the bucket     |
+| `KORREKT_NOTIFICATION_RETENTION_DAYS` | `90`    | how long a read notification thread stays      |
 
 ## Security switches
 

@@ -40,6 +40,7 @@ import {
   recordJobCheck,
   LEASE_SECONDS,
 } from "../../ci/queue";
+import { artifactKey } from "../../store/objects";
 import type { ArtifactRecord, JobRecord as Job, RunRecord as Run } from "../../store/types";
 import { log } from "../../lib/logger";
 
@@ -678,7 +679,11 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const id = crypto.randomUUID();
     const file = `${found.job.id}-${id}.zip`;
-    await Bun.write(`${found.store.runDir(found.job.runId)}/artifacts/${file}`, body);
+    await found.store.objects.put(
+      artifactKey(loaded.key, found.job.runId, file),
+      body,
+      "application/zip",
+    );
 
     await found.store.artifacts.put(
       {
@@ -737,11 +742,12 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const artifact = await findArtifact(store, c.req.param("artifact_id") ?? "");
     if (!artifact) return c.json({ message: "Not Found" }, 404);
 
-    const file = Bun.file(`${store.runDir(artifact.runId)}/artifacts/${artifact.file}`);
-    if (!(await file.exists())) return apiError(c, 410, "This artifact has expired.");
-    return c.body(await file.arrayBuffer(), 200, {
+    const object = await store.objects.get(artifactKey(loaded.key, artifact.runId, artifact.file));
+    if (!object) return apiError(c, 410, "This artifact has expired.");
+    return c.body(object.body, 200, {
       "content-type": "application/zip",
       "content-disposition": `attachment; filename="${artifact.name}.zip"`,
+      ...(object.size !== undefined ? { "content-length": String(object.size) } : {}),
     });
   });
 

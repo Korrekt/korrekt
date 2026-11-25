@@ -15,10 +15,11 @@ provider, a mail sink and runners. Nothing runs on the host.
 ## Requirements
 
 - Docker or Podman with Compose v2
-- A durable volume for the app's data directory. Uploads (avatars, release assets, run
-  artifacts) live there today; [0024](../contributor/decisions/0024-file-storage.md)
-  intends object storage instead, and that is not implemented yet, so every replica that
-  serves a download needs the same volume
+- An S3-compatible bucket for uploads (avatars, release assets, run artifacts), and
+  credentials that may create it or reach one an operator created
+  ([0024](../contributor/decisions/0024-file-storage.md)). Without one, uploads fall back
+  to a durable volume for the app's data directory, and every replica that serves a
+  download needs that volume
 - A hostname and a TLS certificate for the proxy
 - Roughly 1 GB of RAM for the app, plus whatever runners need
 

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync 
 import { join } from "node:path";
 
 import { Bucket, CorruptStoreError } from "./jsonl";
+import { DiskObjectStore, type ObjectStore } from "./objects";
 import { log } from "../lib/logger";
 import type {
   AuditRecord,
@@ -139,6 +140,8 @@ export interface JsonlStoreOptions {
   lock?: boolean;
   allowCorruptTail?: boolean;
   snapshotThreshold?: number;
+  /** Injected by a test that wants to see the bytes; the volume is the default. */
+  objects?: ObjectStore;
 }
 
 /**
@@ -161,6 +164,7 @@ export function removeRepositoryDirectory(store: Store, key: string): boolean {
 export function createJsonlStore(options: JsonlStoreOptions): Store {
   const dataDir = options.dataDir;
   mkdirSync(dataDir, { recursive: true });
+  const objects = options.objects ?? new DiskObjectStore(dataDir);
 
   const releaseLock = options.lock === false ? () => {} : acquireWriterLock(dataDir);
 
@@ -229,6 +233,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
 
     const state: RepoStore = {
       key,
+      objects,
       issues,
       comments,
       pulls,
@@ -297,6 +302,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
   }
 
   const store: Store = {
+    objects,
     repositories,
     revocations,
     notifications,

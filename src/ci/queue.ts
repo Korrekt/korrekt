@@ -22,6 +22,7 @@ import { rmSync } from "node:fs";
 
 import { log } from "../lib/logger";
 import { pruneReadNotifications } from "../policy/notifications";
+import { artifactKey } from "../store/objects";
 import type { Pipeline } from "./config";
 
 export const LEASE_SECONDS = 120;
@@ -613,9 +614,16 @@ export async function pruneArtifacts(store: RepoStore, now: number, days = 30): 
   for (const artifact of await store.artifacts.list()) {
     if (artifact.expiredAt !== undefined || artifact.createdAt > cutoff) continue;
     try {
-      rmSync(`${store.runDir(artifact.runId)}/artifacts/${artifact.file}`, { force: true });
-    } catch {
-      // A missing file is already the desired end state.
+      // The bytes go first: a record that says "expired" while the object is still there
+      // would never be revisited, and the bucket would keep growing in silence.
+      await store.objects.delete(artifactKey(store.key, artifact.runId, artifact.file));
+    } catch (error) {
+      log.warn("could not remove artifact bytes; leaving the record for the next pass", {
+        repo: store.key,
+        artifact: artifact.file,
+        ...(error instanceof Error ? { error: error.message } : {}),
+      });
+      continue;
     }
     await store.artifacts.put(
       { ...artifact, expiredAt: now, version: artifact.version + 1 },
@@ -774,6 +782,17 @@ export async function pruneRuns(
 
     for (const artifact of artifactsByRun.get(run.id) ?? []) {
       if (!(await scope.artifacts.has(artifact.id))) continue;
+      await scope.objects
+        .delete(artifactKey(scope.key, artifact.runId, artifact.file))
+        .catch((error) => {
+          // An orphaned object is a leak; a record without bytes breaks a download. The
+          // record still goes, because this pass would otherwise never finish.
+          log.warn("could not remove artifact bytes", {
+            repo: scope.key,
+            artifact: artifact.file,
+            ...(error instanceof Error ? { error: error.message } : {}),
+          });
+        });
       await scope.artifacts.delete(artifact.id, artifact.version);
       counts.artifacts++;
     }
@@ -784,9 +803,9 @@ export async function pruneRuns(
       counts.jobs++;
     }
 
-    // `runDir` creates on demand, which is why the directory is removed rather than
-    // trusted to exist: the log file, the logs directory and any unexpired artifact
-    // bytes all live under it.
+    // Job logs stay on the volume (they are appended, and an object store has no append),
+    // so this removes what is left under the run's directory. Artifact bytes were removed
+    // above, through the object store.
     rmSync(scope.runDir(run.id), { recursive: true, force: true });
 
     if (!(await scope.runs.has(run.id))) continue;

@@ -11,6 +11,7 @@ import { SchemaMismatchError, migrate } from "./store/migrate";
 import { EXPECTED_SCHEMA_VERSION } from "./store/schema";
 import { rqliteDriver, waitForStore } from "./store/sql";
 import { createSqlStore } from "./store/sql-store";
+import { configuredObjectStore } from "./store/object-store";
 import { visibilityOf } from "./store/types";
 import { createMergeQueue } from "./policy/merge-queue";
 import { createCiPolicyStore } from "./ci/policy";
@@ -60,11 +61,15 @@ try {
 
 // Only now may the store be opened: the factory gates on the schema version, so on a
 // fresh store it would refuse the migration that makes the version correct.
+const objects = configuredObjectStore();
 const store = await createSqlStore({
   driver: storeDriver,
   now: () => Math.floor(Date.now() / 1000),
   dataDir: config.dataDir,
+  objects,
 });
+// Best effort, and not on the boot path: an upload says so if the bucket is missing.
+void objects.ensure?.();
 
 // The first load runs in the background. Until it succeeds, `authorize` fails
 // closed with a 500 rather than calling every repository missing (D10).

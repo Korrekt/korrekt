@@ -16,7 +16,8 @@
 
 ## Backup
 
-Three things are stateful: the store, the app's data volume and Enroute's objects.
+Three things are stateful: the store, Enroute's objects and Korrekt's own bucket (or the
+app's data volume, when no bucket is configured; job logs always live there).
 
 **The store** is rqlite. A backup is rqlite's own consistent copy of the SQLite
 database at one point in time — answered by the leader for
@@ -35,13 +36,16 @@ Scheduling is the platform's job — a cron entry or a systemd timer that runs t
 command and uploads the directory. A backup taken by a thing that is down is not a
 backup.
 
-**Uploads** are files under `KORREKT_DATA_DIR` on the app's data volume: avatars,
-release assets and run artifacts. Korrekt owns no object-store client
-([0024](../contributor/decisions/0024-file-storage.md) intends S3 objects and has not
-been implemented), so back that volume up with the platform's volume snapshot or a file
-copy and mount it into every replica: any replica may be asked to serve a download.
-Losing the volume loses every avatar and release download while the store still
-describes them.
+**Uploads** are objects in Korrekt's bucket: avatars, release assets and run artifacts
+([0024](../contributor/decisions/0024-file-storage.md)). Back the bucket up with the
+provider's own tooling and keep it beside the store snapshot; the store's rows describe
+objects that the snapshot does not contain. A deployment with no bucket configured keeps
+them under `KORREKT_DATA_DIR` on the data volume, which then must be mounted into every
+replica that serves a download.
+
+**Job logs** stay under `KORREKT_DATA_DIR`: they are appended while a job runs and an
+object store has no append. That is the one part of the volume a replica still reads, and
+a run's page must be served by a replica that shares it.
 
 The Enroute volume is stateful too. It holds Git objects and refs, it is not in the
 store snapshot, and restoring one without the other gives you a forge whose issue

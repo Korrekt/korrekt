@@ -760,6 +760,14 @@ export function registerRepositoryRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       // and failing the request over it would make `gh repo delete` look broken.
       log.warn("could not remove repository directory", { repo: loaded.key, error });
     }
+    try {
+      // 0024: the assets and artifacts of a deleted repository are objects, and nothing
+      // else refers to them, so the prefix goes too. The disk backend removes the same
+      // directory here that the call above just removed; the second is harmless.
+      await deps.store.objects.deletePrefix(`${loaded.key}/`);
+    } catch (error) {
+      log.warn("could not remove repository objects", { repo: loaded.key, error });
+    }
     deps.registry.noteDeleted(loaded.key);
 
     return c.body(null, 204);

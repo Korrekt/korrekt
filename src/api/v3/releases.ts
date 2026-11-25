@@ -1,7 +1,9 @@
 import type { Hono } from "hono";
-import { existsSync, unlinkSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, unlinkSync } from "node:fs";
+import { dirname, join } from "node:path";
 
+import { config } from "../../config";
+import { assetKey } from "../../store/objects";
 import type { ReleaseAsset, ReleaseRecord } from "../../store/types";
 import { releasePayload } from "../../webhooks/payloads";
 import {
@@ -240,28 +242,48 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const name = safeName(c.req.query("name") ?? "");
     if (!name) return unprocessable(c, "The name query parameter is required.");
-    const bytes = new Uint8Array(await c.req.arrayBuffer());
-    const assetId = crypto.randomUUID();
-    const relative = `${release.id}/${assetId}-${name}`;
-    const full = join(repo.assetsDir(release.id), `${assetId}-${name}`);
-    await Bun.write(full, bytes);
 
-    const asset: ReleaseAsset = {
-      id: assetId,
-      name,
-      size: bytes.length,
-      contentType: c.req.header("content-type") ?? "application/octet-stream",
-      path: relative,
-      downloadCount: 0,
-      createdAt: deps.now(),
-    };
-    const updated: ReleaseRecord = {
-      ...release,
-      assets: [...release.assets, asset],
-      version: release.version + 1,
-    };
-    await repo.releases.put(updated, release.version);
-    return sendJson(c, await assetJson(deps, loaded.key, updated, asset), 201);
+    const declared = Number(c.req.header("content-length") ?? "");
+    if (Number.isFinite(declared) && declared > config.maxAssetBytes) {
+      return unprocessable(c, `A release asset may be at most ${maxAssetMiB()} MiB.`);
+    }
+
+    // An asset is streamed to a temporary file first: the size a client declares is not
+    // the size that arrives, and neither is a reason to hold it all in memory.
+    const bytes = await receiveToFile(c.req.raw.body, uploadDir(deps));
+    try {
+      if (bytes.size === 0) return unprocessable(c, "The asset is empty.");
+      if (bytes.size > config.maxAssetBytes) {
+        return unprocessable(c, `A release asset may be at most ${maxAssetMiB()} MiB.`);
+      }
+      const assetId = crypto.randomUUID();
+      const relative = `${release.id}/${assetId}-${name}`;
+      const contentType = c.req.header("content-type") ?? "application/octet-stream";
+      await repo.objects.putFile(
+        assetKey(loaded.key, release.id, `${assetId}-${name}`),
+        bytes.path,
+        contentType,
+      );
+
+      const asset: ReleaseAsset = {
+        id: assetId,
+        name,
+        size: bytes.size,
+        contentType,
+        path: relative,
+        downloadCount: 0,
+        createdAt: deps.now(),
+      };
+      const updated: ReleaseRecord = {
+        ...release,
+        assets: [...release.assets, asset],
+        version: release.version + 1,
+      };
+      await repo.releases.put(updated, release.version);
+      return sendJson(c, await assetJson(deps, loaded.key, updated, asset), 201);
+    } finally {
+      unlinkSync(bytes.path);
+    }
   });
 
   api.get("/repos/:owner/:repo/releases/assets/:id", async (c) => {
@@ -278,8 +300,10 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
     if (!found) return c.json({ message: "Not Found" }, 404);
 
-    const path = join(repo.assetsDir(found.release.id), `${found.asset.id}-${found.asset.name}`);
-    if (!existsSync(path)) return c.json({ message: "Not Found" }, 404);
+    const stored = await repo.objects.get(
+      assetKey(loaded.key, found.release.id, `${found.asset.id}-${found.asset.name}`),
+    );
+    if (!stored) return c.json({ message: "Not Found" }, 404);
 
     const updated: ReleaseRecord = {
       ...found.release,
@@ -294,10 +318,11 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       // A failed counter update must not withhold the bytes.
     }
 
-    return new Response(Bun.file(path), {
+    return new Response(stored.body, {
       headers: {
         "content-type": found.asset.contentType,
         "content-disposition": `attachment; filename="${found.asset.name}"`,
+        ...(stored.size !== undefined ? { "content-length": String(stored.size) } : {}),
       },
     });
   });
@@ -316,8 +341,9 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
     if (!found) return c.json({ message: "Not Found" }, 404);
 
-    const path = join(repo.assetsDir(found.release.id), `${found.asset.id}-${found.asset.name}`);
-    if (existsSync(path)) unlinkSync(path);
+    await repo.objects.delete(
+      assetKey(loaded.key, found.release.id, `${found.asset.id}-${found.asset.name}`),
+    );
 
     const updated: ReleaseRecord = {
       ...found.release,
@@ -327,4 +353,38 @@ export function registerReleaseRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     await repo.releases.put(updated, found.release.version);
     return c.body(null, 204);
   });
+}
+
+/** The cap, in the unit the refusal names. */
+function maxAssetMiB(): number {
+  return Math.floor(config.maxAssetBytes / (1024 * 1024));
+}
+
+/**
+ * Where an asset lands before it is stored: beside the store, on the same volume, so a
+ * large upload does not fill a container's temporary directory.
+ */
+function uploadDir(deps: ApiDeps): string {
+  try {
+    return join(dirname(deps.store.avatarDir()), "tmp");
+  } catch {
+    return join(config.dataDir, "tmp");
+  }
+}
+
+/**
+ * Streams a request body to a temporary file, refusing to buffer it.
+ *
+ * Returns the path and the size that actually arrived. The caller removes the file, in a
+ * `finally` that also covers the store failing.
+ */
+async function receiveToFile(
+  body: ReadableStream<Uint8Array> | null,
+  dir: string,
+): Promise<{ path: string; size: number }> {
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, `asset-${crypto.randomUUID()}`);
+  if (body) await Bun.write(path, new Response(body));
+  else await Bun.write(path, new Uint8Array());
+  return { path, size: Bun.file(path).size };
 }

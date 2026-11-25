@@ -30,6 +30,7 @@ import {
   type TokenRegistry,
   type Visibility,
 } from "../store/types";
+import { avatarKey } from "../store/objects";
 import { visibilityOf } from "../store/types";
 import { clientIp, clientUserAgent, recordAudit, selectAudit, auditCsv } from "../lib/audit";
 import { matchesSearchQuery, parseSearchQuery, type SearchSubject } from "../lib/search-query";
@@ -1821,7 +1822,7 @@ export function createWeb(deps: WebDeps): Hono {
     const contentType = "image/jpeg";
     const hash = new Bun.CryptoHasher("sha256").update(bytes).digest("hex").slice(0, 16);
     const file = `${owner.replace(/[^a-z0-9._-]/gi, "_")}-${hash}.jpg`;
-    await Bun.write(join(deps.deps.store.avatarDir(), file), bytes);
+    await deps.deps.store.objects.put(avatarKey(file), bytes, contentType);
 
     const existing = await deps.deps.store.avatars.get(owner);
     await deps.deps.store.avatars.put(
@@ -1927,7 +1928,7 @@ export function createWeb(deps: WebDeps): Hono {
       });
       const hash = new Bun.CryptoHasher("sha256").update(bytes).digest("hex").slice(0, 16);
       const file = `${login.replace(/[^a-z0-9._-]/gi, "_")}-${hash}.jpg`;
-      await Bun.write(join(store.avatarDir(), file), bytes);
+      await store.objects.put(avatarKey(file), bytes, "image/jpeg");
       await store.avatars.put(
         {
           id: login,
@@ -2836,9 +2837,9 @@ export function createWeb(deps: WebDeps): Hono {
     const stored = await deps.deps.store.avatars.get(login);
 
     if (stored) {
-      const file = Bun.file(join(deps.deps.store.avatarDir(), stored.file));
-      if (await file.exists()) {
-        return c.body(await file.arrayBuffer(), 200, {
+      const object = await deps.deps.store.objects.get(avatarKey(stored.file));
+      if (object) {
+        return c.body(object.body, 200, {
           "content-type": stored.contentType,
           // With `?v=<hash>` the bytes behind a URL never change; without it they can, so
           // the browser has to ask again — otherwise removing an avatar leaves the old

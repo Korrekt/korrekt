@@ -14,6 +14,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { ConflictError, NotFoundError } from "./jsonl";
+import { DiskObjectStore, type ObjectStore } from "./objects";
 import { SchemaMismatchError, schemaVersion } from "./migrate";
 import { findReferences } from "./links";
 import { createTokenRegistry } from "./token-registry";
@@ -85,6 +86,7 @@ export type AllocateKind = "issue" | "pull" | "milestone" | "run";
 
 export interface SqlRepoStore {
   readonly key: string;
+  readonly objects: ObjectStore;
   readonly issues: AsyncCollection<IssueRecord>;
   readonly comments: AsyncCollection<CommentRecord>;
   readonly pulls: AsyncCollection<PullRecord>;
@@ -173,6 +175,7 @@ export interface SearchInput {
 }
 
 export interface SqlStore {
+  readonly objects: ObjectStore;
   readonly repositories: AsyncCollection<RepositoryMeta>;
   readonly revocations: AsyncCollection<RevocationRecord>;
   readonly notifications: AsyncCollection<NotificationRecord>;
@@ -239,10 +242,12 @@ export interface SqlStoreOptions {
   /** The schema this binary speaks. Defaults to the bundled version. */
   expectedVersion?: number;
   /**
-   * Base for avatar, job and release files only. The store itself never writes here;
-   * 0024 moves these to object storage, so this is deliberately not part of the rows.
+   * Base for job logs and for the volume backend of uploads. The rows never hold a path
+   * outside their own records; 0024 puts the bytes in a bucket when one is configured.
    */
   dataDir?: string;
+  /** Korrekt's bucket; absent means the data volume (the pre-0024 shape). */
+  objects?: ObjectStore;
 }
 
 function repoDir(dataDir: string, key: string): string {
@@ -685,6 +690,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
   if (found !== expectedVersion) throw new SchemaMismatchError(expectedVersion, found);
 
   const dataDir = options.dataDir ?? process.env.KORREKT_DATA_DIR ?? "data";
+  const objects = options.objects ?? new DiskObjectStore(dataDir);
 
   function globalCollection<T extends Versioned>(
     kind: string,
@@ -748,6 +754,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
 
     const state: SqlRepoStore = {
       key,
+      objects,
       issues: scoped<IssueRecord>(
         "issues",
         issueSearch,
@@ -906,6 +913,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
   }
 
   return {
+    objects,
     repositories,
     revocations,
     notifications,

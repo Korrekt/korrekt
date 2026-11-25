@@ -6,6 +6,8 @@
  * labels, protection rules and the operational records around them.
  */
 
+import type { ObjectStore } from "./objects";
+
 export interface Actor {
   /** Stable IdP subject. Never an email, never a token. */
   sub: string;
@@ -918,6 +920,8 @@ export interface Collection<T extends Versioned> {
 
 export interface RepoStore {
   readonly key: string;
+  /** Where this repository's uploaded bytes live (0024): the bucket, or the volume. */
+  readonly objects: ObjectStore;
   readonly issues: Collection<IssueRecord>;
   readonly comments: Collection<CommentRecord>;
   readonly pulls: Collection<PullRecord>;
@@ -1179,6 +1183,8 @@ export interface Store {
   readonly leases?: LeaseQueue;
   /** Directory for uploaded avatars, created on demand. */
   avatarDir(): string;
+  /** Where uploaded bytes live (0024): Korrekt's bucket, or the data volume. */
+  readonly objects: ObjectStore;
   repo(key: string): RepoStore;
   /** Snapshot every bucket. Called on a threshold and on shutdown. */
   flush(): Promise<void>;

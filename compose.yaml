@@ -25,6 +25,29 @@ services:
     volumes:
       - rqlite-data:/rqlite/file
 
+  # Korrekt's own bucket (0024). Versity's S3 gateway (Apache 2.0, Go) keeps objects as
+  # plain files on a volume, which is what a development stack needs and what MinIO's
+  # community edition stopped being. A real deployment points Korrekt at AWS S3 instead;
+  # this container is development only and its port is never published.
+  objects:
+    image: versity/versitygw:v1.11.0
+    # The gateway refuses a root or versioning directory that does not exist, and the
+    # volume mount creates only /data, so the directories are made first. `exec` keeps the
+    # gateway as PID 1, so a stop signal reaches it.
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        mkdir -p /data/objects /data/versions /data/iam &&
+        exec versitygw --port :7070 --iam-dir /data/iam
+        posix --versioning-dir /data/versions /data/objects
+    environment:
+      # Development credentials. Production uses a real bucket's IAM, and these values
+      # appear in .env.example only as the names of the settings.
+      ROOT_ACCESS_KEY: ${KORREKT_S3_ACCESS_KEY:-korrekt}
+      ROOT_SECRET_KEY: ${KORREKT_S3_SECRET_KEY:-korrekt-development-secret}
+    volumes:
+      - objects-data:/data
+
   app:
     build:
       context: .
@@ -34,6 +57,7 @@ services:
     depends_on:
       - enroute
       - rqlite
+      - objects
     # This stack is the development environment, so the container runs the checkout
     # instead of a copy baked into an image: an edit is live in about a second, and there
     # is no second command to remember and no window in which `github.localhost` serves
@@ -54,10 +78,17 @@ services:
       ENROUTE_HOOK_PUBKEY: /keys/hooks-signing-key.pub.pem
       # Unset refuses every Git request, which is the correct failure (D4).
       KORREKT_TOKEN_SECRET: ${KORREKT_TOKEN_SECRET:-}
-      # Uploads: avatars, release assets and run artifacts. 0024 intends object storage
-      # and is not implemented, so this volume is stateful and must be mounted into every
-      # replica that serves a download. The rows describing the files are in the store.
+      # Job logs and the volume fallback for uploads. With the bucket below configured,
+      # avatars, release assets and run artifacts are objects, so a replica owns no file
+      # state (0024); job logs stay here because an object store has no append.
       KORREKT_DATA_DIR: /data
+      # Korrekt's bucket, the same shape a production deployment points at AWS S3. The
+      # four values together enable it; any one missing and uploads stay on the volume.
+      KORREKT_S3_ENDPOINT: ${KORREKT_S3_ENDPOINT:-http://objects:7070}
+      KORREKT_S3_BUCKET: ${KORREKT_S3_BUCKET:-korrekt}
+      KORREKT_S3_REGION: ${KORREKT_S3_REGION:-us-east-1}
+      KORREKT_S3_ACCESS_KEY: ${KORREKT_S3_ACCESS_KEY:-korrekt}
+      KORREKT_S3_SECRET_KEY: ${KORREKT_S3_SECRET_KEY:-korrekt-development-secret}
       KORREKT_PUBLIC_URL: ${KORREKT_PUBLIC_URL:-http://github.localhost}
       KORREKT_API_HOST: ${KORREKT_API_HOST:-api.github.localhost}
       # Enroute's Git listener as this process reaches it (D46): a private-network
@@ -203,6 +234,7 @@ services:
 volumes:
   enroute-data:
   korrekt-data:
+  objects-data:
   korrekt-mail:
   rqlite-data:
   caddy-data:

@@ -43,28 +43,23 @@ what has to exist before it can change; the _reason_ it is not done is in
 [Divergences](#divergences-stated-plainly) or the decision record named here. An item
 leaves this list in the commit that closes it — not before, and not in a separate one.
 
-1. **Uploads in object storage.** [0024](./decisions/0024-file-storage.md) decided S3 and
-   the code still writes under `KORREKT_DATA_DIR` — `avatarDir()`, `assetsDir()`,
-   `runDir()` in `src/store/sql-store.ts` — so the data volume is stateful and every
-   replica must mount it. The largest item here: signing v4, multipart, presigning, and a
-   migration for files already on disk.
-2. **Import parity.** [0068](./decisions/0068-import-is-one-way-and-resumable.md) carries
+1. **Import parity.** [0068](./decisions/0068-import-is-one-way-and-resumable.md) carries
    Git history, issues, pulls, comments, labels, milestones, reviews and releases. It does
    not carry organisations, teams, collaborators or webhooks (`docs/admin/import.md`),
    which is what a Forgejo migrator notices first.
-3. **Closing keywords.** `fixes #12` is a link, not an action
+2. **Closing keywords.** `fixes #12` is a link, not an action
    ([0071](./decisions/0071-linked-is-recorded-not-scanned.md)): merging does not close
    the issue. Needs a decision, because a merge-time mutation has an ordering problem the
    link table does not have.
-4. **Local signup.** `accounts.selfRegistration` is validated and read by nothing, so a
+3. **Local signup.** `accounts.selfRegistration` is validated and read by nothing, so a
    deployment with no identity provider cannot make an account at all
    (`src/identity/service.ts`). [0074](./decisions/0074-no-credential-by-email.md) left it
    open on purpose.
-5. **The HA drill's four uncovered failures.** Two-voter loss, a whole-cluster outage, a
+4. **The HA drill's four uncovered failures.** Two-voter loss, a whole-cluster outage, a
    lost volume and a network partition are named as not covered in
    `docs/admin/operations.md` and `tests/ha-live.test.ts`. Measure them or scope them out
    in that file; either answer is fine, silence is not.
-6. **`/admin/diagnostics` has no page.** The route answers the schema version, corruption,
+5. **`/admin/diagnostics` has no page.** The route answers the schema version, corruption,
    lease queues and store status (`src/api/v3/admin.ts`); nothing renders it.
 
 Two **design calls** wait for a mock rather than a fix, and both are recorded as deliberate
@@ -149,12 +144,11 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   rounded down, and rounding has a wrong direction.
 - **Four visibility levels.** `organisation` is reported as `private` over the API
   because GitHub has no fourth level.
-- **Uploads sit on the data volume, not in object storage.** [0024](./decisions/0024-file-storage.md)
-  decided they should be S3 objects so that a replica owns nothing; the code still
-  writes avatars, release assets and run artifacts under `KORREKT_DATA_DIR`. Until that
-  is implemented, the volume is the third stateful thing beside the store and Enroute's
-  objects, and a multi-host deployment has to share or replicate it. The published
-  documentation says so instead of describing the intended shape.
+- **Job logs live on the data volume.** Uploads are objects in Korrekt's bucket when one
+  is configured ([0024](./decisions/0024-file-storage.md)), but a job log is appended
+  while the job runs and an object store has no append, so it stays a file under
+  `KORREKT_DATA_DIR`. A deployment with no bucket keeps uploads there too, which is the
+  single-node shape; the published documentation says which is in force.
 - **Request changes is a gate where a review is required.** A `changes_requested` review
   blocks the merge when the pull has a review requirement, and is shown without blocking
   where it has none; the reviewer's later approval or a maintainer's dismissal lifts it

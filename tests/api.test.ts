@@ -14,6 +14,7 @@ import { createJsonlStore } from "../src/store/store";
 import { createSessionService } from "../src/auth/session";
 import { statsDecision } from "../scripts/backfill-pull-stats";
 import type { RepositoryMeta } from "../src/store/types";
+import type { ObjectStore, StoredObject } from "../src/store/objects";
 
 /** Fixture context per app, so a test that only destructures `app` can still sign in. */
 const contexts = new WeakMap<object, Parameters<typeof mintSession>[0]>();
@@ -192,11 +193,13 @@ function fakeEnroute(
   };
 }
 
-async function fixture(options: Parameters<typeof fakeEnroute>[0] = {}) {
+async function fixture(
+  options: Parameters<typeof fakeEnroute>[0] & { objects?: ObjectStore } = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-api-"));
   dirs.push(dir);
 
-  const store = createJsonlStore({ dataDir: dir, lock: false });
+  const store = createJsonlStore({ dataDir: dir, lock: false, objects: options.objects });
   const meta: RepositoryMeta = {
     id: "acme/widgets",
     key: "acme/widgets",
@@ -5271,5 +5274,83 @@ describe("notification repository visibility", () => {
     expect(same.unread).toBe(false);
     expect(same.updated_at).toBe(listed[0].updated_at);
     expect(same.last_read_at).not.toBe(null);
+  });
+});
+
+describe("release assets live in the object store (0024)", () => {
+  /** The smallest thing an ObjectStore must be: the routes only use these six calls. */
+  class MemoryObjects implements ObjectStore {
+    readonly items = new Map<string, Uint8Array>();
+
+    async put(key: string, body: Uint8Array | Blob): Promise<void> {
+      this.items.set(
+        key,
+        body instanceof Uint8Array ? body : new Uint8Array(await body.arrayBuffer()),
+      );
+    }
+
+    async putFile(key: string, path: string): Promise<void> {
+      this.items.set(key, new Uint8Array(await Bun.file(path).arrayBuffer()));
+    }
+
+    async get(key: string): Promise<StoredObject | undefined> {
+      const bytes = this.items.get(key);
+      if (!bytes) return undefined;
+      return { body: new Response(bytes).body as ReadableStream<Uint8Array>, size: bytes.length };
+    }
+
+    async head(key: string): Promise<{ size: number } | undefined> {
+      const bytes = this.items.get(key);
+      return bytes ? { size: bytes.length } : undefined;
+    }
+
+    async delete(key: string): Promise<void> {
+      this.items.delete(key);
+    }
+
+    async deletePrefix(prefix: string): Promise<void> {
+      for (const key of [...this.items.keys()]) {
+        if (key.startsWith(prefix)) this.items.delete(key);
+      }
+    }
+  }
+
+  test("an uploaded asset is an object, and the route serves it back", async () => {
+    const objects = new MemoryObjects();
+    const { request } = await fixture({ objects });
+
+    const release = (await json(
+      await request("/api/v3/repos/acme/widgets/releases", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ tag_name: "v1", name: "One", target_commitish: "main" }),
+      }),
+    )) as { id: number };
+    expect(release.id).toBeGreaterThan(0);
+
+    const uploaded = (await json(
+      await request(`/api/v3/repos/acme/widgets/releases/${release.id}/assets?name=notes.txt`, {
+        method: "POST",
+        headers: { "content-type": "text/plain" },
+        body: "hello from the bucket",
+      }),
+    )) as { id: number; size: number };
+    expect(uploaded.size).toBe(21);
+
+    const key = [...objects.items.keys()].find((candidate) => candidate.endsWith("-notes.txt"));
+    // The key is the pre-0024 path: `<repo>/assets/<release>/<asset>-<name>`.
+    expect(key).toMatch(/^acme\/widgets\/assets\/[0-9a-f-]+\/[0-9a-f-]+-notes\.txt$/);
+    expect(new TextDecoder().decode(objects.items.get(key as string))).toBe(
+      "hello from the bucket",
+    );
+
+    const download = await request(`/api/v3/repos/acme/widgets/releases/assets/${uploaded.id}`);
+    expect(await download.text()).toBe("hello from the bucket");
+    expect(download.headers.get("content-disposition")).toContain("notes.txt");
+
+    await request(`/api/v3/repos/acme/widgets/releases/assets/${uploaded.id}`, {
+      method: "DELETE",
+    });
+    expect(objects.items.has(key as string)).toBe(false);
   });
 });

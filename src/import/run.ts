@@ -11,6 +11,7 @@
  * a target that already exists is left alone and reported.
  */
 
+import { mkdirSync, rmSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -35,6 +36,7 @@ import { putWithAuditInput } from "../api/v3/helpers";
 import { bootstrapDefaultProtection, normaliseTopics } from "../api/v3/repos";
 import { labelColour } from "../api/v3/issues";
 import { safeName } from "../api/v3/releases";
+import { assetKey } from "../store/objects";
 import type { FetchFromRemoteInput, RefFetchOutcome } from "../enroute/api/client";
 import { EnrouteError } from "../enroute/grpc/status";
 import { ConflictError } from "../store/jsonl";
@@ -307,6 +309,22 @@ async function fileSize(path: string): Promise<number | undefined> {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Where an asset is written before it is stored.
+ *
+ * Deterministic, so an interrupted transfer can be resumed instead of fetched again: the
+ * importer has always streamed to a file and then moved on, and with a bucket the move is
+ * an upload. The name is a hash because an asset's name is free-form.
+ */
+function stagingPath(context: Context, targetReleaseId: string, key: string): string {
+  // Beside the assets on the same volume: a large release must not fill /tmp, and the
+  // file has to survive the process so the next run can resume the transfer.
+  const dir = join(context.repository.assetsDir(targetReleaseId), ".staging");
+  mkdirSync(dir, { recursive: true });
+  const name = new Bun.CryptoHasher("sha256").update(key).digest("hex");
+  return join(dir, name);
 }
 
 /**
@@ -662,12 +680,12 @@ async function prepareAsset(
   asset: SourceReleaseAsset,
 ): Promise<PreparedAsset | undefined> {
   const planned = plannedAsset(targetReleaseId, asset, context.now());
-  const file = join(context.repository.assetsDir(targetReleaseId), `${planned.id}-${planned.name}`);
-  let size = await fileSize(file);
+  const key = assetKey(context.repository.key, targetReleaseId, `${planned.id}-${planned.name}`);
+  let size = (await context.repository.objects.head(key))?.size;
   if (size !== undefined && asset.size !== undefined && size !== asset.size) {
-    // Trusting a file of the wrong length would import a truncated transfer as if it were
-    // the asset. The source's size is not authoritative, but a disagreement is a reason to
-    // fetch again rather than to keep guessing.
+    // Trusting an object of the wrong length would import a truncated transfer as if it
+    // were the asset. The source's size is not authoritative, but a disagreement is a
+    // reason to fetch again rather than to keep guessing.
     context.report.notes.push(
       `asset "${asset.name}" left by an earlier run is ${size} bytes, not the source's ${asset.size}; fetching it again`,
     );
@@ -676,18 +694,34 @@ async function prepareAsset(
   let contentType = planned.contentType;
 
   if (size === undefined) {
-    try {
-      const written = await source.downloadAsset(asset, file);
-      size = written.size;
-      contentType = written.contentType || contentType;
-    } catch (error) {
-      fail(context, "asset", asset.id, error);
-      return undefined;
+    // The download writes locally first, because the importer has always streamed to a
+    // file and the object store takes a file without loading it into memory.
+    const staging = stagingPath(context, targetReleaseId, key);
+    const staged = await fileSize(staging);
+    if (staged !== undefined && asset.size !== undefined && staged === asset.size) {
+      // An interrupted transfer left complete bytes; storing them is the resume, and the
+      // size agreeing with the source is what makes them trustworthy.
+      await context.repository.objects.putFile(key, staging, contentType);
+      size = staged;
+      rmSync(staging, { force: true });
+      context.report.notes.push(
+        `asset "${asset.name}" resumed from bytes an earlier run left behind`,
+      );
+    } else {
+      try {
+        const written = await source.downloadAsset(asset, staging);
+        await context.repository.objects.putFile(key, staging, written.contentType || contentType);
+        size = written.size;
+        contentType = written.contentType || contentType;
+        rmSync(staging, { force: true });
+      } catch (error) {
+        // The staging file stays: the next run can resume the transfer.
+        fail(context, "asset", asset.id, error);
+        return undefined;
+      }
     }
   } else {
-    context.report.notes.push(
-      `asset "${asset.name}" resumed from bytes an earlier run left on disk`,
-    );
+    context.report.notes.push(`asset "${asset.name}" resumed from the object already stored`);
   }
 
   if (asset.size !== undefined && asset.size !== size) {
@@ -770,8 +804,9 @@ async function repairReleaseAssets(
     if (context.entries.has(ledgerKey("asset", asset.id))) {
       if (
         !context.dryRun &&
-        (await fileSize(join(context.repository.assetsDir(targetId), `${assetId}-${name}`))) ===
-          undefined
+        (await context.repository.objects.head(
+          assetKey(context.repository.key, targetId, `${assetId}-${name}`),
+        )) === undefined
       ) {
         context.report.notes.push(
           `asset "${asset.name}" on ${where} is in the ledger but its file is missing on disk`,

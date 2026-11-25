@@ -43,6 +43,24 @@ export const config = {
   /** Where review state and assets live (D7, D28). */
   dataDir: process.env.KORREKT_DATA_DIR ?? "data",
 
+  /** The largest release asset accepted, before it is streamed to the bucket. */
+  maxAssetBytes: Number(process.env.KORREKT_MAX_ASSET_BYTES ?? String(2 * 1024 * 1024 * 1024)),
+
+  /**
+   * Korrekt's own bucket (0024), so no replica holds file state. Unset means the data
+   * volume is used instead, which is the single-node shape and the pre-0024 behaviour.
+   */
+  s3: {
+    endpoint: process.env.KORREKT_S3_ENDPOINT,
+    bucket: process.env.KORREKT_S3_BUCKET,
+    region: process.env.KORREKT_S3_REGION ?? "us-east-1",
+    accessKey: process.env.KORREKT_S3_ACCESS_KEY,
+    secretKey: process.env.KORREKT_S3_SECRET_KEY,
+    prefix: process.env.KORREKT_S3_PREFIX ?? "",
+    /** Path-style is the norm for a self-hosted backend; AWS prefers virtual-host. */
+    forcePathStyle: process.env.KORREKT_S3_PATH_STYLE !== "0",
+  },
+
   /**
    * The browser-visible base URL. Used for cookies, clone URLs and links in
    * rendered pages; never for verifying a hook (D12).

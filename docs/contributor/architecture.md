@@ -51,12 +51,14 @@ Fetch is authorized the same way. Neither hook fails open.
 - **Everything else** — rows in rqlite: users, sessions, tokens, providers, orgs,
   teams, repositories' metadata, issues, pulls, reviews, approvals, checks, queue
   entries, audit records, settings.
-- **Uploads** — files under `KORREKT_DATA_DIR` on the data volume: avatars, release
-  assets and run artifacts. [0024](./decisions/0024-file-storage.md) decided these
-  should be objects in Korrekt's own bucket so that a replica owns nothing; that is not
-  implemented, so a replica that serves a download must mount the same volume.
-- **Nothing unique** — on a replica's disk. Uploads live on the shared data volume, and
-  every other write is a store row; no state belongs to one node.
+- **Uploads** — objects in Korrekt's own bucket: avatars, release assets and run
+  artifacts ([0024](./decisions/0024-file-storage.md)). Downloads are streamed through
+  the app, never presigned, so authorization stays in Korrekt. A deployment with no
+  bucket configured keeps them under `KORREKT_DATA_DIR` on the data volume instead.
+- **Job logs** — files under `KORREKT_DATA_DIR`, appended while a job runs.
+- **Nothing unique** — on a replica's disk. With a bucket, uploads are objects; job logs
+  are the one file a run page still reads from the volume, and every other write is a
+  store row.
 
 Migrations are ordered SQL files applied on boot under a store-side lock. A replica
 whose schema version does not match its binary refuses to serve.

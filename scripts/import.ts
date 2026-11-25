@@ -14,6 +14,7 @@
  */
 
 import { config } from "../src/config";
+import { configuredObjectStore } from "../src/store/object-store";
 import { createEnrouteClient } from "../src/enroute/api/client";
 import { AuthorMapError, loadAuthorMap, type AuthorMap } from "../src/import/authors";
 import {
@@ -253,6 +254,7 @@ async function main(): Promise<void> {
       driver,
       now,
       dataDir: config.dataDir,
+      objects: configuredObjectStore(),
       expectedVersion: EXPECTED_SCHEMA_VERSION,
     });
 

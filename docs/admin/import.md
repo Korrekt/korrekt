@@ -165,9 +165,10 @@ the release: the release imports with whatever landed, and the failed asset is r
 on the next run. A source that serves assets only to a browser session will return
 401/403 for them; use a token that can download release files.
 
-Assets live on the deployment's data volume, uncompressed. A repository with a large
-release is that much data plus the Git objects; check free space before importing one,
-and remember that a backup of the volume carries the assets too. A GitHub asset URL
+Assets are stored where the deployment keeps uploads — the bucket when one is configured,
+otherwise the data volume — uncompressed. A repository with a large release is that much
+data plus the Git objects; check the target's free space before importing one, and remember
+that a backup has to carry the assets too. A GitHub asset URL
 usually redirects to a signed storage host; the importer follows the redirect, and the
 source token is not forwarded to that host (the signature is the credential). A source
 that requires the token on the redirected URL will refuse the transfer, which is
