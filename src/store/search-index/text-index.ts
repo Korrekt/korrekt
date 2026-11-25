@@ -1,7 +1,7 @@
 /**
  * The text index for issues, pulls and comments (0023).
  *
- * The matcher in `lib/search-query.ts` is a projection scan: `String.includes` over a
+ * The matcher in `lib/search-query/` is a projection scan: `String.includes` over a
  * subject's title, body and comments. At the volume an import produces that scan is
  * minutes per query, so this module maintains a trigram FTS5 index over exactly those
  * fields and answers one question — which subjects could contain these terms at all.
