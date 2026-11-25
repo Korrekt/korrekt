@@ -5,12 +5,12 @@ import { IssueFacts } from "./issue-facts";
 import type { LinkedRecord } from "./linked";
 import { ReactionStrip, type ReactionSummaryJson } from "./reactions";
 import { statePill, stateWord } from "./state";
-import { RecordReply, RecordThread, type ThreadComment } from "./thread";
+import { RecordReply, RecordThread, type ThreadComment, type ThreadItem } from "./thread";
 
 /**
- * The selected issue, read: the head, the facts, the acts, the conversation and the reply.
- * The facts are a component of their own because they carry the pickers; the rest is one
- * reading surface and stays in one place.
+ * The selected issue, read: the head, its own words and reactions, the facts, the acts,
+ * the replies and the reply form. The facts are a component of their own because they
+ * carry the pickers; the rest is one reading surface and stays in one place.
  */
 export function IssueRecord(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
@@ -29,6 +29,24 @@ export function IssueRecord(props: {
 }) {
   const base = props.base;
   const selected = props.selected;
+  // GitHub's object always carries `total_count`; the summary the list returns need not.
+  const reactions: ReactionSummaryJson | undefined = selected.reactions
+    ? { ...selected.reactions, total_count: selected.reactions.total_count ?? 0 }
+    : undefined;
+  const body: ThreadItem = {
+    login: selected.user?.login ?? "unknown",
+    when: selected.created_at ?? selected.updated_at,
+    verb: "opened",
+    body: selected.body?.trim() ? selected.body : "_No description provided._",
+  };
+  const replies: ThreadItem[] = (props.comments ?? []).map((comment) => ({
+    login: comment.user?.login ?? "unknown",
+    when: comment.created_at,
+    body: comment.body,
+    ...(comment.reactions ? { reactions: comment.reactions } : {}),
+  }));
+  // A strip with nothing to add and nothing to show is a blank row, not a control.
+  const showReactions = Boolean(props.viewer) || (reactions?.total_count ?? 0) > 0;
   return (
     <>
       <div class="con__head">
@@ -40,16 +58,25 @@ export function IssueRecord(props: {
           </span>
         </div>
         <p class="side-title">{selected.title}</p>
-        {/* No byline here: the first act of the thread below is the same sentence,
-        and a pane that reads a line twice spends the room the reply needs.
-        The labels are a fact row below, beside the picker that edits them. */}
-        <ReactionStrip
-          summary={(selected as { reactions?: ReactionSummaryJson }).reactions}
-          action={`${base}/issues/${selected.number}/react`}
-          next={props.href}
-          viewer={props.viewer}
-        />
+        {/* No byline here: the record's own words below carry it, and a pane that reads
+        a line twice spends the room the reply needs. The labels are a fact row below,
+        beside the picker that edits them. */}
       </div>
+
+      {/* The record's own words come first, with its reactions directly after them: the
+      reason the pane was opened is to read the record, not its facts. */}
+      <RecordThread items={[body]} />
+
+      {showReactions ? (
+        <div class="con__reactions">
+          <ReactionStrip
+            summary={reactions}
+            action={`${base}/issues/${selected.number}/react`}
+            next={props.href}
+            viewer={props.viewer}
+          />
+        </div>
+      ) : null}
 
       <IssueFacts
         repo={props.repo}
@@ -85,24 +112,9 @@ export function IssueRecord(props: {
           </a>
         ) : null}
       </div>
-      {/* The body is the first act of the conversation, not a section above it:
-      a record and its replies are one thread, which is how it reads. */}
-      <RecordThread
-        items={[
-          {
-            login: selected.user?.login ?? "unknown",
-            when: selected.created_at ?? selected.updated_at,
-            verb: "opened",
-            body: selected.body?.trim() ? selected.body : "_No description provided._",
-          },
-          ...(props.comments ?? []).map((comment) => ({
-            login: comment.user?.login ?? "unknown",
-            when: comment.created_at,
-            body: comment.body,
-            ...(comment.reactions ? { reactions: comment.reactions } : {}),
-          })),
-        ]}
-      />
+      {/* Only the replies: the record's own words are above the facts, so the conversation
+      is what is left below them. */}
+      {replies.length > 0 ? <RecordThread items={replies} /> : null}
 
       {props.commentsFailure ? (
         <p class="con__reply-note" style="padding: 0 var(--s3) var(--s3)">

@@ -155,7 +155,7 @@ describe("a console pane fails on its own", () => {
 });
 
 describe("the record pane's order", () => {
-  test("the facts and acts are read before the conversation", async () => {
+  test("the record's own words lead, and its reactions and facts follow", async () => {
     const { web, signedIn } = fixture();
     const cookie = await signedIn();
     const page = await (
@@ -163,9 +163,32 @@ describe("the record pane's order", () => {
     ).text();
     const at = (needle: string) => page.indexOf(needle);
     expect(at('class="con__head"')).toBeGreaterThan(-1);
-    expect(at('class="con__head"')).toBeLessThan(at('class="con__facts"'));
+    // The body is the first thread; its reactions sit under it, then the facts.
+    expect(at('class="con__head"')).toBeLessThan(at("It broke."));
+    expect(at("It broke.")).toBeLessThan(at('class="con__reactions"'));
+    expect(at('class="con__reactions"')).toBeLessThan(at('class="con__facts"'));
     expect(at('class="con__facts"')).toBeLessThan(at('class="con__acts"'));
-    expect(at('class="con__acts"')).toBeLessThan(at('class="con__thread"'));
-    expect(at('class="con__thread"')).toBeLessThan(at('class="con__reply"'));
+    expect(at('class="con__acts"')).toBeLessThan(at('class="con__reply"'));
+  });
+
+  test("replies are below the facts, not beside the record's own words", async () => {
+    const { web, signedIn } = fixture({
+      comments: [
+        {
+          id: 9,
+          body: "A reply in the thread.",
+          created_at: "2023-11-14T22:13:20.000Z",
+          user: { login: "anner" },
+        },
+      ],
+    });
+    const cookie = await signedIn();
+    const page = await (
+      await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+    const at = (needle: string) => page.indexOf(needle);
+    expect(at("It broke.")).toBeGreaterThan(-1);
+    expect(at("It broke.")).toBeLessThan(at('class="con__facts"'));
+    expect(at('class="con__facts"')).toBeLessThan(at("A reply in the thread."));
   });
 });

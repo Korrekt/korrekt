@@ -301,26 +301,45 @@
           </div>
         </div>
 
+        <!-- The record's own words come first, with its reactions directly after them:
+             the reason the pane was opened is to read the record, not its facts. -->
+        <div class="con__thread">
+          <article class="con__comment">
+            <span class="avatar avatar--sm" data-user="anner" id="d-avatar-body"></span>
+            <div>
+              <div class="con__comment-head">
+                <b id="d-author">anner</b>
+                <span id="d-opened">opened 3 days ago</span>
+              </div>
+              <div class="con__comment-text prose">
+                <p id="d-body"></p>
+              </div>
+            </div>
+          </article>
+        </div>
+
         <!-- 0081: what people reacted with, and one menu for the reader's own. Counts only;
              adding from the pane is the smiley, and a second click on the same emoji is
              the undo. -->
-        <div class="reactions">
-          <span class="pill" title="Thumbs up"
-            ><span aria-hidden="true">👍</span><span class="num">2</span></span
-          >
-          <span class="pill" title="Rocket"
-            ><span aria-hidden="true">🚀</span><span class="num">1</span></span
-          >
-          <details class="menu reactions__menu">
-            <summary class="menu__trigger btn btn--sm btn--quiet" aria-label="Add a reaction">
-              <span aria-hidden="true">😊</span>
-            </summary>
-            <div class="menu__panel">
-              <button class="menu__item" type="button">👍 Thumbs up</button>
-              <button class="menu__item" type="button">❤️ Heart</button>
-              <button class="menu__item" type="button">🚀 Rocket</button>
-            </div>
-          </details>
+        <div class="con__reactions">
+          <div class="reactions">
+            <span class="pill" title="Thumbs up"
+              ><span aria-hidden="true">👍</span><span class="num">2</span></span
+            >
+            <span class="pill" title="Rocket"
+              ><span aria-hidden="true">🚀</span><span class="num">1</span></span
+            >
+            <details class="menu reactions__menu">
+              <summary class="menu__trigger btn btn--sm btn--quiet" aria-label="Add a reaction">
+                <span aria-hidden="true">😊</span>
+              </summary>
+              <div class="menu__panel">
+                <button class="menu__item" type="button">👍 Thumbs up</button>
+                <button class="menu__item" type="button">❤️ Heart</button>
+                <button class="menu__item" type="button">🚀 Rocket</button>
+              </div>
+            </details>
+          </div>
         </div>
 
         <dl class="con__facts">
@@ -382,19 +401,6 @@
           <a class="btn btn--sm btn--quiet" href="#">Edit</a>
         </div>
         <div class="con__thread">
-          <article class="con__comment">
-            <span class="avatar avatar--sm" data-user="anner" id="d-avatar-body"></span>
-            <div>
-              <div class="con__comment-head">
-                <b id="d-author">anner</b>
-                <span id="d-opened">opened 3 days ago</span>
-              </div>
-              <div class="con__comment-text prose">
-                <p id="d-body"></p>
-              </div>
-            </div>
-          </article>
-
           <article class="con__comment">
             <span class="avatar avatar--sm" data-user="bjorn"></span>
             <div>

@@ -3302,6 +3302,11 @@ svg {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* The record's reactions sit under its own words, so they carry the pane's padding
+   themselves instead of inheriting the head's. */
+.con__reactions {
+  padding: var(--s2) var(--s3);
+}
 /* Reactions (0081): the counts people chose, and one menu for the reader's own. */
 .reactions {
   display: flex;
