@@ -7,6 +7,14 @@
  * deployment and not of any function in this repository.
  *
  * `KORREKT_HA_KEEP=1` leaves the stack up afterwards for inspection.
+ *
+ * **What it does not prove**, and what must never be reported as survivable: losing two
+ * of three voters (there is no quorum, so the store is unavailable until a node returns),
+ * a whole-cluster outage, the loss of a data directory in place (the snapshot drill
+ * restores into a fresh node; it does not survive a lost volume), and split-brain under a
+ * network partition — the three voters share one Docker network, and killing a container
+ * is not a partition. Enroute availability, SSO, mail and a CI worker are outside it too.
+ * `docs/admin/operations.md` states the same scope for operators; the two must not drift.
  */
 
 import { describe, expect, test } from "bun:test";

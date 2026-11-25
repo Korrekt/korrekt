@@ -43,12 +43,7 @@ what has to exist before it can change; the _reason_ it is not done is in
 [Divergences](#divergences-stated-plainly) or the decision record named here. An item
 leaves this list in the commit that closes it — not before, and not in a separate one.
 
-1. **The HA drill's four uncovered failures.** Two-voter loss, a whole-cluster outage, a
-   lost volume and a network partition are named as not covered in
-   `docs/admin/operations.md` and `tests/ha-live.test.ts`. Measure them or scope them out
-   in that file; either answer is fine, silence is not.
-
-Two **design calls** wait for a mock rather than a fix, and both are recorded as deliberate
+Nothing is queued. Two **design calls** wait for a mock rather than a fix, and both are recorded as deliberate
 in [`design/QA.md`](./design/QA.md): the console's right-hand facts rail repeats the left
 rail and the tabs, and the filter strip opens above the control that toggles it.
 
