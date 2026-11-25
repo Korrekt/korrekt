@@ -6,6 +6,8 @@
  * dependency (D14's spirit: use the platform, then write the 80 lines).
  */
 
+import { deflateRawSync } from "node:zlib";
+
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let index = 0; index < 256; index++) {
@@ -37,7 +39,11 @@ function dosDateTime(when: Date): { time: number; date: number } {
   };
 }
 
-export function createZip(entries: ZipEntry[], when = new Date()): Uint8Array {
+export function createZip(
+  entries: ZipEntry[],
+  when = new Date(),
+  options: { deflate?: boolean } = {},
+): Uint8Array {
   const encoder = new TextEncoder();
   const { time, date } = dosDateTime(when);
   const locals: Uint8Array[] = [];
@@ -47,22 +53,26 @@ export function createZip(entries: ZipEntry[], when = new Date()): Uint8Array {
   for (const entry of entries) {
     const name = encoder.encode(entry.name);
     const crc = crc32(entry.data);
+    // A stored entry needs no codec and is what a log chunk wants; a source archive is
+    // mostly text, so it is deflated — the same trade the run-log zip makes in reverse.
+    const body = options.deflate ? deflateRawSync(entry.data) : entry.data;
+    const method = options.deflate ? 8 : 0;
 
-    const local = new Uint8Array(30 + name.length + entry.data.length);
+    const local = new Uint8Array(30 + name.length + body.length);
     const localView = new DataView(local.buffer);
     localView.setUint32(0, 0x04034b50, true);
     localView.setUint16(4, 20, true); // version needed
     localView.setUint16(6, 0, true); // flags
-    localView.setUint16(8, 0, true); // method: stored
+    localView.setUint16(8, method, true);
     localView.setUint16(10, time, true);
     localView.setUint16(12, date, true);
     localView.setUint32(14, crc, true);
-    localView.setUint32(18, entry.data.length, true);
+    localView.setUint32(18, body.length, true);
     localView.setUint32(22, entry.data.length, true);
     localView.setUint16(26, name.length, true);
     localView.setUint16(28, 0, true);
     local.set(name, 30);
-    local.set(entry.data, 30 + name.length);
+    local.set(body, 30 + name.length);
     locals.push(local);
 
     const central = new Uint8Array(46 + name.length);
@@ -70,12 +80,12 @@ export function createZip(entries: ZipEntry[], when = new Date()): Uint8Array {
     centralView.setUint32(0, 0x02014b50, true);
     centralView.setUint16(4, 20, true); // version made by
     centralView.setUint16(6, 20, true); // version needed
-    centralView.setUint16(8, 0, true);
+    centralView.setUint16(8, method, true);
     centralView.setUint16(10, 0, true);
     centralView.setUint16(12, time, true);
     centralView.setUint16(14, date, true);
     centralView.setUint32(16, crc, true);
-    centralView.setUint32(20, entry.data.length, true);
+    centralView.setUint32(20, body.length, true);
     centralView.setUint32(24, entry.data.length, true);
     centralView.setUint16(28, name.length, true);
     centralView.setUint32(42, offset, true);

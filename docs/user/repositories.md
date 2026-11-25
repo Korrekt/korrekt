@@ -83,3 +83,10 @@ person can also be given a role on one repository: **Settings → Access** lists
 grants, adds one by login and removes one. Read may clone and comment, write may push and
 merge, and admin may also change settings and hand out access. A grant adds to what groups
 and teams give somebody; removing it leaves those alone.
+
+## Downloading an archive
+
+The Clone menu offers **Download ZIP** for the branch or tag you are looking at, and the
+API answers `zipball` and `tarball` for any ref. An archive is built by Korrekt from the
+tree, so a repository with more than 50,000 files or an archive larger than 128 MiB is
+refused with a sentence saying to clone instead.

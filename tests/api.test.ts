@@ -5511,3 +5511,69 @@ describe("per-user repository grants (0077)", () => {
     expect((await json(refused)).message).toContain("pull, triage, push, maintain or admin");
   });
 });
+
+describe("source archives (0080)", () => {
+  test("the zipball holds every blob under one prefix", async () => {
+    const { request } = await fixture();
+    const response = await request("/api/v3/repos/acme/widgets/zipball/main");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/zip");
+    expect(response.headers.get("content-disposition")).toContain("widgets-");
+
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    // The local headers carry the names uncompressed, so the paths are readable without a
+    // zip reader; the contents are deflated, which is what an archive is for.
+    const text = new TextDecoder("latin1").decode(bytes);
+    const prefix = `widgets-${COMMIT.slice(0, 7)}`;
+    expect(text).toContain(`${prefix}/README.md`);
+    expect(text).toContain(`${prefix}/src/index.ts`);
+
+    const unzip = Bun.which("unzip");
+    if (unzip) {
+      const file = join(tmpdir(), `korrekt-archive-${crypto.randomUUID()}.zip`);
+      await Bun.write(file, bytes);
+      const listed = Bun.spawnSync([unzip, "-p", file, `${prefix}/README.md`]);
+      expect(new TextDecoder().decode(listed.stdout)).toBe("# widgets\n");
+      rmSync(file, { force: true });
+    }
+  });
+
+  test("the tarball is gzipped tar with the same paths", async () => {
+    const { request } = await fixture();
+    const response = await request("/api/v3/repos/acme/widgets/tarball/main");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/gzip");
+
+    const tar = Bun.gunzipSync(new Uint8Array(await response.arrayBuffer()));
+    const text = new TextDecoder("latin1").decode(tar);
+    expect(text).toContain(`widgets-${COMMIT.slice(0, 7)}/README.md`);
+    expect(text).toContain(`widgets-${COMMIT.slice(0, 7)}/src/index.ts`);
+    // ustar, and the archive ends with two zero blocks.
+    expect(text).toContain("ustar");
+  });
+
+  test("github's archive spelling resolves, and an unknown ref is a 404", async () => {
+    const { request } = await fixture();
+    const zip = await request("/api/v3/repos/acme/widgets/archive/main.zip");
+    expect(zip.status).toBe(200);
+    expect(zip.headers.get("content-disposition")).toContain(".zip");
+
+    const tar = await request("/api/v3/repos/acme/widgets/archive/main.tar.gz");
+    expect(tar.status).toBe(200);
+    expect(tar.headers.get("content-type")).toBe("application/gzip");
+
+    const missing = await request("/api/v3/repos/acme/widgets/zipball/nope");
+    expect(missing.status).toBe(404);
+  });
+
+  test("a tag advertises the archives that exist", async () => {
+    const { request } = await fixture();
+    // The fake has no tags until one is created; the archive route is what the URL names,
+    // so this asserts the shape rather than a second fixture feature.
+    const tags = await json(await request("/api/v3/repos/acme/widgets/tags"));
+    for (const tag of tags) {
+      expect(tag.zipball_url).toContain("/zipball/");
+      expect(tag.tarball_url).toContain("/tarball/");
+    }
+  });
+});

@@ -3019,6 +3019,9 @@ export function RepoPage(props: {
               </summary>
               <div class="menu__panel">
                 <code class="menu__item">git clone {props.repo.clone_url}</code>
+                <a class="menu__item" href={`${base}/archive/${encodeURIComponent(ref)}.zip`}>
+                  Download ZIP
+                </a>
               </div>
             </details>
           ) : null}

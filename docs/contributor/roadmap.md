@@ -72,7 +72,7 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | HTTPS Git                                                       | yes                                         |
 | SSH Git                                                         | no, by decision                             |
 | Git LFS                                                         | no, by decision                             |
-| Repositories, branches, tags, blame, diffs                      | yes                                         |
+| Repositories, branches, tags, blame, diffs, source archives     | yes                                         |
 | Issues, labels, milestones, assignees                           | yes                                         |
 | Pull requests, reviews, review requests                         | yes                                         |
 | Squash merge                                                    | yes                                         |

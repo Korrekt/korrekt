@@ -3476,6 +3476,31 @@ export function createWeb(deps: WebDeps): Hono {
   });
 
   /**
+   * A source archive, streamed from the API (0080). The browser holds a session on this
+   * host and not on the API's, so the download goes through here rather than to a URL the
+   * API host would refuse for a private repository.
+   */
+  web.get("/:owner/:repo/archive/*", async (c) => {
+    const login = await viewer(c);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const at = c.req.path.indexOf("/archive/");
+    const rest = c.req.path.slice(at + "/archive/".length);
+    const response = await apiCall(c, `/repos/${key}/archive/${rest}`);
+    if (!response.ok) {
+      return fail(c, response.status, "That archive could not be built.", {
+        title: "Archive",
+        viewer: login ? { login } : null,
+      });
+    }
+    return c.body(await response.arrayBuffer(), 200, {
+      "content-type": response.headers.get("content-type") ?? "application/zip",
+      "content-disposition":
+        response.headers.get("content-disposition") ??
+        `attachment; filename="${key.split("/")[1] ?? "archive"}.zip"`,
+    });
+  });
+
+  /**
    * The store and its queues, rendered from the admin route that has answered since the
    * store grew leases (0025). A non-administrator is refused the way the API refuses:
    * the namespace answers 404, and this page turns that into "you may not".

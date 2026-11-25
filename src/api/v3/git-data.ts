@@ -1025,16 +1025,20 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const { refs } = await deps.enroute.listRefs(loaded.key, ["refs/tags/"]);
     const items = refs
       .filter((ref) => ref.name.startsWith("refs/tags/"))
-      .map((ref) => ({
-        name: ref.name.slice("refs/tags/".length),
-        commit: {
-          sha: ref.objectId,
-          url: apiUrl(deps, `/repos/${loaded.key}/commits/${ref.objectId}`),
-        },
-        zipball_url: null,
-        tarball_url: null,
-        node_id: nodeId("Tag", ref.name),
-      }));
+      .map((ref) => {
+        const tag = ref.name.slice("refs/tags/".length);
+        return {
+          name: tag,
+          commit: {
+            sha: ref.objectId,
+            url: apiUrl(deps, `/repos/${loaded.key}/commits/${ref.objectId}`),
+          },
+          // 0080: a tag's archive is the tag's own commit, built by Korrekt from the tree.
+          zipball_url: apiUrl(deps, `/repos/${loaded.key}/zipball/${encodeURIComponent(tag)}`),
+          tarball_url: apiUrl(deps, `/repos/${loaded.key}/tarball/${encodeURIComponent(tag)}`),
+          node_id: nodeId("Tag", ref.name),
+        };
+      });
 
     const page = pagination(c);
     setLink(c, items.length, page);
