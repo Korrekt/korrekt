@@ -43,7 +43,12 @@ what has to exist before it can change; the _reason_ it is not done is in
 [Divergences](#divergences-stated-plainly) or the decision record named here. An item
 leaves this list in the commit that closes it — not before, and not in a separate one.
 
-Nothing is queued. Two **design calls** wait for a mock rather than a fix, and both are recorded as deliberate
+1. **Project boards.** Forgejo has kanban boards per repository and per organisation, and
+   `has_projects` answers `false` on both today — honestly, but the capability is missing.
+   Needs a decision first: a board is a column per state and cards per issue, and its place
+   between issues and pull requests (one board per repository, or many named ones).
+
+Two **design calls** wait for a mock rather than a fix, and both are recorded as deliberate
 in [`design/QA.md`](./design/QA.md): the console's right-hand facts rail repeats the left
 rail and the tabs, and the filter strip opens above the control that toggles it.
 
@@ -149,6 +154,13 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   Nothing emailed can prove an address (0074), so an open signup would let anyone claim
   an unclaimed login; a deployment that wants one needs an approval step, which is a
   decision of its own.
+- **Commit signature verification is not implemented.** Forgejo shows a verified badge
+  for signed commits. Korrekt would have to store signing keys and verify signatures
+  against what Enroute decodes, and nothing in the review path depends on it today, so
+  signatures are carried and displayed as text only.
+- **No time tracking, custom emoji, blocked users or saved searches.** Each is a small
+  Forgejo feature with its own storage and page; none was asked for, and the roadmap says
+  so rather than leaving them to be discovered.
 - **QR approval is not implemented.** [0003](./decisions/0003-identity.md) promised two ways
   to sign in on a second device; the user-generated code is one of them and QR approval is
   the other. A code from a signed-in device covers the same ground with no camera, so the
