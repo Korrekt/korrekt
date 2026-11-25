@@ -29,6 +29,8 @@ export type { IdentityPublicOptions } from "./public";
 
 export function registerIdentityRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   registerPasskeyRoutes(api, deps);
-  registerIdentityAdminRoutes(api, deps);
+  // A person's own sign-in code route was declared before the administrator's; Hono
+  // matches in order, and the refactor must not quietly move a registration.
   registerSignInCodeRoutes(api, deps);
+  registerIdentityAdminRoutes(api, deps);
 }

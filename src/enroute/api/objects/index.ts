@@ -14,6 +14,7 @@ export {
   encodeListTreeRequest,
   type ListTreeResult,
   type TreeEntry,
+  type TreeKind,
 } from "./tree";
 export {
   decodeDiffCommitResponse,

@@ -74,7 +74,7 @@ export interface SizeRow {
 
 /**
  * One file per collection, so an operator can see which log is growing. The store reads
- * these names from `src/store/store.ts`; a rename there must move here too.
+ * these names from `src/store/store/`; a rename there must move here too.
  */
 export async function globalRows(deps: ApiDeps, dir: string): Promise<SizeRow[]> {
   const store = deps.store;
