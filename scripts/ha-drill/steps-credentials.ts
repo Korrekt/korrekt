@@ -10,6 +10,7 @@ import {
   note,
   setCurrent,
 } from "./config";
+import { createSessionService } from "../../src/auth/session";
 import { must, replicaUrl } from "./docker";
 import { expectStatus, firstHealthy, request } from "./http";
 
@@ -98,22 +99,20 @@ export async function everyReplicaAcceptsCredentials(seed: Seed): Promise<string
   }
 
   // A browser session is a different credential path: encrypted with the shared secret,
-  // so a cookie minted by one replica must open every other.
-  const signIn = await request(`${urls.get("app-1")}/login`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: "login=drill&next=/",
-    redirect: "manual",
+  // so a cookie minted by one replica must open every other. There is no development
+  // sign-in route to call (0074): a session starts at a provider, a passkey or a
+  // one-time code. The drill knows the cluster's session secret, so it mints the cookie
+  // the way `startSession` does, rather than reproducing a ceremony it is not testing.
+  const session = createSessionService({
+    secret: process.env.KORREKT_SESSION_SECRET ?? "ha-drill-not-a-secret",
+    publicUrl: process.env.KORREKT_PUBLIC_URL ?? "http://github.localhost:18080",
   });
-  if (signIn.status !== 303) {
-    throw new DrillFailure(
-      current,
-      `development sign-in answered ${signIn.status}: ${signIn.text.slice(0, 200)}`,
-    );
-  }
-  const setCookie = signIn.headers.getSetCookie().at(0) ?? signIn.headers.get("set-cookie") ?? "";
-  const cookie = setCookie.split(";")[0] ?? "";
-  if (!cookie.includes("=")) throw new DrillFailure(current, "sign-in set no session cookie");
+  const token = await session.issue(
+    { sub: "drill", login: "drill", groups: ["korrekt:drill:write"] },
+    Math.floor(Date.now() / 1000),
+  );
+  if (!token) throw new DrillFailure(current, "the session service is not configured");
+  const cookie = `korrekt_session=${token}`;
 
   for (const [service, base] of urls) {
     const viewer = await request<{ login?: string }>(`${base}/api/v3/user`, { cookie });
