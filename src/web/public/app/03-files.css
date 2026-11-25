@@ -1,0 +1,225 @@
+/* Files and diffs */
+.path-bar .spacer {
+  flex: 1;
+}
+.file-table {
+  width: 100%;
+  border: 2px solid var(--border);
+  border-collapse: collapse;
+  background: var(--surface);
+  font-size: var(--fs-body);
+}
+.file-table td {
+  padding: 0.75rem 1rem;
+  border-bottom: 2px solid var(--border);
+}
+.file-table tr:last-child td {
+  border-bottom: 0;
+}
+.file-table tr:hover td {
+  background: var(--surface-2);
+}
+.file-size {
+  width: 7rem;
+  text-align: right;
+  color: var(--muted);
+}
+/* The repository landing page is a repository: a ref selector, the head commit, the tree,
+   then the README. The bar and the strip are one ruled band, not two cards. */
+.branch-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0;
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--border);
+}
+.branch-bar .spacer {
+  flex: 1;
+}
+.branch-stat {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+.branch-stat b {
+  color: var(--text);
+  font-weight: 700;
+}
+.ref-picker {
+  position: relative;
+}
+.ref-picker > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font: 700 0.8125rem/1 var(--font-mono);
+  cursor: pointer;
+  list-style: none;
+}
+.ref-picker > summary::-webkit-details-marker {
+  display: none;
+}
+.ref-picker[open] > summary {
+  background: var(--surface-2);
+}
+.ref-menu {
+  position: absolute;
+  z-index: 15;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  min-width: 16rem;
+  max-height: 60vh;
+  overflow-y: auto;
+  border: 2px solid var(--border-strong);
+  background: var(--surface);
+}
+.ref-menu a {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  color: var(--text);
+  font: 400 0.8125rem/1.4 var(--font-mono);
+}
+.ref-menu a:hover {
+  background: var(--surface-2);
+  text-decoration: none;
+}
+.ref-menu-head {
+  padding: 0.5rem 0.75rem 0.25rem;
+  color: var(--muted);
+  font: 700 var(--fs-micro)/1.2 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ref-menu a[aria-current="true"] {
+  background: var(--brand);
+  color: var(--header-ink);
+  font-weight: 700;
+}
+.go-to-file {
+  flex: 0 1 18rem;
+}
+.go-to-file input {
+  min-height: 2.25rem;
+  font-size: var(--fs-small);
+}
+.commit-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+.commit-strip .commit-subject {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.commit-strip .sha {
+  font: 400 0.8125rem/1 var(--font-mono);
+  color: var(--muted);
+}
+.commit-strip .avatar {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.file-table th {
+  width: auto;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font: 700 var(--fs-micro)/1.2 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+}
+.file-table th:first-child {
+  width: 3rem;
+}
+.file-table td {
+  border-bottom: 1px solid var(--border);
+}
+/* The merge panel must not scroll away: with a long description the button was below the
+   fold and the reader had to hunt for it. */
+.issue-sidebar {
+  position: sticky;
+  top: calc(var(--header-h) + 1rem);
+  align-self: start;
+}
+.issue-layout {
+  align-items: start;
+}
+/* Prose gets a measure; boxes keep the full column. */
+.markdown-body > p,
+.markdown-body > ul,
+.markdown-body > ol,
+.markdown-body > blockquote {
+  max-width: 78ch;
+}
+
+.code-view {
+  border: 2px solid var(--border);
+  overflow: auto;
+  background: var(--surface);
+}
+.code-view table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.code-view td {
+  padding: 0 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.code-view tr:hover td {
+  background: var(--surface-2);
+}
+.line-number {
+  width: 3.5rem;
+  color: var(--muted);
+  text-align: right;
+  padding-right: 0.75rem !important;
+  border-right: 2px solid var(--border);
+  user-select: none;
+}
+.line-code {
+  padding: 0 0.75rem !important;
+  white-space: pre;
+}
+.blame-view .blame-commit {
+  width: 10rem;
+  padding: 0.25rem 0.75rem;
+  border-right: 2px solid var(--border);
+  vertical-align: top;
+  white-space: nowrap;
+  font-size: var(--fs-small);
+}
+.blame-view .blame-commit code {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: var(--fs-small);
+}
+.commit-header h1 {
+  margin-bottom: 0.25rem;
+}
+.commit-message {
+  border: 2px solid var(--border);
+  background: var(--surface);
+  margin-bottom: 1rem;
+}
+.commit-message pre {
+  margin: 0;
+  border: 0;
+  background: transparent;
+}

@@ -1,0 +1,86 @@
+import type { Hono } from "hono";
+import type { WebRuntime } from "../runtime/chain";
+import { AppearancePage } from "../pages";
+import { auditWeb } from "../runtime/audit-web";
+import { THEME_COOKIE, cookieValue, localPath } from "../runtime/cookies";
+
+export function registerSettingsAppearance(web: Hono, rt: WebRuntime): void {
+  const { deps, viewer, storeAvatar, accessOf, isGroupAdminClaims, groupClaims } = rt;
+  /** A group's avatar is stored under the group key, which is what `/avatars/:key` reads. */
+  web.post("/groups/:group/avatar", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const group = (c.req.param("group") ?? "").toLowerCase();
+    if (!isGroupAdminClaims(await accessOf(await groupClaims(c)), group)) {
+      return c.text("Only a group admin can change the group's avatar.\n", 403);
+    }
+
+    const form = await c.req.parseBody();
+    const stored = await storeAvatar(group, form.avatar);
+    if (!stored.ok) return c.text(`${stored.message}\n`, 422);
+
+    await auditWeb(c, deps, {
+      action: "group.update",
+      claims: { sub: login, login },
+      scope: group,
+      target: group,
+      detail: { avatar: stored.contentType, bytes: stored.bytes },
+    });
+    return c.redirect(`/groups/${group}/settings?status=saved`, 303);
+  });
+
+  web.get("/settings/appearance", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const stored = cookieValue(c.req.header("cookie"), THEME_COOKIE);
+    // "dark" was the old name for the same theme; a stored preference must keep working.
+    const theme =
+      stored === "light" || stored === "dusk" || stored === "dark"
+        ? stored === "dark"
+          ? "dusk"
+          : stored
+        : "system";
+    return c.render(<AppearancePage theme={theme} saved={c.req.query("status") === "saved"} />, {
+      title: "Appearance",
+      viewer: { login },
+    });
+  });
+
+  web.post("/settings/appearance", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const requested = String(form.theme ?? "");
+    const value =
+      requested === "light" || requested === "dusk" || requested === "dark"
+        ? requested === "dark"
+          ? "dusk"
+          : requested
+        : "";
+    // "system" clears the cookie so the media query takes over again.
+    c.header(
+      "set-cookie",
+      `${THEME_COOKIE}=${value}; Path=/; SameSite=Lax; Max-Age=${value ? 31_536_000 : 0}`,
+    );
+    return c.redirect("/settings/appearance?status=saved", 303);
+  });
+
+  /**
+   * The header toggle. Kept separate from the settings form because it is available
+   * signed out: a display preference should not need an account.
+   */
+  web.post("/settings/theme", async (c) => {
+    const form = await c.req.parseBody();
+    const requested = String(form.theme ?? "");
+    const value =
+      requested === "light" || requested === "dusk" || requested === "dark"
+        ? requested === "dark"
+          ? "dusk"
+          : requested
+        : "";
+    c.header(
+      "set-cookie",
+      `${THEME_COOKIE}=${value}; Path=/; SameSite=Lax; Max-Age=${value ? 31_536_000 : 0}`,
+    );
+    return c.redirect(localPath(String(form.next ?? "")), 303);
+  });
+}

@@ -197,7 +197,7 @@ bun run dev       # the app alone, without the containers around it
 must leave no diff before a change is finished. `bunfig.toml` pins the only setting that
 differs from the tool's defaults — `printWidth = 100`, the width the code was written at.
 Change the config, not the output; a hand-wrapped line is a line the next `bun fmt` will
-rewrite. Generated files (`src/web/file-icons.ts`, `docs/contributor/design/file-icons.js`)
+rewrite. Generated files (`src/web/file-icons/`, `docs/contributor/design/file-icons.js`)
 are formatted by the script that writes them, through the same `bun fmt`.
 
 `bun.lock` is the single lockfile and is committed. Dependencies are deliberately
@@ -237,7 +237,7 @@ whether Bun already ships it — `Bun.CryptoHasher`, `crypto.subtle`, `Bun.file`
 - API and UI tests use a fake `EnrouteClient` and a temporary store. Tests that need
   a real container are opt-in with `KORREKT_INTEGRATION=1`.
 - The GraphQL subset grows by capturing what `gh` sends with `GH_DEBUG=api`; the
-  captured shape goes into `tests/api.test.ts`.
+  captured shape goes into `tests/api/`.
 - `Bun.markdown` passes raw HTML through. User content is escaped first and
   generated links are allowlisted.
 

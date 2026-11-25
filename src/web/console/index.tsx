@@ -1,0 +1,21 @@
+/**
+ * The console views, split by surface: the shell and its primitives, the two record
+ * consoles, and the code pages. The barrel is explicit rather than `export *` so the
+ * module's surface is exactly what it was when this was one file, and
+ * `import … from "./console"` keeps naming the same things.
+ */
+export { BlameConsolePage, type BlameLine, type BlameRange } from "./blame";
+export { BlobConsolePage } from "./blob";
+export { type CheckRow } from "./checks";
+export { CommitConsolePage } from "./commit";
+export { CommitsConsolePage, type CommitSummaryRow } from "./commits";
+export { DependencyFacts, type DependencyRow } from "./dependency";
+export { DirectoryConsolePage } from "./directory";
+export { EditFileConsolePage } from "./edit-file";
+export { IssueConsolePage } from "./issue";
+export { LinkedFact, type LinkedRecord } from "./linked";
+export { PullConsolePage, type PullRow } from "./pull";
+export { ReactionStrip, type ReactionSummaryJson } from "./reactions";
+export { ConsoleShell, type ConsoleShellProps, type PaletteRecord } from "./shell";
+export { RecordReply, RecordThread, type ThreadComment, type ThreadItem } from "./thread";
+export { pathHref, type TreeEntry, type TreeLevel } from "./tree";

@@ -61,7 +61,7 @@ describe("the line budget", () => {
     expect(isMeasured("docs/contributor/design/framework.css")).toBe(false);
     expect(isMeasured("docs/contributor/design/mocks/login.html")).toBe(false);
     expect(isMeasured("docs/contributor/design/README.md")).toBe(true);
-    expect(isMeasured("src/web/index.tsx")).toBe(true);
+    expect(isMeasured("src/web/console/index.tsx")).toBe(true);
     expect(isMeasured("src/store/schema/README.md")).toBe(true);
   });
 

@@ -1,0 +1,258 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ApiDeps } from "../../src/api/v3/helpers";
+import type { EnrouteClient } from "../../src/enroute/api/client";
+import { createSessionService } from "../../src/auth/session";
+import { createJsonlStore } from "../../src/store/store";
+import type { RepositoryMeta } from "../../src/store/types";
+import { createWeb, type WebDeps } from "../../src/web/index";
+import {
+  BINARY_BYTES,
+  BLAME_RANGES,
+  FILE_TREE,
+  IMAGE_BYTES,
+  ISSUE,
+  NOW,
+  REPO,
+  dirs,
+  jsonResponse,
+} from "./fixtures";
+import type { FixtureOptions } from "./fixtures";
+
+export function fixture(options: FixtureOptions = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "korrekt-web-panes-"));
+  dirs.push(dir);
+  const store = createJsonlStore({ dataDir: dir, lock: false });
+
+  const meta: RepositoryMeta = {
+    id: "acme/widgets",
+    key: "acme/widgets",
+    description: "",
+    homepage: "",
+    topics: [],
+    private: false,
+    archived: false,
+    defaultBranch: "main",
+    createdAt: NOW,
+    updatedAt: NOW,
+    createdBy: { sub: "user-1", login: "octocat" },
+    version: 1,
+  };
+  store.repositories.put(meta, 0);
+
+  const now = () => NOW;
+  /** The Git backend is not what these tests read: the console's data is the projection. */
+  const enroute = {} as EnrouteClient;
+
+  const deps: ApiDeps = {
+    enroute,
+    store,
+    registry: {
+      ready: () => true,
+      has: (key) => key === "acme/widgets",
+      keys: () => ["acme/widgets"],
+      refresh: async () => {},
+      start: () => {},
+      stop: () => {},
+      noteCreated: () => {},
+      noteDeleted: () => {},
+      lastError: () => undefined,
+    },
+    publicUrl: "http://github.localhost",
+    apiBaseUrl: "http://api.github.localhost",
+    ghesVersion: "3.13.0",
+    tokenSecret: "test-secret",
+    now,
+  };
+
+  const session = createSessionService({
+    secret: "session-secret",
+    publicUrl: "http://github.localhost",
+    isRevoked: (jti) => store.revocations.has(jti),
+  });
+  deps.session = session;
+
+  const api = {
+    fetch: async (request: Request): Promise<Response> => {
+      const url = new URL(request.url);
+      if (options.fail?.(url.pathname)) {
+        return jsonResponse({ message: "the projection could not be read" }, 500);
+      }
+      if (url.pathname === "/repos/acme/widgets") return jsonResponse({ ...REPO, ...options.repo });
+      if (
+        (options.binary || options.image) &&
+        url.pathname === "/repos/acme/widgets/contents/logo.png"
+      ) {
+        return jsonResponse({
+          type: "file",
+          path: "logo.png",
+          sha: "b".repeat(40),
+          content: (options.image ? IMAGE_BYTES : BINARY_BYTES).toBase64(),
+        });
+      }
+      // The console walks the ref's tree before it reads the blob, so the rail and the
+      // route agree on what the path is. Only the one path this fixture carries is listed.
+      if (
+        (options.binary || options.image) &&
+        url.pathname === "/repos/acme/widgets/git/trees/main"
+      ) {
+        return jsonResponse(FILE_TREE);
+      }
+      if (options.text !== undefined && url.pathname === "/repos/acme/widgets/git/trees/main") {
+        return jsonResponse({
+          tree: [{ path: "src", type: "tree", sha: "s".repeat(40) }],
+          truncated: false,
+        });
+      }
+      if (
+        options.text !== undefined &&
+        url.pathname === `/repos/acme/widgets/git/trees/${"s".repeat(40)}`
+      ) {
+        return jsonResponse({
+          tree: [{ path: "index.ts", type: "blob", sha: "c".repeat(40) }],
+          truncated: false,
+        });
+      }
+      if (
+        options.text !== undefined &&
+        url.pathname === "/repos/acme/widgets/contents/src/index.ts"
+      ) {
+        return jsonResponse({
+          type: "file",
+          path: "src/index.ts",
+          sha: "c".repeat(40),
+          content: new TextEncoder().encode(options.text).toBase64(),
+        });
+      }
+      if (url.pathname === "/repos/acme/widgets/tags") return jsonResponse([]);
+      if (url.pathname === "/repos/acme/widgets/contributors") return jsonResponse([]);
+      if (url.pathname === "/repos/acme/widgets/releases") return jsonResponse([]);
+      if (options.head) {
+        const sha = options.head.sha;
+        if (url.pathname === `/repos/acme/widgets/commits/${sha}/check-runs`) {
+          return jsonResponse({ check_runs: options.checkRuns ?? [] });
+        }
+        if (url.pathname === `/repos/acme/widgets/commits/${sha}/statuses`) {
+          return jsonResponse(
+            (options.statuses ?? []).map((state) => ({ context: "ci", state, description: state })),
+          );
+        }
+      }
+      if (url.pathname === "/repos/acme/widgets/commits") {
+        return jsonResponse(options.head ? [options.head] : []);
+      }
+      if (url.pathname === "/users/octocat") {
+        return jsonResponse(options.user ?? { login: "octocat" });
+      }
+      if (url.pathname === "/users/octocat/repos") return jsonResponse([]);
+      if (url.pathname === "/repos/acme/widgets/branches") {
+        return jsonResponse(
+          (options.branches ?? ["main"]).map((name) => ({
+            name,
+            commit: { sha: "e".repeat(40) },
+          })),
+        );
+      }
+      if (options.blame && url.pathname === "/repos/acme/widgets/blame/main/src/index.ts") {
+        return jsonResponse(BLAME_RANGES);
+      }
+      if (options.pull) {
+        const number = (options.pull as { number: number }).number;
+        if (url.pathname === `/repos/acme/widgets/pulls/${number}`) {
+          return jsonResponse(options.pull);
+        }
+        if (url.pathname === `/repos/acme/widgets/pulls/${number}/reviews`) {
+          return jsonResponse(options.pullReviews ?? []);
+        }
+        if (url.pathname === `/repos/acme/widgets/pulls/${number}/comments`) {
+          return jsonResponse([]);
+        }
+        if (url.pathname === `/repos/acme/widgets/pulls/${number}/merge`) {
+          return jsonResponse({
+            mergeable: false,
+            mergeable_state: "blocked",
+            message: "Changes requested by @bjorn; merging waits for their approval or a dismissal",
+            requirements: [],
+            review_decision: "CHANGES_REQUESTED",
+          });
+        }
+        if (url.pathname === `/repos/acme/widgets/pulls/${number}/requirements`) {
+          return jsonResponse({
+            configured: false,
+            satisfied: true,
+            message: "Ready to merge",
+            floor: 0,
+            requirements: [],
+            changed_paths: [],
+          });
+        }
+      }
+      if (url.pathname === "/repos/acme/widgets/collaborators") {
+        return jsonResponse(options.collaborators ?? []);
+      }
+      const collaborator = /^\/repos\/acme\/widgets\/collaborators\/(.+)$/.exec(url.pathname);
+      if (collaborator) {
+        const login = decodeURIComponent(collaborator[1] as string);
+        if (request.method === "PUT") {
+          const body = (await request.json()) as { permission?: string };
+          options.collaboratorWrites?.push({ method: "PUT", login, permission: body.permission });
+          return jsonResponse({}, 201);
+        }
+        if (request.method === "DELETE") {
+          options.collaboratorWrites?.push({ method: "DELETE", login });
+          return new Response(null, { status: 204 });
+        }
+      }
+      if (url.pathname === "/repos/acme/widgets/pulls") return jsonResponse(options.pulls ?? []);
+      if (url.pathname === "/repos/acme/widgets/issues") return jsonResponse([ISSUE]);
+      if (url.pathname === "/repos/acme/widgets/issues/1/comments" && request.method === "GET") {
+        return jsonResponse(options.comments ?? []);
+      }
+      if (url.pathname === "/repos/acme/widgets/issues/1") return jsonResponse(ISSUE);
+      if (url.pathname === "/repos/acme/widgets/issues/1/links") {
+        return jsonResponse(options.linked ?? []);
+      }
+      if (url.pathname === "/repos/acme/widgets/labels") return jsonResponse(options.labels ?? []);
+      if (url.pathname === "/repos/acme/widgets/assignees") {
+        return jsonResponse(options.assignees ?? []);
+      }
+      if (url.pathname === "/user/notification-preferences") {
+        if (request.method === "PUT") {
+          const body = (await request.json()) as Record<string, unknown>;
+          options.prefsPuts?.push(body);
+        }
+        return jsonResponse({
+          email_available: true,
+          email: options.notificationPrefs?.email ?? false,
+          events: options.notificationPrefs?.events ?? {},
+          address: "octocat@example.com",
+        });
+      }
+      if (url.pathname === "/repositories") return jsonResponse([]);
+      if (url.pathname === "/user/repos") return jsonResponse(options.userRepos ?? []);
+      return jsonResponse({ message: "Not Found" }, 404);
+    },
+  } as unknown as WebDeps["api"];
+
+  const web = createWeb({
+    api,
+    deps,
+    session,
+    sessionSecret: "session-secret",
+    tokenSecret: "test-secret",
+    publicUrl: "http://github.localhost",
+    now,
+  });
+
+  async function signedIn(): Promise<string> {
+    const token = await session.issue(
+      { sub: "user-1", login: "octocat", groups: ["korrekt:acme:write"] },
+      NOW,
+    );
+    if (!token) throw new Error("the session service is not enabled");
+    return `korrekt_session=${token}`;
+  }
+
+  return { web, store, signedIn };
+}

@@ -1,0 +1,154 @@
+import type { Child } from "hono/jsx";
+
+import { Icon, type IconName } from "../icons";
+import { FilterToggle } from "../pages";
+
+/**
+ * The console view (D51).
+ *
+ * Not a page with a wide table: three panes on one screen, the record you picked in the
+ * middle and the record itself on the right. Selection is a query parameter, so the view
+ * works with scripting off, a link is shareable, and the list never disappears while you
+ * read. Nothing here is specific to issues or pulls — the shell takes three panes and a
+ * status line, and each page fills them with its own thing.
+ *
+ * The markup is the framework's console (`docs/contributor/design/mocks/console-*.html`),
+ * so the product cannot drift from its own reference one class at a time.
+ */
+
+/** One row the palette can jump to, copied from the list the page already drew. */
+export interface PaletteRecord {
+  href: string;
+  number: number;
+  title: string;
+  /** The word in the mock's right-hand hint: open, closed, merged or draft. */
+  hint: string;
+  glyph: { class: string; name: IconName; label: string };
+}
+
+export interface ConsoleShellProps {
+  rail: Child;
+  bar: Child;
+  tabs?: Child;
+  list: Child;
+  /** The middle pane's own class: the code page adds `.code` so each child is a line. */
+  listClass?: string;
+  /** The commit console keeps the wider rail and record pane the mock draws. */
+  wide?: boolean;
+  /**
+   * The record pane is the place the record is read: its conversation, its reply, its
+   * facts. `console--thread` splits the width left by the rail evenly between the list and
+   * that pane, so neither is the narrow one. Below 1180 the rail becomes the `Filters`
+   * disclosure in the bar, because filtering must not become URL-only.
+   */
+  thread?: boolean;
+  /**
+   * A record is selected. Below 900px there is no room for the list and the pane at once,
+   * so this class makes the pane the page; the back link is where the list comes back.
+   */
+  reading?: boolean;
+  /** Where the back link returns to — the same list, without `selected`. */
+  backHref?: string;
+  backLabel?: string;
+  side: Child;
+  foot: Child;
+  /**
+   * The page's own rows, offered to the palette as a group of their own. They are the
+   * same rows the list draws, so the palette filters what is on screen and never reads
+   * anything. The title is the page's own name: the mock says "Issues" on the issues
+   * console, and the pulls console says "Pull requests" because that is what its rows are.
+   */
+  records?: { title: string; rows: PaletteRecord[] };
+}
+
+export function ConsoleShell(props: ConsoleShellProps) {
+  const shell = props.thread
+    ? `console console--thread${props.reading ? " console--reading" : ""}`
+    : props.wide
+      ? "console console--wide"
+      : "console";
+
+  return (
+    <div class={shell}>
+      {/* Below 1180 the thread drops the rail column; this checkbox, with the label in
+      the bar, brings it back as a strip. It is the desk's disclosure, reused: the
+      checkbox is the state, the label is the button, and no script is involved. Above
+      1180 the rail is a column and neither is drawn. */}
+      {props.thread ? (
+        <input class="visually-hidden console-filters" type="checkbox" id="console-filters" />
+      ) : null}
+      <aside class="console-rail" aria-label="Filters">
+        {props.rail}
+      </aside>
+      {/* Without tabs the list is the grid's second child; naming that shape keeps the
+      `1fr` row from being an empty third row the list never reaches. */}
+      <section
+        class={props.tabs ? "console-main" : "console-main console-main--no-tabs"}
+        aria-label="Records"
+      >
+        <div class="console-bar">
+          {props.thread ? (
+            <FilterToggle detached id="console-filters" label="Filters" openLabel="Hide filters" />
+          ) : null}
+          {props.bar}
+        </div>
+        {props.tabs ? <div class="console-tabs">{props.tabs}</div> : null}
+        <div class={props.listClass ? `console-list ${props.listClass}` : "console-list"}>
+          {props.list}
+        </div>
+      </section>
+      <aside class="console-side" aria-label="Record">
+        {props.reading && props.backHref ? (
+          <a class="con__back" href={props.backHref}>
+            <Icon name="arrow-left" size={15} />
+            {props.backLabel ?? "Back to list"}
+          </a>
+        ) : null}
+        {props.side}
+      </aside>
+      <footer class="console-foot" role="status">
+        {props.foot}
+      </footer>
+      {/* Hidden until the palette's script moves the group into the dialog. No rows, no
+      group: the palette draws what this page holds, never an empty heading. */}
+      {props.records && props.records.rows.length > 0 ? (
+        <div hidden data-palette-records>
+          <div class="palette__group">
+            <p class="palette__group-title">{props.records.title}</p>
+            {props.records.rows.map((row) => (
+              <a
+                class="palette__item"
+                href={row.href}
+                data-palette-item
+                data-label={`#${row.number} ${row.title} ${row.hint}`}
+              >
+                <span class={row.glyph.class} aria-label={row.glyph.label}>
+                  <Icon name={row.glyph.name} size={16} />
+                </span>
+                #{row.number} {row.title}
+                <span class="hint">{row.hint}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      <script
+        dangerouslySetInnerHTML={{
+          // The file tree is as tall as the repository; the row the reader is on can be
+          // far below the fold. Bring it into the rail's own scroll, not the page's.
+          __html: `(function () {
+  var rail = document.querySelector(".console-rail");
+  if (!rail) return;
+  var active = rail.querySelector('.rail-link[aria-current="page"]');
+  if (!active) return;
+  var box = rail.getBoundingClientRect();
+  var row = active.getBoundingClientRect();
+  if (row.top < box.top || row.bottom > box.bottom) {
+    rail.scrollTop = active.offsetTop - rail.clientHeight / 2;
+  }
+})();`,
+        }}
+      />
+    </div>
+  );
+}

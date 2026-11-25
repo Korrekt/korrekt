@@ -1,0 +1,287 @@
+/* Groups and teams */
+.team-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.team-name {
+  font-size: var(--fs-h3);
+  font-weight: 700;
+}
+.narrow-form {
+  max-width: 28rem;
+}
+
+/* Issue board */
+.board-filter-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.table .col-state {
+  width: 2rem;
+}
+/* The title column is the one that has to give: a long word in a title must wrap rather
+   than push the columns beside it off the table. */
+.table .col-issue {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.table .issue-title {
+  font-weight: 700;
+}
+.issue-number {
+  margin-left: 0.5rem;
+}
+.board-mobile-meta {
+  display: none;
+}
+.table .col-reporter,
+.table .col-assignee,
+.table .col-comments,
+.table .col-updated {
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .table .col-reporter,
+  .table .col-milestone,
+  .table .col-comments {
+    display: none;
+  }
+  .board-mobile-meta {
+    display: block;
+    margin-top: 0.25rem;
+  }
+  .table th,
+  .table td {
+    padding: 0.5rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .table .col-assignee,
+  .table .col-updated {
+    display: none;
+  }
+}
+
+/* Archived repositories and project settings facts */
+
+.pill.archived {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+/* Key and value, at the framework's type: the key names the fact, the value is the fact. */
+.fact-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s2) var(--s4);
+  margin: 0;
+}
+.fact-list dt {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.fact-list dd {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Reviewers */
+
+/* Device sign-in */
+
+.device-page {
+  display: flex;
+  justify-content: center;
+  padding: 2rem 0;
+}
+.device-page .auth-card {
+  margin: 0;
+}
+.device-page .auth-card > p.muted {
+  margin-top: 1rem;
+}
+
+/* Device code entry: eight boxes, because the code is read off a screen. */
+
+.code-field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.code-field legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-weight: 700;
+}
+.code-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.code-boxes input {
+  width: 2.75rem;
+  min-height: 3.25rem;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  font: 800 1.375rem/1 var(--font-mono);
+  text-align: center;
+  text-transform: uppercase;
+}
+.code-boxes input:nth-child(4) {
+  margin-right: 0.5rem;
+}
+.code-boxes input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.code-hint {
+  margin: 0.5rem 0 0;
+  font-size: var(--fs-body);
+}
+
+/* Audit log (D36) */
+
+/* Fixed columns: without them the action text decides the layout and scope drifts
+   halfway across the page. */
+.table .col-when {
+  width: 10.5rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.table .col-actor {
+  width: 9rem;
+  white-space: nowrap;
+}
+.table .col-scope {
+  width: 15rem;
+}
+.table .col-address {
+  width: 8.5rem;
+  white-space: nowrap;
+}
+.table .col-scope code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.table .audit-target,
+.table .audit-detail {
+  margin-top: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.audit-target {
+  overflow-wrap: anywhere;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+
+@media (max-width: 720px) {
+  .table .col-address {
+    display: none;
+  }
+}
+
+/* Membership source and rosters (D36) */
+
+.radio-set {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.radio-set legend {
+  padding: 0;
+  font-weight: 700;
+}
+.radio-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.75rem;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  font-weight: 500;
+}
+.radio-row input {
+  margin-top: 0.25rem;
+}
+.radio-row:has(input:checked) {
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 1px var(--focus);
+}
+.radio-row input {
+  accent-color: var(--brand);
+}
+.radio-set:disabled .radio-row {
+  opacity: 0.7;
+}
+.radio-row code {
+  font-size: var(--fs-body);
+}
+.inline-form {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+/* Checks on a pull request (D38) */
+.check.success > span[aria-hidden] {
+  color: var(--open);
+}
+.check.failure > span[aria-hidden] {
+  color: var(--fail);
+}
+.check.pending > span[aria-hidden],
+.check.neutral > span[aria-hidden] {
+  color: var(--muted);
+}
+
+/* Group-wide issue board */
+
+.table .col-repo {
+  white-space: nowrap;
+}
+.table .col-repo a {
+  font-weight: 700;
+}
+
+@media (max-width: 860px) {
+  .table .col-repo,
+  .table .col-comments {
+    display: none;
+  }
+}
+
+/* Avatar settings */
+
+.avatar-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+}
+.avatar-settings form {
+  flex: 1 1 18rem;
+}

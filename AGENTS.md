@@ -111,7 +111,7 @@ second formatter.
 
 Protobuf is decoded by hand in `src/enroute/hooks/wire.ts` — no protobuf package,
 no codegen. When the contract changes, update the field numbers in
-`src/enroute/hooks/codec.ts`; `proto/` stays the reference, and the pinned Enroute
+`src/enroute/hooks/codec/`; `proto/` stays the reference, and the pinned Enroute
 tag moves with it.
 
 ## Reference material
@@ -151,7 +151,7 @@ The hook path is security-critical. Tests are not optional there.
 - API and UI tests use a fake `EnrouteClient` and a temporary store; the only
   tests that need a real container are opt-in (`KORREKT_INTEGRATION=1`).
 - The GraphQL subset is grown by capturing what `gh` sends with `GH_DEBUG=api`,
-  not by guessing. Add the captured shape to `tests/api.test.ts`.
+  not by guessing. Add the captured shape to `tests/api/`.
 - `Bun.markdown` passes raw HTML through. User content must be escaped first and
   the generated links allowlisted (`src/lib/markdown.ts`). Documentation is user
   content for this purpose.

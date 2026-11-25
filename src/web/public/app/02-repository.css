@@ -1,0 +1,157 @@
+/* Repository header and body */
+
+.repo-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  flex-wrap: wrap;
+}
+.repo-title h1 {
+  margin: 0;
+  font-size: inherit;
+  letter-spacing: inherit;
+  color: var(--ink);
+}
+.repo-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  color: var(--ink);
+  font-size: var(--fs-h1);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.repo-title a {
+  color: var(--brand-ink);
+}
+.repo-title strong {
+  color: var(--ink);
+}
+.repo-icon {
+  display: inline-flex;
+  color: var(--muted);
+}
+.repo-body {
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  gap: 2rem;
+  margin-top: 1.5rem;
+}
+/* No About rail means no rail: an empty 16rem column beside a README reads as a bug. */
+.repo-body.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.repo-main {
+  min-width: 0;
+}
+.repo-sidebar h2,
+.issue-sidebar h2 {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.repo-sidebar ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.repo-sidebar li {
+  padding: 0.25rem 0;
+  font-size: var(--fs-body);
+}
+
+.readme {
+  border: 2px solid var(--border);
+  background: var(--surface);
+}
+.readme-header {
+  /* Shares the body's 1.5rem inset: the file name has to sit above the text it names, and
+     0.875rem here left it 10px to the left of every paragraph below. */
+  padding: 0.5rem 1.5rem;
+  border-bottom: 2px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font: 0.875rem/1.3 var(--font-mono);
+}
+.markdown-body {
+  padding: 1.25rem 1.5rem;
+  font-size: var(--fs-prose);
+  line-height: 1.6;
+  /* Rendered markdown can contain anything — a wide table, an unbroken command line.
+     It scrolls inside the README card rather than pushing the whole page sideways. */
+  overflow-x: auto;
+  overflow-wrap: break-word;
+}
+/* The framework's `.prose` already carries the rhythm, and the card or pane around it
+   carries the inset. Both a second time was the padding around every comment: 24px of
+   left inset became 48px, and a two-line comment sat in a box of air. */
+.prose .markdown-body {
+  padding: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+/* `/terms` and `/security` are documents, not cards: the page's gutter is the only inset,
+   so the title and the body share one left edge. The element carries both classes, and
+   `.markdown-body` is declared later in this file, so the pair has to be named. */
+.markdown-body.prose-page {
+  padding: 0;
+}
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+/* User Markdown is a document, so it keeps a document's rhythm. The framework's reset
+   removes the markers and the indent from `ul`/`ol` and zeroes the block margins, and
+   `.prose` restores them only for its own children — a comment body, a release note and
+   the editor's preview are `.markdown-body` without a `.prose` around them. Same values
+   as `.prose`, so the two never disagree. */
+.markdown-body > * + * {
+  margin-top: var(--s3);
+}
+.markdown-body ul,
+.markdown-body ol {
+  padding-left: 1.3em;
+  list-style: revert;
+}
+.markdown-body li + li {
+  margin-top: var(--s1);
+}
+.markdown-body p {
+  max-width: 42em;
+}
+.markdown-body h1,
+.markdown-body h2 {
+  border-bottom: 2px solid var(--border);
+  padding-bottom: 0.5rem;
+}
+.markdown-body h1 {
+  font-size: 1.5rem;
+}
+.markdown-body img {
+  max-width: 100%;
+  height: auto;
+}
+.markdown-body table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1rem 0;
+}
+.markdown-body th,
+.markdown-body td {
+  border: 2px solid var(--border);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+.markdown-body blockquote {
+  margin: 1rem 0;
+  padding: 0.25rem 1rem;
+  border-left: 4px solid var(--brand);
+  color: var(--muted);
+}

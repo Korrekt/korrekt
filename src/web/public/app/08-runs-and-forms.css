@@ -1,0 +1,288 @@
+/* Email list */
+.email-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* Profile README and follow actions */
+.profile-readme {
+  margin-top: 1.25rem;
+}
+.profile-readme .readme-header {
+  font: 800 0.75rem/1.2 var(--font-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* Runs (D39) */
+.run-log {
+  max-height: 32rem;
+  overflow: auto;
+  padding: 1rem;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  font: 0.9375rem/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.run-steps {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+}
+.run-steps code {
+  font-size: var(--fs-body);
+}
+.table .col-repo code {
+  font-size: var(--fs-body);
+}
+
+.table .col-repo {
+  white-space: nowrap;
+}
+
+/* Topics */
+.topic-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.topic-chip {
+  padding: 0.125rem 0.5rem;
+  border: 2px solid var(--border);
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+.topic-chip:hover {
+  color: var(--text);
+  border-color: var(--focus);
+  text-decoration: none;
+}
+.repo-homepage {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+}
+.avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.group-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.group-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin: 0.5rem 0 1.25rem;
+}
+.group-identity .page-description {
+  margin: 0;
+}
+.group-identity .group-membership {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-body);
+}
+.hook-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.check-group {
+  border: 2px solid var(--border);
+  padding: 0.75rem 1rem;
+  display: grid;
+  gap: 0.25rem;
+}
+.check-group legend {
+  padding: 0 0.25rem;
+  font-weight: 700;
+}
+.table .col-assignee {
+  width: 12rem;
+}
+.table .col-updated {
+  width: 8rem;
+}
+
+/* Form polish */
+
+/* The OS file control ignores the theme in some engines, so the avatar uploader was a
+   light rectangle in a black page. `input[type="file"]` cannot take the `.input` box on
+   its own: its inner selector button is drawn by the engine. */
+input[type="file"] {
+  width: auto;
+  max-width: 100%;
+  color: var(--muted);
+  cursor: pointer;
+}
+.avatar-row {
+  align-items: center;
+}
+.avatar-row .inline-form {
+  flex: 1 1 22rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+.avatar-row form {
+  margin: 0;
+}
+/* A stretched primary button is a bar, not a button. */
+.stack > button {
+  justify-self: start;
+}
+
+/* Repository sidebar */
+
+.repo-about {
+  margin-bottom: 1.5rem;
+}
+.repo-sidebar .topic-list {
+  margin-top: 0.5rem;
+}
+.repo-sidebar .repo-description {
+  margin: 0 0 0.5rem;
+}
+.repo-sidebar .repo-homepage {
+  margin: 0;
+}
+.repo-sidebar ul > li {
+  padding: 0.25rem 0;
+}
+
+/* One job of a run: status, name, duration, then the steps that ran. */
+.job {
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--border);
+  background: var(--surface);
+}
+.job-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.job-head strong {
+  font-size: var(--fs-h3);
+}
+.job-duration {
+  margin-left: auto;
+  color: var(--muted);
+  font: 0.875rem/1.2 var(--font-mono);
+}
+.job-status {
+  font-weight: 700;
+}
+.job-status.success {
+  color: var(--success);
+}
+.job-status.failure {
+  color: var(--fail);
+}
+.job-status.running,
+.job-status.queued,
+.job-status.cancelled {
+  color: var(--muted);
+}
+.job-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-body);
+}
+.job-meta code {
+  font-size: 0.875rem;
+}
+.job-error {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 6px solid var(--fail);
+  background: var(--fail-wash);
+  color: var(--fail);
+  font-size: var(--fs-body);
+}
+.job .run-steps {
+  margin-top: 0.5rem;
+}
+.job .run-steps li {
+  margin-bottom: 0.25rem;
+}
+.step-name {
+  margin-right: 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.duration {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Run log: the arrow lines the UI adds are the structure, so keep them legible. */
+.run-log {
+  tab-size: 2;
+}
+
+/* A number field is a number, not a paragraph. */
+input[type="number"] {
+  max-width: 8rem;
+}
+
+/* Leaving the sign-in page: a quiet exit under the card, separated from the legal line
+   so it reads as an action rather than a footnote. */
+.auth-exit {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--border);
+}
+.auth-exit a {
+  color: var(--muted);
+  font-weight: 700;
+}
+.auth-exit a:hover {
+  color: var(--text);
+}
+
+/* Operator console: one page of tables, counts and drift. */
+
+/* A console puts more columns on one page than a phone can hold; the least urgent ones
+   step out first, in the order the issue board already uses. */
+@media (max-width: 860px) {
+  .table .drop-md {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .table .drop-sm {
+    display: none;
+  }
+}
+.table .col-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A quiet warning: the sentence carries the meaning, the rule only points at it. */
+.console-warning {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0 0.5rem 0.75rem;
+  border-left: 4px solid var(--warning);
+  font-weight: 600;
+}
+.console-warning code {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+/* Drift an operator has to act on: the words say which, the colour repeats it. */
+.console-alert {
+  color: var(--fail);
+  font-weight: 700;
+}

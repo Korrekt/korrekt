@@ -5,6 +5,14 @@ import { join } from "node:path";
 const root = join(import.meta.dir, "..");
 const design = join(root, "docs/contributor/design");
 
+/** A product mirror may be one module or a directory of them; read whichever it is. */
+function readProduct(dir: string): string {
+  return [...new Bun.Glob("**/*.{ts,tsx}").scanSync({ cwd: dir })]
+    .sort()
+    .map((file) => readFileSync(join(dir, file), "utf8"))
+    .join("\n");
+}
+
 interface IconLibrary {
   names: string[];
   aliases: Record<string, string>;
@@ -48,7 +56,7 @@ describe("the design icon library", () => {
   });
 
   test("the product mirror draws only paths from the library", () => {
-    const product = readFileSync(join(root, "src/web/icons.tsx"), "utf8");
+    const product = readProduct(join(root, "src/web/icons"));
     const known = new Set<string>();
     for (const name of library.names) {
       for (const d of pathData(library.body(name))) known.add(d);
@@ -91,7 +99,7 @@ describe("the design file icon library", () => {
   });
 
   test("the product mirror draws only the theme's paths", () => {
-    const product = readFileSync(join(root, "src/web/file-icons.ts"), "utf8");
+    const product = readProduct(join(root, "src/web/file-icons"));
     const known = new Set<string>();
     for (const name of fileLibrary.names) {
       for (const d of pathData(fileLibrary.body(name))) known.add(d);

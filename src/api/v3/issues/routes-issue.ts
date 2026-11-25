@@ -1,0 +1,192 @@
+import type { Hono } from "hono";
+
+import { notify } from "../../../policy/notifications";
+import { issuePayload } from "../../../webhooks/payloads";
+import {
+  actorFromClaims,
+  auditRequest,
+  htmlUrl,
+  loadRepo,
+  sendJson,
+  unprocessable,
+  type ApiDeps,
+  type ApiEnv,
+} from "../helpers";
+import { issueJson, pullIssueJson } from "./json";
+import { findIssueByKey, findPullByNumber, mutateIssue, numberParam, readJson } from "./shared";
+import { normaliseLabels, stringList } from "./string-list";
+
+export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
+  api.get("/repos/:owner/:repo/issues/:number", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const repo = deps.store.repo(loaded.key);
+    const issue = await findIssueByKey(repo, String(number));
+    if (issue) return sendJson(c, await issueJson(deps, loaded.key, issue, repo));
+
+    // A pull request answered from the issue path, as GitHub does it: the two share one
+    // number sequence as far as a client is concerned, and the issue view is the shape
+    // `gh` and the web UI already know how to read.
+    const pull = await findPullByNumber(repo, number);
+    if (!pull) return c.json({ message: "Not Found" }, 404);
+    return sendJson(c, await pullIssueJson(deps, loaded.key, pull, repo));
+  });
+
+  /**
+   * The references recorded on a record's text (0071).
+   *
+   * Not a GitHub endpoint: GitHub derives links from its timeline service and exposes no
+   * read for them. Korrekt records the references when the body or comment is written, so
+   * this answers from one indexed read and never scans. A cross-repository reference keeps
+   * its number and `null` metadata — this repository never read the other record.
+   */
+  api.get("/repos/:owner/:repo/issues/:number/links", async (c) => {
+    const loaded = await loadRepo(c, deps, "read");
+    if (loaded instanceof Response) return loaded;
+
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const repo = deps.store.repo(loaded.key);
+    // Numbers are shared by issues and pulls, so the subject is whichever holds this one.
+    const record =
+      (await findIssueByKey(repo, String(number))) ?? (await findPullByNumber(repo, number));
+    if (!record) return c.json({ message: "Not Found" }, 404);
+
+    const links = (await repo.links?.(number)) ?? [];
+    return sendJson(
+      c,
+      links.map((link) => ({
+        repository: link.scope,
+        number: link.number,
+        kind: link.kind ?? null,
+        title: link.title ?? null,
+        state: link.state ?? null,
+      })),
+    );
+  });
+
+  api.patch("/repos/:owner/:repo/issues/:number", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const body = await readJson(c);
+    if (!body) return unprocessable(c, "A JSON body is required.");
+
+    const repo = deps.store.repo(loaded.key);
+    const previous = await findIssueByKey(repo, String(number));
+    const actor = actorFromClaims(loaded.claims, deps.publicUrl);
+    const now = deps.now();
+    let assignedNow: string[] = [];
+    let closedNow = false;
+
+    const updated = await mutateIssue(repo, number, async (issue) => {
+      const next = { ...issue };
+
+      if (typeof body.title === "string") next.title = body.title;
+      if (typeof body.body === "string") next.body = body.body;
+      if (body.state === "open" || body.state === "closed") {
+        next.state = body.state;
+        if (body.state === "closed" && issue.state !== "closed") {
+          next.closedAt = now;
+          closedNow = true;
+        }
+        if (body.state === "open") delete next.closedAt;
+      }
+      if (body.labels !== undefined) {
+        next.labels = await normaliseLabels(deps, repo, loaded.key, stringList(body.labels));
+      }
+      if (body.assignees !== undefined) {
+        const assignees = stringList(body.assignees);
+        assignedNow = assignees.filter((login) => !issue.assignees.includes(login));
+        next.assignees = assignees;
+      }
+      if (typeof body.milestone === "number" || body.milestone === null) {
+        if (body.milestone === null) delete next.milestone;
+        else next.milestone = body.milestone;
+      }
+
+      next.updatedAt = now;
+      return next;
+    });
+
+    if (!updated) return c.json({ message: "Not Found" }, 404);
+
+    deps.webhooks?.emit({
+      repo: loaded.key,
+      event: "issues",
+      action:
+        body.state === "closed" && closedNow
+          ? "closed"
+          : body.state === "open" && previous?.state === "closed"
+            ? "reopened"
+            : "edited",
+      actor,
+      data: { issue: issuePayload(updated) },
+    });
+
+    await notify(deps, {
+      logins: assignedNow,
+      actor: actor.login,
+      repo: loaded.key,
+      subjectType: "issue",
+      subjectNumber: number,
+      reason: "assign",
+      title: updated.title,
+      url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
+    });
+    if (closedNow) {
+      await notify(deps, {
+        logins: [updated.author.login],
+        actor: actor.login,
+        repo: loaded.key,
+        subjectType: "issue",
+        subjectNumber: number,
+        reason: "state_change",
+        title: updated.title,
+        url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
+      });
+    }
+
+    return sendJson(c, await issueJson(deps, loaded.key, updated, repo));
+  });
+
+  // Comments are registered before `/:number` so the comments path wins.
+  /**
+   * `gh issue delete` — and, because a pull request shares the number space, the same
+   * route `gh pr lock` uses. A number that is a pull request is answered as one, so a
+   * caller does not have to know which half of the API it is talking to.
+   */
+  api.delete("/repos/:owner/:repo/issues/:number", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+
+    const number = numberParam(c);
+    if (!number) return c.json({ message: "Not Found" }, 404);
+    const repo = deps.store.repo(loaded.key);
+    const issue = await findIssueByKey(repo, String(number));
+    if (!issue) return c.json({ message: "Not Found" }, 404);
+
+    await repo.issues.delete(issue.id, issue.version);
+    // Comments belong to the issue; leaving them behind would make the projection grow
+    // without anything able to read them.
+    for (const comment of (await repo.comments.list()).filter(
+      (entry) => entry.subjectType === "issue" && entry.subjectNumber === number,
+    )) {
+      await repo.comments.delete(comment.id, comment.version);
+    }
+
+    await auditRequest(c, deps, {
+      action: "issue.delete",
+      claims: loaded.claims,
+      scope: loaded.key,
+      target: `${loaded.key}#${number}`,
+      detail: { title: issue.title.slice(0, 80) },
+    });
+    return c.body(null, 204);
+  });
+}

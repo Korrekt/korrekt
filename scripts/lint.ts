@@ -54,7 +54,7 @@ function measure(): FileMeasure[] {
       continue;
     }
     if (isBinary(bytes)) continue;
-    measures.push({ path, lines: countLines(bytes.toString("utf8")) });
+    measures.push({ path, lines: countLines(new TextDecoder().decode(bytes)) });
   }
   return measures;
 }

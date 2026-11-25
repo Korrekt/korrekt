@@ -1,0 +1,173 @@
+/* Issues and pull requests */
+
+.issue-heading {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.issue-heading h1 {
+  margin: 0;
+}
+.issue-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail-meta);
+  gap: 2rem;
+  margin-top: 0;
+}
+.issue-main {
+  min-width: 0;
+}
+.issue-sidebar h2 {
+  margin-top: 1.25rem;
+}
+.issue-sidebar h2:first-child {
+  margin-top: 0;
+}
+
+.comment {
+  border: 2px solid var(--border);
+  background: var(--surface);
+  margin-bottom: 1rem;
+  overflow: visible;
+}
+.comment header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.75rem 1.5rem;
+  border-bottom: 2px solid var(--border);
+  background: var(--surface-2);
+  font-size: var(--fs-small);
+}
+.comment header strong {
+  color: var(--text);
+}
+.comment .markdown-body {
+  padding: 1.25rem 1.5rem;
+}
+.comment-form {
+  margin-top: 1rem;
+  padding: 1rem 1.25rem;
+  border: 2px solid var(--border);
+  background: var(--surface);
+}
+.comment-form h2 {
+  margin-top: 0;
+  font-size: var(--fs-lead);
+}
+.comment-form textarea {
+  min-height: 10rem;
+  margin-bottom: 0.75rem;
+}
+/* The capacity choice is a field like any other: label above, control below. */
+.comment-form label {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+  font-weight: 700;
+}
+.issue-sidebar .stack {
+  margin-bottom: 0.5rem;
+}
+.review-state {
+  padding: 0.125rem 0.5rem;
+  border: 2px solid var(--border);
+  font: 800 0.75rem/1.2 var(--font-mono);
+  text-transform: uppercase;
+}
+.review-state.approved {
+  color: var(--success);
+  border-color: var(--success);
+}
+.review-state.changes_requested {
+  color: var(--fail);
+  border-color: var(--fail);
+}
+.merged-box {
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--merged);
+  background: var(--surface);
+}
+
+/* Settings and miscellaneous */
+
+.settings {
+  width: 100%;
+  max-width: 56rem;
+}
+/* A log or a board is read across; 56rem squeezes the columns that carry the data. */
+.settings.wide {
+  max-width: 100%;
+}
+.release {
+  margin: 1.25rem 0;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.release h2 {
+  margin-top: 0;
+}
+.release header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.release h2 {
+  margin: 0;
+}
+.stat-grid {
+  display: grid;
+  /* Three across: five plus an orphan on the next row is the layout nobody chose. */
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.token-box {
+  margin-bottom: 1rem;
+  padding: 0.75rem;
+  border: 2px solid var(--success);
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
+.token-box code {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: var(--fs-body);
+}
+.error-page {
+  padding: 4rem 1rem;
+  text-align: center;
+}
+.error-page h1 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 4.5rem;
+}
+/* A fragment is a preview of a match, not the file. It used to scroll inside a 12rem box,
+   which put a scrollbar in the row and cut the last sentence in half. It now ends on a
+   line boundary with an ellipsis: five wrapped lines, whatever the match length.
+   The clip edge is the content box, not the padding box — a clamp that stops sizing at
+   five lines still leaves the sixth line visible in the 8px of bottom padding. */
+.search-fragment {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: clip;
+  overflow-clip-margin: content-box;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}

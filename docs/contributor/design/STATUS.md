@@ -60,7 +60,7 @@ typography beyond what `components.html` shows — that last one lives in the pr
 | Shell chrome (skip link, theme toggle, link button)         | Yes             | **Implemented**: `.skip-link`, `.theme-switch` with its two glyphs, and `.btn--link` come from the framework                                                                                                                                                                        |
 | Section menu                                                | Yes             | **Implemented** where there is no narrower context (home, issues, pulls, groups, settings, admin)                                                                                                                                                                                   |
 | Generated avatars                                           | Yes             | **Implemented**; five-family superformula, deterministic, two-colour and bound tests                                                                                                                                                                                                |
-| Icons (Lucide + Material file types)                        | Yes             | **Implemented**: `src/web/icons.tsx` mirrors `icons.js`; `src/web/file-icons.ts` mirrors `file-icons.js`                                                                                                                                                                            |
+| Icons (Lucide + Material file types)                        | Yes             | **Implemented**: `src/web/icons/` mirrors `icons.js`; `src/web/file-icons/` mirrors `file-icons.js`                                                                                                                                                                                 |
 | Command palette                                             | Yes             | **Implemented**; `Ctrl/⌘ K`, `/`, local filter                                                                                                                                                                                                                                      |
 | Issues, console view                                        | Yes             | **Implemented**: `.console-rail`, `.crow`, `.con__sect`; both state counts, title count, ten rows then `Load more`; the record pane's thread, reply, facts and the **Linked** row (0071); the rail behind `Filters` below 1180                                                      |
 | Pull requests, console view                                 | Yes             | **Implemented**: `console--thread` like the issues console (0071 moved both onto the even split), `.con__sect`, both state counts, title count and the same `Load more` footer; the rail behind `Filters` below 1180                                                                |
@@ -100,14 +100,14 @@ that has drifted.
 
 ## Gaps that matter most
 
-1. **Icons** — the product's TypeScript mirrors (`src/web/icons.tsx` for Lucide and
-   `src/web/file-icons.ts` for file types) are held to the design libraries by test, so a
+1. **Icons** — the product's TypeScript mirrors (`src/web/icons/` for Lucide and
+   `src/web/file-icons/` for file types) are held to the design libraries by test, so a
    missing or redrawn glyph fails the suite. Every glyph now goes through `Icon`,
    `FileIcon` or `FolderIcon`: the check marks, the merge requirements and the sign-in
    arrows were the last characters pretending to be draws.
 2. **The mocks describe more console than the product renders — and no more than the
    substrate can answer.** A structural audit of `mocks/console-*.html` against
-   `src/web/console.tsx` found the frame in agreement — bar, tabs, list, foot — and sorted
+   `src/web/console/` found the frame in agreement — bar, tabs, list, foot — and sorted
    the differences into two kinds:
    - **Paid since the audit.** The _Branch / Branches_ rail group (one `ListRefs`), the
      _Blame_ side section (the bounded first-parent walk in `src/api/v3/blame.ts` already

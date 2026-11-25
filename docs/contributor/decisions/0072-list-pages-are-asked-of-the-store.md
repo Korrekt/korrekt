@@ -22,7 +22,7 @@ not become a page.
 A list route asks the store for its page, and a page and its total evaluate **the same
 filter**, declared once.
 
-- **One filter shape, two evaluators.** `RecordFilter` (`src/store/types.ts`) is the
+- **One filter shape, two evaluators.** `RecordFilter` (`src/store/types/`) is the
   narrow set the REST list routes can express: state, labels, milestone, assignee, author,
   head, base. `SqlCollection.listPage` compiles it to SQL; `count` compiles the same
   object, so a page and the `Link` header cannot describe different sets. The routes keep

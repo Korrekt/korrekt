@@ -19,7 +19,7 @@ project.
 
 **Verify in this codebase, against the bytes as they arrived, using `crypto.subtle`.**
 
-- `src/lib/openpgp.ts` reads the packets a signed commit uses: v4 public key and subkey
+- `src/lib/openpgp/` reads the packets a signed commit uses: v4 public key and subkey
   packets, and v4 signature packets over binary data with RSA (PKCS#1 v1.5) or Ed25519.
   `src/lib/sshsig.ts` reads OpenSSH signatures (`git -c gpg.format=ssh`), which is what a
   modern key does without GnuPG installed. Both are validated against **real signatures**

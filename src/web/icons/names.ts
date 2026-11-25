@@ -1,0 +1,73 @@
+/**
+ * The names `Icon` answers to, grouped by the half of the product that draws them.
+ *
+ * The union is the contract: `PATHS` is a `Record` over each half, so a name with no
+ * drawing — or a drawing with no name — fails to typecheck.
+ */
+export type InterfaceIconName =
+  | "plus"
+  | "chev"
+  | "chevron-down"
+  | "search"
+  | "bell"
+  | "sun"
+  | "moon"
+  | "home"
+  | "grid"
+  | "gear"
+  | "user"
+  | "people"
+  | "group"
+  | "org"
+  | "lock"
+  | "shield"
+  | "key"
+  | "globe"
+  | "mail"
+  | "tag"
+  | "star"
+  | "star-solid"
+  | "fork"
+  | "repo"
+  | "external"
+  | "open"
+  | "shut"
+  | "arrow-left"
+  | "arrow-right";
+
+export type ContentIconName =
+  | "code"
+  | "bold"
+  | "italic"
+  | "heading"
+  | "list"
+  | "list-ordered"
+  | "quote"
+  | "link"
+  | "issue"
+  | "pull"
+  | "play"
+  | "chart"
+  | "book"
+  | "file"
+  | "file-code"
+  | "file-text"
+  | "folder"
+  | "check"
+  | "x"
+  | "clock"
+  | "comment"
+  | "branch"
+  | "history"
+  | "commit"
+  | "merged"
+  | "eye"
+  | "eye-solid"
+  | "pencil"
+  | "upload"
+  | "trash"
+  | "minus"
+  | "circle-dot"
+  | "circle-alert";
+
+export type IconName = InterfaceIconName | ContentIconName;

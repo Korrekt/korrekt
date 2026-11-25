@@ -1,0 +1,218 @@
+/* Refs: a branch or tag row says what the ref is — default, protected — before the reader
+   acts on it, and keeps the two actions from wrapping into the name. */
+.ref-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pill.ref-default {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.pill.ref-protected {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+/* Compare: the two refs are the subject of the page, so they carry a heading's weight
+   instead of disappearing into the sentence that explains them. */
+.compare-heads {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-lead);
+}
+.compare-heads code {
+  font-weight: 700;
+}
+
+/* ---------------------------------------------------------------------------
+   Console: a view, not a page.
+   Three panes, fixed rails, a 26px status bar. Never a code editor: the panes hold
+   whatever the page is about. The page container drops its max width and padding so the
+   panes reach the viewport, and the footer is omitted while the view is open.
+   --------------------------------------------------------------------------- */
+
+main.page--console {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Command palette. One overlay, opened with Cmd/Ctrl+K, works on every page.
+   --------------------------------------------------------------------------- */
+
+/* Documentation site (0063): the framework's rail and card, held to a reading measure.
+   The framework only skins tables as `.table`, which Markdown cannot emit, so prose
+   carries the same skin here. */
+.docs-article .prose {
+  max-width: 72ch;
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  /* Markdown offers no wrapper to scroll, and a wide table would otherwise stretch the
+     card and the grid column with it. */
+  display: block;
+  overflow-x: auto;
+}
+
+.prose th {
+  text-align: left;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+
+.prose td {
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+/* ---------- the palette is a native dialog around the framework's overlay ---------- */
+/* `.palette` in the framework is the scrim and `.palette__panel` the box; a <dialog>
+   brings focus trapping and Escape, so it carries them and stays out of the way. */
+.palette-dialog {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+}
+.palette-dialog[open] {
+  display: grid;
+  place-items: start center;
+  padding-top: 11vh;
+  background: rgb(8 10 13 / 42%);
+}
+.palette-dialog::backdrop {
+  background: transparent;
+}
+.palette-dialog:not([open]) {
+  display: none;
+}
+
+/* ---------- adapters for markup the framework already has a shape for ---------- */
+
+/* A creation form has one field width: the card's column. `.input--narrow` is for a field
+   dropped into a page head or a two-up row; inside a stacked creation form it made one
+   column alternate 288px and the card's full width. A settings form keeps the cap, because
+   a number of days is short on purpose. */
+.page > .card .form .input--narrow,
+.page > .card .form .select--narrow {
+  max-width: none;
+}
+
+/* A card's body is usually one list or one `.form`. When it is several blocks, the card
+   owns the space between them, so a page never sets its own margins (rule 4). */
+.card__body > * + * {
+  margin-top: var(--s4);
+}
+
+/* These map the product's older class names onto the framework's components, so a page
+   that has not been rewritten still draws the same box, label rhythm and button as one
+   that has. They are not a second design: every value comes from a framework token. */
+
+/* A radio or checkbox group is a fieldset for the sake of its legend, not for the box the
+   user agent draws around it; `.field` already supplies the rhythm. */
+fieldset.field--group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+fieldset.field--group > .check-row + .check-row {
+  margin-top: var(--s2);
+}
+fieldset.field--group > .field__hint {
+  margin-top: var(--s3);
+}
+
+/* A label above its control, at the framework's label weight. */
+form label {
+  display: grid;
+  gap: var(--s2);
+  font-size: 15px;
+  font-weight: 650;
+}
+form label .hint,
+form label .muted {
+  font-weight: 400;
+}
+/* Rows at the framework's `.list__row`: same padding, same rule, and the last row has no
+   rule of its own — the box already ends there. */
+
+/* Settings bodies are one column of cards. The preview sits above the fields it previews
+   rather than beside them: a second column inside the content column left the rail wide
+   and the form 320px. */
+
+/* Plain lists of facts (a console's recorded counts, a reviewer roster) read as rows. */
+ul.plain {
+  display: grid;
+  gap: var(--s2);
+}
+ul.plain li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: 15px;
+}
+
+/* The code panes keep their own layout — a gutter, a rule, a monospace grid — but take
+   the framework's type and colours. */
+.code-view {
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  background: var(--surface);
+}
+.code-view .line-number {
+  color: var(--faint);
+  background: var(--surface-2);
+  border-right: 1px solid var(--line);
+  padding-right: var(--s2);
+  user-select: none;
+  text-align: right;
+}
+
+/* The remaining list classes are the framework's card of rows in everything but name:
+   a rule between rows, the row's own padding, a hover that does not move anything. */
+.issue-title {
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.issue-number,
+.commit-meta {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* A section title inside a page, at the framework's `h2` step. Components that name
+   themselves (`.facts__title`, `.card__title`, `.rail__title`) already set their own. */
+main h2 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+/* Label chips in a table cell wrap as a group; `.lbl` itself owns only the chip. */
+.issue-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: var(--s2) 0;
+}

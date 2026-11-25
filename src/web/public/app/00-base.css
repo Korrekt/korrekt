@@ -1,0 +1,182 @@
+/* The product's stylesheet.
+   ---------------------------------------------------------------------------------------
+   The design framework (0065) owns the tokens, the shell, the page scaffolding, the
+   console and the components. This file carries what the product adds — Markdown prose,
+   code and diff panes, the palette's native dialog, and the disclosure utilities the
+   framework does not name — and maps the remaining product-only names onto framework
+   tokens, so no page draws a second colour or type scale. */
+
+:root {
+  /* Colour. `--brand` stays the framework's strong blue for links and selection.
+     The one action colour is `--primary`: full-strength yellow with ink text. Do not
+     shadow framework tokens (`--focus`, `--danger`, `--gutter`) here: app.css loads
+     after framework.css, so a stale alias silently defeats the framework's theme. */
+  --text: var(--ink-2);
+  --bg: var(--paper);
+  --border: var(--line);
+  --border-strong: var(--line-strong);
+  --success: var(--open);
+  --warning: var(--warn);
+
+  /* Space: the framework's scale, under the names the older rules use. */
+  --space-0-5: 2px;
+  --space-1: var(--s1);
+  --space-2: var(--s2);
+  --space-3: var(--s3);
+  --space-4: var(--s4);
+  --space-5: var(--s5);
+  --space-6: var(--s6);
+  --space-7: var(--s7);
+  --space-8: var(--s8);
+  --space-9: 96px;
+  --inset-card: var(--s4);
+  --gap-section: var(--s6);
+  --page-top: var(--s5);
+  --page-bottom: var(--s8);
+  --rail: 248px;
+  --rail-meta: 300px;
+
+  /* Type: one scale, shared with the framework. */
+  --fs-display: 34px;
+  --fs-h1: 26px;
+  --fs-h2: 22px;
+  --fs-h3: 19px;
+  --fs-body: 16px;
+  --fs-small: 14px;
+  --fs-micro: 12.5px;
+  --fs-lead: 17px;
+  --fs-stat: 26px;
+  --fs-prose: 16px;
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
+}
+
+/* The chrome is black in both themes; the framework owns those tokens. */
+:root {
+  --chrome-bg: var(--header-bg);
+  --chrome-text: var(--header-ink);
+  --chrome-border: var(--header-line);
+  --chrome-surface: var(--header-pill);
+  --chrome-hover: var(--header-hover);
+  --chrome-control: var(--header-muted);
+  --chrome-faint: var(--header-soft);
+}
+
+.danger {
+  color: var(--fail);
+}
+
+/* Chrome */
+
+/* The shell itself — the two-row black header, the tabs, the search field, the theme
+   switch and its glyphs, and the skip link — is the framework's (`.header`, `.tabs`,
+   `.search`, `.icon-btn`, `.theme-switch`, `.skip-link`). What the product adds to it
+   is below: the page-title filter. */
+
+/* A filter in the page title row, not a masthead field. */
+.dashboard-search {
+  flex: 0 1 22rem;
+}
+
+/* The reply card is denser than a page card: its head and body sit closer to the
+   editor, because the editor already has its own bar and inset. */
+.comment-card .card__head {
+  min-height: 48px;
+  padding: var(--s2) var(--s3);
+}
+.comment-card .card__body {
+  padding: var(--s3);
+}
+
+/* Facts-rail pickers: Labels and Assignees open from the heading, not from a text
+   field. The panel is the same bordered overlay the shell's menus use. */
+.facts-picker {
+  position: relative;
+  margin-left: auto;
+}
+.facts-picker > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+}
+.facts-picker > summary::-webkit-details-marker {
+  display: none;
+}
+.facts-picker > summary:hover,
+.facts-picker[open] > summary {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.facts-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  width: 17rem;
+  max-height: 60vh;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.facts-panel__list {
+  display: grid;
+  gap: 2px;
+  padding: var(--s2);
+}
+.facts-panel .check-row {
+  min-height: 32px;
+  gap: var(--s2);
+  padding: 0 var(--s1);
+  font-size: 14px;
+}
+.facts-panel .check-row input {
+  width: 16px;
+  height: 16px;
+  margin-top: 0;
+}
+.facts-panel__actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--s2);
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+/* Icons are inline SVG on a 16-unit grid; they take the colour of the text they sit in. */
+.icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  vertical-align: -0.15em;
+}
+/* The public pages the footer links to. `.foot` and `.foot__inner` are the framework's. */
+.prose-page {
+  max-width: 62ch;
+  padding: 0;
+}
+.prose-page p {
+  color: var(--text);
+}
+.status-mark {
+  font-size: var(--fs-micro);
+}
+.status-mark.ok {
+  color: var(--success);
+}
+.status-mark.down {
+  color: var(--fail);
+}
+.status-note {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+
+/* Actions and forms. Buttons are `.btn` from the framework; no element-level button rule
+   belongs here, because `min-height` on `button` silently overrides `.btn--sm`'s 32px. */

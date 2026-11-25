@@ -1,0 +1,264 @@
+/* Fields take the framework's one control height, one border and 4px radius. Width is
+   not a property of a field: it belongs to what surrounds it. A form stacks fields to the
+   column; a field dropped into a `.cluster` next to a pill sizes to its content, which is
+   what a branch selector in a page head needs. */
+/* A control fills its field, but not the one the framework keeps at 1px to carry state:
+   `.field input` is (0,1,1) and `.visually-hidden` is (0,1,0), so the avatar picker's
+   hidden input took the field's width while staying out of flow, and widened the
+   document — a sideways scrollbar below ~1030 that no visible element explained. */
+form.stack input:not([type="checkbox"]):not([type="radio"]):not(.visually-hidden),
+form.stack select,
+form.stack textarea,
+.field input:not(.visually-hidden),
+.field select,
+.input {
+  width: 100%;
+}
+/* The lowest specificity a field can have: every selector here is wrapped in `:where()`,
+   so a component that owns a field — the header search, the palette — wins on its own
+   single class without a fight. Without that, this rule (later in the cascade, and a type
+   plus two `:not()`s deep) repainted the header's dark search box white and ate the inset
+   that makes room for its magnifier. A checkbox and a radio are drawn by the engine, so
+   they never take a text field's border and fill. */
+:where(input:not([type="checkbox"]):not([type="radio"])),
+:where(select),
+:where(textarea) {
+  min-height: var(--control);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-field);
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 15px var(--font);
+}
+/* The engine draws an unchecked box as a filled dark tile here — unreadable on paper and
+   wrong in dusk — and the two controls are the only part of a form that ignores the
+   tokens. They are drawn instead, from the same border and brand as everything else. */
+input[type="checkbox"],
+input[type="radio"] {
+  appearance: none;
+  flex: none;
+  min-height: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  cursor: pointer;
+}
+input[type="radio"] {
+  border-radius: 50%;
+}
+input[type="checkbox"] {
+  border-radius: 2px;
+}
+input[type="radio"]:checked {
+  border: 5px solid var(--brand);
+}
+input[type="checkbox"]:checked {
+  border-color: var(--brand);
+  background: var(--brand)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-6'/%3E%3C/svg%3E")
+    center / 12px no-repeat;
+}
+select {
+  padding-right: var(--s6);
+}
+textarea {
+  min-height: 8rem;
+  resize: vertical;
+}
+/* `.input` gives one control height, which a textarea cannot honour: it grows. */
+textarea.input {
+  height: auto;
+  min-height: 8rem;
+  padding: var(--s3);
+  line-height: 1.5;
+}
+/* A file field is one control with a button inside it; the native look is a second box
+   with a second border. The selector button takes the framework's quiet button shape. */
+input[type="file"].input {
+  height: auto;
+  padding: var(--s1);
+}
+input[type="file"].input::file-selector-button {
+  height: calc(var(--control) - var(--s1) * 2 - 2px);
+  margin-right: var(--s3);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-field);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: 650 15px var(--font);
+  cursor: pointer;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--faint);
+}
+select {
+  cursor: pointer;
+}
+.stack.compact {
+  gap: 0.5rem;
+}
+/* Two fields side by side are two columns of one row, so their labels and controls share
+   a baseline. Without `start` each field stretches to the tallest, and the extra height is
+   shared out among its rows — a field with a hint therefore pushed its input down and the
+   one without a hint pushed it further. */
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 1rem;
+}
+
+.flash {
+  max-width: 80rem;
+  margin: 1rem auto 0;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--brand-ink);
+  background: var(--brand-wash);
+  color: var(--text);
+  font-size: var(--fs-body);
+}
+.flash.error {
+  border-color: var(--fail);
+  background: var(--fail-wash);
+  color: var(--fail);
+}
+
+/* A disclosure card for a secondary create form. It is the framework's card, opened. */
+.panel {
+  margin-bottom: var(--s5);
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.panel > summary {
+  display: inline-flex;
+  list-style: none;
+  cursor: pointer;
+}
+.panel > summary::-webkit-details-marker {
+  display: none;
+}
+.panel[open] > summary {
+  margin-bottom: var(--s4);
+}
+.label-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.label-actions {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.label-actions details[open] {
+  flex-basis: 100%;
+}
+.label-actions details form {
+  margin-top: 0.75rem;
+  max-width: 32rem;
+}
+.inline-panel {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.inline-panel > summary {
+  display: inline-flex;
+  list-style: none;
+  cursor: pointer;
+}
+.inline-panel > summary::-webkit-details-marker {
+  display: none;
+}
+.issue-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.milestone-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.milestone-title {
+  font-size: var(--fs-lead);
+  font-weight: 700;
+}
+.milestone-description {
+  margin: 0.5rem 0;
+  color: var(--muted);
+}
+.milestone-meta {
+  margin-bottom: 0.5rem;
+  font-size: var(--fs-body);
+}
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* The sticky header must never cover the element a skip link or an anchor jumps to.
+   The two-row header is 113px; one number lives in `--header-h` so this is not a guess. */
+:target {
+  scroll-margin-top: calc(var(--header-h) + 1rem);
+}
+
+/* Page header */
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+.page-header h1 {
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.page-description {
+  margin: 0.5rem 0 0;
+  max-width: 60ch;
+  color: var(--muted);
+}
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.settings-body {
+  max-width: 44rem;
+  /* One column gap, whichever the child is: two rules and a div used to open 24, 24, 0, 40
+     and 0px down the page. The gap belongs to the column, not to a selector that hopes the
+     next block is a `section` beside this one. */
+  display: grid;
+  gap: var(--s5);
+  align-content: start;
+}
+/* The column owns the gap, so a card beside a card does not also bring its own 24px and
+   open 48. */
+.settings-body > .card + .card {
+  margin-top: 0;
+}

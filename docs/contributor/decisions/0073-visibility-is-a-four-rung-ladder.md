@@ -64,6 +64,6 @@ A repository's visibility is one of four rungs, narrowest last:
   `visibilityOf` is the only reader.
 - The pill is one component, `VisibilityPill`: four words, four hues, drawn everywhere a
   repository is listed, so no surface can disagree about what a repository's reach is.
-- `tests/access.test.ts` pins the ladder per caller (anonymous, signed in, in the group,
-  able to write it) and the legacy mapping. `tests/api.test.ts` pins the wire, the create
+- `tests/access/` pins the ladder per caller (anonymous, signed in, in the group,
+  able to write it) and the legacy mapping. `tests/api/` pins the wire, the create
   form and the settings round trip.

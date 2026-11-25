@@ -7,7 +7,7 @@
 
 Implemented on 2026-11-25. `src/store/objects.ts` is the interface the routes use;
 `DiskObjectStore` keeps the pre-0024 layout on the data volume, and `S3ObjectStore`
-(`src/store/s3.ts`) speaks SigV4 with header signing, multipart uploads above 64 MiB and
+(`src/store/s3/`) speaks SigV4 with header signing, multipart uploads above 64 MiB and
 prefix deletion, tested against the published signing example and against a real gateway.
 `configuredObjectStore()` chooses between them from `KORREKT_S3_*`; a deployment with no
 bucket keeps the single-node shape and the log says so.

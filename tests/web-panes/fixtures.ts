@@ -1,0 +1,140 @@
+import { afterEach } from "bun:test";
+
+import { rmSync } from "node:fs";
+
+/**
+ * The web tier against an API whose answers this test chooses, endpoint by endpoint.
+ *
+ * The point of these tests is "one endpoint answered 5xx, the others answered", so the
+ * answers have to be picked per path. Going through the real API would put every failure
+ * behind whatever the projection does as a whole — a stubbed issue list also breaks the
+ * repository document that counts issues, and then the page legitimately fails.
+ */
+
+export const NOW = 1_700_000_000;
+
+export const dirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+export const REPO = {
+  id: 1,
+  name: "widgets",
+  full_name: "acme/widgets",
+  private: false,
+  default_branch: "main",
+  permissions: { admin: true, push: true, pull: true },
+};
+
+/** A PNG header and the start of its IHDR: a picture no decoder can read as text. */
+export const IMAGE_BYTES = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
+
+/** Invalid UTF-8 with a NUL: what the file view used to draw as a pane of U+FFFD. */
+export const BINARY_BYTES = Uint8Array.from([0xff, 0xfe, 0x00, 0x01]);
+
+/** A tree entry names the file; the rail and the blob route both read it. */
+export const FILE_TREE = {
+  tree: [{ path: "logo.png", type: "blob", sha: "b".repeat(40) }],
+  truncated: false,
+};
+
+/** Two of the ranges blame attributes to the text the fixture serves. */
+export const BLAME_RANGES = {
+  ranges: [
+    {
+      start_line: 1,
+      end_line: 4,
+      commit: {
+        sha: "c0ffee1".padEnd(40, "0"),
+        message: "use a closed reason union",
+        author: { login: "anner", date: new Date(NOW * 1000).toISOString() },
+      },
+    },
+    {
+      start_line: 5,
+      end_line: 8,
+      commit: {
+        sha: "9ab3f20".padEnd(40, "0"),
+        message: "log the refusal, keep the bytes out",
+        author: { login: "bjorn", date: new Date(NOW * 1000).toISOString() },
+      },
+    },
+  ],
+};
+
+export const ISSUE = {
+  number: 1,
+  title: "A bug",
+  state: "open",
+  body: "It broke.",
+  user: { login: "octocat" },
+  labels: [],
+  assignees: [],
+  milestone: null,
+  comments: 0,
+  created_at: new Date(NOW * 1000).toISOString(),
+  updated_at: new Date(NOW * 1000).toISOString(),
+};
+
+export function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8" },
+  });
+}
+
+/** The answers a web-panes fixture gives, endpoint by endpoint. */
+export interface FixtureOptions {
+  fail?: (path: string) => boolean;
+  binary?: boolean;
+  image?: boolean;
+  text?: string;
+  /** The repository's branches; one branch is the fixture's default. */
+  branches?: string[];
+  /** Serve the blame ranges the record pane renders. */
+  blame?: boolean;
+  /** The selected record's conversation, which the pane now reads and answers in place. */
+  comments?: Array<{ id: number; body: string; created_at: string; user: { login: string } }>;
+  /** The repository's label and assignee sets, which the pane's pickers submit whole. */
+  labels?: Array<{ name: string; color: string }>;
+  assignees?: Array<{ login: string }>;
+  /** The references the API recorded for the selected record (0071). */
+  linked?: Array<{
+    repository: string;
+    number: number;
+    kind: "issue" | "pull" | null;
+    title: string | null;
+    state: string | null;
+  }>;
+  /** What the notification preferences endpoint answers, and what it is sent. */
+  notificationPrefs?: { email: boolean; events: Record<string, boolean> };
+  prefsPuts?: Array<Record<string, unknown>>;
+  /** The person a profile is asked for; the store supplies their open work. */
+  user?: { login: string; name?: string };
+  /** The default branch's head commit, and the checks it carries. */
+  head?: { sha: string; commit: { message: string; author: { name: string; date: string } } };
+  checkRuns?: Array<{ status: string; conclusion: string | null }>;
+  statuses?: string[];
+  /** Fields merged into the repository document, for the head's toggles. */
+  repo?: Record<string, unknown>;
+  /** The repository's collaborator grants (0077). */
+  collaborators?: Array<{ login: string; role_name?: string }>;
+  /** Grant and revoke requests the settings forms made, in order. */
+  collaboratorWrites?: Array<{ method: string; login: string; permission?: string }>;
+  /** The pull request list and the selected record's pane (0076). */
+  pulls?: Array<Record<string, unknown>>;
+  pull?: Record<string, unknown>;
+  pullReviews?: Array<Record<string, unknown>>;
+  /** A `/user/repos` answer that can name a repository the store does not hold. */
+  userRepos?: Array<{
+    full_name: string;
+    private: boolean;
+    archived?: boolean;
+    description?: string;
+    permissions?: { push: boolean };
+  }>;
+}

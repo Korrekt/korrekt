@@ -1,0 +1,83 @@
+/** Issues, their comments, dependencies and labels, and the shared number sequence. */
+
+import type { Actor, Versioned } from "./core";
+
+export interface IssueRecord extends Versioned {
+  number: number;
+  title: string;
+  body: string;
+  state: "open" | "closed";
+  locked: boolean;
+  author: Actor;
+  assignees: string[];
+  labels: string[];
+  milestone?: number;
+  commentCount: number;
+  createdAt: number;
+  updatedAt: number;
+  closedAt?: number;
+}
+
+/**
+ * One issue waiting on another (0082).
+ *
+ * A relation row rather than a list on either issue: the two directions are one fact, and
+ * a list on one record would need a scan to answer the other. The id names both ends, so
+ * adding the same dependency twice is the same row.
+ */
+export interface DependencyRecord extends Versioned {
+  /** The issue that cannot proceed. */
+  blockedNumber: number;
+  /** The issue it waits for. */
+  blockingNumber: number;
+  createdBy: string;
+  createdAt: number;
+}
+
+export interface CommentRecord extends Versioned {
+  subjectType: "issue" | "pull";
+  subjectNumber: number;
+  author: Actor;
+  body: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
+ * One reference a record's text made, as the console reads it back (0071).
+ *
+ * A reference is recorded when the text is written — an issue or pull body, or a comment —
+ * so this is a row lookup and not a scan. `kind`, `title` and `state` are resolved only for
+ * a reference inside the same repository: another repository's record was never read here,
+ * and guessing at it would be worse than linking the number the author wrote.
+ */
+export interface IssueLink {
+  /** Repository key the reference names. */
+  scope: string;
+  number: number;
+  kind?: "issue" | "pull";
+  title?: string;
+  state?: string;
+}
+
+export interface LabelRecord extends Versioned {
+  name: string;
+  color: string;
+  description: string;
+}
+
+export interface MilestoneRecord extends Versioned {
+  number: number;
+  title: string;
+  description: string;
+  state: "open" | "closed";
+  dueOn?: number;
+  createdAt: number;
+  updatedAt: number;
+  creator?: Actor;
+}
+
+export interface CounterRecord extends Versioned {
+  /** `issue` or `pull`. */
+  next: number;
+}
