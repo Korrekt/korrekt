@@ -46,7 +46,7 @@ export interface AppOptions {
   webhooks?: WebhookDispatcher;
   /**
    * Called after a ref moves, to start a pipeline. Best effort by contract: the push has
-   * already happened (see src/ci/trigger.ts).
+   * already happened (see src/ci/trigger/).
    */
   onPush?: (input: { repoKey: string; ref: string; after?: string }) => void;
   /** REST tier 1. Absent in hook-only tests. */

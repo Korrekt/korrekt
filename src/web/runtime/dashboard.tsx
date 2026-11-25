@@ -24,7 +24,7 @@ export function dashboardRuntime(rt: Stage6) {
     const state = c.req.query("state") === "closed" ? "closed" : "open";
     const defaultView = kind === "issues" ? "assigned" : "review";
     const view = c.req.query("view") ?? defaultView;
-    // The same parser the API uses (src/lib/search-query.ts), so a qualifier means one
+    // The same parser the API uses (src/lib/search-query/), so a qualifier means one
     // thing everywhere rather than drifting into a second, weaker dialect here.
     const query = parseSearchQuery(c.req.query("q") ?? "");
     const searching = query.terms.length > 0 || query.clauses.length > 0;

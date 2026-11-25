@@ -19,7 +19,7 @@
 import type { Hono } from "hono";
 
 import type { ApiDeps, ApiEnv } from "../helpers";
-import { registerIdentityAdminRoutes } from "./admin";
+import { registerIdentityAdminRoutes, registerIdentityAdminSignInCodeRoute } from "./admin";
 import { registerPasskeyRoutes } from "./passkeys";
 import { registerSignInCodeRoutes } from "./sign-in-codes";
 
@@ -28,9 +28,11 @@ export { createIdentityPublicRouter } from "./public";
 export type { IdentityPublicOptions } from "./public";
 
 export function registerIdentityRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
+  // Hono matches in registration order. The original declared the administrator's
+  // other routes, then the person's sign-in code, then the administrator's own code;
+  // the last one therefore has its own registrar.
   registerPasskeyRoutes(api, deps);
-  // A person's own sign-in code route was declared before the administrator's; Hono
-  // matches in order, and the refactor must not quietly move a registration.
-  registerSignInCodeRoutes(api, deps);
   registerIdentityAdminRoutes(api, deps);
+  registerSignInCodeRoutes(api, deps);
+  registerIdentityAdminSignInCodeRoute(api, deps);
 }

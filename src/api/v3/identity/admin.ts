@@ -126,6 +126,15 @@ export function registerIdentityAdminRoutes(api: Hono<ApiEnv>, deps: ApiDeps): v
     if (!removed) return apiError(c, 404, "Not Found");
     return c.body(null, 204);
   });
+}
+
+/**
+ * The administrator's one-time sign-in code, registered separately because the original
+ * declared it after the person's own code route. Route order is part of the split's
+ * contract, so it stays where it was.
+ */
+export function registerIdentityAdminSignInCodeRoute(api: Hono<ApiEnv>, deps: ApiDeps): void {
+  const identity = () => identityFor(deps.store);
 
   api.post("/admin/identity/sign-in-codes", async (c) => {
     const access = await accessOf(c);

@@ -4,7 +4,7 @@ import { canRead, metaFor } from "../../v3/helpers";
 import { contextAccess, cursorOf, type GraphQLContext } from "./core";
 import { repoObject, type RepoObject } from "./objects/repository";
 
-/** `@login` references in a body or comment, for `mentions:`. Mirrors `src/api/v3/search.ts`. */
+/** `@login` references in a body or comment, for `mentions:`. Mirrors `src/api/v3/search/`. */
 export function mentionedLogins(text: string): string[] {
   const logins = new Set<string>();
   for (const match of text.matchAll(/@([a-z0-9][a-z0-9-]*)/gi)) {

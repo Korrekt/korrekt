@@ -3,13 +3,13 @@
  *
  * A proposal is one branch under `refs/heads/pr/<owner>/<name>` and exactly one pull
  * request (0050, 0054). Who may push into that namespace is decided before anything
- * lands, in `src/enroute/hooks/authorize.ts`; this module owns what a proposal *is*: the
+ * lands, in `src/enroute/hooks/authorize/`; this module owns what a proposal *is*: the
  * draft a first push creates, the head a later push records, the closing a deleted branch
  * causes, and the quota and idle sweep (0053, 0056).
  *
  * Everything here runs on `post_receive`, which Enroute delivers best effort and at most
  * once. Nothing can be refused there, so a failure is logged and the push stands — the
- * same contract as `src/ci/trigger.ts`, and the opposite of the hook's own fail-closed
+ * same contract as `src/ci/trigger/`, and the opposite of the hook's own fail-closed
  * rule, because there is nothing left to fail.
  */
 

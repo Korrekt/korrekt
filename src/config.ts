@@ -96,7 +96,7 @@ export const config = {
    * URL. `signingKey` is a PKCS#8 Ed25519 PEM and it *signs*; `previousSigningKey` is still
    * published in the JWKS so tokens minted before a rotation keep verifying. Rotate by
    * moving the old key to `previousSigningKey`, deploying, waiting an hour, then clearing
-   * it — never by replacing a key in place (see src/auth/oidc-provider.ts).
+   * it — never by replacing a key in place (see src/auth/oidc-provider/).
    */
   oidcProvider: {
     issuer: process.env.KORREKT_OIDC_PROVIDER_ISSUER ?? publicUrl,

@@ -183,7 +183,7 @@ export function registerPullCreateRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     // (D38). The trigger never throws — a pipeline that cannot be read leaves the pull
     // request standing — but it is awaited so the run exists by the time the server answers.
     // A later push to the branch is the `synchronize` half, and it arrives through
-    // `post_receive` in `src/ci/trigger.ts`: a push is the only way a head branch moves.
+    // `post_receive` in `src/ci/trigger/`: a push is the only way a head branch moves.
     //
     // A head in another repository gets no run, and that is deliberate rather than an
     // omission. A run's pipeline is read from the commit it tests and its checks land in the
