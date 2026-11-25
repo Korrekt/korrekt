@@ -4,8 +4,13 @@
 
 An issue has a title, a body written in markdown, labels, a milestone, assignees
 and a conversation. References like `#12` link, and the console records the ones a
-body or comment names. A closing keyword (`fixes #12`) is only text: merging does not
-close the issue, so close it explicitly.
+body or comment names.
+
+A pull request's title or body may close an issue when it merges: write `fixes #12`,
+`closes: #12` or `resolved #12`, and a list after one keyword (`fixes #1, #2`) is closed
+too. Only the pull's own text counts — a comment that says `fixes #12` is a remark, not an
+instruction — and only issues in the same repository are closed. A reference to another
+repository, or to a number that is a pull request, is left alone.
 
 The console's rail filters by state and by label; the bar's filter narrows the rows
 you are looking at by text. The list API takes GitHub's parameters — `state=`,

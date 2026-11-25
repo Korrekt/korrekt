@@ -45,6 +45,8 @@ export interface LinkRow {
   /** Absent means the collection's own repository. */
   targetScope?: string;
   targetNumber: number;
+  /** The text asked for a close on merge (0078). */
+  closes?: boolean;
 }
 
 export interface SqlCollectionOptions<T extends Versioned> {
@@ -430,8 +432,9 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
       seen.add(key);
       statements.push({
         sql: `INSERT OR IGNORE INTO issue_links
-                (scope, subject_number, via_kind, via_id, target_scope, target_number, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                (scope, subject_number, via_kind, via_id, target_scope, target_number, closes,
+                 created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         params: [
           this.#scope,
           link.subjectNumber,
@@ -439,6 +442,7 @@ export class SqlCollection<T extends Versioned> implements AsyncCollection<T> {
           record.id,
           target,
           link.targetNumber,
+          link.closes === true ? 1 : 0,
           at,
         ],
       });

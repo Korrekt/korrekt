@@ -122,6 +122,11 @@ export interface SqlRepoStore {
    */
   links(number: number): Promise<IssueLink[]>;
   /**
+   * The issues this pull's own text asks to close on merge (0078). Only the pull's title
+   * and body count: a comment that says `fixes #3` is a person talking, not the pull.
+   */
+  closingLinks(number: number): Promise<number[]>;
+  /**
    * Comment counts for a page of subjects, in one grouped query.
    *
    * `kind = 'comments'` is written as a literal rather than bound so SQLite can prove the
@@ -301,6 +306,7 @@ function referenceRows(body: string, subjectNumber: number): LinkRow[] {
     subjectNumber,
     targetNumber: reference.number,
     ...(reference.scope === undefined ? {} : { targetScope: reference.scope }),
+    ...(reference.closes ? { closes: true } : {}),
   }));
 }
 
@@ -762,7 +768,9 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
       issues: scoped<IssueRecord>(
         "issues",
         issueSearch,
-        (issue) => referenceRows(issue.body, issue.number),
+        // A title is the record's own text too: `Fixes #12` there is as deliberate as in
+        // the body, and a reference in it is drawn the same way.
+        (issue) => referenceRows(`${issue.title}\n${issue.body}`, issue.number),
         issueTextIndex(key),
       ),
       comments: scoped<CommentRecord>(
@@ -774,7 +782,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
       pulls: scoped<PullRecord>(
         "pulls",
         pullSearch,
-        (pull) => referenceRows(pull.body, pull.number),
+        (pull) => referenceRows(`${pull.title}\n${pull.body}`, pull.number),
         pullTextIndex(key),
       ),
       reviews: scoped<ReviewRecord>("reviews"),
@@ -817,6 +825,19 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
           throw new Error(`counter ${name} in ${key} returned no value`);
         }
         return value;
+      },
+
+      async closingLinks(number) {
+        const rows = await driver.query<{ target_number: number }>(
+          `SELECT DISTINCT target_number FROM issue_links
+            WHERE scope = ? AND subject_number = ? AND via_kind = 'pulls'
+              AND target_scope = ? AND closes = 1
+            ORDER BY target_number
+            LIMIT 50`,
+          [key, number, key],
+          "weak",
+        );
+        return rows.map((row) => Number(row.target_number));
       },
 
       async links(number) {

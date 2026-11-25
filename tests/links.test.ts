@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { createApiV3 } from "../src/api/v3";
+import { closeLinkedIssues } from "../src/api/v3/pulls";
 import type { ApiDeps } from "../src/api/v3/helpers";
 import type { EnrouteClient } from "../src/enroute/api/client";
 import { mintToken } from "../src/enroute/hooks/token";
@@ -287,5 +288,54 @@ describe("the references a record's text made, over the API", () => {
       headers: { authorization: `Bearer ${token}` },
     });
     expect(response.status).toBe(404);
+  });
+});
+
+describe("closing keywords (0078)", () => {
+  test("a keyword marks the reference it introduces, and the list it starts", () => {
+    expect(findReferences("Fixes #3")).toEqual([{ number: 3, closes: true }]);
+    expect(findReferences("closes: #3, #4 and #5")).toEqual([
+      { number: 3, closes: true },
+      { number: 4, closes: true },
+      { number: 5, closes: true },
+    ]);
+    expect(findReferences("resolved #3. Also see #4")).toEqual([
+      { number: 3, closes: true },
+      { number: 4 },
+    ]);
+  });
+
+  test("a word that merely contains one, or code, does not close", () => {
+    expect(findReferences("prefix #3")).toEqual([{ number: 3 }]);
+    expect(findReferences("`fixes #3`")).toEqual([]);
+    expect(findReferences("fixed the bug, see #3")).toEqual([{ number: 3 }]);
+  });
+
+  test("the pull's own text is what the merge reads, not its comments", async () => {
+    const store = await harness();
+    const repo = store.repo("acme/widgets");
+    await repo.pulls.put(pull(2, "Fixes #3"), 0);
+    await repo.comments.put(comment("c1", 2, "fixes #9"), 0);
+    expect(await repo.closingLinks(2)).toEqual([3]);
+  });
+
+  test("the merge closes an open issue once and leaves a closed one alone", async () => {
+    const store = await harness();
+    const repo = store.repo("acme/widgets");
+    await repo.issues.put(issue(3, ""), 0);
+    await repo.issues.put({ ...issue(4, ""), state: "closed" }, 0);
+    const merged = { ...pull(2, "Fixes #3 and #4"), state: "merged" as const };
+    await repo.pulls.put(merged, 0);
+
+    const deps = { store, now: () => NOW, publicUrl: "http://github.localhost" } as never;
+    const actor = { sub: "user-1", login: "octocat" };
+    expect(await closeLinkedIssues(deps, "acme/widgets", merged, actor)).toBe(1);
+    expect((await repo.issues.get("3"))?.state).toBe("closed");
+    // The same merge cannot close it twice.
+    expect(await closeLinkedIssues(deps, "acme/widgets", merged, actor)).toBe(0);
+
+    const audit = (await store.audit.list()).filter((record) => record.action === "issue.close");
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ scope: "acme/widgets", target: "acme/widgets#3" });
   });
 });

@@ -958,6 +958,13 @@ export interface RepoStore {
   readonly runs: Collection<RunRecord>;
   readonly jobs: Collection<JobRecord>;
   readonly artifacts: Collection<ArtifactRecord>;
+  /**
+   * The issues this pull's own text asks to close on merge (0078).
+   *
+   * Absent on the JSONL double, which keeps no link rows; a merge there closes nothing,
+   * which is the same as a pull whose text named none.
+   */
+  closingLinks?(number: number): Promise<number[]>;
   /** Directory for job logs and artifacts, created on demand. */
   runDir(runId: string): string;
   readonly counters: Collection<CounterRecord>;
@@ -1025,6 +1032,7 @@ export const AUDIT_ACTIONS = [
   "review.dismiss",
   "issue.delete",
   "issue.lock",
+  "issue.close",
   "group.create",
   "group.update",
   "group.membership",

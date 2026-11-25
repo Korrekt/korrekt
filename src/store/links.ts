@@ -17,7 +17,18 @@
 export interface BodyReference {
   scope?: string;
   number: number;
+  /** `fixes #12`, `closes: #12`, `resolved #12`: the text asks for a close on merge. */
+  closes?: true;
 }
+
+/**
+ * The words GitHub honours before a reference. `close/closed/closes`, `fix/fixed/fixes`
+ * and `resolve/resolved/resolves`, case-insensitively, optionally followed by a colon.
+ */
+const CLOSING_KEYWORD = /(?:^|[^\w])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b\s*:?\s*$/i;
+
+/** What may sit between two references a single keyword introduced: `fixes #1, #2 and #3`. */
+const LIST_SEPARATOR = /^\s*(?:[,;&-]|\band\b)?\s*$/i;
 
 /**
  * A cap on what one body may record. A pathological body — a pasted log with a thousand
@@ -52,14 +63,29 @@ export function findReferences(body: string): BodyReference[] {
   const seen = new Set<string>();
   const found: BodyReference[] = [];
 
+  let previousEnd = 0;
+  let previousCloses: boolean = false;
   for (const match of text.matchAll(referencePattern())) {
     const scope = match[1];
     const number = Number(match[2] ?? match[3]);
-    if (!Number.isSafeInteger(number) || number <= 0) continue;
+    const start = match.index ?? 0;
+    if (!Number.isSafeInteger(number) || number <= 0) {
+      previousEnd = start + match[0].length;
+      continue;
+    }
+    const before = text.slice(previousEnd, start);
+    const closes: boolean =
+      CLOSING_KEYWORD.test(before) || (previousCloses && LIST_SEPARATOR.test(before));
+    previousEnd = start + match[0].length;
+    previousCloses = closes;
     const key = `${(scope ?? "").toLowerCase()}#${number}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    found.push(scope === undefined ? { number } : { scope, number });
+    found.push({
+      ...(scope === undefined ? {} : { scope }),
+      number,
+      ...(closes ? { closes: true as const } : {}),
+    });
   }
 
   return found.slice(0, MAX_REFERENCES_PER_BODY);
