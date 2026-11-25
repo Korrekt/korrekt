@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Release 2.0 · Projects — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="repo" data-active="projects">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="wrap page">
+      <!-- 0085: a board is one repository's named strip of columns. The head is the
+           board's name and description; there is no second toolbar, because every
+           control on a card sits on the card. -->
+      <div class="page__head">
+        <div>
+          <h1 class="crumbs crumbs--lg"><span>Release 2.0</span></h1>
+          <p class="lede row-gap">What ships in the next major version.</p>
+        </div>
+        <div class="cluster">
+          <a class="btn" href="#">All boards</a>
+        </div>
+      </div>
+
+      <div class="board">
+        <section class="board__column">
+          <h2 class="board__title">Todo <span class="muted num">2</span></h2>
+          <ul class="board__cards">
+            <li class="board__card">
+              <a href="#"><span class="num mono">#41</span> Sign-in with a passkey</a>
+              <form>
+                <select class="select select--narrow" aria-label="Move to">
+                  <option selected>Todo</option>
+                  <option>In progress</option>
+                  <option>Done</option>
+                </select>
+                <div class="cluster">
+                  <button class="btn btn--sm btn--quiet" type="button">Move</button>
+                  <button class="btn btn--sm btn--quiet" type="button">Remove</button>
+                </div>
+              </form>
+            </li>
+            <li class="board__card">
+              <a href="#"><span class="num mono">#44</span> Import from a Forgejo instance</a>
+              <form>
+                <select class="select select--narrow" aria-label="Move to">
+                  <option selected>Todo</option>
+                  <option>In progress</option>
+                  <option>Done</option>
+                </select>
+                <div class="cluster">
+                  <button class="btn btn--sm btn--quiet" type="button">Move</button>
+                  <button class="btn btn--sm btn--quiet" type="button">Remove</button>
+                </div>
+              </form>
+            </li>
+          </ul>
+          <form class="board__add">
+            <input class="input input--narrow" placeholder="#" aria-label="Issue or pull number" />
+            <button class="btn btn--sm" type="button">Add</button>
+          </form>
+        </section>
+
+        <section class="board__column">
+          <h2 class="board__title">In progress <span class="muted num">1</span></h2>
+          <ul class="board__cards">
+            <li class="board__card">
+              <a href="#"><span class="num mono">#39</span> Boards per repository</a>
+              <form>
+                <select class="select select--narrow" aria-label="Move to">
+                  <option>Todo</option>
+                  <option selected>In progress</option>
+                  <option>Done</option>
+                </select>
+                <div class="cluster">
+                  <button class="btn btn--sm btn--quiet" type="button">Move</button>
+                  <button class="btn btn--sm btn--quiet" type="button">Remove</button>
+                </div>
+              </form>
+            </li>
+          </ul>
+          <form class="board__add">
+            <input class="input input--narrow" placeholder="#" aria-label="Issue or pull number" />
+            <button class="btn btn--sm" type="button">Add</button>
+          </form>
+        </section>
+
+        <section class="board__column">
+          <h2 class="board__title">Done <span class="muted num">0</span></h2>
+          <ul class="board__cards">
+            <li class="board__empty muted">No cards</li>
+          </ul>
+          <form class="board__add">
+            <input class="input input--narrow" placeholder="#" aria-label="Issue or pull number" />
+            <button class="btn btn--sm" type="button">Add</button>
+          </form>
+        </section>
+      </div>
+
+      <!-- The list of a repository's boards is the same card-of-rows every other list page
+           uses, plus one creation form under it. -->
+      <section class="card" style="margin-top: var(--s6)">
+        <div class="card__head">
+          <span class="card__title">Boards</span>
+        </div>
+        <div class="card__body card__body--tight">
+          <ul class="list">
+            <li class="list__row">
+              <div class="list__main">
+                <div class="list__title"><a href="#">Release 2.0</a></div>
+                <div class="list__meta">What ships in the next major version.</div>
+              </div>
+            </li>
+            <li class="list__row">
+              <div class="list__main">
+                <div class="list__title">
+                  <a href="#">Triage</a> <span class="pill">Closed</span>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card__head">
+          <span class="card__title">New board</span>
+        </div>
+        <div class="card__body">
+          <form class="form">
+            <label class="field">
+              <span class="field__label">Name</span>
+              <input class="input" placeholder="Release 2.0" />
+            </label>
+            <label class="field">
+              <span class="field__label">Description</span>
+              <input class="input" placeholder="What this board tracks" />
+            </label>
+            <div class="form__actions">
+              <button class="btn btn--primary" type="button">Create board</button>
+            </div>
+            <p class="field__hint">
+              A new board starts with Todo, In progress and Done. Cards are issues or pull requests
+              from this repository.
+            </p>
+          </form>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

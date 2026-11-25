@@ -700,6 +700,44 @@ export const REACTION_CONTENTS: ReactionContent[] = [
   "eyes",
 ];
 
+/**
+ * A project board: a name, and the columns in the order they are drawn (0085).
+ *
+ * Columns live inside the project because they have no meaning apart from it, and their
+ * order is the order they are displayed in. A card is a separate record, because moving
+ * one is one write.
+ */
+export interface ProjectColumn {
+  id: string;
+  name: string;
+}
+
+export interface ProjectRecord extends Versioned {
+  name: string;
+  body: string;
+  state: "open" | "closed";
+  columns: ProjectColumn[];
+  createdBy: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
+ * One issue or pull on one board (0085).
+ *
+ * The id names the board and the subject, so an issue is on a board once and moving it is
+ * an update rather than a second card. `position` orders cards inside a column.
+ */
+export interface ProjectCardRecord extends Versioned {
+  projectId: string;
+  columnId: string;
+  subjectKind: "issue" | "pull";
+  subjectNumber: number;
+  position: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface ReactionRecord extends Versioned {
   subjectKind: "issue" | "comment";
   /** The issue or pull number the subject belongs to. */
@@ -1000,6 +1038,9 @@ export interface RepoStore {
   readonly reactions: Collection<ReactionRecord>;
   /** Which issue waits on which (0082). */
   readonly dependencies: Collection<DependencyRecord>;
+  /** Boards, their columns and their cards (0085). */
+  readonly projects: Collection<ProjectRecord>;
+  readonly projectCards: Collection<ProjectCardRecord>;
   readonly pulls: Collection<PullRecord>;
   readonly reviews: Collection<ReviewRecord>;
   readonly reviewComments: Collection<ReviewCommentRecord>;
@@ -1093,6 +1134,10 @@ export const AUDIT_ACTIONS = [
   "issue.delete",
   "issue.lock",
   "issue.dependency",
+  "project.create",
+  "project.update",
+  "project.delete",
+  "project.card",
   "reaction.add",
   "reaction.remove",
   "issue.close",

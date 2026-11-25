@@ -3908,6 +3908,91 @@ svg {
   font-size: 17px;
 }
 
+/* ---------- board: columns of cards, scrolled sideways as one lane strip ----------
+
+   0085. A board is read across its columns and worked down a column, so the strip
+   scrolls rather than wraps: a wrapped board puts "Done" under "Todo" and the eye
+   stops comparing columns. Each column is a card of its own so the lane edge is the
+   same edge every other surface uses. */
+
+.board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(248px, 1fr);
+  gap: var(--s4);
+  align-items: start;
+  overflow-x: auto;
+  padding-bottom: var(--s2);
+  margin-top: var(--s5);
+}
+.board__column {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--s3);
+  min-width: 0;
+}
+.board__title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2);
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 var(--s3);
+}
+.board__cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.board__card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: var(--s2) var(--s3);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.board__card a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.board__card a:hover {
+  text-decoration: underline;
+}
+.board__card form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+.board__empty {
+  font-size: 13px;
+  padding: var(--s2) 0;
+}
+.board__add {
+  display: flex;
+  gap: var(--s2);
+  margin-top: var(--s3);
+}
+.board__add .input {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  /* One lane at a time on a phone: a half-column shows a truncated title and hides the
+     move form, and the strip still scrolls to the next lane. */
+  .board {
+    grid-auto-columns: minmax(0, 86%);
+  }
+}
+
 /* --------------------------------------------------------------------------
  * Narrow widths: the shell and the console
  *

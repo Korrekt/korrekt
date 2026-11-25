@@ -26,6 +26,8 @@ import type {
   LabelRecord,
   MilestoneRecord,
   NotificationRecord,
+  ProjectCardRecord,
+  ProjectRecord,
   ProtectionRecord,
   PullRecord,
   ReleaseRecord,
@@ -210,6 +212,8 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     const comments = bucket.add<CommentRecord>("comments", "comments.jsonl");
     const reactions = bucket.add<ReactionRecord>("reactions", "reactions.jsonl");
     const dependencies = bucket.add<DependencyRecord>("dependencies", "dependencies.jsonl");
+    const projects = bucket.add<ProjectRecord>("projects", "projects.jsonl");
+    const projectCards = bucket.add<ProjectCardRecord>("projectCards", "project-cards.jsonl");
     const pulls = bucket.add<PullRecord>("pulls", "pulls.jsonl");
     const reviews = bucket.add<ReviewRecord>("reviews", "reviews.jsonl");
     const reviewComments = bucket.add<ReviewCommentRecord>(
@@ -244,6 +248,8 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       comments,
       reactions,
       dependencies,
+      projects,
+      projectCards,
       pulls,
       reviews,
       reviewComments,

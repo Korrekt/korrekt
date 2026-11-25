@@ -927,7 +927,7 @@ export async function repositoryJson(
     watchers_count: stargazers,
     language: null,
     has_issues: true,
-    has_projects: false,
+    has_projects: true,
     has_downloads: true,
     has_wiki: false,
     has_pages: false,

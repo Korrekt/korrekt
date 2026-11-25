@@ -128,6 +128,7 @@ export function repoTabs(repo: ChromeRepo, path: string): ShellTab[] {
   else if (area("/tags")) active = "tags";
   else if (area("/releases")) active = "releases";
   else if (area("/runs") || area("/actions")) active = "runs";
+  else if (area("/projects")) active = "projects";
   else if (area("/settings")) active = "settings";
   else active = "code";
 
@@ -146,6 +147,7 @@ export function repoTabs(repo: ChromeRepo, path: string): ShellTab[] {
     tab("branches", `${base}/branches`, "Branches", "branch"),
     tab("tags", `${base}/tags`, "Tags", "tag"),
     tab("releases", `${base}/releases`, "Releases", "book"),
+    tab("projects", `${base}/projects`, "Projects", "grid"),
     tab("runs", `${base}/runs`, "Actions", "play"),
     // Settings is administration: the tab follows the permission, not the URL.
     ...(repo.permissions?.admin ? [tab("settings", `${base}/settings`, "Settings", "gear")] : []),

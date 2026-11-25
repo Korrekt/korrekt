@@ -63,6 +63,8 @@ import type {
   MilestoneRecord,
   NotificationRecord,
   OutboxRecord,
+  ProjectCardRecord,
+  ProjectRecord,
   ProtectionRecord,
   PullRecord,
   ReleaseRecord,
@@ -94,6 +96,8 @@ export interface SqlRepoStore {
   readonly comments: AsyncCollection<CommentRecord>;
   readonly reactions: AsyncCollection<ReactionRecord>;
   readonly dependencies: AsyncCollection<DependencyRecord>;
+  readonly projects: AsyncCollection<ProjectRecord>;
+  readonly projectCards: AsyncCollection<ProjectCardRecord>;
   readonly pulls: AsyncCollection<PullRecord>;
   readonly reviews: AsyncCollection<ReviewRecord>;
   readonly reviewComments: AsyncCollection<ReviewCommentRecord>;
@@ -791,6 +795,8 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
       ),
       reactions: scoped<ReactionRecord>("reactions"),
       dependencies: scoped<DependencyRecord>("dependencies"),
+      projects: scoped<ProjectRecord>("projects"),
+      projectCards: scoped<ProjectCardRecord>("projectCards"),
       reviews: scoped<ReviewRecord>("reviews"),
       reviewComments: scoped<ReviewCommentRecord>(
         "reviewComments",

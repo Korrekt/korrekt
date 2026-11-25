@@ -1735,6 +1735,36 @@ function milestoneObject(ctx: GraphQLContext, key: string, milestone: MilestoneR
   };
 }
 
+/**
+ * The board cards an issue or pull sits on (0085). Counts only in the schema's shape: a
+ * card names its project and column, which is what `gh` prints for a project card.
+ */
+async function projectCardsFor(
+  ctx: GraphQLContext,
+  key: string,
+  kind: "issue" | "pull",
+  number: number,
+): Promise<Record<string, unknown>> {
+  const repo = ctx.deps.store.repo(key);
+  const projects = await repo.projects.list();
+  const cards = (await repo.projectCards.list()).filter(
+    (card) => card.subjectKind === kind && card.subjectNumber === number,
+  );
+  const nodes = cards.flatMap((card) => {
+    const project = projects.find((candidate) => candidate.id === card.projectId);
+    if (!project) return [];
+    const column = project.columns.find((candidate) => candidate.id === card.columnId);
+    if (!column) return [];
+    return [
+      {
+        project: { name: project.name },
+        column: { name: column.name },
+      },
+    ];
+  });
+  return { nodes, totalCount: nodes.length };
+}
+
 /** The GraphQL spelling of each REST content (0081). */
 const REACTION_ENUM: Record<string, string> = {
   "+1": "THUMBS_UP",
@@ -3659,7 +3689,10 @@ export function createGraphQLSchema(): GraphQLSchema {
     return commentConnection(ctx, issue.key, comments, args);
   };
 
-  field(schema, "Issue", "projectCards").resolve = () => ({ nodes: [], totalCount: 0 });
+  field(schema, "Issue", "projectCards").resolve = (source, _args, context) => {
+    const issue = source as IssueObject;
+    return projectCardsFor(context as GraphQLContext, issue.key, "issue", issue.number);
+  };
   field(schema, "Issue", "reactionGroups").resolve = (source, _args, context) => {
     const issue = source as IssueObject;
     return reactionGroups(context as GraphQLContext, issue.key, "issue", issue.number);
@@ -4480,7 +4513,10 @@ export function createGraphQLSchema(): GraphQLSchema {
     const pull = source as PullObject;
     return reactionGroups(context as GraphQLContext, pull.key, "issue", pull.number);
   };
-  field(schema, "PullRequest", "projectCards").resolve = () => ({ nodes: [], totalCount: 0 });
+  field(schema, "PullRequest", "projectCards").resolve = (source, _args, context) => {
+    const pull = source as PullObject;
+    return projectCardsFor(context as GraphQLContext, pull.key, "pull", pull.number);
+  };
   const emptyProjectItems = () => ({
     nodes: [],
     totalCount: 0,

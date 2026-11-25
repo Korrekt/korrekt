@@ -43,10 +43,7 @@ what has to exist before it can change; the _reason_ it is not done is in
 [Divergences](#divergences-stated-plainly) or the decision record named here. An item
 leaves this list in the commit that closes it — not before, and not in a separate one.
 
-1. **Project boards.** Forgejo has kanban boards per repository and per organisation, and
-   `has_projects` answers `false` on both today — honestly, but the capability is missing.
-   Needs a decision first: a board is a column per state and cards per issue, and its place
-   between issues and pull requests (one board per repository, or many named ones).
+The queue is empty. Boards (0085) were the last entry.
 
 Two **design calls** wait for a mock rather than a fix, and both are recorded as deliberate
 in [`design/QA.md`](./design/QA.md): the console's right-hand facts rail repeats the left
@@ -94,6 +91,7 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | Atom feeds (repository, person, timeline)                       | yes (0084)                                  |
 | Issue dependencies (blocked by / blocking)                      | yes (0082)                                  |
 | Issue and pull request templates                                | yes (0083), GitHub paths only               |
+| Boards (projects) per repository                                | yes (0085); no organisation boards          |
 | Webhooks                                                        | repository and organisation                 |
 | Search                                                          | issues, pulls, repositories; code by scan   |
 | Organisations, teams                                            | yes                                         |
@@ -130,6 +128,11 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   a `QUEUED` check from the moment the run is created, and a job whose prerequisite did not
   succeed is settled as `SKIPPED` rather than left pending under a run that is already
   failed.
+- **Boards belong to a repository, not an organisation.** A project is a named strip of
+  columns on one repository, decided in [0085](./decisions/0085-a-board-is-a-strip-of-columns.md).
+  GitHub's projects are owned by a user or an organisation, span repositories and carry
+  free-form cards that are not issues; that shape needs a cross-repository read policy this
+  store does not have, so `has_projects` is honest about a smaller thing than GitHub's.
 - **No custom roles.** Clients project fixed roles; a custom role would have to be
   rounded down, and rounding has a wrong direction.
 - **Four visibility levels.** `organisation` is reported as `private` over the API

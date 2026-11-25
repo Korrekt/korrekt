@@ -38,6 +38,24 @@ Issues, pull requests and comments take emoji: the summary line under a record s
 people chose, and the smiley menu adds or removes your own. Clicking the same emoji twice
 removes it. Reactions are not notifications — nobody is mailed or subscribed by one.
 
+## Boards
+
+A repository has as many **boards** as you want, each a strip of named columns with issues
+and pull requests as cards. A new board opens with Todo, In progress and Done; renaming and
+reordering columns is an edit of the board. A card names an issue or a pull request in the
+same repository, and adding the same one twice is the same card — moving it to another
+column changes that one card rather than making a second. An issue can sit on two boards,
+which is why a triage board and a release board can both hold it.
+
+The board's page draws one lane per column with the cards in order; each card moves with a
+column picker and leaves with **Remove**, and each column has a field that adds a card by
+number. All of it is plain form posts, so the board works without JavaScript. Deleting a
+column takes its cards with it, and deleting a board takes all of its cards.
+
+Boards belong to the repository, not to an organisation or a person: whoever can read the
+repository can read its boards, and whoever can write can change them. Organisation-wide
+boards and free-form cards that are not issues are not implemented.
+
 ## Pull requests
 
 A pull request is a head branch against a base branch. Anything with a head can
