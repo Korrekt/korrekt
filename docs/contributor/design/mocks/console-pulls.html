@@ -94,6 +94,19 @@
           </div>
         </div>
 
+        <!-- 0076: a standing request for changes holds the merge where a review requirement
+             exists. The dismissal is the maintainer's way out, and the message is required. -->
+        <div class="con__hold">
+          <p>
+            <b>Changes requested</b> by @bjorn. Merging waits for a new approval from that reviewer
+            or a dismissal.
+          </p>
+          <form class="con__hold-dismiss">
+            <input class="input" placeholder="Why @bjorn's hold is lifted" />
+            <button class="btn btn--sm" type="button">Dismiss review</button>
+          </form>
+        </div>
+
         <div class="con__thread">
           <article class="con__comment">
             <span class="avatar avatar--sm" data-user="anner"></span>
@@ -127,6 +140,7 @@
             <div>
               <div class="con__comment-head">
                 <b>bjorn</b>
+                <span class="state state--fail" style="font-size: 11.5px">requested changes</span>
                 <code>src/enroute/hooks/verify.ts:88</code>
                 <span>yesterday</span>
               </div>
@@ -174,7 +188,11 @@
           </div>
           <div class="con__fact">
             <dt>Merge</dt>
-            <dd><span class="merge-ready">Ready to squash and merge.</span></dd>
+            <dd>
+              <span class="merge-blocked"
+                >Changes requested by @bjorn; merging waits for their approval or a dismissal</span
+              >
+            </dd>
           </div>
           <div class="con__fact">
             <dt>Queue</dt>

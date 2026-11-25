@@ -40,9 +40,20 @@ instead of pretending it is satisfied.
 
 A review is one of three states: comment, approve, request changes. All three are
 recorded, exported and shown in the conversation. Only an approval counts toward a
-requirement: requesting changes does **not** block a merge on its own, because the gate
-is the approval requirement, the required checks and the diff. A hold that must be
-honoured is a required approval that is not there yet.
+requirement.
+
+## Requesting changes
+
+Request changes when the code must not merge as it stands. While the request stands, the
+pull does not merge where the branch requires a review: the merge box names you, and the
+pull page shows a banner above the conversation. Where the branch requires no review the
+request is shown and does not block.
+
+The request is lifted when you approve — or when somebody with write access dismisses your
+review with a message that is kept in the record. A new push does not lift it: a push
+carries the branch's existing approvals forward, so lifting it there could merge code
+nobody reviewed. Dismissing does not revive an earlier verdict, so review again rather
+than expect an old approval to count.
 
 Review comments attach to a file and a line, on the old or the new side, and can reply
 to each other. Multi-line ranges and applicable suggestions are not offered.

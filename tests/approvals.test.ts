@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { evaluateApprovals } from "../src/policy/approvals";
+import { activeReviewHolds, evaluateApprovals } from "../src/policy/approvals";
 import type { ProtectionRecord, ReviewRecord, TeamRecord } from "../src/store/types";
 
 const NOW = 1_700_000_000;
@@ -170,5 +170,87 @@ describe("evaluateApprovals", () => {
       reviews: [review("alice", HEAD, "changes_requested")],
     });
     expect(result.satisfied).toBe(false);
+  });
+});
+
+describe("activeReviewHolds (0076)", () => {
+  function verdict(
+    login: string,
+    state: ReviewRecord["state"],
+    overrides: Partial<ReviewRecord> = {},
+  ): ReviewRecord {
+    return {
+      ...review(login, HEAD, state === "commented" ? "approved" : state),
+      state,
+      ...overrides,
+    };
+  }
+
+  test("a change of heart replaces the older verdict", () => {
+    const holds = activeReviewHolds({
+      pull,
+      reviews: [
+        verdict("alice", "changes_requested", { submittedAt: NOW }),
+        verdict("alice", "approved", { submittedAt: NOW + 1 }),
+      ],
+    });
+    expect(holds).toEqual([]);
+  });
+
+  test("a request after an approval is a hold", () => {
+    const holds = activeReviewHolds({
+      pull,
+      reviews: [
+        verdict("alice", "approved", { submittedAt: NOW }),
+        verdict("alice", "changes_requested", { submittedAt: NOW + 1 }),
+      ],
+    });
+    expect(holds.map((hold) => hold.login)).toEqual(["alice"]);
+  });
+
+  test("a comment does not replace a request for changes", () => {
+    const holds = activeReviewHolds({
+      pull,
+      reviews: [
+        verdict("alice", "changes_requested", { submittedAt: NOW }),
+        verdict("alice", "commented", { submittedAt: NOW + 1 }),
+      ],
+    });
+    expect(holds.map((hold) => hold.login)).toEqual(["alice"]);
+  });
+
+  test("a dismissal ends the hold and does not revive the earlier approval", () => {
+    const holds = activeReviewHolds({
+      pull,
+      reviews: [
+        verdict("alice", "approved", { submittedAt: NOW, id: "review-1" }),
+        verdict("alice", "changes_requested", {
+          submittedAt: NOW + 1,
+          id: "review-2",
+          dismissedAt: NOW + 2,
+          dismissedBy: { sub: "user-octocat", login: "octocat" },
+          dismissalMessage: "fixed by the follow-up",
+        }),
+      ],
+    });
+    expect(holds).toEqual([]);
+  });
+
+  test("the author's own request for changes is not a hold", () => {
+    const holds = activeReviewHolds({
+      pull,
+      reviews: [verdict("octocat", "changes_requested")],
+    });
+    expect(holds).toEqual([]);
+  });
+
+  test("a push does not clear the hold", () => {
+    // 0037 carries the floor's approvals across a push; a hold that cleared there would
+    // merge an unreviewed commit on an approval written against its predecessor.
+    const holds = activeReviewHolds({
+      pull: { ...pull, headSha: "b".repeat(40) },
+      reviews: [verdict("alice", "changes_requested", { commitId: HEAD })],
+    });
+    expect(holds.map((hold) => hold.login)).toEqual(["alice"]);
   });
 });

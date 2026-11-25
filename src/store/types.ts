@@ -320,6 +320,14 @@ export interface ReviewRecord extends Versioned {
    * not approvals. It is a Korrekt extension: the GitHub review shape ignores it.
    */
   capacity?: string;
+  /**
+   * Set when a maintainer dismissed this verdict (0076). The record is kept: the
+   * conversation shows what was asked and what lifted it. A dismissed approval no
+   * longer counts, and an earlier verdict does not come back.
+   */
+  dismissedAt?: number;
+  dismissedBy?: Actor;
+  dismissalMessage?: string;
 }
 
 export interface ReviewCommentRecord extends Versioned {
@@ -993,6 +1001,7 @@ export const AUDIT_ACTIONS = [
   "approval_rules.delete",
   "pull.merge",
   "review.submit",
+  "review.dismiss",
   "issue.delete",
   "issue.lock",
   "group.create",

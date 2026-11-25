@@ -8,7 +8,13 @@ import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
 import { unifiedDiff } from "../../lib/diff";
 import { MergeRefused, approvalRefusal, squashMerge } from "../../policy/merge";
 import { createPullRequestTrigger } from "../../ci/trigger";
-import { evaluateApprovals, type ApprovalRequirement } from "../../policy/approvals";
+import {
+  activeReviewHolds,
+  approvedReviewers,
+  evaluateApprovals,
+  type ApprovalRequirement,
+  type ReviewHold,
+} from "../../policy/approvals";
 import {
   approvalStoreFor,
   chooseCapacity,
@@ -73,6 +79,7 @@ import {
   ownerOf,
   paginate,
   pagination,
+  putWithAudit,
   repositoryJson,
   sendJson,
   setLink,
@@ -616,9 +623,13 @@ export type MergeabilityReason =
   | "cross-repository"
   | "base-missing"
   | "behind"
+  | "hold"
   | "approvals"
   | "checks-failing"
   | "checks-pending";
+
+/** GitHub's `PullRequestReviewDecision`, in the same words. */
+export type ReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED";
 
 export interface MergeabilityStatus {
   mergeable: boolean;
@@ -626,6 +637,8 @@ export interface MergeabilityStatus {
   reason: MergeabilityReason;
   message: string;
   requirements: Array<ApprovalRequirement | RequirementState>;
+  /** What reviews decided, independent of checks and of whether the gate is blocked. */
+  reviewDecision: ReviewDecision | null;
 }
 
 /** The one merge gate (D41): REST, GraphQL and the merge queue all read this answer. */
@@ -642,8 +655,16 @@ export async function mergeability(
       reason: pull.state === "merged" ? "merged" : "closed",
       message: pull.state === "merged" ? "Already merged" : "Pull request is closed",
       requirements: [],
+      reviewDecision: null,
     };
   }
+
+  // The hold is a fact about the pull, not about the base branch, so it is read before
+  // the answers that need the substrate: a pull that is "behind" still says somebody
+  // asked for changes.
+  const reviews = await repo.reviews.list();
+  const holds = activeReviewHolds({ pull, reviews });
+  const holdDecision: ReviewDecision | null = holds.length > 0 ? "CHANGES_REQUESTED" : null;
 
   // A head in another repository cannot be merged here: a squash merge reads the head's tree
   // and diff inside the target repository (D21), and this repository stores neither. The
@@ -655,6 +676,7 @@ export async function mergeability(
       reason: "cross-repository",
       message: `The head of this pull request is in ${pull.headRepo}; merging across repositories is not supported here. Merge it from a checkout.`,
       requirements: [],
+      reviewDecision: holdDecision,
     };
   }
 
@@ -666,19 +688,11 @@ export async function mergeability(
       reason: "base-missing",
       message: "The base branch no longer exists",
       requirements: [],
+      reviewDecision: holdDecision,
     };
   }
 
   const upToDate = await deps.enroute.isAncestor(key, targetTip, pull.headSha);
-  if (!upToDate) {
-    return {
-      mergeable: false,
-      state: "blocked",
-      reason: "behind",
-      message: "The head branch is behind the base branch; update it and push again",
-      requirements: [],
-    };
-  }
 
   const rule = await protectionFor(repo, `refs/heads/${pull.baseRef}`);
 
@@ -687,35 +701,74 @@ export async function mergeability(
   // turned approval rules on, so no repository loses its gate on upgrade.
   const approval = await evaluatePullApprovals(deps, key, pull);
   let requirements: Array<ApprovalRequirement | RequirementState>;
+  let required: boolean;
+  let approvalRefused: MergeRefused | undefined;
   if (approval) {
     requirements = approval.requirements;
-    const refusal = approvalRefusal(approval);
-    if (refusal) {
-      return {
-        mergeable: false,
-        state: "blocked",
-        reason: "approvals",
-        message: refusal.message,
-        requirements,
-      };
-    }
+    // A requirement that applies to this pull is what makes reviews mandatory for it; an
+    // optional rule never does (0076).
+    required = approval.requirements.some((requirement) => requirement.blocking);
+    approvalRefused = approvalRefusal(approval);
   } else {
     const evaluation = await evaluateApprovals({
       rule,
       pull,
-      reviews: await repo.reviews.list(),
+      reviews,
       team: (id) => deps.store.teams.get(id),
     });
     requirements = evaluation.requirements;
-    if (!evaluation.satisfied) {
-      return {
-        mergeable: false,
-        state: "blocked",
-        reason: "approvals",
-        message: evaluation.message,
-        requirements,
-      };
-    }
+    required = (rule?.requiredApprovals ?? 0) > 0 || (rule?.approvalRules ?? []).length > 0;
+    approvalRefused = evaluation.satisfied ? undefined : new MergeRefused(405, evaluation.message);
+  }
+
+  const approved = approvedReviewers({
+    pull,
+    reviews,
+    dismissStale: rule?.dismissStale ?? true,
+  });
+  // Required reviews that are satisfied are APPROVED even when a check is about to
+  // refuse the merge: the decision is about reviews, not about the merge.
+  const reviewDecision: ReviewDecision | null = required
+    ? approvalRefused
+      ? "REVIEW_REQUIRED"
+      : "APPROVED"
+    : (holdDecision ?? (approved.size > 0 ? "APPROVED" : null));
+
+  // A behind branch is the first thing to fix, so its sentence wins over policy — but the
+  // review decision is still the reviews' answer, not the merge's.
+  if (!upToDate) {
+    return {
+      mergeable: false,
+      state: "blocked",
+      reason: "behind",
+      message: "The head branch is behind the base branch; update it and push again",
+      requirements,
+      reviewDecision: holdDecision ?? reviewDecision,
+    };
+  }
+
+  // 0076: a hold blocks where a review requirement does. A branch that requires no review
+  // still merges; the hold is shown by `reviewDecision` and the conversation, not enforced.
+  if (required && holds.length > 0) {
+    return {
+      mergeable: false,
+      state: "blocked",
+      reason: "hold",
+      message: holdMessage(holds),
+      requirements,
+      reviewDecision: "CHANGES_REQUESTED",
+    };
+  }
+
+  if (approvalRefused) {
+    return {
+      mergeable: false,
+      state: "blocked",
+      reason: "approvals",
+      message: approvalRefused.message,
+      requirements,
+      reviewDecision: "REVIEW_REQUIRED",
+    };
   }
 
   // Required checks (D38) are as much a gate as a review, and a check with no result at
@@ -741,6 +794,7 @@ export async function mergeability(
           ? `Required check “${unsatisfied[0]}” has not passed on ${actualHead.slice(0, 7)}`
           : `Required checks have not passed: ${unsatisfied.join(", ")}`,
       requirements,
+      reviewDecision,
     };
   }
 
@@ -750,7 +804,18 @@ export async function mergeability(
     reason: "clean",
     message: "Ready to merge",
     requirements,
+    reviewDecision,
   };
+}
+
+/** The hold in the gate's vocabulary, naming every reviewer whose objection is standing. */
+function holdMessage(holds: ReviewHold[]): string {
+  const names = holds.map((hold) => `@${hold.login}`);
+  const who =
+    names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return names.length === 1
+    ? `Changes requested by ${who}; merging waits for their approval or a dismissal`
+    : `Changes requested by ${who}; merging waits for their approvals or a dismissal`;
 }
 
 export interface MergeRequestOptions {
@@ -1271,9 +1336,14 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
 
     const json = await pullJson(deps, loaded.key, pull, repo, { fillStats: true });
     const status = await mergeability(deps, loaded.key, repo, pull);
-    json.mergeable = status.mergeable;
-    json.mergeable_state = status.state;
-    return sendJson(c, json);
+    return sendJson(c, {
+      ...json,
+      mergeable: status.mergeable,
+      mergeable_state: status.state,
+      // A list row does not pay for the reviews read, so this field is answered by the
+      // single-pull and merge reads only.
+      review_decision: status.reviewDecision,
+    });
   });
 
   api.patch("/repos/:owner/:repo/pulls/:number", async (c) => {
@@ -1461,6 +1531,7 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       merged: pull.state === "merged",
       message: status.message,
       requirements: status.requirements,
+      review_decision: status.reviewDecision,
     });
   });
 
@@ -1516,11 +1587,13 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     user: await userJson(deps, review.author.login),
     body: review.body,
     state:
-      review.state === "approved"
-        ? "APPROVED"
-        : review.state === "changes_requested"
-          ? "CHANGES_REQUESTED"
-          : "COMMENTED",
+      review.dismissedAt !== undefined
+        ? "DISMISSED"
+        : review.state === "approved"
+          ? "APPROVED"
+          : review.state === "changes_requested"
+            ? "CHANGES_REQUESTED"
+            : "COMMENTED",
     html_url: htmlUrl(
       deps,
       `/${key}/pull/${pullNumberValue}#pullrequestreview-${numericId(review.id)}`,
@@ -1734,6 +1807,98 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       detail: { review: state, commit_id: pull.headSha },
     });
     return sendJson(c, await reviewJson(deps, loaded.key, number, review), 201);
+  });
+
+  /**
+   * Dismiss a review's verdict (0076).
+   *
+   * GitHub's route and body: a message is required, because the reviewer is told why
+   * their hold was lifted. The review is kept with its verdict and the dismissal; a
+   * dismissed verdict no longer counts toward a requirement and no longer holds a merge.
+   */
+  api.put("/repos/:owner/:repo/pulls/:number/reviews/:reviewId/dismissals", async (c) => {
+    const loaded = await loadRepo(c, deps, "write");
+    if (loaded instanceof Response) return loaded;
+    const number = pullNumber(c);
+    const reviewId = Number.parseInt(c.req.param("reviewId") ?? "", 10);
+    if (!number || !Number.isInteger(reviewId)) return c.json({ message: "Not Found" }, 404);
+
+    const body = (await readJson(c)) ?? {};
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    if (!message) {
+      return unprocessable(c, "A dismissal needs a message, so the reviewer learns why.");
+    }
+
+    const repo = deps.store.repo(loaded.key);
+    const pull = await findPull(repo, number);
+    if (!pull) return c.json({ message: "Not Found" }, 404);
+    const review = (await repo.reviews.list()).find(
+      (candidate) => candidate.pullNumber === number && numericId(candidate.id) === reviewId,
+    );
+    if (!review) return c.json({ message: "Not Found" }, 404);
+    if (review.dismissedAt !== undefined) {
+      return unprocessable(c, "That review has already been dismissed.");
+    }
+    if (review.state === "commented") {
+      return unprocessable(c, "A comment has no verdict to dismiss.");
+    }
+
+    // Where approvals are satisfactions (0030) rather than reviews, a dismissed approval
+    // must stop counting. It is withdrawn before the review is marked, because that order
+    // fails closed: if this succeeds and the record write does not, the pull is merely
+    // blocked again, and the reviewer can approve once more.
+    if (review.state === "approved") {
+      const approvals = approvalStoreFor(deps);
+      if (approvals) {
+        try {
+          await approvals.deleteSatisfaction(loaded.key, number, review.author.login);
+        } catch {
+          return c.json(
+            { message: "The approval could not be withdrawn; the review was not dismissed." },
+            500,
+          );
+        }
+      }
+    }
+
+    const actor = actorFromClaims(loaded.claims, deps.publicUrl);
+    const dismissed: ReviewRecord = {
+      ...review,
+      version: review.version + 1,
+      dismissedAt: deps.now(),
+      dismissedBy: actor,
+      dismissalMessage: message,
+    };
+    try {
+      await putWithAudit(c, deps, repo.reviews, dismissed, review.version, {
+        action: "review.dismiss",
+        claims: loaded.claims,
+        scope: loaded.key,
+        target: `${loaded.key}#${number}`,
+        detail: {
+          review: review.state,
+          review_id: numericId(review.id),
+          reviewer: review.author.login,
+        },
+      });
+    } catch (error) {
+      if (error instanceof ConflictError) {
+        return c.json({ message: "The review was changed; try again." }, 409);
+      }
+      throw error;
+    }
+
+    deps.webhooks?.emit({
+      repo: loaded.key,
+      event: "pull_request_review",
+      action: "dismissed",
+      actor,
+      data: {
+        pull_request: pullPayload(pull),
+        review: reviewPayload(dismissed),
+      },
+    });
+    return sendJson(c, await reviewJson(deps, loaded.key, number, dismissed));
   });
 
   const reviewCommentJson = async (deps: ApiDeps, key: string, comment: ReviewCommentRecord) => ({

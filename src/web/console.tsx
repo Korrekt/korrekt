@@ -1191,6 +1191,10 @@ export function PullConsolePage(props: {
    * than one is a choice — the same rule the record's own page used.
    */
   capacities?: Array<{ key: string; label: string }>;
+  /** Standing holds (0076): reviewers whose newest verdict asked for changes. */
+  holds?: Array<{ id: number; login: string }>;
+  /** Write access, which is what makes a dismissal possible (0076). */
+  canDismiss?: boolean;
   /** References recorded on the pull's text and its comments (0071). */
   links?: LinkedRecord[];
   /** The references read answered 5xx; the pull itself still renders. */
@@ -1364,6 +1368,42 @@ export function PullConsolePage(props: {
                 </span>
               </p>
             </div>
+
+            {props.holds && props.holds.length > 0 ? (
+              <div class="con__hold">
+                <p>
+                  <b>Changes requested</b> by{" "}
+                  {props.holds.map((hold, index) => (
+                    <>
+                      {index > 0 ? " and " : ""}@{hold.login}
+                    </>
+                  ))}
+                  . Merging waits for a new approval from{" "}
+                  {props.holds.length === 1 ? "that reviewer" : "those reviewers"} or a dismissal.
+                </p>
+                {props.canDismiss
+                  ? props.holds.map((hold) => (
+                      <form
+                        class="con__hold-dismiss"
+                        method="post"
+                        action={`${base}/pull/${selected.number}/reviews/${hold.id}/dismiss`}
+                      >
+                        <input type="hidden" name="next" value={props.href} />
+                        <input
+                          class="input"
+                          name="message"
+                          required
+                          aria-label={`Why @${hold.login}'s review is dismissed`}
+                          placeholder={`Why @${hold.login}'s hold is lifted`}
+                        />
+                        <button class="btn btn--sm" type="submit">
+                          Dismiss review
+                        </button>
+                      </form>
+                    ))
+                  : null}
+              </div>
+            ) : null}
 
             <RecordThread
               items={[

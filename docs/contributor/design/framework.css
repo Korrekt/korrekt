@@ -3149,6 +3149,32 @@ svg {
 }
 
 /*
+ * A standing hold (0076): one line that says the merge is waiting, and — for a maintainer —
+ * the way to lift it. The reviewer's own words are in the thread below, so repeating them
+ * here would be a second copy of the conversation.
+ */
+.con__hold {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in oklab, var(--fail) 8%, var(--paper));
+  font-size: 13px;
+}
+.con__hold p {
+  margin: 0;
+  color: var(--ink-2);
+}
+.con__hold-dismiss {
+  display: flex;
+  gap: var(--s2);
+}
+.con__hold-dismiss .input {
+  flex: 1;
+  min-width: 0;
+}
+
+/*
  * The thread is the pane's spine: one speaker per row, a hairline between them, no card
  * inside a card. A heading above each comment ("Body", "Conversation") was three lines of
  * chrome for one line of text, and the padding that came with it pushed the reply out of

@@ -12,29 +12,29 @@ documentation below. `docker compose up -d` is the development environment, and 
 saved file shows up in the tab you already have open
 ([0066](./decisions/0066-development-loop.md)).
 
-| Area                                                            | State                                                                                                                                                                                                                 |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Git over HTTPS, authorize hook                                  | implemented                                                                                                                                                                                                           |
-| REST `/api/v3`                                                  | implemented: repos, issues, pulls, labels, teams, notifications, search, releases, protection, approvals, proposals, admin, mirror, identity                                                                          |
-| GraphQL subset                                                  | implemented, grown from captured `gh` traffic                                                                                                                                                                         |
-| Issues, pull requests, reviews                                  | implemented                                                                                                                                                                                                           |
-| Check runs, statuses, merge gate                                | implemented; one gate shared by REST, GraphQL and the queue                                                                                                                                                           |
-| Approvals: floor, fallback, stacking path rules, "Approving as" | implemented                                                                                                                                                                                                           |
-| rqlite store, migrations, snapshots, strong reads               | implemented                                                                                                                                                                                                           |
-| Uploads: avatars, release assets, run artifacts                 | implemented on the data volume. Object storage (0024) is **not** implemented: the volume is stateful and every replica that serves a download must mount it                                                           |
-| Search                                                          | FTS5 for repositories, issues and pulls: a trigram candidate index (0070); qualifier-only queries still scan                                                                                                          |
-| Performance at an imported volume                               | measured, with the method and the remaining bounds in [performance.md](./performance.md)                                                                                                                              |
-| Replicas, leases, restore, store failover                       | drilled against containers: three replicas, a killed lease holder, a settled-once webhook, a snapshot read back through the API, and a three-voter store whose leader is killed (election 0.9–2.2 s, writes continue) |
-| Proposal branches (no forks)                                    | implemented: push policy, draft PR per branch, quotas, lifecycle                                                                                                                                                      |
-| CI: pipelines, runner, per-job capabilities, OIDC for jobs      | implemented; per-repository CI push policy enforced in `pre_receive`                                                                                                                                                  |
-| Delivery: webhook queue, email outbox, push mirrors             | implemented                                                                                                                                                                                                           |
-| Identity: passkeys, several providers, one-time codes           | implemented, including the sign-in page and the console page that adds providers and mints one-time codes                                                                                                             |
-| Personal access tokens: list, per-row revoke, last used         | implemented as registry rows (0067); runner tokens and CI capabilities stay signed claims                                                                                                                             |
-| Token scopes and API budgets                                    | implemented (0069): six enforced scopes on REST, GraphQL and Git; store-backed counters and real `X-RateLimit-*` headers                                                                                              |
-| Audit                                                           | fail closed, and the record lands in the same transaction as the mutation for review state and credentials; identity events are ordered before the credential is issued (0038)                                        |
-| Documentation site at `/docs`                                   | implemented                                                                                                                                                                                                           |
-| Pages UI for every API surface                                  | implemented: repositories, issues, pulls, reviews, approvals, proposals, CI, releases, settings, security, admin                                                                                                      |
-| Import from Forgejo/GitHub                                      | implemented as a one-way CLI: dry run, explicit author map, resumable ledger, refs via Enroute's `FetchFromRemote` (0068)                                                                                             |
+| Area                                                                                    | State                                                                                                                                                                                                                 |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Git over HTTPS, authorize hook                                                          | implemented                                                                                                                                                                                                           |
+| REST `/api/v3`                                                                          | implemented: repos, issues, pulls, labels, teams, notifications, search, releases, protection, approvals, proposals, admin, mirror, identity                                                                          |
+| GraphQL subset                                                                          | implemented, grown from captured `gh` traffic                                                                                                                                                                         |
+| Issues, pull requests, reviews                                                          | implemented                                                                                                                                                                                                           |
+| Check runs, statuses, merge gate                                                        | implemented; one gate shared by REST, GraphQL and the queue                                                                                                                                                           |
+| Approvals: floor, fallback, stacking path rules, "Approving as", a request-changes hold | implemented                                                                                                                                                                                                           |
+| rqlite store, migrations, snapshots, strong reads                                       | implemented                                                                                                                                                                                                           |
+| Uploads: avatars, release assets, run artifacts                                         | implemented on the data volume. Object storage (0024) is **not** implemented: the volume is stateful and every replica that serves a download must mount it                                                           |
+| Search                                                                                  | FTS5 for repositories, issues and pulls: a trigram candidate index (0070); qualifier-only queries still scan                                                                                                          |
+| Performance at an imported volume                                                       | measured, with the method and the remaining bounds in [performance.md](./performance.md)                                                                                                                              |
+| Replicas, leases, restore, store failover                                               | drilled against containers: three replicas, a killed lease holder, a settled-once webhook, a snapshot read back through the API, and a three-voter store whose leader is killed (election 0.9–2.2 s, writes continue) |
+| Proposal branches (no forks)                                                            | implemented: push policy, draft PR per branch, quotas, lifecycle                                                                                                                                                      |
+| CI: pipelines, runner, per-job capabilities, OIDC for jobs                              | implemented; per-repository CI push policy enforced in `pre_receive`                                                                                                                                                  |
+| Delivery: webhook queue, email outbox, push mirrors                                     | implemented                                                                                                                                                                                                           |
+| Identity: passkeys, several providers, one-time codes                                   | implemented, including the sign-in page and the console page that adds providers and mints one-time codes                                                                                                             |
+| Personal access tokens: list, per-row revoke, last used                                 | implemented as registry rows (0067); runner tokens and CI capabilities stay signed claims                                                                                                                             |
+| Token scopes and API budgets                                                            | implemented (0069): six enforced scopes on REST, GraphQL and Git; store-backed counters and real `X-RateLimit-*` headers                                                                                              |
+| Audit                                                                                   | fail closed, and the record lands in the same transaction as the mutation for review state and credentials; identity events are ordered before the credential is issued (0038)                                        |
+| Documentation site at `/docs`                                                           | implemented                                                                                                                                                                                                           |
+| Pages UI for every API surface                                                          | implemented: repositories, issues, pulls, reviews, approvals, proposals, CI, releases, settings, security, admin                                                                                                      |
+| Import from Forgejo/GitHub                                                              | implemented as a one-way CLI: dry run, explicit author map, resumable ledger, refs via Enroute's `FetchFromRemote` (0068)                                                                                             |
 
 ## What is owed
 
@@ -43,32 +43,28 @@ what has to exist before it can change; the _reason_ it is not done is in
 [Divergences](#divergences-stated-plainly) or the decision record named here. An item
 leaves this list in the commit that closes it — not before, and not in a separate one.
 
-1. **A `changes_requested` review blocks a merge.** Today it is recorded, exported and
-   drawn, and the gate counts approvals only (`src/policy/approvals.ts`). A forge whose
-   promise is review will not merge through a hold. Needs a decision on what clears the
-   hold: GitHub's rule is a later approval, or a push that dismisses it.
-2. **Uploads in object storage.** [0024](./decisions/0024-file-storage.md) decided S3 and
+1. **Uploads in object storage.** [0024](./decisions/0024-file-storage.md) decided S3 and
    the code still writes under `KORREKT_DATA_DIR` — `avatarDir()`, `assetsDir()`,
    `runDir()` in `src/store/sql-store.ts` — so the data volume is stateful and every
    replica must mount it. The largest item here: signing v4, multipart, presigning, and a
    migration for files already on disk.
-3. **Import parity.** [0068](./decisions/0068-import-is-one-way-and-resumable.md) carries
+2. **Import parity.** [0068](./decisions/0068-import-is-one-way-and-resumable.md) carries
    Git history, issues, pulls, comments, labels, milestones, reviews and releases. It does
    not carry organisations, teams, collaborators or webhooks (`docs/admin/import.md`),
    which is what a Forgejo migrator notices first.
-4. **Closing keywords.** `fixes #12` is a link, not an action
+3. **Closing keywords.** `fixes #12` is a link, not an action
    ([0071](./decisions/0071-linked-is-recorded-not-scanned.md)): merging does not close
    the issue. Needs a decision, because a merge-time mutation has an ordering problem the
    link table does not have.
-5. **Local signup.** `accounts.selfRegistration` is validated and read by nothing, so a
+4. **Local signup.** `accounts.selfRegistration` is validated and read by nothing, so a
    deployment with no identity provider cannot make an account at all
    (`src/identity/service.ts`). [0074](./decisions/0074-no-credential-by-email.md) left it
    open on purpose.
-6. **The HA drill's four uncovered failures.** Two-voter loss, a whole-cluster outage, a
+5. **The HA drill's four uncovered failures.** Two-voter loss, a whole-cluster outage, a
    lost volume and a network partition are named as not covered in
    `docs/admin/operations.md` and `tests/ha-live.test.ts`. Measure them or scope them out
    in that file; either answer is fine, silence is not.
-7. **`/admin/diagnostics` has no page.** The route answers the schema version, corruption,
+6. **`/admin/diagnostics` has no page.** The route answers the schema version, corruption,
    lease queues and store status (`src/api/v3/admin.ts`); nothing renders it.
 
 Two **design calls** wait for a mock rather than a fix, and both are recorded as deliberate
@@ -159,11 +155,11 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   is implemented, the volume is the third stateful thing beside the store and Enroute's
   objects, and a multi-host deployment has to share or replicate it. The published
   documentation says so instead of describing the intended shape.
-- **Request changes is a record, not a gate.** A `changes_requested` review is stored,
-  exported over REST and GraphQL and shown in the conversation, but the merge gate counts
-  approvals only (`src/policy/approvals.ts`). GitHub blocks on it. Making it block here
-  needs a decision about what clears it — the author's next approval, any new push, or an
-  explicit dismissal — so the published documentation describes what happens today.
+- **Request changes is a gate where a review is required.** A `changes_requested` review
+  blocks the merge when the pull has a review requirement, and is shown without blocking
+  where it has none; the reviewer's later approval or a maintainer's dismissal lifts it
+  ([0076](./decisions/0076-a-hold-blocks-a-merge.md)). A push does not lift it, because
+  the floor's approvals survive a push.
 - **Closing keywords are text, not actions.** `fixes #12` becomes a link because a
   reference is recorded when the body is written (0071); merging the pull request does
   not close the issue. GitHub's closing grammar would need a merge-time mutation with

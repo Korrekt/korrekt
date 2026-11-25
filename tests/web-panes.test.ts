@@ -129,6 +129,10 @@ function fixture(
     statuses?: string[];
     /** Fields merged into the repository document, for the head's toggles. */
     repo?: Record<string, unknown>;
+    /** The pull request list and the selected record's pane (0076). */
+    pulls?: Array<Record<string, unknown>>;
+    pull?: Record<string, unknown>;
+    pullReviews?: Array<Record<string, unknown>>;
     /** A `/user/repos` answer that can name a repository the store does not hold. */
     userRepos?: Array<{
       full_name: string;
@@ -275,6 +279,38 @@ function fixture(
       if (options.blame && url.pathname === "/repos/acme/widgets/blame/main/src/index.ts") {
         return jsonResponse(BLAME_RANGES);
       }
+      if (options.pull) {
+        const number = (options.pull as { number: number }).number;
+        if (url.pathname === `/repos/acme/widgets/pulls/${number}`) {
+          return jsonResponse(options.pull);
+        }
+        if (url.pathname === `/repos/acme/widgets/pulls/${number}/reviews`) {
+          return jsonResponse(options.pullReviews ?? []);
+        }
+        if (url.pathname === `/repos/acme/widgets/pulls/${number}/comments`) {
+          return jsonResponse([]);
+        }
+        if (url.pathname === `/repos/acme/widgets/pulls/${number}/merge`) {
+          return jsonResponse({
+            mergeable: false,
+            mergeable_state: "blocked",
+            message: "Changes requested by @bjorn; merging waits for their approval or a dismissal",
+            requirements: [],
+            review_decision: "CHANGES_REQUESTED",
+          });
+        }
+        if (url.pathname === `/repos/acme/widgets/pulls/${number}/requirements`) {
+          return jsonResponse({
+            configured: false,
+            satisfied: true,
+            message: "Ready to merge",
+            floor: 0,
+            requirements: [],
+            changed_paths: [],
+          });
+        }
+      }
+      if (url.pathname === "/repos/acme/widgets/pulls") return jsonResponse(options.pulls ?? []);
       if (url.pathname === "/repos/acme/widgets/issues") return jsonResponse([ISSUE]);
       if (url.pathname === "/repos/acme/widgets/issues/1/comments" && request.method === "GET") {
         return jsonResponse(options.comments ?? []);
@@ -1257,5 +1293,75 @@ describe("a page draws the state it can name", () => {
     expect(idle).toContain('Watch<span class="pill pill--plain">3</span>');
     expect(idle).toContain('Star<span class="pill pill--plain">4</span>');
     expect(idle).not.toContain('aria-pressed="true"');
+  });
+});
+
+describe("a request for changes in the pull pane (0076)", () => {
+  const WHEN = new Date(NOW * 1000).toISOString();
+  const PULL = {
+    number: 2,
+    title: "Warn when a signature fails to verify",
+    body: "The verifier now refuses the branch that drops the digest.",
+    state: "open",
+    draft: false,
+    merged: false,
+    user: { login: "anner" },
+    head: { ref: "warn", sha: "e".repeat(40) },
+    base: { ref: "main", sha: "f".repeat(40) },
+    created_at: WHEN,
+    updated_at: WHEN,
+  };
+
+  test("the banner names the reviewer and the dismissal is offered to a writer", async () => {
+    const { web, signedIn } = fixture({
+      pulls: [PULL],
+      pull: PULL,
+      pullReviews: [
+        {
+          id: 9,
+          state: "CHANGES_REQUESTED",
+          body: "The digest is dropped in this branch.",
+          submitted_at: WHEN,
+          user: { login: "bjorn" },
+        },
+      ],
+    });
+    const cookie = await signedIn();
+
+    const page = await (
+      await web.request("/acme/widgets/pulls?selected=2", { headers: { cookie } })
+    ).text();
+
+    expect(page).toContain('class="con__hold"');
+    expect(page).toContain("@bjorn");
+    expect(page).toContain("Merging waits for a new approval");
+    expect(page).toContain('action="/acme/widgets/pull/2/reviews/9/dismiss"');
+    expect(page).toContain('name="message"');
+    // The gate's own sentence is in the facts rail, beside the banner.
+    expect(page).toContain("Changes requested by @bjorn");
+  });
+
+  test("a dismissed review is drawn as dismissed and does not hold", async () => {
+    const { web, signedIn } = fixture({
+      pulls: [PULL],
+      pull: PULL,
+      pullReviews: [
+        {
+          id: 9,
+          state: "DISMISSED",
+          body: "The digest is dropped in this branch.",
+          submitted_at: WHEN,
+          user: { login: "bjorn" },
+        },
+      ],
+    });
+    const cookie = await signedIn();
+
+    const page = await (
+      await web.request("/acme/widgets/pulls?selected=2", { headers: { cookie } })
+    ).text();
+
+    expect(page).not.toContain('class="con__hold"');
+    expect(page).toContain("dismissed");
   });
 });

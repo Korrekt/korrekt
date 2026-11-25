@@ -1363,15 +1363,17 @@ describe("gh graphql coverage", () => {
 });
 
 /**
- * `mergeable` and `mergeStateStatus`, which `gh pr view` and `gh pr status` print.
+ * `mergeable`, `mergeStateStatus` and `reviewDecision`, which `gh pr view` and `gh pr
+ * status` print.
  *
- * The pair is answered from the one merge gate (`mergeability`, D41) plus `IsAncestor`, so a
- * test here is also a test that GraphQL and REST cannot disagree about why a pull may merge.
+ * The three are answered from the one merge gate (`mergeability`, D41) plus `IsAncestor`,
+ * so a test here is also a test that GraphQL and REST cannot disagree about why a pull may
+ * merge, or about what its reviews decided.
  */
 describe("pull request merge state", () => {
   const MERGE_STATE = `query {
     repository(owner: "acme", name: "widgets") {
-      pullRequest(number: 7) { mergeable mergeStateStatus }
+      pullRequest(number: 7) { mergeable mergeStateStatus reviewDecision }
     }
   }`;
 
@@ -1384,6 +1386,7 @@ describe("pull request merge state", () => {
     expect(await mergeState(context)).toEqual({
       mergeable: "MERGEABLE",
       mergeStateStatus: "CLEAN",
+      reviewDecision: "APPROVED",
     });
   });
 
@@ -1395,7 +1398,11 @@ describe("pull request merge state", () => {
     // pull therefore cannot be expressed in this fake — nothing in Korrekt computes conflicts
     // — and the pair below is what every behind pull answers.
     const context = await fixture({ ancestor: false });
-    expect(await mergeState(context)).toEqual({ mergeable: "UNKNOWN", mergeStateStatus: "BEHIND" });
+    expect(await mergeState(context)).toEqual({
+      mergeable: "UNKNOWN",
+      mergeStateStatus: "BEHIND",
+      reviewDecision: "APPROVED",
+    });
   });
 
   test("short approvals are BLOCKED while the merge itself stays MERGEABLE", async () => {
@@ -1410,6 +1417,7 @@ describe("pull request merge state", () => {
     expect(await mergeState(context)).toEqual({
       mergeable: "MERGEABLE",
       mergeStateStatus: "BLOCKED",
+      reviewDecision: "REVIEW_REQUIRED",
     });
   });
 
@@ -1421,6 +1429,7 @@ describe("pull request merge state", () => {
     expect(await mergeState(context)).toEqual({
       mergeable: "MERGEABLE",
       mergeStateStatus: "DRAFT",
+      reviewDecision: "APPROVED",
     });
   });
 
@@ -1437,6 +1446,7 @@ describe("pull request merge state", () => {
     expect(await mergeState(context)).toEqual({
       mergeable: "MERGEABLE",
       mergeStateStatus: "BLOCKED",
+      reviewDecision: "APPROVED",
     });
 
     await bucket.checkRuns.put(
@@ -1454,6 +1464,44 @@ describe("pull request merge state", () => {
     expect(await mergeState(context)).toEqual({
       mergeable: "MERGEABLE",
       mergeStateStatus: "UNSTABLE",
+      reviewDecision: "APPROVED",
+    });
+  });
+
+  test("a request for changes is CHANGES_REQUESTED and blocks the merge", async () => {
+    const context = await fixture();
+    const reviews = context.deps.store.repo("acme/widgets").reviews;
+    const review = (await reviews.get("review-1"))!;
+    await reviews.put(
+      { ...review, version: review.version + 1, state: "changes_requested" },
+      review.version,
+    );
+    expect(await mergeState(context)).toEqual({
+      mergeable: "MERGEABLE",
+      mergeStateStatus: "BLOCKED",
+      reviewDecision: "CHANGES_REQUESTED",
+    });
+  });
+
+  test("a dismissed review is DISMISSED and no longer holds the pull", async () => {
+    const context = await fixture();
+    const reviews = context.deps.store.repo("acme/widgets").reviews;
+    const review = (await reviews.get("review-1"))!;
+    await reviews.put(
+      {
+        ...review,
+        version: review.version + 1,
+        state: "changes_requested",
+        dismissedAt: NOW,
+        dismissedBy: { sub: "user-1", login: "octocat" },
+        dismissalMessage: "fixed",
+      },
+      review.version,
+    );
+    expect(await mergeState(context)).toEqual({
+      mergeable: "MERGEABLE",
+      mergeStateStatus: "BLOCKED",
+      reviewDecision: "REVIEW_REQUIRED",
     });
   });
 
@@ -1465,6 +1513,7 @@ describe("pull request merge state", () => {
     expect(await mergeState(context)).toEqual({
       mergeable: "UNKNOWN",
       mergeStateStatus: "UNKNOWN",
+      reviewDecision: null,
     });
   });
 
@@ -1505,7 +1554,11 @@ describe("pull request merge state", () => {
     // never disagree about why.
     expect(json.mergeable).toBe(false);
     expect(json.mergeable_state).toBe("blocked");
-    expect(await mergeState(context)).toEqual({ mergeable: "UNKNOWN", mergeStateStatus: "BEHIND" });
+    expect(await mergeState(context)).toEqual({
+      mergeable: "UNKNOWN",
+      mergeStateStatus: "BEHIND",
+      reviewDecision: "APPROVED",
+    });
   });
 });
 

@@ -34,6 +34,53 @@ export interface ApprovalEvaluation {
 
 type Approvable = Pick<PullRecord, "number" | "author" | "headSha">;
 
+/** One reviewer's standing objection to the pull (0076). */
+export interface ReviewHold {
+  reviewId: string;
+  login: string;
+  /** The commit the hold was written against. */
+  commitId: string;
+  submittedAt: number;
+  body: string;
+}
+
+/**
+ * The holds in force on a pull (0076).
+ *
+ * A reviewer's verdict is their newest decisive review: a comment does not replace an
+ * approval or a request for changes. A dismissal ends the verdict and does not revive an
+ * earlier one, so the reviewer has to review again.
+ *
+ * A push does not clear a hold. 0037 carries the floor's approvals across a push, so
+ * clearing the hold there would let a commit nobody reviewed merge on an approval written
+ * against its predecessor. Only the reviewer's own approval or an explicit dismissal ends
+ * it, which is also GitHub's rule.
+ */
+export function activeReviewHolds(input: {
+  pull: Approvable;
+  reviews: ReviewRecord[];
+}): ReviewHold[] {
+  const latest = new Map<string, ReviewRecord>();
+  for (const review of input.reviews) {
+    if (review.pullNumber !== input.pull.number) continue;
+    if (review.state === "commented") continue;
+    if (review.author.login === input.pull.author.login) continue;
+    const current = latest.get(review.author.login);
+    if (!current || review.submittedAt >= current.submittedAt) {
+      latest.set(review.author.login, review);
+    }
+  }
+  return [...latest.values()]
+    .filter((review) => review.state === "changes_requested" && review.dismissedAt === undefined)
+    .map((review) => ({
+      reviewId: review.id,
+      login: review.author.login,
+      commitId: review.commitId,
+      submittedAt: review.submittedAt,
+      body: review.body,
+    }));
+}
+
 /** Distinct people who approved this exact head, never the author. */
 export function approvedReviewers(input: {
   pull: Approvable;
@@ -45,6 +92,7 @@ export function approvedReviewers(input: {
     if (review.pullNumber !== input.pull.number) continue;
     if (review.state !== "approved") continue;
     if (review.author.login === input.pull.author.login) continue;
+    if (review.dismissedAt !== undefined) continue;
     if (input.dismissStale && review.commitId !== input.pull.headSha) continue;
     approvers.add(review.author.login);
   }

@@ -2144,16 +2144,20 @@ async function mergeState(
   ctx: GraphQLContext,
   repo: RepoObject,
   pull: PullRecord,
-): Promise<{ mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN"; mergeStateStatus: string }> {
+): Promise<{
+  mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
+  mergeStateStatus: string;
+  reviewDecision: string | null;
+}> {
   // A closed or merged pull has no merge state, and says so rather than guessing one.
-  if (pull.state !== "open") return UNKNOWN_MERGE_STATE;
+  if (pull.state !== "open") return { ...UNKNOWN_MERGE_STATE, reviewDecision: null };
 
   let status: MergeabilityStatus;
   try {
     status = await mergeability(ctx.deps, repo.key, ctx.deps.store.repo(repo.key), pull);
   } catch {
     // "I cannot check" is `UNKNOWN`, not a state the read never saw.
-    return UNKNOWN_MERGE_STATE;
+    return { ...UNKNOWN_MERGE_STATE, reviewDecision: null };
   }
 
   // The gate answers "behind" before it answers anything about policy, so an up-to-date head
@@ -2161,20 +2165,24 @@ async function mergeState(
   // (D21): it cannot conflict, which is what makes `MERGEABLE` a fact here rather than a hope.
   const upToDate =
     status.reason === "clean" ||
+    status.reason === "hold" ||
     status.reason === "approvals" ||
     status.reason === "checks-failing" ||
     status.reason === "checks-pending";
   const mergeable = upToDate ? ("MERGEABLE" as const) : ("UNKNOWN" as const);
+  const reviewDecision = status.reviewDecision;
 
   // A draft cannot be merged at all, so no other state decides it.
-  if (pull.draft) return { mergeable, mergeStateStatus: "DRAFT" };
+  if (pull.draft) return { mergeable, mergeStateStatus: "DRAFT", reviewDecision };
 
   // Whether updating a behind branch would conflict is the update's answer, which happens
   // outside this forge: the state is certain, the eventual mergeability is not.
-  if (status.reason === "behind") return { mergeable: "UNKNOWN", mergeStateStatus: "BEHIND" };
+  if (status.reason === "behind") {
+    return { mergeable: "UNKNOWN", mergeStateStatus: "BEHIND", reviewDecision };
+  }
   // A head in another repository, or a base branch that is gone: the objects a merge needs
   // are not all here, so neither field has an answer.
-  if (!upToDate) return UNKNOWN_MERGE_STATE;
+  if (!upToDate) return { ...UNKNOWN_MERGE_STATE, reviewDecision };
 
   return {
     mergeable,
@@ -2184,6 +2192,7 @@ async function mergeState(
         : status.reason === "clean"
           ? "CLEAN"
           : "BLOCKED",
+    reviewDecision,
   };
 }
 
@@ -4238,11 +4247,13 @@ export function createGraphQLSchema(): GraphQLSchema {
         submittedAt: iso(review.submittedAt),
         body: review.body,
         state:
-          review.state === "approved"
-            ? "APPROVED"
-            : review.state === "changes_requested"
-              ? "CHANGES_REQUESTED"
-              : "COMMENTED",
+          review.dismissedAt !== undefined
+            ? "DISMISSED"
+            : review.state === "approved"
+              ? "APPROVED"
+              : review.state === "changes_requested"
+                ? "CHANGES_REQUESTED"
+                : "COMMENTED",
         // The object is read by the `commit` field resolver, and only when it is selected:
         // a review list must not pay one commit read per review.
         commitSha: review.commitId,

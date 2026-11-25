@@ -5094,6 +5094,7 @@ export function createWeb(deps: WebDeps): Hono {
     if (state === "CHANGES_REQUESTED") {
       return { class: "state state--fail", word: "requested changes" };
     }
+    if (state === "DISMISSED") return { class: "state state--shut", word: "dismissed" };
     return { class: "state state--shut", word: "commented" };
   }
 
@@ -5185,10 +5186,12 @@ export function createWeb(deps: WebDeps): Hono {
     // the API keeps them apart; both are asked for only when a record is selected.
     let thread: ThreadItem[] = [];
     let threadFailure: { message?: string } | undefined;
+    let holds: Array<{ id: number; login: string }> = [];
     if (selected) {
       const [reviews, comments] = await Promise.all([
         apiAnswer<
           Array<{
+            id: number;
             body: string;
             state: string;
             submitted_at: string;
@@ -5214,6 +5217,17 @@ export function createWeb(deps: WebDeps): Hono {
             badge: reviewBadge(review.state),
           })),
         );
+        // 0076: a reviewer's newest decisive review is their verdict, and a dismissal ends
+        // it. The API lists reviews oldest first and answers a dismissed one as DISMISSED,
+        // so the last write per login wins and an earlier approval does not come back.
+        const latest = new Map<string, (typeof reviews.data)[number]>();
+        for (const review of reviews.data) {
+          if (review.state === "COMMENTED") continue;
+          latest.set(review.user?.login ?? "unknown", review);
+        }
+        holds = [...latest.values()]
+          .filter((review) => review.state === "CHANGES_REQUESTED")
+          .map((review) => ({ id: review.id, login: review.user?.login ?? "unknown" }));
       }
       if (comments.ok) {
         thread = thread.concat(
@@ -5425,6 +5439,8 @@ export function createWeb(deps: WebDeps): Hono {
         checks={checks}
         queue={queue}
         capacities={capacities}
+        holds={holds}
+        canDismiss={canWrite}
         links={linked.links}
         linksFailure={linked.failure}
       />,
@@ -5777,6 +5793,30 @@ export function createWeb(deps: WebDeps): Hono {
         ...(capacity ? { capacity } : {}),
       }),
     });
+    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
+  });
+
+  /**
+   * Lift a `changes_requested` hold (0076). The API requires a message; the field here is
+   * required too, so the browser refuses before the round trip that would refuse anyway.
+   */
+  web.post("/:owner/:repo/pull/:number/reviews/:reviewId/dismiss", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    const response = await apiCall(
+      c,
+      `/repos/${key}/pulls/${number}/reviews/${c.req.param("reviewId")}/dismissals`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: String(form.message ?? "") }),
+      },
+    );
+    if (!response.ok) {
+      return c.newResponse("Could not dismiss that review\n", response.status as never);
+    }
     return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
   });
 
