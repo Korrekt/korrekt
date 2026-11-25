@@ -176,7 +176,8 @@ h3,
 h4,
 p,
 ul,
-ol {
+ol,
+dl {
   margin: 0;
 }
 h1,
@@ -3282,7 +3283,7 @@ svg {
 .con__facts {
   display: grid;
   gap: var(--s1);
-  padding: var(--s2) var(--s3);
+  padding: var(--s3);
   border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
@@ -3330,7 +3331,7 @@ svg {
   align-items: center;
   gap: var(--s2);
   flex-wrap: wrap;
-  padding: var(--s2) var(--s3) var(--s3);
+  padding: var(--s3);
 }
 
 .diff {
