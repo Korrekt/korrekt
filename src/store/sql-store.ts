@@ -52,6 +52,8 @@ import type {
   DependencyRecord,
   DeviceCodeRecord,
   FollowRecord,
+  GpgKeyRecord,
+  SshSigningKeyRecord,
   GroupRecord,
   GroupWebhookDeliveryRecord,
   GroupWebhookRecord,
@@ -203,6 +205,9 @@ export interface SqlStore {
   readonly avatars: AsyncCollection<AvatarRecord>;
   readonly sessions: AsyncCollection<SessionRecord>;
   readonly follows: AsyncCollection<FollowRecord>;
+  /** OpenPGP and SSH signing keys, by login (0086). */
+  readonly gpgKeys: AsyncCollection<GpgKeyRecord>;
+  readonly sshSigningKeys: AsyncCollection<SshSigningKeyRecord>;
   readonly groupWebhooks: AsyncCollection<GroupWebhookRecord>;
   readonly groupWebhookDeliveries: AsyncCollection<GroupWebhookDeliveryRecord>;
   /** Personal access tokens (0067), kept in their own table so lookup is by hash. */
@@ -737,6 +742,10 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
   const avatars = globalCollection<AvatarRecord>("avatars");
   const sessions = globalCollection<SessionRecord>("sessions", undefined, true);
   const follows = globalCollection<FollowRecord>("follows");
+  // Strong: a removed key must stop verifying a commit on the next read, not on the next
+  // snapshot. The badge is a claim about a person, so a stale one is the wrong direction.
+  const gpgKeys = globalCollection<GpgKeyRecord>("gpgKeys", undefined, true);
+  const sshSigningKeys = globalCollection<SshSigningKeyRecord>("sshSigningKeys", undefined, true);
   const groupWebhooks = globalCollection<GroupWebhookRecord>("groupWebhooks");
   const groupWebhookDeliveries =
     globalCollection<GroupWebhookDeliveryRecord>("groupWebhookDeliveries");
@@ -964,6 +973,8 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
     avatars,
     sessions,
     follows,
+    gpgKeys,
+    sshSigningKeys,
     groupWebhooks,
     groupWebhookDeliveries,
     tokens,

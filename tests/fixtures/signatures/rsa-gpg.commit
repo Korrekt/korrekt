@@ -1,0 +1,16 @@
+tree 2e81171448eb9f2ee3821e3d447aa6b2fe3ddba1
+author Test Signer <signer@example.com> 1795637441 +0100
+committer Test Signer <signer@example.com> 1795637441 +0100
+gpgsig -----BEGIN PGP SIGNATURE-----
+ 
+ iQEzBAABCgAdFiEExsTMOTsap5Dfedzrxzz5iMAUqt4FAmsHQMEACgkQxzz5iMAU
+ qt4WOwf/UORzigbl9LjPXeXEkw9ZipQesAvP8tliDKC1De4nCritPp76yyS8cPR0
+ EcWrEM9ovl0nH2oMQVUUehOzUuS3iD9DbCOeMrGleH7QcLE1570/Pp4smv3LE2M5
+ oU/WwpCJLoCCzLCseNuKUYxi8KN6k8mV5yWBzkBAnByaHtwChIdA8Qvd7cHkVyZu
+ HeFqHIs4ps6n5vvRlsVNpIfX8xUdobJZT4VX/1hw3/Mxo4DqhJBYvq+99pamJi/a
+ wp97UAVCemBB60w40bOa87gDna+793cLx7K7i/aFROj12rhtMDHtuMCgssywPn4I
+ dY15BSIm9nhFu+vxfSqgpdkyubFC6A==
+ =THCn
+ -----END PGP SIGNATURE-----
+
+RSA signed commit

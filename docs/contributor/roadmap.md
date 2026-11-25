@@ -92,6 +92,7 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | Issue dependencies (blocked by / blocking)                      | yes (0082)                                  |
 | Issue and pull request templates                                | yes (0083), GitHub paths only               |
 | Boards (projects) per repository                                | yes (0085); no organisation boards          |
+| Commit signature verification (GPG, SSH)                        | yes (0086), RSA and Ed25519                 |
 | Webhooks                                                        | repository and organisation                 |
 | Search                                                          | issues, pulls, repositories; code by scan   |
 | Organisations, teams                                            | yes                                         |
@@ -158,13 +159,9 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   Nothing emailed can prove an address (0074), so an open signup would let anyone claim
   an unclaimed login; a deployment that wants one needs an approval step, which is a
   decision of its own.
-- **Commit signature verification is not implemented.** Forgejo shows a verified badge
-  for signed commits. Korrekt would have to store signing keys and verify signatures
-  against what Enroute decodes, and nothing in the review path depends on it today, so
-  signatures are carried and displayed as text only.
-- **No time tracking, custom emoji, blocked users or saved searches.** Each is a small
-  Forgejo feature with its own storage and page; none was asked for, and the roadmap says
-  so rather than leaving them to be discovered.
+- **No time tracking, custom emoji or saved searches.** Each is a small Forgejo feature
+  with its own storage and page. They are dropped by the owner's decision, not deferred:
+  the value is low enough that they are not on the queue at all.
 - **QR approval is not implemented.** [0003](./decisions/0003-identity.md) promised two ways
   to sign in on a second device; the user-generated code is one of them and QR approval is
   the other. A code from a signed-in device covers the same ground with no camera, so the

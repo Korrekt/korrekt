@@ -2855,9 +2855,42 @@ export interface CommitSummaryRow {
   message: string;
   author: string;
   date: string;
+  /** 0086. Present only when the commit carries a signature; absent is "unsigned". */
+  signature?: { verified: boolean; login?: string | null };
 }
 
 const firstLine = (message: string) => message.split("\n")[0] ?? "";
+
+/**
+ * A signature, as a badge (0086).
+ *
+ * Three states, and the third has no badge: verified names the account whose key signed it,
+ * a signature that did not verify says so, and an unsigned commit says nothing at all —
+ * most commits are unsigned and a badge on all of them would be noise.
+ */
+function SignatureBadge(props: { signature?: { verified: boolean; login?: string | null } }) {
+  if (!props.signature) return null;
+  if (props.signature.verified) {
+    return (
+      <span
+        class="pill pill--open"
+        title={
+          props.signature.login
+            ? `Signed by @${props.signature.login}`
+            : "Signed with a key registered on an account here"
+        }
+      >
+        <Icon name="shield" size={13} />
+        Verified
+      </span>
+    );
+  }
+  return (
+    <span class="pill pill--fail" title="The signature does not verify against a key on file">
+      Unverified
+    </span>
+  );
+}
 
 function codeTabs(props: { base: string; ref: string; active: "code" | "history" }) {
   return (
@@ -2946,6 +2979,7 @@ export function CommitsConsolePage(props: {
               <span class="num">{commit.sha.slice(0, 7)}</span>
               <span class="crow-title">{firstLine(commit.message)}</span>
               <span class="crow-meta">{commit.author}</span>
+              <SignatureBadge signature={commit.signature} />
               <span class="crow-meta">
                 <RelativeTime value={commit.date} />
               </span>
@@ -3026,6 +3060,7 @@ export function CommitConsolePage(props: {
   date: string;
   files: Array<{ filename: string; status: string; additions: number; deletions: number }>;
   diff?: string;
+  signature?: { verified: boolean; login?: string | null };
 }) {
   const base = `/${props.repo.full_name}`;
   const additions = props.files.reduce((sum, file) => sum + file.additions, 0);
@@ -3084,7 +3119,7 @@ export function CommitConsolePage(props: {
             {body ? <pre class="commit-view__body">{body}</pre> : null}
             <p class="commit-view__meta">
               <code>{props.sha.slice(0, 7)}</code> · {props.author} ·{" "}
-              <RelativeTime value={props.date} />
+              <RelativeTime value={props.date} /> <SignatureBadge signature={props.signature} />
             </p>
           </div>
           <DiffView

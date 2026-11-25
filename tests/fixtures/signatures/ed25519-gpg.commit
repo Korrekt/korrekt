@@ -1,0 +1,13 @@
+tree 04392da28921da83b1449342aff031b103e7e956
+parent dc44e4cc773c48cc00b9a7045c5c243a23c2625e
+author Ed Signer <ed@example.com> 1795637454 +0100
+committer Ed Signer <ed@example.com> 1795637454 +0100
+gpgsig -----BEGIN PGP SIGNATURE-----
+ 
+ iHUEABYKAB0WIQSNW0FLhuoQqiKjLFuwp8mMcFTN4wUCawdAzgAKCRCwp8mMcFTN
+ 4/lPAP9Q77A9Yrnh/C9fbbASZBr/555/XOarvK2J8Sc1sqtUYAD8CWDw5srGMzyb
+ qAqTN9fnuA9CVvzCodzGq18WNcNmQQo=
+ =vs/W
+ -----END PGP SIGNATURE-----
+
+Ed25519 signed commit

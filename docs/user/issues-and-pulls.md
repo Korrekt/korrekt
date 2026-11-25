@@ -38,6 +38,19 @@ Issues, pull requests and comments take emoji: the summary line under a record s
 people chose, and the smiley menu adds or removes your own. Clicking the same emoji twice
 removes it. Reactions are not notifications — nobody is mailed or subscribed by one.
 
+## Signed commits
+
+A commit can be signed, and a signature is worth something only if the key that made it is
+on file. Register your public keys at `/settings/keys` — an armored GPG public key, or an
+SSH key line for `git -c gpg.format=ssh` — and commits signed with the matching private key
+show **Verified** on the commit page and in the history, naming the account the key belongs
+to. A signature that does not check out shows **Unverified**; an unsigned commit shows
+nothing, because most are.
+
+Verification covers RSA and Ed25519 keys, in both formats. A key using another algorithm
+registers but verifies nothing, and a signature made with a key nobody registered stays
+unverified rather than being guessed at.
+
 ## Boards
 
 A repository has as many **boards** as you want, each a strip of named columns with issues

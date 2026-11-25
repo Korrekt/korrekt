@@ -12,6 +12,8 @@ import { readTreeModes, type GitFileMode } from "../../enroute/git/tree";
 import { mediaTypeFor } from "../../lib/media-type";
 import { announceCommit } from "./commit-events";
 import { diffText, patchText, renderChanges, sendDiff } from "./diffs";
+import type { CommitSignatureVerdict } from "../../lib/commit-signature";
+import { loadSigningKeys, type ParsedKey, verificationJson, verifyCommit } from "./signing-keys";
 import {
   actorFromClaims,
   apiError,
@@ -63,8 +65,18 @@ async function commitJson(
   deps: ApiDeps,
   key: string,
   commit: EnrouteCommit,
+  keys?: ParsedKey[],
 ): Promise<Record<string, unknown>> {
   const url = apiUrl(deps, `/repos/${key}/commits/${commit.id}`);
+  // git keeps the signature inside the commit object, so a verdict costs one object read.
+  // A read that fails (a shallow clone, an object gone) leaves the commit unverified rather
+  // than failing the listing it appears in.
+  let verdict: CommitSignatureVerdict = { verified: false, reason: "unavailable" };
+  try {
+    verdict = await verifyCommit(deps, key, commit.id, keys);
+  } catch {
+    verdict = { verified: false, reason: "unavailable" };
+  }
 
   return {
     sha: commit.id,
@@ -79,12 +91,7 @@ async function commitJson(
       },
       url: apiUrl(deps, `/repos/${key}/git/commits/${commit.id}`),
       comment_count: 0,
-      verification: {
-        verified: false,
-        reason: "unsigned",
-        signature: null,
-        payload: null,
-      },
+      verification: verificationJson(verdict),
     },
     url,
     html_url: htmlUrl(deps, `/${key}/commit/${commit.id}`),
@@ -552,9 +559,11 @@ export function registerGitDataRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       c.header("Link", `<${url.toString()}>; rel="next"`);
     }
 
+    // One key set for the page: parsing keys is the expensive half, verifying is not.
+    const keys = await loadSigningKeys(deps);
     return sendJson(
       c,
-      await Promise.all(result.commits.map((commit) => commitJson(deps, loaded.key, commit))),
+      await Promise.all(result.commits.map((commit) => commitJson(deps, loaded.key, commit, keys))),
     );
   });
 

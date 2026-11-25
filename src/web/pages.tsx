@@ -964,6 +964,7 @@ export const SETTINGS_NAV: SettingsNavItem[] = [
   { key: "security", label: "Security", href: "/settings/security", group: "Access" },
   { key: "sessions", label: "Sessions", href: "/settings/sessions", group: "Access" },
   { key: "tokens", label: "Access tokens", href: "/settings/tokens", group: "Access" },
+  { key: "keys", label: "Signing keys", href: "/settings/keys", group: "Access" },
   { key: "danger", label: "Delete account", href: "/settings/delete", group: "Danger" },
 ];
 

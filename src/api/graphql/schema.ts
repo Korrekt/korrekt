@@ -35,6 +35,7 @@ import {
   type MergeabilityStatus,
 } from "../v3/pulls";
 import { createRepositoryRecord } from "../v3/repos";
+import { verifyCommit } from "../v3/signing-keys";
 import { deleteProposalBranch, isProposalRef, proposalRef } from "../../policy/proposals";
 import { listTreeBlobs } from "../../enroute/git/tree";
 import {
@@ -386,6 +387,19 @@ const SDL = /* GraphQL */ `
     tree: Tree
     parents(first: Int): CommitConnection!
     statusCheckRollup: StatusCheckRollup
+    # 0086. A commit's signature, and whether it verified against a key someone registered.
+    signature: GitSignature
+  }
+
+  type GitSignature {
+    isValid: Boolean!
+    # GitHub's field, always false here: nothing is signed by the forge itself.
+    wasSignedByGitHub: Boolean!
+    state: String!
+    email: String!
+    payload: String!
+    signature: String!
+    signer: User
   }
 
   type GitActorConnection {
@@ -4184,6 +4198,44 @@ export function createGraphQLSchema(): GraphQLSchema {
       throw new Error(`Could not resolve to a PullRequest with the number of ${args.number}.`);
     const object = await pullObject(ctx, repo, pull);
     return { ...object, ...(await mergeState(ctx, repo, pull)) };
+  };
+
+  /**
+   * A commit's signature (0086). The verdict is read the same way REST reads it — the
+   * object, then the registered keys — so the badge and the API cannot disagree.
+   */
+  field(schema, "Commit", "signature").resolve = async (source, _args, context) => {
+    const commit = source as { oid?: string; key?: string; repository?: { key?: string } };
+    const key = commit.key ?? commit.repository?.key ?? "";
+    const oid = commit.oid ?? "";
+    if (!key || !oid) return null;
+    const ctx = context as GraphQLContext;
+    let verdict: Awaited<ReturnType<typeof verifyCommit>>;
+    try {
+      verdict = await verifyCommit(ctx.deps, key, oid);
+    } catch {
+      return null;
+    }
+    if (!verdict.signature) return null;
+    return {
+      __typename: "GitSignature",
+      isValid: verdict.verified,
+      wasSignedByGitHub: false,
+      state: verdict.verified ? "valid" : (verdict.reason ?? "invalid"),
+      email: "",
+      payload: verdict.payload ?? "",
+      signature: verdict.signature,
+      // The signer is the account the key belongs to. No email: the commit's own author
+      // address is not what made the signature valid, the key is.
+      signer: verdict.login
+        ? {
+            __typename: "User",
+            id: nodeId("User", verdict.login),
+            login: verdict.login,
+            name: verdict.login,
+          }
+        : null,
+    };
   };
 
   field(schema, "Commit", "statusCheckRollup").resolve = (source, _args, context) => {

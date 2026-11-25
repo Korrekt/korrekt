@@ -430,6 +430,38 @@ export interface SessionRecord extends Versioned {
 }
 
 /** A follow edge. `id` is `<follower>-><followee>`, so a follow is idempotent. */
+/**
+ * An OpenPGP public key a person registered (0086).
+ *
+ * The row holds the armor as it was uploaded, not the parsed key: parsing is what a
+ * verification does, and a key that stops parsing (a parser fix, a new algorithm) should be
+ * re-read rather than rejected forever. `id` names the login and the fingerprint, so the
+ * same key cannot be registered twice.
+ */
+export interface GpgKeyRecord extends Versioned {
+  login: string;
+  /** The v4 fingerprint, uppercase hex. */
+  fingerprint: string;
+  /** The GnuPG-style short id: the fingerprint's last sixteen digits. */
+  keyId: string;
+  armored: string;
+  /** The user ids on the key, for the page that lists it. */
+  emails: string[];
+  createdAt: number;
+}
+
+/** An SSH key a person registered for signing (`git -c gpg.format=ssh`), which is 0086. */
+export interface SshSigningKeyRecord extends Versioned {
+  login: string;
+  /** The key line's base64 blob, which is what an SSH signature names. */
+  fingerprint: string;
+  /** `ssh-ed25519 AAAA... comment` as it was uploaded. */
+  key: string;
+  /** What the person called it; GitHub asks for one and so does the page. */
+  title: string;
+  createdAt: number;
+}
+
 export interface FollowRecord extends Versioned {
   follower: string;
   followee: string;
@@ -1114,6 +1146,8 @@ export const AUDIT_ACTIONS = [
   "user.follow",
   "passkey.register",
   "passkey.delete",
+  "signing_key.add",
+  "signing_key.remove",
   "identity.link",
   "identity.provider",
   "identity.settings",
@@ -1298,6 +1332,10 @@ export interface Store {
   readonly avatars: Collection<AvatarRecord>;
   readonly sessions: Collection<SessionRecord>;
   readonly follows: Collection<FollowRecord>;
+  /** OpenPGP signing keys, by login (0086). */
+  readonly gpgKeys: Collection<GpgKeyRecord>;
+  /** SSH signing keys, by login (0086). */
+  readonly sshSigningKeys: Collection<SshSigningKeyRecord>;
   readonly groupWebhooks: Collection<GroupWebhookRecord>;
   readonly groupWebhookDeliveries: Collection<GroupWebhookDeliveryRecord>;
   /**

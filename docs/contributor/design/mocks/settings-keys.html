@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Signing keys · Settings — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="settings" data-active="keys">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="wrap page">
+      <div class="desk" style="grid-template-columns: 240px minmax(0, 1fr)">
+        <label class="filter-toggle">
+          <input class="visually-hidden" type="checkbox" />
+          <span data-icon="list" data-icon-size="16"></span>
+          <span class="filter-toggle__closed">Settings</span>
+          <span class="filter-toggle__open">Hide settings</span>
+        </label>
+        <aside class="rail">
+          <div class="rail__group">
+            <h2 class="rail__title">Account</h2>
+            <a class="rail__item" href="#">Profile</a>
+            <a class="rail__item" href="#">Appearance</a>
+            <a class="rail__item" href="#">Emails</a>
+            <a class="rail__item" href="#">Notifications</a>
+          </div>
+          <div class="rail__group">
+            <h2 class="rail__title">Access</h2>
+            <a class="rail__item" href="#">Security</a>
+            <a class="rail__item" href="#">Sessions</a>
+            <a class="rail__item" href="#">Access tokens</a>
+            <a class="rail__item" href="#" aria-current="page">Signing keys</a>
+          </div>
+        </aside>
+
+        <div class="desk__main">
+          <div class="page__head page__head--rule">
+            <div>
+              <h1 class="crumbs">Signing keys</h1>
+              <p class="lede row-gap">
+                The public keys your commits are signed with. A registered key is what turns a
+                signature into a verified badge.
+              </p>
+            </div>
+          </div>
+
+          <!-- 0086: two formats, two cards. An armored block and a one-line key are
+               different shapes, and one field for both invites pasting the wrong one. -->
+          <section class="card" style="margin-top: var(--s5)">
+            <div class="card__head">
+              <span class="card__title">GPG keys</span>
+            </div>
+            <div class="card__body">
+              <p class="muted">
+                Paste the armored public key — the block that begins
+                <code>-----BEGIN PGP PUBLIC KEY BLOCK-----</code>. Commits signed with the matching
+                private key show <strong>Verified</strong> on their commit page.
+              </p>
+            </div>
+            <div class="card__body card__body--tight">
+              <ul class="list">
+                <li class="list__row">
+                  <div class="list__main">
+                    <div class="list__title mono">C6C4CC393B1AA790DF79DCEBC73CF988C014AADE</div>
+                    <div class="list__meta">
+                      <span>signer@example.com</span>
+                      <span>· added 2 days ago</span>
+                    </div>
+                  </div>
+                  <div class="list__end">
+                    <button class="btn btn--sm btn--quiet" type="button">Remove</button>
+                  </div>
+                </li>
+              </ul>
+            </div>
+            <div class="card__body">
+              <form class="form">
+                <label class="field">
+                  <span class="field__label">Public key</span>
+                  <textarea
+                    class="input textarea"
+                    rows="5"
+                    placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----"
+                  ></textarea>
+                </label>
+                <div class="form__actions">
+                  <button class="btn btn--primary" type="button">Add GPG key</button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card__head">
+              <span class="card__title">SSH signing keys</span>
+            </div>
+            <div class="card__body">
+              <p class="muted">
+                For <code>git -c gpg.format=ssh</code>: paste the public half of the key you sign
+                with, one line, as <code>ssh-ed25519 AAAA… comment</code>. An SSH key registered
+                here is a signing key only — it cannot push, because there is no SSH transport.
+              </p>
+            </div>
+            <div class="card__body card__body--tight">
+              <ul class="list">
+                <li class="list__row">
+                  <div class="list__main">
+                    <div class="list__title">Laptop</div>
+                    <div class="list__meta">
+                      <span class="mono">ssh-ed25519 AAAAC3NzaC1lZDI1NTE5…</span>
+                      <span>· added yesterday</span>
+                    </div>
+                  </div>
+                  <div class="list__end">
+                    <button class="btn btn--sm btn--quiet" type="button">Remove</button>
+                  </div>
+                </li>
+              </ul>
+            </div>
+            <div class="card__body">
+              <form class="form">
+                <label class="field">
+                  <span class="field__label">Public key</span>
+                  <input class="input" placeholder="ssh-ed25519 AAAA… you@host" />
+                </label>
+                <label class="field">
+                  <span class="field__label">Title</span>
+                  <input class="input" placeholder="Laptop" />
+                </label>
+                <div class="form__actions">
+                  <button class="btn btn--primary" type="button">Add SSH key</button>
+                </div>
+              </form>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

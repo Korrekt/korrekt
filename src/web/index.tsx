@@ -50,6 +50,7 @@ import { identityFor } from "../identity/registry";
 import { IdentityError } from "../identity/service";
 import { browserClaims } from "../api/v3/identity";
 import { SecuritySettingsPage, type PasskeySummary } from "./security";
+import { SigningKeysPage } from "./keys";
 import { AdminDiagnosticsPage, type DiagnosticsAnswer } from "./admin-diagnostics";
 import { AdminIdentityPage, type AdminProvider } from "./admin-identity";
 import { AvatarImageError, fetchProviderAvatar, normaliseAvatar } from "../lib/avatar-image";
@@ -2508,6 +2509,99 @@ export function createWeb(deps: WebDeps): Hono {
       return c.newResponse("Could not save notification settings\n", response.status as never);
     }
     return c.redirect("/settings/notifications?status=saved", 303);
+  });
+
+  /** Signing keys (0086): register a public key, list it, remove it. */
+  web.get("/settings/keys", async (c) => {
+    const claims = await sessionClaims(c);
+    if (!claims) return c.redirect("/login", 303);
+    const gpg =
+      (await apiJson<
+        Array<{
+          id: number;
+          key_id: string;
+          fingerprint: string;
+          emails: Array<{ email: string }>;
+          created_at: string;
+        }>
+      >(c, "/user/gpg_keys")) ?? [];
+    const ssh =
+      (await apiJson<Array<{ id: number; key: string; title: string; created_at: string }>>(
+        c,
+        "/user/ssh_signing_keys",
+      )) ?? [];
+    const status = c.req.query("status");
+    return c.render(
+      <SigningKeysPage
+        gpgKeys={gpg.map((key) => ({
+          id: key.id,
+          keyId: key.key_id,
+          fingerprint: key.fingerprint,
+          emails: key.emails.map((entry) => entry.email),
+          createdAt: Math.floor(new Date(key.created_at).getTime() / 1000),
+        }))}
+        sshKeys={ssh.map((key) => ({
+          id: key.id,
+          title: key.title,
+          key: key.key,
+          createdAt: Math.floor(new Date(key.created_at).getTime() / 1000),
+        }))}
+        {...(status === "added"
+          ? { flash: "Key added. Your next signed commit shows as verified." }
+          : {})}
+        {...(status === "removed" ? { flash: "Key removed." } : {})}
+        {...(c.req.query("error") ? { error: c.req.query("error") as string } : {})}
+      />,
+      { title: "Signing keys", viewer: { login: claims.login } },
+    );
+  });
+
+  web.post("/settings/keys/gpg", async (c) => {
+    if (!(await sessionClaims(c))) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, "/user/gpg_keys", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ armored_public_key: String(form.armored_key ?? "") }),
+    });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return c.redirect(
+        `/settings/keys?error=${encodeURIComponent(error.message ?? "That key was not added.")}`,
+        303,
+      );
+    }
+    return c.redirect("/settings/keys?status=added", 303);
+  });
+
+  web.post("/settings/keys/ssh", async (c) => {
+    if (!(await sessionClaims(c))) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, "/user/ssh_signing_keys", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ key: String(form.key ?? ""), title: String(form.title ?? "") }),
+    });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return c.redirect(
+        `/settings/keys?error=${encodeURIComponent(error.message ?? "That key was not added.")}`,
+        303,
+      );
+    }
+    return c.redirect("/settings/keys?status=added", 303);
+  });
+
+  web.post("/settings/keys/gpg/:id/delete", async (c) => {
+    if (!(await sessionClaims(c))) return c.redirect("/login", 303);
+    await apiCall(c, `/user/gpg_keys/${c.req.param("id")}`, { method: "DELETE" });
+    return c.redirect("/settings/keys?status=removed", 303);
+  });
+
+  web.post("/settings/keys/ssh/:id/delete", async (c) => {
+    if (!(await sessionClaims(c))) return c.redirect("/login", 303);
+    await apiCall(c, `/user/ssh_signing_keys/${c.req.param("id")}`, { method: "DELETE" });
+    return c.redirect("/settings/keys?status=removed", 303);
   });
 
   web.get("/settings/tokens", async (c) => {
@@ -8104,7 +8198,14 @@ export function createWeb(deps: WebDeps): Hono {
     // `undefined` is the API saying the ref does not exist, which is not an empty
     // history: an empty list would be a 200 that claims a branch nobody has.
     const commits = await apiJson<
-      Array<{ sha: string; commit: { message: string; author: { name: string; date: string } } }>
+      Array<{
+        sha: string;
+        commit: {
+          message: string;
+          author: { name: string; date: string };
+          verification?: { verified: boolean; reason: string; signature: string | null };
+        };
+      }>
     >(c, `/repos/${key}/commits?sha=${encodeURIComponent(ref)}&per_page=50`);
     if (!commits) {
       return fail(c, 404, "No such branch, tag or commit.", {
@@ -8122,6 +8223,11 @@ export function createWeb(deps: WebDeps): Hono {
           message: commit.commit.message,
           author: commit.commit.author.name,
           date: commit.commit.author.date,
+          // Only a commit that carries a signature gets a badge: "unsigned" is the
+          // default and not a finding, and a check that could not run says nothing.
+          ...(commit.commit.verification?.signature
+            ? { signature: { verified: commit.commit.verification.verified, login: null } }
+            : {}),
         }))}
       />,
       {
@@ -8142,7 +8248,11 @@ export function createWeb(deps: WebDeps): Hono {
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     const commit = await apiJson<{
       sha: string;
-      commit: { message: string; author: { name: string; email: string; date: string } };
+      commit: {
+        message: string;
+        author: { name: string; email: string; date: string };
+        verification?: { verified: boolean; reason: string; signature: string | null };
+      };
       files?: Array<{ filename: string; status: string; additions: number; deletions: number }>;
     }>(c, `/repos/${key}/commits/${sha}`);
 
@@ -8164,6 +8274,9 @@ export function createWeb(deps: WebDeps): Hono {
         date={commit.commit.author.date}
         files={commit.files ?? []}
         diff={diff}
+        {...(commit.commit.verification?.signature
+          ? { signature: { verified: commit.commit.verification.verified, login: null } }
+          : {})}
       />,
       {
         title: commit.sha.slice(0, 7),
