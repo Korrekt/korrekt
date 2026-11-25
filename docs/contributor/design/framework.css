@@ -3280,9 +3280,6 @@ svg {
 
 /* The record's facts, one line each: the label is a column, not a heading per fact. */
 .con__facts {
-  /* A <dl> carries the browser's 1em margin; it is not part of the contract and it made
-     the rule sit further from the facts than from the buttons below it. */
-  margin: 0;
   display: grid;
   gap: var(--s1);
   padding: var(--s2) var(--s3);
@@ -3333,7 +3330,6 @@ svg {
   align-items: center;
   gap: var(--s2);
   flex-wrap: wrap;
-  /* The rule is the boundary: the same eight pixels above it and below it. */
   padding: var(--s2) var(--s3) var(--s3);
 }
 
