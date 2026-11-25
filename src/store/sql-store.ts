@@ -65,6 +65,7 @@ import type {
   ProtectionRecord,
   PullRecord,
   ReleaseRecord,
+  ReactionRecord,
   ReviewCommentRecord,
   ReviewRecord,
   RepositoryMeta,
@@ -90,6 +91,7 @@ export interface SqlRepoStore {
   readonly objects: ObjectStore;
   readonly issues: AsyncCollection<IssueRecord>;
   readonly comments: AsyncCollection<CommentRecord>;
+  readonly reactions: AsyncCollection<ReactionRecord>;
   readonly pulls: AsyncCollection<PullRecord>;
   readonly reviews: AsyncCollection<ReviewRecord>;
   readonly reviewComments: AsyncCollection<ReviewCommentRecord>;
@@ -785,6 +787,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
         (pull) => referenceRows(`${pull.title}\n${pull.body}`, pull.number),
         pullTextIndex(key),
       ),
+      reactions: scoped<ReactionRecord>("reactions"),
       reviews: scoped<ReviewRecord>("reviews"),
       reviewComments: scoped<ReviewCommentRecord>(
         "reviewComments",

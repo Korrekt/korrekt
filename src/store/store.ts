@@ -28,6 +28,7 @@ import type {
   ProtectionRecord,
   PullRecord,
   ReleaseRecord,
+  ReactionRecord,
   RepoStore,
   RepositoryMeta,
   TeamRecord,
@@ -206,6 +207,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
 
     const issues = bucket.add<IssueRecord>("issues", "issues.jsonl");
     const comments = bucket.add<CommentRecord>("comments", "comments.jsonl");
+    const reactions = bucket.add<ReactionRecord>("reactions", "reactions.jsonl");
     const pulls = bucket.add<PullRecord>("pulls", "pulls.jsonl");
     const reviews = bucket.add<ReviewRecord>("reviews", "reviews.jsonl");
     const reviewComments = bucket.add<ReviewCommentRecord>(
@@ -238,6 +240,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
       objects,
       issues,
       comments,
+      reactions,
       pulls,
       reviews,
       reviewComments,

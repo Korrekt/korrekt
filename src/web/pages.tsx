@@ -3790,6 +3790,8 @@ export interface IssueSummary {
   milestone?: { title: string } | null;
   comments: number;
   updated_at: string;
+  /** GitHub's `reactions` object (0081). */
+  reactions?: Record<string, number>;
   pull_request?: unknown;
 }
 

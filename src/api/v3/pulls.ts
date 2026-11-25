@@ -36,6 +36,7 @@ import {
   proposalOwner,
   proposalRef,
 } from "../../policy/proposals";
+import { reactionsFor, summariseReactions } from "../../store/reactions";
 import { ConflictError } from "../../store/jsonl";
 import { filterInSql } from "../../store/sql-collection";
 import type {
@@ -148,6 +149,11 @@ async function pullJson(
 ): Promise<Record<string, unknown>> {
   const cache = options.cache;
   const stats = await pullStatsFor(deps, repo, key, pull, options.fillStats === true);
+  // The single-pull read carries the reactions; a list row does not, because it would be
+  // one pass over every reaction in the repository per page (0081).
+  const reactions = options.fillStats
+    ? summariseReactions(await reactionsFor(repo, "issue", pull.number))
+    : undefined;
   const owner = ownerOf(key);
   const name = nameOf(key);
   // The head is a branch of this repository unless the record names another one, so the
@@ -272,6 +278,7 @@ async function pullJson(
       commits: { href: `${url}/commits` },
       statuses: { href: apiUrl(deps, `/repos/${key}/statuses/${pull.headSha}`) },
     },
+    ...(reactions ? { reactions } : {}),
     merged: pull.state === "merged",
     mergeable: pull.state === "open",
     mergeable_state: pull.state === "open" ? "clean" : "unknown",

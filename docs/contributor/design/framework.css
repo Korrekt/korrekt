@@ -3298,6 +3298,20 @@ svg {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* Reactions (0081): the counts people chose, and one menu for the reader's own. */
+.reactions {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  flex-wrap: wrap;
+}
+.reactions__menu {
+  margin: 0;
+}
+.reactions__menu .menu__trigger {
+  padding: 2px 6px;
+}
+
 /* The record's own commands, in one row at the foot of the pane. */
 /* A fact that is also the way to the thing it counts: the files row links to the diff
    beside its own numbers, so the pane needs no separate button for it. */

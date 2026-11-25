@@ -22,6 +22,7 @@ import type {
   ReviewRecord,
   TeamRecord,
 } from "../../store/types";
+import { reactionsFor, summariseReactions } from "../../store/reactions";
 import { visibilityOf } from "../../store/types";
 import { ConflictError } from "../../store/jsonl";
 import { createPullRequestTrigger } from "../../ci/trigger";
@@ -1651,6 +1652,9 @@ interface CommentObject {
   authorLogin: string;
   createdAt: string;
   updatedAt: string;
+  /** Internal: what a reaction hangs off, and the repository it belongs to (0081). */
+  key: string;
+  commentId: string;
 }
 
 function decodeNode(id: string): { kind: string; rest: string } | undefined {
@@ -1731,6 +1735,42 @@ function milestoneObject(ctx: GraphQLContext, key: string, milestone: MilestoneR
   };
 }
 
+/** The GraphQL spelling of each REST content (0081). */
+const REACTION_ENUM: Record<string, string> = {
+  "+1": "THUMBS_UP",
+  "-1": "THUMBS_DOWN",
+  laugh: "LAUGH",
+  hooray: "HOORAY",
+  confused: "CONFUSED",
+  heart: "HEART",
+  rocket: "ROCKET",
+  eyes: "EYES",
+};
+
+/**
+ * One `ReactionGroup` per content that somebody chose, counts only — which is what the
+ * schema declares and what `gh pr view --json reactionGroups` prints.
+ */
+async function reactionGroups(
+  ctx: GraphQLContext,
+  key: string,
+  kind: "issue" | "comment",
+  subjectNumber?: number,
+  commentId?: string,
+): Promise<Array<Record<string, unknown>>> {
+  const rows = await reactionsFor(ctx.deps.store.repo(key), kind, subjectNumber ?? 0, commentId);
+  const summary = summariseReactions(rows);
+  return Object.entries(summary)
+    .filter(([content, count]) => content !== "total_count" && count > 0)
+    .map(([content, count]) => ({
+      content: REACTION_ENUM[content],
+      users: { totalCount: count },
+      viewerHasReacted: rows.some(
+        (row) => row.login === ctx.claims.login && row.content === content,
+      ),
+    }));
+}
+
 function commentObject(
   ctx: GraphQLContext,
   key: string,
@@ -1751,6 +1791,8 @@ function commentObject(
     authorLogin: comment.author.login,
     createdAt: iso(comment.createdAt),
     updatedAt: iso(comment.updatedAt),
+    key,
+    commentId: comment.id,
   };
 }
 
@@ -3618,7 +3660,10 @@ export function createGraphQLSchema(): GraphQLSchema {
   };
 
   field(schema, "Issue", "projectCards").resolve = () => ({ nodes: [], totalCount: 0 });
-  field(schema, "Issue", "reactionGroups").resolve = () => [];
+  field(schema, "Issue", "reactionGroups").resolve = (source, _args, context) => {
+    const issue = source as IssueObject;
+    return reactionGroups(context as GraphQLContext, issue.key, "issue", issue.number);
+  };
   field(schema, "Issue", "editor").resolve = () => null;
   field(schema, "Issue", "isPinned").resolve = () => false;
   field(schema, "Issue", "includesCreatedEdit").resolve = () => false;
@@ -3633,7 +3678,16 @@ export function createGraphQLSchema(): GraphQLSchema {
   field(schema, "IssueComment", "includesCreatedEdit").resolve = () => false;
   field(schema, "IssueComment", "isMinimized").resolve = () => false;
   field(schema, "IssueComment", "minimizedReason").resolve = () => null;
-  field(schema, "IssueComment", "reactionGroups").resolve = () => [];
+  field(schema, "IssueComment", "reactionGroups").resolve = (source, _args, context) => {
+    const comment = source as CommentObject;
+    return reactionGroups(
+      context as GraphQLContext,
+      comment.key,
+      "comment",
+      undefined,
+      comment.commentId,
+    );
+  };
 
   /**
    * `gh repo create` (captured 2.45.0): one mutation, an owner node id and a visibility.
@@ -4422,7 +4476,10 @@ export function createGraphQLSchema(): GraphQLSchema {
       .sort((left, right) => left.createdAt - right.createdAt);
     return commentConnection(ctx, pull.key, comments, args);
   };
-  field(schema, "PullRequest", "reactionGroups").resolve = () => [];
+  field(schema, "PullRequest", "reactionGroups").resolve = (source, _args, context) => {
+    const pull = source as PullObject;
+    return reactionGroups(context as GraphQLContext, pull.key, "issue", pull.number);
+  };
   field(schema, "PullRequest", "projectCards").resolve = () => ({ nodes: [], totalCount: 0 });
   const emptyProjectItems = () => ({
     nodes: [],

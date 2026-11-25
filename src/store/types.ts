@@ -663,6 +663,38 @@ export interface UserRecord extends Versioned {
   updatedAt: number;
 }
 
+/**
+ * One person's emoji on one subject (0081).
+ *
+ * A subject is an issue/pull (by number) or a comment (by id); the id is
+ * `<kind>:<subject>:<login>:<content>`, so a second click is the same row and one person
+ * may hold several different reactions on one subject, as GitHub allows.
+ */
+export type ReactionContent =
+  "+1" | "-1" | "laugh" | "hooray" | "confused" | "heart" | "rocket" | "eyes";
+
+export const REACTION_CONTENTS: ReactionContent[] = [
+  "+1",
+  "-1",
+  "laugh",
+  "hooray",
+  "confused",
+  "heart",
+  "rocket",
+  "eyes",
+];
+
+export interface ReactionRecord extends Versioned {
+  subjectKind: "issue" | "comment";
+  /** The issue or pull number the subject belongs to. */
+  subjectNumber: number;
+  /** Set for a comment: the comment's numeric id. */
+  commentId?: string;
+  login: string;
+  content: ReactionContent;
+  createdAt: number;
+}
+
 export interface StarRecord extends Versioned {
   login: string;
   createdAt: number;
@@ -948,6 +980,8 @@ export interface RepoStore {
   readonly objects: ObjectStore;
   readonly issues: Collection<IssueRecord>;
   readonly comments: Collection<CommentRecord>;
+  /** Emoji on this repository's issues, pulls and comments (0081). */
+  readonly reactions: Collection<ReactionRecord>;
   readonly pulls: Collection<PullRecord>;
   readonly reviews: Collection<ReviewRecord>;
   readonly reviewComments: Collection<ReviewCommentRecord>;
@@ -1040,6 +1074,8 @@ export const AUDIT_ACTIONS = [
   "review.dismiss",
   "issue.delete",
   "issue.lock",
+  "reaction.add",
+  "reaction.remove",
   "issue.close",
   "group.create",
   "group.update",

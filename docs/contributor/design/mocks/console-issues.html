@@ -182,6 +182,28 @@
           </div>
         </div>
 
+        <!-- 0081: what people reacted with, and one menu for the reader's own. Counts only;
+             adding from the pane is the smiley, and a second click on the same emoji is
+             the undo. -->
+        <div class="reactions">
+          <span class="pill" title="Thumbs up"
+            ><span aria-hidden="true">👍</span><span class="num">2</span></span
+          >
+          <span class="pill" title="Rocket"
+            ><span aria-hidden="true">🚀</span><span class="num">1</span></span
+          >
+          <details class="menu reactions__menu">
+            <summary class="menu__trigger btn btn--sm btn--quiet" aria-label="Add a reaction">
+              <span aria-hidden="true">😊</span>
+            </summary>
+            <div class="menu__panel">
+              <button class="menu__item" type="button">👍 Thumbs up</button>
+              <button class="menu__item" type="button">❤️ Heart</button>
+              <button class="menu__item" type="button">🚀 Rocket</button>
+            </div>
+          </details>
+        </div>
+
         <div class="con__thread">
           <article class="con__comment">
             <span class="avatar avatar--sm" data-user="anner" id="d-avatar-body"></span>

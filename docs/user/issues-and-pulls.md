@@ -17,6 +17,12 @@ you are looking at by text. The list API takes GitHub's parameters — `state=`,
 `labels=`, `assignee=`, `creator=`. The `is:`/`label:` qualifier syntax belongs to
 [search](./search.md), not to a repository's issue list.
 
+## Reactions
+
+Issues, pull requests and comments take emoji: the summary line under a record shows what
+people chose, and the smiley menu adds or removes your own. Clicking the same emoji twice
+removes it. Reactions are not notifications — nobody is mailed or subscribed by one.
+
 ## Pull requests
 
 A pull request is a head branch against a base branch. Anything with a head can

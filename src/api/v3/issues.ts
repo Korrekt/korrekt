@@ -4,6 +4,14 @@ import { notify } from "../../policy/notifications";
 import { commentPayload, issuePayload } from "../../webhooks/payloads";
 import { ConflictError } from "../../store/jsonl";
 import { filterInSql } from "../../store/sql-collection";
+import {
+  EMPTY_REACTIONS,
+  reactionGroupKey,
+  reactionsFor,
+  reactionSummaries,
+  summariseReactions,
+  type ReactionSummary,
+} from "../../store/reactions";
 import type {
   Actor,
   CommentRecord,
@@ -169,6 +177,8 @@ interface IssueSubject {
 /** What a page of issues learns once: labels, milestones and comment counts. */
 interface IssueListCache extends JsonCache {
   comments?: Promise<Map<string, number>>;
+  /** Every subject's reaction summary, one pass for a list of rows (0081). */
+  reactions?: Promise<Map<string, ReactionSummary>>;
   milestones?: Promise<Map<number, MilestoneRecord>>;
   milestoneCounts?: Map<number, Promise<MilestoneCounts>>;
 }
@@ -242,6 +252,11 @@ async function issueSubjectJson(
     ? (commentCounts.get(`${issue.subjectType}:${issue.number}`) ?? 0)
     : await commentTotal(repo, issue.subjectType, issue.number);
 
+  const reactionMap = await (cache ? (cache.reactions ??= reactionSummaries(repo)) : undefined);
+  const reactions = reactionMap
+    ? (reactionMap.get(reactionGroupKey("issue", issue.number)) ?? EMPTY_REACTIONS)
+    : summariseReactions(await reactionsFor(repo, "issue", issue.number));
+
   const url = apiUrl(deps, `/repos/${key}/issues/${issue.number}`);
 
   return {
@@ -271,6 +286,7 @@ async function issueSubjectJson(
     assignees: await Promise.all(issue.assignees.map((login) => userJson(deps, login))),
     milestone: milestone ? await milestoneJson(deps, key, milestone, cache) : null,
     comments,
+    reactions,
     created_at: iso(issue.createdAt),
     updated_at: iso(issue.updatedAt),
     closed_at: issue.closedAt ? iso(issue.closedAt) : null,
@@ -341,6 +357,7 @@ async function commentJson(
   deps: ApiDeps,
   key: string,
   comment: CommentRecord,
+  repo: RepoStore,
 ): Promise<Record<string, unknown>> {
   const url = apiUrl(deps, `/repos/${key}/issues/comments/${numericId(comment.id)}`);
 
@@ -358,6 +375,9 @@ async function commentJson(
     updated_at: iso(comment.updatedAt),
     author_association: "MEMBER",
     body: comment.body,
+    reactions: summariseReactions(
+      await reactionsFor(repo, "comment", comment.subjectNumber, comment.id),
+    ),
     performed_via_github_app: null,
   };
 }
@@ -947,9 +967,10 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     if (loaded instanceof Response) return loaded;
     const id = Number(c.req.param("comment"));
     if (!Number.isInteger(id)) return c.json({ message: "Not Found" }, 404);
-    const comment = await findComment(deps.store.repo(loaded.key), id);
+    const repo = deps.store.repo(loaded.key);
+    const comment = await findComment(repo, id);
     if (!comment) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, await commentJson(deps, loaded.key, comment));
+    return sendJson(c, await commentJson(deps, loaded.key, comment, repo));
   });
 
   api.patch("/repos/:owner/:repo/issues/comments/:comment", async (c) => {
@@ -972,7 +993,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       version: comment.version + 1,
     };
     await repo.comments.put(updated, comment.version);
-    return sendJson(c, await commentJson(deps, loaded.key, updated));
+    return sendJson(c, await commentJson(deps, loaded.key, updated, repo));
   });
 
   api.delete("/repos/:owner/:repo/issues/comments/:comment", async (c) => {
@@ -1002,7 +1023,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     return sendJson(
       c,
       await Promise.all(
-        paginate(items, page).map((comment) => commentJson(deps, loaded.key, comment)),
+        paginate(items, page).map((comment) => commentJson(deps, loaded.key, comment, repo)),
       ),
     );
   });
@@ -1054,7 +1075,7 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
     });
 
-    return sendJson(c, await commentJson(deps, loaded.key, comment), 201);
+    return sendJson(c, await commentJson(deps, loaded.key, comment, repo), 201);
   });
 
   // ── labels ──────────────────────────────────────────────────────────────

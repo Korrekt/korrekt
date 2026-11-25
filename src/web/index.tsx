@@ -318,6 +318,8 @@ interface IssueSummaryJson {
   milestone?: { title: string } | null;
   comments: number;
   updated_at: string;
+  /** GitHub's `reactions` object: a total and one count per content (0081). */
+  reactions?: Record<string, number>;
 }
 
 interface RepoJson {
@@ -4778,6 +4780,23 @@ export function createWeb(deps: WebDeps): Hono {
 
     // References are recorded with the text that made them (0071), so this is a lookup,
     // not a read of every body. It is asked for only when a record is selected.
+    if (selected) {
+      // One read for the selected record only: the list rows carry no reactions, because
+      // a page of them would be a pass over every reaction in the repository (0081).
+      const listed = await apiJson<Array<{ content: string }>>(
+        c,
+        `/repos/${key}/issues/${selected.number}/reactions`,
+      );
+      if (listed) {
+        const counts = { total_count: listed.length } as {
+          total_count: number;
+          [content: string]: number;
+        };
+        for (const row of listed) counts[row.content] = (counts[row.content] ?? 0) + 1;
+        selected = { ...selected, reactions: counts };
+      }
+    }
+
     const linked = selected ? await recordLinks(c, key, selected.number) : { links: [] };
 
     // The pane's label and assignee pickers set the complete set, so they open with the
@@ -4949,6 +4968,45 @@ export function createWeb(deps: WebDeps): Hono {
     });
     return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
   });
+
+  /**
+   * Add or remove the reader's own reaction (0081). One button, one content: the route
+   * looks for the reader's row and deletes it if it is there, so a second click on the
+   * same emoji is the undo — which is what the menu offers and what the API models.
+   */
+  const toggleReaction = (subject: "issues" | "pull") => async (c: WebContext) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    const content = String(form.content ?? "");
+    const next = String(form.next ?? `/${key}/${subject}?selected=${number}`);
+
+    const listed = await apiAnswer<
+      Array<{ id: number; content: string; user?: { login: string } }>
+    >(c, `/repos/${key}/issues/${number}/reactions`);
+    if (!listed.ok) {
+      return c.newResponse("That reaction could not be read\n", listed.status as never);
+    }
+    const mine = listed.data?.find((row) => row.content === content && row.user?.login === login);
+    const response = mine
+      ? await apiCall(c, `/repos/${key}/issues/${number}/reactions/${mine.id}`, {
+          method: "DELETE",
+        })
+      : await apiCall(c, `/repos/${key}/issues/${number}/reactions`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ content }),
+        });
+    if (!response.ok) {
+      return c.newResponse("That reaction could not be changed\n", response.status as never);
+    }
+    return c.redirect(backTo(c, next, undefined), 303);
+  };
+
+  web.post("/:owner/:repo/issues/:number/react", toggleReaction("issues"));
+  web.post("/:owner/:repo/pull/:number/react", toggleReaction("pull"));
 
   web.post("/:owner/:repo/issues/:number/state", async (c) => {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
@@ -5346,6 +5404,23 @@ export function createWeb(deps: WebDeps): Hono {
       thread = thread
         .filter((item) => item.body.trim().length > 0 || item.badge !== undefined)
         .sort((left, right) => left.when.localeCompare(right.when));
+    }
+
+    if (selected) {
+      // One read for the selected record only: the list rows carry no reactions, because
+      // a page of them would be a pass over every reaction in the repository (0081).
+      const listed = await apiJson<Array<{ content: string }>>(
+        c,
+        `/repos/${key}/issues/${selected.number}/reactions`,
+      );
+      if (listed) {
+        const counts = { total_count: listed.length } as {
+          total_count: number;
+          [content: string]: number;
+        };
+        for (const row of listed) counts[row.content] = (counts[row.content] ?? 0) + 1;
+        selected = { ...selected, reactions: counts };
+      }
     }
 
     const linked = selected ? await recordLinks(c, key, selected.number) : { links: [] };

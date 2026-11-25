@@ -35,6 +35,7 @@ import { registerRepositoryRoutes } from "./repos";
 import { registerTeamRoutes } from "./teams";
 import { registerCollaboratorRoutes } from "./collaborators";
 import { registerArchiveRoutes } from "./archive";
+import { registerReactionRoutes } from "./reactions";
 import { registerRunRoutes } from "./runs";
 import { registerUserRoutes } from "./users";
 import { log } from "../../lib/logger";
@@ -178,6 +179,7 @@ export function createApiV3(deps: ApiDeps): Hono<ApiEnv> {
   registerTeamRoutes(api, deps);
   registerCollaboratorRoutes(api, deps);
   registerArchiveRoutes(api, deps);
+  registerReactionRoutes(api, deps);
   registerRunRoutes(api, deps);
   registerProtectionRoutes(api, deps);
   registerApprovalRuleRoutes(api, deps);

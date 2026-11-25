@@ -373,6 +373,8 @@ export interface ThreadComment {
   body: string;
   created_at: string;
   user?: { login: string } | null;
+  /** What people reacted with, drawn as counts beside the comment (0081). */
+  reactions?: ReactionSummaryJson;
 }
 
 export interface ThreadItem {
@@ -384,6 +386,8 @@ export interface ThreadItem {
   body: string;
   path?: string;
   badge?: { class: string; word: string };
+  /** What people reacted with on this act (0081), drawn as counts in its head. */
+  reactions?: ReactionSummaryJson;
 }
 
 /**
@@ -416,6 +420,18 @@ export function RecordThread(props: { items: ThreadItem[]; empty?: string }) {
                 {item.verb ? `${item.verb} ` : ""}
                 <RelativeTime value={item.when} />
               </span>
+              {item.reactions && item.reactions.total_count > 0 ? (
+                <span class="cluster" style="gap: var(--s1); margin-left: auto">
+                  {REACTIONS.filter(
+                    (reaction) => (item.reactions?.[reaction.content] ?? 0) > 0,
+                  ).map((reaction) => (
+                    <span class="pill" title={reaction.label}>
+                      <span aria-hidden="true">{reaction.glyph}</span>
+                      <span class="num">{item.reactions?.[reaction.content] ?? 0}</span>
+                    </span>
+                  ))}
+                </span>
+              ) : null}
             </div>
             <div class="con__comment-text prose">
               <Markdown source={item.body} />
@@ -791,6 +807,12 @@ export function IssueConsolePage(props: {
               {/* No byline here: the first act of the thread below is the same sentence,
                   and a pane that reads a line twice spends the room the reply needs.
                   The labels are a fact row below, beside the picker that edits them. */}
+              <ReactionStrip
+                summary={(selected as { reactions?: ReactionSummaryJson }).reactions}
+                action={`${base}/issues/${selected.number}/react`}
+                next={props.href}
+                viewer={props.viewer}
+              />
             </div>
 
             {/* The body is the first act of the conversation, not a section above it:
@@ -807,6 +829,7 @@ export function IssueConsolePage(props: {
                   login: comment.user?.login ?? "unknown",
                   when: comment.created_at,
                   body: comment.body,
+                  ...(comment.reactions ? { reactions: comment.reactions } : {}),
                 })),
               ]}
             />
@@ -1036,6 +1059,7 @@ export function IssueConsolePage(props: {
 
 export interface PullRow {
   number: number;
+  reactions?: ReactionSummaryJson;
   title: string;
   state: string;
   draft?: boolean;
@@ -1054,6 +1078,67 @@ export interface PullRow {
   merged_by?: { login: string } | null;
   requested_reviewers?: Array<{ login: string }>;
   requested_teams?: Array<{ name: string; html_url: string }>;
+}
+
+/** GitHub's `reactions` object: a total and one count per content (0081). */
+export interface ReactionSummaryJson {
+  total_count: number;
+  [content: string]: number;
+}
+
+const REACTIONS: Array<{ content: string; glyph: string; label: string }> = [
+  { content: "+1", glyph: "👍", label: "Thumbs up" },
+  { content: "-1", glyph: "👎", label: "Thumbs down" },
+  { content: "laugh", glyph: "😄", label: "Laugh" },
+  { content: "hooray", glyph: "🎉", label: "Hooray" },
+  { content: "confused", glyph: "😕", label: "Confused" },
+  { content: "heart", glyph: "❤️", label: "Heart" },
+  { content: "rocket", glyph: "🚀", label: "Rocket" },
+  { content: "eyes", glyph: "👀", label: "Eyes" },
+];
+
+/**
+ * Emoji on one record (0081): a pill per content somebody chose, and one menu that adds
+ * or removes the reader's own. One click is one row; a second click on the same content
+ * removes it, which is the toggle people expect and what the route does.
+ */
+export function ReactionStrip(props: {
+  summary?: ReactionSummaryJson;
+  action: string;
+  next: string;
+  viewer?: string | null;
+}) {
+  const chosen = REACTIONS.filter((reaction) => (props.summary?.[reaction.content] ?? 0) > 0);
+  return (
+    <div class="reactions">
+      {chosen.map((reaction) => (
+        <span class="pill" title={reaction.label}>
+          <span aria-hidden="true">{reaction.glyph}</span>
+          <span class="visually-hidden">{reaction.label}</span>
+          <span class="num">{props.summary?.[reaction.content] ?? 0}</span>
+        </span>
+      ))}
+      {props.viewer ? (
+        <details class="menu reactions__menu">
+          <summary class="menu__trigger btn btn--sm btn--quiet" aria-label="Add a reaction">
+            <span aria-hidden="true">😊</span>
+          </summary>
+          <div class="menu__panel">
+            {REACTIONS.map((reaction) => (
+              <form method="post" action={props.action}>
+                <input type="hidden" name="content" value={reaction.content} />
+                <input type="hidden" name="next" value={props.next} />
+                <button class="menu__item" type="submit">
+                  <span aria-hidden="true">{reaction.glyph}</span> {reaction.label}
+                  {props.summary?.[reaction.content] ? ` · ${props.summary[reaction.content]}` : ""}
+                </button>
+              </form>
+            ))}
+          </div>
+        </details>
+      ) : null}
+    </div>
+  );
 }
 
 /** A check run or a commit status, in the one shape the pane draws both in. */
@@ -1367,6 +1452,12 @@ export function PullConsolePage(props: {
                   <RelativeTime value={selected.created_at ?? selected.updated_at} />
                 </span>
               </p>
+              <ReactionStrip
+                summary={selected.reactions}
+                action={`${base}/pull/${selected.number}/react`}
+                next={props.href}
+                viewer={props.viewer}
+              />
             </div>
 
             {props.holds && props.holds.length > 0 ? (
