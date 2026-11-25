@@ -1020,6 +1020,7 @@ export const AUDIT_ACTIONS = [
   "identity.email_code",
   "identity.recovery",
   "identity.sign_in_code",
+  "account.create",
   "repo.create",
   "repo.update",
   "repo.delete",

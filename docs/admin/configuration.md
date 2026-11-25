@@ -49,9 +49,9 @@ There is no signup or session-lifetime variable. `GET /api/v3/admin/identity`
 reports the current policy and `PATCH /api/v3/admin/identity/settings` changes it:
 session idle and absolute lifetimes (default 7 and 30 days) and the passkey policy
 (user verification required by default, synced passkeys accepted, any authenticator).
-The same shape carries
-`accounts.selfRegistration`; nothing reads it yet, so an account is created by an
-identity-provider sign-in rather than by the instance.
+An account is created by an identity-provider sign-in or by an administrator
+([0079](../contributor/decisions/0079-an-account-is-created-by-an-administrator.md));
+there is no self-registration setting.
 
 ## Hooks
 

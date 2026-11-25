@@ -48,7 +48,6 @@ export interface IdentityPolicy {
   passkeys: PasskeyPolicy;
   /** Defaults are the decision's: 7 days idle, 30 days absolute (0003). */
   sessions: { idleSeconds: number; absoluteSeconds: number };
-  accounts: { selfRegistration: boolean };
 }
 
 export const DEFAULT_IDENTITY_POLICY: IdentityPolicy = {
@@ -58,7 +57,6 @@ export const DEFAULT_IDENTITY_POLICY: IdentityPolicy = {
     authenticatorAttachment: "any",
   },
   sessions: { idleSeconds: 7 * 86_400, absoluteSeconds: 30 * 86_400 },
-  accounts: { selfRegistration: false },
 };
 
 /**
@@ -190,6 +188,17 @@ export interface IdentityService {
   oidcFor(provider: ProviderRecord): OidcService;
 
   /**
+   * Create an account with nothing but a login and a display name (0079).
+   *
+   * For a deployment with no identity provider, where an account otherwise cannot come
+   * into existence at all. The caller mints the first sign-in code; the person spends it
+   * and enrols a passkey. No password exists and nothing is emailed (0074).
+   */
+  createAccount(
+    input: { login: string; displayName?: string },
+    actor: { sub: string; login: string },
+  ): Promise<UserRecord>;
+  /**
    * Spend a one-time code. The code may have been minted by an administrator or by
    * a device that was already signed in; the store cannot tell them apart, and that is
    * deliberate — one verifier, one expiry rule, one single-use check.
@@ -240,10 +249,6 @@ export function mergePolicy(raw: unknown): IdentityPolicy {
     typeof source.sessions === "object" && source.sessions !== null
       ? (source.sessions as Record<string, unknown>)
       : {};
-  const accounts =
-    typeof source.accounts === "object" && source.accounts !== null
-      ? (source.accounts as Record<string, unknown>)
-      : {};
 
   const defaults = DEFAULT_IDENTITY_POLICY;
   const idleSeconds = clamp(sessions.idleSeconds, defaults.sessions.idleSeconds, 300, 90 * 86_400);
@@ -272,9 +277,6 @@ export function mergePolicy(raw: unknown): IdentityPolicy {
       ),
     },
     sessions: { idleSeconds, absoluteSeconds },
-    accounts: {
-      selfRegistration: boolean(accounts.selfRegistration, defaults.accounts.selfRegistration),
-    },
   };
 }
 
@@ -372,7 +374,6 @@ function validatePolicyPatch(patch: Record<string, unknown>): void {
     }
   }
   const accounts = section(patch, "accounts");
-  if (accounts) booleanField(accounts.selfRegistration, "selfRegistration");
 }
 
 export function createIdentityService(options: IdentityServiceOptions): IdentityService {
@@ -637,7 +638,6 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       const merged = mergePolicy({
         passkeys: { ...current.passkeys, ...(patch.passkeys as object | undefined) },
         sessions: { ...current.sessions, ...(patch.sessions as object | undefined) },
-        accounts: { ...current.accounts, ...(patch.accounts as object | undefined) },
       });
       if (merged.sessions.absoluteSeconds < merged.sessions.idleSeconds) {
         throw new IdentityError("invalid_policy", 422, "absolute lifetime shorter than idle");
@@ -935,6 +935,38 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         now: () => now(),
         ...(options.oidc?.fetch ? { fetch: options.oidc.fetch } : {}),
       });
+    },
+
+    async createAccount(input, actor) {
+      const login = input.login.trim().toLowerCase();
+      if (!/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/.test(login)) {
+        throw new IdentityError(
+          "invalid_login",
+          422,
+          "a login is 1-39 characters: letters, digits and hyphens, starting and ending with a letter or digit",
+        );
+      }
+      // The namespace is shared with groups: a login that spells a group's key would own
+      // a namespace it does not administer (0075), so the name is refused here.
+      if ((await store.users.get(login)) || (await store.groups.get(login))) {
+        throw new IdentityError("name_taken", 409, "an account or group already holds that name");
+      }
+      const at = now();
+      const displayName = input.displayName?.trim();
+      const record: UserRecord = {
+        id: login,
+        version: 1,
+        login,
+        ...(displayName ? { displayName: displayName.slice(0, 100) } : {}),
+        updatedAt: at,
+      };
+      await store.users.put(record, 0);
+      await audit("account.create", {
+        actor,
+        target: login,
+        detail: { method: "administrator" },
+      });
+      return record;
     },
 
     async redeemSignInCode(input) {

@@ -287,6 +287,8 @@ describe("providers: admin routes", () => {
       absoluteSeconds: 30 * 86_400,
     });
     expect(initial.providers).toEqual([]);
+    // 0079: a switch that changed nothing is gone from the policy, not left as decoration.
+    expect(initial.settings).not.toHaveProperty("accounts");
 
     const updated = await api.request("/admin/identity/settings", {
       method: "PATCH",
@@ -321,6 +323,46 @@ describe("providers: admin routes", () => {
     const removed = await api.request("/admin/identity/providers/okta", { method: "DELETE" });
     expect(removed.status).toBe(204);
     expect(await service.listProviders()).toHaveLength(0);
+  });
+
+  test("an administrator creates an account and receives its first sign-in code", async () => {
+    const { store, service } = setup();
+    const api = mount(store, service, ["korrekt:admin"]);
+
+    const created = await api.request("/admin/identity/accounts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ login: "alice", displayName: "Alice" }),
+    });
+    expect(created.status).toBe(201);
+    const minted = (await created.json()) as { login: string; code: string; expiresAt: number };
+    expect(minted.login).toBe("alice");
+    expect(minted.code).toMatch(/^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/);
+    expect((await store.users.get("alice"))?.displayName).toBe("Alice");
+
+    // The code the administrator was handed is the way in.
+    expect(await service.redeemSignInCode({ login: "alice", code: minted.code })).toEqual({
+      login: "alice",
+      method: "admin",
+    });
+
+    const again = await api.request("/admin/identity/accounts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ login: "alice" }),
+    });
+    expect(again.status).toBe(409);
+
+    const invalid = await api.request("/admin/identity/accounts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ login: "not a login" }),
+    });
+    expect(invalid.status).toBe(422);
+
+    const audit = (await store.audit.list()).filter((record) => record.action === "account.create");
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ target: "alice", actor: { login: "root" } });
   });
 
   test("a bad settings patch is a 422, not a silently clamped value", async () => {

@@ -43,15 +43,11 @@ what has to exist before it can change; the _reason_ it is not done is in
 [Divergences](#divergences-stated-plainly) or the decision record named here. An item
 leaves this list in the commit that closes it — not before, and not in a separate one.
 
-1. **Local signup.** `accounts.selfRegistration` is validated and read by nothing, so a
-   deployment with no identity provider cannot make an account at all
-   (`src/identity/service.ts`). [0074](./decisions/0074-no-credential-by-email.md) left it
-   open on purpose.
-2. **The HA drill's four uncovered failures.** Two-voter loss, a whole-cluster outage, a
+1. **The HA drill's four uncovered failures.** Two-voter loss, a whole-cluster outage, a
    lost volume and a network partition are named as not covered in
    `docs/admin/operations.md` and `tests/ha-live.test.ts`. Measure them or scope them out
    in that file; either answer is fine, silence is not.
-3. **`/admin/diagnostics` has no page.** The route answers the schema version, corruption,
+2. **`/admin/diagnostics` has no page.** The route answers the schema version, corruption,
    lease queues and store status (`src/api/v3/admin.ts`); nothing renders it.
 
 Two **design calls** wait for a mock rather than a fix, and both are recorded as deliberate
@@ -151,9 +147,12 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   not close the issue. GitHub's closing grammar would need a merge-time mutation with
   its own failure mode, and until it exists the published documentation says to close
   the issue explicitly.
-- **There is no local signup.** An account is created by an identity-provider sign-in
-  that asserts a verified email; passkeys and one-time codes prove an account that
-  exists. The stored `accounts.selfRegistration` flag is validated and read by nothing.
+- **There is no self-registration.** An account is created by an identity-provider
+  sign-in that asserts a verified email, or by an administrator who hands over a
+  one-time code ([0079](./decisions/0079-an-account-is-created-by-an-administrator.md)).
+  Nothing emailed can prove an address (0074), so an open signup would let anyone claim
+  an unclaimed login; a deployment that wants one needs an approval step, which is a
+  decision of its own.
 - **QR approval is not implemented.** [0003](./decisions/0003-identity.md) promised two ways
   to sign in on a second device; the user-generated code is one of them and QR approval is
   the other. A code from a signed-in device covers the same ground with no camera, so the

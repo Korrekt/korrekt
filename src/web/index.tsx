@@ -3642,6 +3642,53 @@ export function createWeb(deps: WebDeps): Hono {
     return c.redirect(`/admin/identity?${query.toString()}`, 303);
   });
 
+  /**
+   * An administrator creates an account and lands on the page that shows its first
+   * sign-in code (0079). The code is in the redirect for the same reason the mint route
+   * puts it there: it is shown once, because nothing keeps the plaintext.
+   */
+  web.post("/admin/identity/accounts", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const answer = await apiAnswer<{ login: string; code: string; expiresAt: number }>(
+      c,
+      "/admin/identity/accounts",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          login: String(form.login ?? "").trim(),
+          ...(String(form.displayName ?? "").trim()
+            ? { displayName: String(form.displayName).trim() }
+            : {}),
+        }),
+      },
+    );
+    if (!answer.ok || !answer.data) {
+      return c.render(
+        <AdminIdentityPage
+          providers={
+            (await apiJson<{ providers: AdminProvider[] }>(c, "/admin/identity/providers"))
+              ?.providers ?? []
+          }
+          error={
+            (answer.ok ? undefined : answer.message) ??
+            "The account could not be created with that login."
+          }
+        />,
+        { title: "Identity", viewer: { login } },
+      );
+    }
+    const query = new URLSearchParams({
+      status: "minted",
+      login: answer.data.login,
+      code: answer.data.code,
+      expires: String(answer.data.expiresAt),
+    });
+    return c.redirect(`/admin/identity?${query.toString()}`, 303);
+  });
+
   web.post("/admin/revocations", async (c) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);

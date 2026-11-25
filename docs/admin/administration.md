@@ -5,9 +5,12 @@ more permissions.
 
 ## People
 
-- Accounts are created by an identity-provider sign-in, not by an administrator. There is
-  no local signup: the stored `accounts.selfRegistration` flag is validated and nothing
-  reads it yet, so an account exists only after a provider vouched for a verified email.
+- An account is created by an identity-provider sign-in, or by an administrator under
+  **Admin → Identity → Create an account**
+  ([0079](../contributor/decisions/0079-an-account-is-created-by-an-administrator.md)).
+  The administrator receives the account's first one-time code and hands it over out of
+  band; the person spends it and enrols a passkey. There is no self-registration, no
+  password and nothing emailed.
 - An account **deletes itself** under **Settings → Delete account**, typing its login to
   confirm. The user row, follows and avatar go; sessions are ended and revoked, so the
   browser stops working. Content stays, attributed to the login it was written under,

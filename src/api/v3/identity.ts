@@ -254,6 +254,40 @@ export function registerIdentityRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     }
   });
 
+  /**
+   * An administrator creates an account and receives its first sign-in code (0079).
+   *
+   * This is how an account exists on a deployment with no identity provider. The code is
+   * returned once, to be handed over out of band; the person spends it and enrols a
+   * passkey. There is no password and nothing is emailed (0074).
+   */
+  api.post("/admin/identity/accounts", async (c) => {
+    const access = await accessOf(c);
+    if (!isAdmin(access)) return forbidden(c);
+    const body = await jsonBody(c);
+    if (!body) return apiError(c, 422, "A JSON body is required.");
+    const claims = c.get("claims");
+    const actor = { sub: claims.sub, login: claims.login };
+    try {
+      const account = await identity().createAccount(
+        {
+          login: typeof body.login === "string" ? body.login : "",
+          ...(typeof body.displayName === "string" ? { displayName: body.displayName } : {}),
+        },
+        actor,
+      );
+      const minted = await identity().mintSignInCode({
+        login: account.login,
+        actor,
+        reason: "first sign-in",
+      });
+      return c.json({ login: account.login, code: minted.code, expiresAt: minted.expiresAt }, 201);
+    } catch (error) {
+      if (error instanceof IdentityError) return failure(c, error);
+      throw error;
+    }
+  });
+
   api.get("/admin/identity/providers", async (c) => {
     const access = await accessOf(c);
     if (!isAdmin(access)) return forbidden(c);

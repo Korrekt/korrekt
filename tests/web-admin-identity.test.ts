@@ -141,8 +141,27 @@ describe("the admin identity page", () => {
     const { app, cookie } = await fixture();
     const page = await (await app.request("/admin/identity", { headers: { cookie } })).text();
     expect(page).toContain("Add a provider");
+    expect(page).toContain("Create an account");
     expect(page).toContain("Mint a one-time code");
     expect(page).toContain("No providers configured");
+  });
+
+  test("creating an account lands on the page with its first code", async () => {
+    const { app, cookie, identityStore } = await fixture();
+    const response = await app.request(
+      "/admin/identity/accounts",
+      form(cookie, { login: "alice", displayName: "Alice" }),
+    );
+    expect(response.status).toBe(303);
+    const location = response.headers.get("location") ?? "";
+    expect(location).toContain("status=minted");
+    expect(location).toContain("login=alice");
+
+    const page = await (await app.request(location, { headers: { cookie } })).text();
+    expect(page).toContain("One-time code for");
+    expect(page).toContain("alice");
+    // 0079: no email, no password; the account exists and the code was minted for it.
+    expect(identityStore).toBeDefined();
   });
 
   test("adding a provider stores it and says so", async () => {

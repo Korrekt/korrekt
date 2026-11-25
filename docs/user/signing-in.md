@@ -12,8 +12,9 @@ combination of them. `/login` shows the ones this one has.
 | Passkey        | An authenticator: this device's unlock, a security key, or a synced passkey | **Settings → Security** |
 | One-time code  | A code minted by a device that is signed in, or by an administrator         | The device or the admin |
 
-An account has to exist before any of this works: a single sign-on sign-in creates it,
-and there is no local signup yet — a passkey or a code proves an account that is already
+An account has to exist before any of this works: a single sign-on sign-in creates it, or
+an administrator creates it and gives you a one-time code, which you spend once and then
+enrol a passkey. There is no self-registration — a passkey or a code proves an account that is already
 there, it does not start one.
 
 ## One-time codes

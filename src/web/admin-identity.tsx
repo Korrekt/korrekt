@@ -145,6 +145,31 @@ export function AdminIdentityPage(props: {
         </form>
       </SettingsCard>
 
+      <SettingsCard title="Create an account">
+        <p class="muted">
+          A deployment with no identity provider has no other way to make an account. The person
+          signs in with the code below and enrols a passkey — there is no password, and nothing is
+          sent by email.
+        </p>
+        <form method="post" action="/admin/identity/accounts" class="form">
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">Login</span>
+              <input class="input" name="login" required placeholder="octocat" />
+            </label>
+            <label class="field">
+              <span class="field__label">Display name</span>
+              <input class="input" name="displayName" placeholder="Octo Cat" />
+            </label>
+          </div>
+          <div class="form__actions">
+            <button class="btn btn--primary" type="submit">
+              Create account and show its code
+            </button>
+          </div>
+        </form>
+      </SettingsCard>
+
       <SettingsCard title="One-time sign-in codes">
         <p class="muted">
           When someone cannot sign in — a lost authenticator, no second device — mint a one-time
