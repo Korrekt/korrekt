@@ -47,8 +47,6 @@ leaves this list in the commit that closes it — not before, and not in a separ
    lost volume and a network partition are named as not covered in
    `docs/admin/operations.md` and `tests/ha-live.test.ts`. Measure them or scope them out
    in that file; either answer is fine, silence is not.
-2. **`/admin/diagnostics` has no page.** The route answers the schema version, corruption,
-   lease queues and store status (`src/api/v3/admin.ts`); nothing renders it.
 
 Two **design calls** wait for a mock rather than a fix, and both are recorded as deliberate
 in [`design/QA.md`](./design/QA.md): the console's right-hand facts rail repeats the left

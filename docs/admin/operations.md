@@ -12,7 +12,9 @@
 - `GET /api/v3/meta` — the advertised version and instance identity.
 - `GET /api/v3/admin/diagnostics` — the stored schema version, corruption state, the
   lease queues with their oldest entry's age, and the store's status. Administrator
-  token required; there is no page for it yet.
+  token required. **Admin → Diagnostics** renders the same answer for an operator who is
+  already signed in; the page says when the store did not answer rather than showing
+  zeros.
 
 ## Backup
 

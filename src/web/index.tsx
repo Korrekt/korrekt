@@ -48,6 +48,7 @@ import { identityFor } from "../identity/registry";
 import { IdentityError } from "../identity/service";
 import { browserClaims } from "../api/v3/identity";
 import { SecuritySettingsPage, type PasskeySummary } from "./security";
+import { AdminDiagnosticsPage, type DiagnosticsAnswer } from "./admin-diagnostics";
 import { AdminIdentityPage, type AdminProvider } from "./admin-identity";
 import { AvatarImageError, fetchProviderAvatar, normaliseAvatar } from "../lib/avatar-image";
 import { generatedAvatar } from "./avatar";
@@ -3470,6 +3471,27 @@ export function createWeb(deps: WebDeps): Hono {
       />,
       { title: "Audit log", viewer: { login } },
     );
+  });
+
+  /**
+   * The store and its queues, rendered from the admin route that has answered since the
+   * store grew leases (0025). A non-administrator is refused the way the API refuses:
+   * the namespace answers 404, and this page turns that into "you may not".
+   */
+  web.get("/admin/diagnostics", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const answer = await apiAnswer<DiagnosticsAnswer>(c, "/admin/diagnostics");
+    if (!answer.ok) {
+      return fail(c, 403, "Admin access is required.", {
+        title: "Diagnostics",
+        viewer: { login },
+      });
+    }
+    return c.render(<AdminDiagnosticsPage answer={answer.data} />, {
+      title: "Diagnostics",
+      viewer: { login },
+    });
   });
 
   web.get("/admin/identity", async (c) => {

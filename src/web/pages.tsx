@@ -5676,6 +5676,9 @@ export function AdminPage(props: {
         description="What this installation is doing, how much disk it is using, and who can reach it."
         actions={
           <div class="cluster">
+            <a class="btn" href="/admin/diagnostics">
+              Diagnostics
+            </a>
             <a class="btn" href="/admin/identity">
               Identity
             </a>
