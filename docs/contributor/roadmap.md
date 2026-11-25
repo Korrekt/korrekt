@@ -43,7 +43,15 @@ what has to exist before it can change; the _reason_ it is not done is in
 [Divergences](#divergences-stated-plainly) or the decision record named here. An item
 leaves this list in the commit that closes it — not before, and not in a separate one.
 
-The queue is empty. Boards (0085) were the last entry.
+The queue is empty. Boards ([0085](./decisions/0085-a-board-is-a-strip-of-columns.md)), commit
+signature verification ([0086](./decisions/0086-signatures-are-verified.md)), blocking
+([0087](./decisions/0087-a-block-hides-one-person.md)) and organisation boards
+([0088](./decisions/0088-an-organisation-may-own-a-board.md)) closed it, in that order: the
+first from the queue, the rest from the owner's list of what parity still meant.
+
+What is left is not a queue but two lists below: **Divergences**, which are decisions with a
+reason, and **Not planned**, which are features this product does not want. An item moves
+from either into a real queue only when the owner says so.
 
 Two **design calls** wait for a mock rather than a fix, and both are recorded as deliberate
 in [`design/QA.md`](./design/QA.md): the console's right-hand facts rail repeats the left
