@@ -8,6 +8,7 @@
     "start": "bun src/index.ts",
     "test": "bun test",
     "check": "bun check",
+    "lint": "bun scripts/lint.ts",
     "token": "bun scripts/mint-token.ts",
     "import": "bun scripts/import.ts",
     "backup": "bun scripts/backup.ts",

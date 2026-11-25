@@ -65,8 +65,17 @@ docker compose up -d  # the development stack; its one command
 bun install
 bun test              # must pass before every commit
 bun check             # must be clean before every commit (`tsc --noEmit`, built in)
+bun lint              # the line budget; must pass before every commit
 bun fmt               # the formatter; must leave no diff (`bun fmt --check`)
 ```
+
+No tracked text file may exceed **300 lines**. `bun lint` enforces it, and
+`tests/lint.test.ts` fails `bun test` on the same rule. `lint-budget.json` lists the
+files that were already over the cap when the rule landed, with the count each had:
+a row is a ceiling, never a licence to grow, and `bun lint --fix` removes a row once
+the file is under the cap — the ledger only shrinks. Split by responsibility, not by
+line number: a module still has one reason to change. Generated `bun.lock` and binary
+files are not measured.
 
 `docker compose up -d` brings up every service — Enroute, rqlite, the app, Caddy,
 the runner, the development IdP and the mail sink — and the app container runs
