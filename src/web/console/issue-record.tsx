@@ -63,20 +63,22 @@ export function IssueRecord(props: {
         beside the picker that edits them. */}
       </div>
 
-      {/* The record's own words come first, with its reactions directly after them: the
-      reason the pane was opened is to read the record, not its facts. */}
-      <RecordThread items={[body]} />
-
-      {showReactions ? (
-        <div class="con__reactions">
-          <ReactionStrip
-            summary={reactions}
-            action={`${base}/issues/${selected.number}/react`}
-            next={props.href}
-            viewer={props.viewer}
-          />
-        </div>
-      ) : null}
+      {/* The record's own words and its reactions are one block: the hairline below them
+      separates the record from its facts, and does not cut the reactions off from the
+      words they answer. */}
+      <div class="con__record-body">
+        <RecordThread items={[body]} />
+        {showReactions ? (
+          <div class="con__reactions">
+            <ReactionStrip
+              summary={reactions}
+              action={`${base}/issues/${selected.number}/react`}
+              next={props.href}
+              viewer={props.viewer}
+            />
+          </div>
+        ) : null}
+      </div>
 
       <IssueFacts
         repo={props.repo}

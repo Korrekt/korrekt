@@ -3302,10 +3302,16 @@ svg {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-/* The record's reactions sit under its own words, so they carry the pane's padding
-   themselves instead of inheriting the head's. */
+/* The record's own words and its reactions are one block, and the hairline belongs below
+   both: a line between them would separate a reaction from the words it answers. */
+.con__record-body {
+  border-bottom: 1px solid var(--line);
+}
+.con__record-body > .con__thread {
+  border-bottom: 0;
+}
 .con__reactions {
-  padding: var(--s2) var(--s3);
+  padding: 0 var(--s3) var(--s3);
 }
 /* Reactions (0081): the counts people chose, and one menu for the reader's own. */
 .reactions {
