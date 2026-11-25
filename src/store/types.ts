@@ -498,8 +498,15 @@ export interface JobRecord extends Versioned {
   conclusion?: "success" | "failure" | "cancelled";
   exitCode?: number;
   error?: string;
-  /** Log chunks are files; the record holds the name. */
+  /**
+   * The pre-chunk single log file, on the volume. Read only when `logChunks` is absent, so
+   * a job that ran before logs were objects keeps its text.
+   */
   logFile?: string;
+  /** How many chunk objects this job's log has; absent means the legacy single file. */
+  logChunks?: number;
+  /** Bytes of log stored, so the cap is one addition rather than a listing. */
+  logBytes?: number;
 }
 
 /** A zip a job produced (D39's artifacts key). */

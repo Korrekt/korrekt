@@ -19,7 +19,7 @@
 ## Backup
 
 Three things are stateful: the store, Enroute's objects and Korrekt's own bucket (or the
-app's data volume, when no bucket is configured; job logs always live there).
+app's data volume, when no bucket is configured).
 
 **The store** is rqlite. A backup is rqlite's own consistent copy of the SQLite
 database at one point in time — answered by the leader for
@@ -45,9 +45,9 @@ objects that the snapshot does not contain. A deployment with no bucket configur
 them under `KORREKT_DATA_DIR` on the data volume, which then must be mounted into every
 replica that serves a download.
 
-**Job logs** stay under `KORREKT_DATA_DIR`: they are appended while a job runs and an
-object store has no append. That is the one part of the volume a replica still reads, and
-a run's page must be served by a replica that shares it.
+**Job logs** are chunk objects under `repos/<key>/runs/<run>/logs/`, one per append, so
+no replica has to share a volume to serve a run page. A deployment with no bucket keeps
+them on the volume with everything else.
 
 The Enroute volume is stateful too. It holds Git objects and refs, it is not in the
 store snapshot, and restoring one without the other gives you a forge whose issue

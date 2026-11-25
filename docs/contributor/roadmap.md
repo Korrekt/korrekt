@@ -125,11 +125,11 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   rounded down, and rounding has a wrong direction.
 - **Four visibility levels.** `organisation` is reported as `private` over the API
   because GitHub has no fourth level.
-- **Job logs live on the data volume.** Uploads are objects in Korrekt's bucket when one
-  is configured ([0024](./decisions/0024-file-storage.md)), but a job log is appended
-  while the job runs and an object store has no append, so it stays a file under
-  `KORREKT_DATA_DIR`. A deployment with no bucket keeps uploads there too, which is the
-  single-node shape; the published documentation says which is in force.
+- **Uploads and logs are objects when a bucket is configured.** Avatars, release assets,
+  run artifacts and job-log chunks all live in Korrekt's bucket
+  ([0024](./decisions/0024-file-storage.md)), so no replica owns file state. A deployment
+  with no bucket keeps them on the data volume, which is the single-node shape; the
+  published documentation says which is in force.
 - **Request changes is a gate where a review is required.** A `changes_requested` review
   blocks the merge when the pull has a review requirement, and is shown without blocking
   where it has none; the reviewer's later approval or a maintainer's dismissal lifts it

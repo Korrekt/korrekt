@@ -55,10 +55,11 @@ Fetch is authorized the same way. Neither hook fails open.
   artifacts ([0024](./decisions/0024-file-storage.md)). Downloads are streamed through
   the app, never presigned, so authorization stays in Korrekt. A deployment with no
   bucket configured keeps them under `KORREKT_DATA_DIR` on the data volume instead.
-- **Job logs** — files under `KORREKT_DATA_DIR`, appended while a job runs.
-- **Nothing unique** — on a replica's disk. With a bucket, uploads are objects; job logs
-  are the one file a run page still reads from the volume, and every other write is a
-  store row.
+- **Job logs** — chunk objects in the same bucket, one per append, counted by the job
+  record. An append is one small PUT, never a read-modify-write of the whole log.
+- **Nothing unique** — on a replica's disk. With a bucket, uploads and logs are objects
+  and every other write is a store row; the volume holds only a legacy single-file log,
+  which a deployment upgraded from an older build still reads.
 
 Migrations are ordered SQL files applied on boot under a store-side lock. A replica
 whose schema version does not match its binary refuses to serve.

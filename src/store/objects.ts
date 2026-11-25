@@ -42,6 +42,13 @@ export const artifactKey = (repoKey: string, runId: string, file: string) =>
   `${repoKey}/runs/${runId}/artifacts/${file}`;
 
 /**
+ * One chunk of a job's log. The sequence is zero-padded so a listing reads in order, and
+ * the job id keeps two jobs of one run apart.
+ */
+export const logChunkKey = (repoKey: string, runId: string, jobId: string, sequence: number) =>
+  `${repoKey}/runs/${runId}/logs/${jobId}/${String(sequence).padStart(6, "0")}.chunk`;
+
+/**
  * A key this store generated, and nothing else.
  *
  * The disk backend joins the key onto the data directory, so a segment that could climb

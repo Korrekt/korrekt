@@ -16,13 +16,13 @@ mutation someone should be able to see, not a restart.
 | `KORREKT_PUBLIC_URL`     | the browser-visible URL, used for cookies, clone URLs and every rendered link                      |
 | `KORREKT_API_HOST`       | the host `gh` uses for REST and GraphQL (default `api.github.localhost`)                           |
 | `KORREKT_STORE_URL`      | rqlite endpoint, e.g. `http://rqlite:4001`                                                         |
-| `KORREKT_DATA_DIR`       | job logs, and the fallback for uploads when no bucket is configured (default `data`)               |
+| `KORREKT_DATA_DIR`       | the fallback for uploads and logs when no bucket is configured (default `data`)                    |
 | `KORREKT_SESSION_SECRET` | key material for the session cookie; unset means browser sign-in is unavailable, tokens still work |
 | `KORREKT_TOKEN_SECRET`   | HMAC key for runner tokens and CI job capabilities; unset means no signed credential can be issued |
 | `KORREKT_LOG_LEVEL`      | `debug`, `info` (default), `warn` or `error`                                                       |
 | `KORREKT_LOG_FORMAT`     | `json` (default) or `text` for a terminal                                                          |
 
-`KORREKT_DATA_DIR` holds job logs and is created on demand. Uploads go there only when no
+`KORREKT_DATA_DIR` is created on demand and holds uploads and job-log chunks only when no
 bucket is configured ([0024](../contributor/decisions/0024-file-storage.md)), which is the
 single-node shape: with a bucket, a replica owns no file state and the volume does not have
 to be shared. [Operations](./operations.md) says what a backup covers either way.

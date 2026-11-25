@@ -30,6 +30,7 @@ import {
   type TokenRegistry,
   type Visibility,
 } from "../store/types";
+import { readJobLog } from "../ci/logs";
 import { avatarKey } from "../store/objects";
 import { visibilityOf } from "../store/types";
 import { clientIp, clientUserAgent, recordAudit, selectAudit, auditCsv } from "../lib/audit";
@@ -5741,13 +5742,12 @@ export function createWeb(deps: WebDeps): Hono {
     const record = (await store.runs.list()).find((candidate) => candidate.number === run.number);
     let log = "";
     if (record) {
-      const dir = store.runDir(record.id);
       for (const job of (await store.jobs.list()).filter(
         (candidate) => candidate.runId === record.id,
       )) {
-        const file = Bun.file(`${dir}/${job.id}.log`);
-        if (!(await file.exists())) continue;
-        log += `== ${job.name} ==\n${(await file.text()).slice(-40_000)}\n`;
+        const body = await readJobLog(store, job);
+        if (!body) continue;
+        log += `== ${job.name} ==\n${body.slice(-40_000)}\n`;
       }
     }
 

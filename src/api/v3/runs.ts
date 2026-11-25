@@ -40,7 +40,9 @@ import {
   recordJobCheck,
   LEASE_SECONDS,
 } from "../../ci/queue";
-import { artifactKey } from "../../store/objects";
+import { MAX_LOG_BYTES, readJobLog } from "../../ci/logs";
+import { ConflictError } from "../../store/jsonl";
+import { artifactKey, logChunkKey } from "../../store/objects";
 import type { ArtifactRecord, JobRecord as Job, RunRecord as Run } from "../../store/types";
 import { log } from "../../lib/logger";
 
@@ -442,8 +444,7 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const entries: Array<{ name: string; data: Uint8Array }> = [];
     const encoder = new TextEncoder();
     for (const job of (await store.jobs.list()).filter((candidate) => candidate.runId === run.id)) {
-      const file = Bun.file(`${store.runDir(run.id)}/${job.id}.log`);
-      const body = (await file.exists()) ? await file.text() : "";
+      const body = await readJobLog(store, job);
 
       // `gh run view --log` looks for `<job>/<step number>_<step name>.txt`, one file per
       // step, so the job's log is split on the `$ <command>` headers the worker writes.
@@ -928,21 +929,40 @@ export function registerRunRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const found = await running(c);
     if (found instanceof Response) return found;
 
-    const chunk = await c.req.text();
-    const dir = found.store.runDir(found.job.runId);
-    const file = `${found.job.id}.log`;
-    const handle = Bun.file(`${dir}/${file}`);
-    const existing = (await handle.exists()) ? await handle.text() : "";
-    // Bounded per job: a runaway build should not fill the disk.
-    const combined = (existing + chunk).slice(0, 4 * 1024 * 1024);
-    await Bun.write(`${dir}/${file}`, combined);
-
-    if (found.job.logFile !== file) {
-      await found.store.jobs.put(
-        { ...found.job, logFile: file, version: found.job.version + 1 },
-        found.job.version,
+    const chunk = new TextEncoder().encode(await c.req.text());
+    // One object per chunk, so an append is one PUT rather than a read-modify-write of the
+    // whole log, and no replica keeps the file. The record counts the chunks and the bytes,
+    // which is what bounds a runaway build without listing the bucket.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const job = attempt === 0 ? found.job : await found.store.jobs.get(found.job.id);
+      if (!job) return c.json({ message: "Not Found" }, 404);
+      const seen = job.logBytes ?? 0;
+      if (seen >= MAX_LOG_BYTES) return c.body(null, 204);
+      const allowed =
+        chunk.length > MAX_LOG_BYTES - seen ? chunk.slice(0, MAX_LOG_BYTES - seen) : chunk;
+      const sequence = job.logChunks ?? 0;
+      await found.store.objects.put(
+        logChunkKey(loaded.key, job.runId, job.id, sequence),
+        allowed,
+        "text/plain; charset=utf-8",
       );
+      try {
+        await found.store.jobs.put(
+          {
+            ...job,
+            logChunks: sequence + 1,
+            logBytes: seen + allowed.length,
+            logFile: `${job.id}.log`,
+            version: job.version + 1,
+          },
+          job.version,
+        );
+        return c.body(null, 204);
+      } catch (error) {
+        if (!(error instanceof ConflictError)) throw error;
+      }
     }
+    // The bytes may have landed without their index; the next append retries the row.
     return c.body(null, 204);
   });
 

@@ -803,9 +803,16 @@ export async function pruneRuns(
       counts.jobs++;
     }
 
-    // Job logs stay on the volume (they are appended, and an object store has no append),
-    // so this removes what is left under the run's directory. Artifact bytes were removed
-    // above, through the object store.
+    // Log chunks are objects under the run's own key, and artifact bytes were removed
+    // above; the prefix sweep takes whatever is left. The directory is the volume's copy
+    // of a legacy single-file log, which a run deleted before the chunks may still hold.
+    await scope.objects.deletePrefix(`${scope.key}/runs/${run.id}/`).catch((error) => {
+      log.warn("could not remove the run's objects", {
+        repo: scope.key,
+        run: run.id,
+        ...(error instanceof Error ? { error: error.message } : {}),
+      });
+    });
     rmSync(scope.runDir(run.id), { recursive: true, force: true });
 
     if (!(await scope.runs.has(run.id))) continue;

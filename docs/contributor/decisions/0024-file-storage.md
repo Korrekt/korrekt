@@ -13,8 +13,9 @@ prefix deletion, tested against the published signing example and against a real
 bucket keeps the single-node shape and the log says so.
 
 Reads are streamed through the app, never presigned: a presigned URL would outlive the
-session that was allowed to have it. Job logs stay on the volume in both shapes, because
-an object store has no append.
+session that was allowed to have it. Job logs are chunk objects (0079's append path): one
+object per append, counted by the job record, so no replica shares a volume to serve a
+run page.
 
 ## Context
 
