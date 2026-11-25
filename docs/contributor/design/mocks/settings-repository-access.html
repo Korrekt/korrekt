@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Access · Repository settings — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="settings" data-active="access">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="wrap page">
+      <div class="desk" style="grid-template-columns: 240px minmax(0, 1fr)">
+        <label class="filter-toggle">
+          <input class="visually-hidden" type="checkbox" />
+          <span data-icon="list" data-icon-size="16"></span>
+          <span class="filter-toggle__closed">Settings</span>
+          <span class="filter-toggle__open">Hide settings</span>
+        </label>
+        <aside class="rail">
+          <div class="rail__group">
+            <h2 class="rail__title">Settings</h2>
+            <a class="rail__item" href="#">General</a>
+            <a class="rail__item" href="#" aria-current="page">Access</a>
+            <a class="rail__item" href="#">Branches</a>
+            <a class="rail__item" href="#">Approval rules</a>
+            <a class="rail__item" href="#">Proposals</a>
+            <a class="rail__item" href="#">Webhooks</a>
+            <a class="rail__item" href="#">Danger zone</a>
+          </div>
+        </aside>
+
+        <div class="desk__main">
+          <div class="page__head page__head--rule">
+            <div>
+              <h1 class="crumbs">Access</h1>
+              <p class="lede row-gap">
+                Who may read and write this repository, beyond the group that owns it.
+              </p>
+            </div>
+          </div>
+
+          <!-- 0077: the list is additive. The sentence above the rows says what removal
+               does not do, because "removed" reading as "lost all access" would be the
+               wrong assumption on a page whose grants sit beside group and team grants. -->
+          <section class="card" style="margin-top: var(--s5)">
+            <div class="card__head">
+              <span class="card__title">Collaborators</span>
+            </div>
+            <div class="card__body">
+              <p class="muted">
+                A collaborator is one person with a role on this repository. The owning group and
+                any team granted access keep theirs: a grant here adds to them and never takes away,
+                so removing one leaves whatever a group or team gives the person.
+              </p>
+            </div>
+            <div class="card__body card__body--tight">
+              <ul class="list">
+                <li class="list__row">
+                  <div class="list__main">
+                    <div class="list__title">
+                      <a href="#" class="person"
+                        ><span
+                          class="avatar"
+                          data-user="alice"
+                          style="width: 20px; height: 20px"
+                        ></span
+                        >alice</a
+                      >
+                    </div>
+                    <div class="list__meta">Write</div>
+                  </div>
+                  <div class="list__end">
+                    <button class="btn btn--sm btn--quiet" type="button">Remove</button>
+                  </div>
+                </li>
+                <li class="list__row">
+                  <div class="list__main">
+                    <div class="list__title">
+                      <a href="#" class="person"
+                        ><span
+                          class="avatar"
+                          data-user="bob"
+                          style="width: 20px; height: 20px"
+                        ></span
+                        >bob</a
+                      >
+                    </div>
+                    <div class="list__meta">Admin</div>
+                  </div>
+                  <div class="list__end">
+                    <button class="btn btn--sm btn--quiet" type="button">Remove</button>
+                  </div>
+                </li>
+              </ul>
+            </div>
+            <div class="card__body">
+              <form class="form">
+                <div class="field-row">
+                  <label class="field">
+                    <span class="field__label">Login</span>
+                    <input class="input" placeholder="octocat" />
+                  </label>
+                  <label class="field">
+                    <span class="field__label">Role</span>
+                    <select class="select">
+                      <option>Read</option>
+                      <option selected>Write</option>
+                      <option>Admin</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="form__actions">
+                  <button class="btn btn--primary" type="button">Add collaborator</button>
+                </div>
+                <p class="field__hint">
+                  Write may push and merge; admin may also change settings and hand out access.
+                </p>
+              </form>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

@@ -129,6 +129,10 @@ function fixture(
     statuses?: string[];
     /** Fields merged into the repository document, for the head's toggles. */
     repo?: Record<string, unknown>;
+    /** The repository's collaborator grants (0077). */
+    collaborators?: Array<{ login: string; role_name?: string }>;
+    /** Grant and revoke requests the settings forms made, in order. */
+    collaboratorWrites?: Array<{ method: string; login: string; permission?: string }>;
     /** The pull request list and the selected record's pane (0076). */
     pulls?: Array<Record<string, unknown>>;
     pull?: Record<string, unknown>;
@@ -308,6 +312,22 @@ function fixture(
             requirements: [],
             changed_paths: [],
           });
+        }
+      }
+      if (url.pathname === "/repos/acme/widgets/collaborators") {
+        return jsonResponse(options.collaborators ?? []);
+      }
+      const collaborator = /^\/repos\/acme\/widgets\/collaborators\/(.+)$/.exec(url.pathname);
+      if (collaborator) {
+        const login = decodeURIComponent(collaborator[1] as string);
+        if (request.method === "PUT") {
+          const body = (await request.json()) as { permission?: string };
+          options.collaboratorWrites?.push({ method: "PUT", login, permission: body.permission });
+          return jsonResponse({}, 201);
+        }
+        if (request.method === "DELETE") {
+          options.collaboratorWrites?.push({ method: "DELETE", login });
+          return new Response(null, { status: 204 });
         }
       }
       if (url.pathname === "/repos/acme/widgets/pulls") return jsonResponse(options.pulls ?? []);
@@ -1363,5 +1383,78 @@ describe("a request for changes in the pull pane (0076)", () => {
 
     expect(page).not.toContain('class="con__hold"');
     expect(page).toContain("dismissed");
+  });
+});
+
+describe("repository access settings (0077)", () => {
+  function posted(cookie: string, body: Record<string, string>) {
+    return {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", cookie },
+      body: new URLSearchParams(body).toString(),
+    };
+  }
+
+  test("the card lists the grants and offers the form", async () => {
+    const { web, signedIn } = await fixture({
+      collaborators: [
+        { login: "alice", role_name: "write" },
+        { login: "bob", role_name: "admin" },
+      ],
+    });
+    const cookie = await signedIn();
+
+    const page = await (
+      await web.request("/acme/widgets/settings/access", { headers: { cookie } })
+    ).text();
+
+    expect(page).toContain("Collaborators");
+    expect(page).toContain("alice");
+    expect(page).toContain("Write");
+    expect(page).toContain("bob");
+    expect(page).toContain("Remove");
+    expect(page).toContain('action="/acme/widgets/settings/access"');
+    expect(page).toContain('action="/acme/widgets/settings/access/remove"');
+  });
+
+  test("adding and removing go through the API and come back to the card", async () => {
+    const writes: Array<{ method: string; login: string; permission?: string }> = [];
+    const { web, signedIn } = await fixture({ collaboratorWrites: writes });
+    const cookie = await signedIn();
+
+    const added = await web.request(
+      "/acme/widgets/settings/access",
+      posted(cookie, { login: "carol", role: "admin" }),
+    );
+    expect(added.status).toBe(303);
+    expect(added.headers.get("location")).toBe("/acme/widgets/settings/access?status=added");
+
+    const removed = await web.request(
+      "/acme/widgets/settings/access/remove",
+      posted(cookie, { login: "alice" }),
+    );
+    expect(removed.status).toBe(303);
+    expect(removed.headers.get("location")).toBe("/acme/widgets/settings/access?status=removed");
+
+    expect(writes).toEqual([
+      { method: "PUT", login: "carol", permission: "admin" },
+      { method: "DELETE", login: "alice" },
+    ]);
+  });
+
+  test("a writer who does not administer is refused the page and the action", async () => {
+    const { web, signedIn } = await fixture({
+      repo: { permissions: { admin: false, push: true, pull: true } },
+    });
+    const cookie = await signedIn();
+
+    const page = await web.request("/acme/widgets/settings/access", { headers: { cookie } });
+    expect(page.status).toBe(403);
+
+    const added = await web.request(
+      "/acme/widgets/settings/access",
+      posted(cookie, { login: "carol", role: "write" }),
+    );
+    expect(added.status).toBe(403);
   });
 });

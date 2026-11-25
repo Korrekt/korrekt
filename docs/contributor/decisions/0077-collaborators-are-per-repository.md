@@ -12,8 +12,9 @@ both have per-user collaborators, and an import that drops them hands the migrat
 repository their colleagues can no longer open — the first thing that reads as "this
 migration lost my permissions".
 
-The web interface has no collaborator card yet. The REST routes are the surface that
-exists (`gh api` and editors address them), and the import writes the same records.
+The web interface has a card for it — **Settings → Access** — because a role that can be
+granted only through `gh api` is one most people cannot grant. The REST routes are the
+same surface the import writes through.
 
 ## Decision
 

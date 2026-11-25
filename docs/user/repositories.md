@@ -75,3 +75,11 @@ A repository can mirror in either direction:
 - **push** — send selected refs to a remote, without force by default
 
 Mirroring to GitHub from a Korrekt master is a supported arrangement.
+
+## Collaborators
+
+A repository is reachable by the group that owns it and by any team granted access. One
+person can also be given a role on one repository: **Settings → Access** lists those
+grants, adds one by login and removes one. Read may clone and comment, write may push and
+merge, and admin may also change settings and hand out access. A grant adds to what groups
+and teams give somebody; removing it leaves those alone.

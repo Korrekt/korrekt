@@ -108,6 +108,7 @@ import {
   PullFilesPage,
   RepoPage,
   RepoSettingsPage,
+  RepoSettingsAccessPage,
   ApprovalRulesPage,
   carriedRules,
   ProposalSettingsPage,
@@ -5991,16 +5992,120 @@ export function createWeb(deps: WebDeps): Hono {
     );
   });
 
+  /**
+   * Adding and removing a collaborator. HTML has no PUT or DELETE, so these two forms are
+   * those methods against the API; the page it returns to is the same card.
+   */
+  web.post("/:owner/:repo/settings/access", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+    if (repo.permissions?.admin !== true) {
+      return fail(
+        c,
+        403,
+        "Repository settings are for the people who administer this repository.",
+        {
+          title: "Settings",
+          viewer: { login },
+        },
+      );
+    }
+    const form = await c.req.parseBody();
+    const target = String(form.login ?? "").trim();
+    const role = String(form.role ?? "write");
+    const answer = await apiAnswer(c, `/repos/${key}/collaborators/${encodeURIComponent(target)}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ permission: role }),
+    });
+    if (!answer.ok) {
+      return accessSettingsPage(c, key, repo, login, {
+        error: answer.message ?? "That collaborator could not be added.",
+      });
+    }
+    return c.redirect(`/${key}/settings/access?status=added`, 303);
+  });
+
+  web.post("/:owner/:repo/settings/access/remove", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
+    if (!repo) return c.notFound();
+    if (repo.permissions?.admin !== true) {
+      return fail(
+        c,
+        403,
+        "Repository settings are for the people who administer this repository.",
+        {
+          title: "Settings",
+          viewer: { login },
+        },
+      );
+    }
+    const form = await c.req.parseBody();
+    const target = String(form.login ?? "").trim();
+    const answer = await apiAnswer(c, `/repos/${key}/collaborators/${encodeURIComponent(target)}`, {
+      method: "DELETE",
+    });
+    if (!answer.ok) {
+      return accessSettingsPage(c, key, repo, login, {
+        error: answer.message ?? "That collaborator could not be removed.",
+      });
+    }
+    return c.redirect(`/${key}/settings/access?status=removed`, 303);
+  });
+
   web.post("/:owner/:repo/settings/mirror", mirrorAction("PUT", ""));
   web.post("/:owner/:repo/settings/mirror/delete", mirrorAction("DELETE", ""));
   web.post("/:owner/:repo/settings/mirror/fetch", mirrorAction("POST", "/fetch"));
+
+  /**
+   * The collaborators card, rendered from the API (0077). A list that cannot be read is a
+   * 500 on the section, not an empty list: "nobody has access" is the opposite fact.
+   */
+  const accessSettingsPage = async (
+    c: WebContext,
+    key: string,
+    repo: RepoJson,
+    login: string | null,
+    extra: { saved?: string; error?: string } = {},
+  ) => {
+    const collaborators = await apiJson<Array<{ login: string; role_name?: string }>>(
+      c,
+      `/repos/${key}/collaborators`,
+    );
+    if (!collaborators) {
+      return fail(c, 500, "The collaborator list could not be read.", {
+        title: "Settings",
+        viewer: login ? { login } : null,
+      });
+    }
+    return c.render(
+      <RepoSettingsAccessPage
+        repo={repo}
+        owner={key.split("/")[0] ?? ""}
+        collaborators={collaborators.map((row) => ({
+          login: row.login,
+          role: row.role_name === "admin" ? "admin" : row.role_name === "write" ? "write" : "read",
+        }))}
+        {...extra}
+      />,
+      { title: "Settings", viewer: login ? { login } : null },
+    );
+  };
 
   web.get("/:owner/:repo/settings/:section", async (c) => {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const section = c.req.param("section") ?? "general";
     if (
-      !["general", "branches", "approvals", "proposals", "webhooks", "danger"].includes(section)
+      !["general", "access", "branches", "approvals", "proposals", "webhooks", "danger"].includes(
+        section,
+      )
     ) {
       return c.notFound();
     }
@@ -6043,6 +6148,14 @@ export function createWeb(deps: WebDeps): Hono {
         />,
         { title: "Settings", viewer: login ? { login } : null },
       );
+    }
+
+    if (section === "access") {
+      const status = c.req.query("status");
+      return accessSettingsPage(c, key, repo, login ?? null, {
+        ...(status === "added" ? { saved: "Collaborator added." } : {}),
+        ...(status === "removed" ? { saved: "Collaborator removed." } : {}),
+      });
     }
 
     if (section === "proposals") {
