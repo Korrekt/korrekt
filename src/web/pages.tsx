@@ -4145,27 +4145,79 @@ export function MilestonesPage(props: {
 export function NewIssuePage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
   milestones?: Array<{ number: number; title: string }>;
+  /** `.github/ISSUE_TEMPLATE`, when the repository has any (0083). */
+  templates?: Array<{ file: string; name: string; about: string }>;
+  /** The chosen template's body and defaults, already applied. */
+  chosen?: { file: string; title?: string; labels?: string; body: string };
 }) {
+  const base = `/${props.repo.full_name}`;
   return (
     <FormPage
       title="New issue"
       description={`Opened in ${props.repo.full_name}. Anyone who can read the repository can read it.`}
     >
-      <form method="post" action={`/${props.repo.full_name}/issues`} class="form">
+      {props.templates && props.templates.length > 0 ? (
+        // A GET, not a form post: choosing a template reloads the page with its body, so
+        // the picker costs no write and the back button still works.
+        <form method="get" action={`${base}/issues/new`} class="form">
+          <label class="field">
+            <span class="field__label">Template</span>
+            <select class="select" name="template" onchange="this.form.submit()">
+              <option value="">No template</option>
+              {props.templates.map((template) => (
+                <option value={template.file} selected={template.file === props.chosen?.file}>
+                  {template.name}
+                </option>
+              ))}
+            </select>
+            {props.chosen ? (
+              <span class="field__hint">
+                {props.templates.find((template) => template.file === props.chosen?.file)?.about ??
+                  ""}
+              </span>
+            ) : null}
+          </label>
+          <noscript>
+            <div class="form__actions">
+              <button class="btn btn--sm" type="submit">
+                Use template
+              </button>
+            </div>
+          </noscript>
+        </form>
+      ) : null}
+      <form method="post" action={`${base}/issues`} class="form">
         <label class="field">
           <span class="field__label">Title</span>
-          <input class="input" name="title" required placeholder="Something is wrong" />
+          <input
+            class="input"
+            name="title"
+            required
+            placeholder="Something is wrong"
+            value={props.chosen?.title ?? ""}
+          />
         </label>
         <div class="field">
           <label class="field__label" for="new-issue-body">
             Description
           </label>
-          <MarkdownEditor id="new-issue-body" name="body" rows={10} placeholder="What happened?" />
+          <MarkdownEditor
+            id="new-issue-body"
+            name="body"
+            rows={10}
+            placeholder="What happened?"
+            value={props.chosen?.body ?? ""}
+          />
         </div>
         <div class="field-row">
           <label class="field">
             <span class="field__label">Labels</span>
-            <input class="input" name="labels" placeholder="bug, ui" />
+            <input
+              class="input"
+              name="labels"
+              placeholder="bug, ui"
+              value={props.chosen?.labels ?? ""}
+            />
           </label>
           <label class="field">
             <span class="field__label">Assignees</span>
@@ -4196,6 +4248,8 @@ export function NewIssuePage(props: {
 export function NewPullPage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
   branches: Array<{ name: string }>;
+  /** `.github/PULL_REQUEST_TEMPLATE.md`, when the repository has one (0083). */
+  template?: string;
 }) {
   return (
     <FormPage
@@ -4240,6 +4294,7 @@ export function NewPullPage(props: {
             name="body"
             rows={8}
             placeholder="What does this change?"
+            value={props.template ?? ""}
           />
         </div>
         <div class="form__actions">

@@ -32,6 +32,7 @@ import {
 } from "../store/types";
 import { readJobLog } from "../ci/logs";
 import { avatarKey } from "../store/objects";
+import { issueTemplates, pullRequestBody } from "./templates";
 import { visibilityOf } from "../store/types";
 import { clientIp, clientUserAgent, recordAudit, selectAudit, auditCsv } from "../lib/audit";
 import { matchesSearchQuery, parseSearchQuery, type SearchSubject } from "../lib/search-query";
@@ -4864,10 +4865,22 @@ export function createWeb(deps: WebDeps): Hono {
         c,
         `/repos/${key}/milestones?state=open&per_page=100`,
       )) ?? [];
-    return c.render(<NewIssuePage repo={repo} milestones={milestones} />, {
-      title: "New issue",
-      viewer: { login },
-    });
+    // Templates are the repository's own files on its default branch (0083); a reading
+    // failure is "no templates", because a form that will not open is worse than an
+    // empty one.
+    const templates = await issueTemplates(deps.deps, key);
+    const wanted = c.req.query("template");
+    const chosen =
+      wanted !== undefined ? templates.find((template) => template.file === wanted) : undefined;
+    return c.render(
+      <NewIssuePage
+        repo={repo}
+        milestones={milestones}
+        {...(templates.length > 0 ? { templates } : {})}
+        {...(chosen ? { chosen } : {})}
+      />,
+      { title: "New issue", viewer: { login } },
+    );
   });
 
   web.post("/:owner/:repo/issues", async (c) => {
@@ -5680,10 +5693,11 @@ export function createWeb(deps: WebDeps): Hono {
     const repo = await apiJson<RepoJson>(c, `/repos/${key}`);
     const branches = (await apiJson<Array<{ name: string }>>(c, `/repos/${key}/branches`)) ?? [];
     if (!repo) return c.notFound();
-    return c.render(<NewPullPage repo={repo} branches={branches} />, {
-      title: "New pull request",
-      viewer: { login },
-    });
+    const template = await pullRequestBody(deps.deps, key);
+    return c.render(
+      <NewPullPage repo={repo} branches={branches} {...(template ? { template } : {})} />,
+      { title: "New pull request", viewer: { login } },
+    );
   });
 
   web.post("/:owner/:repo/pulls", async (c) => {

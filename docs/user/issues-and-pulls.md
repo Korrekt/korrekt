@@ -17,6 +17,14 @@ you are looking at by text. The list API takes GitHub's parameters — `state=`,
 `labels=`, `assignee=`, `creator=`. The `is:`/`label:` qualifier syntax belongs to
 [search](./search.md), not to a repository's issue list.
 
+## Templates
+
+A repository may carry `.github/ISSUE_TEMPLATE/*.md` and `.github/PULL_REQUEST_TEMPLATE.md`.
+The new-issue form offers the issue templates as a picker and fills in the one you choose —
+its body, and the title or labels its front matter names; the new-pull form starts with the
+pull request template's text. Nothing is required: a repository without templates opens an
+empty form, and you can edit whatever a template prefilled.
+
 ## Dependencies
 
 An issue can say it is **blocked by** another issue in the same repository, and the blocker
