@@ -17,6 +17,7 @@ import { join } from "node:path";
 import {
   countLines,
   evaluateBudget,
+  isMeasured,
   pruneBudget,
   type Budget,
   type FileMeasure,
@@ -43,7 +44,7 @@ function measure(): FileMeasure[] {
   const root = join(import.meta.dir, "..");
   const measures: FileMeasure[] = [];
   for (const path of trackedFiles()) {
-    if (SKIP.has(path)) continue;
+    if (SKIP.has(path) || !isMeasured(path)) continue;
     let bytes: Uint8Array;
     try {
       bytes = readFileSync(join(root, path));

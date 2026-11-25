@@ -15,6 +15,29 @@ export interface Budget {
   files: Record<string, number>;
 }
 
+/**
+ * Files whose length is not a design smell, because their length *is* their format.
+ *
+ * - Migrations are ordered by filename and applied on boot; a migration split in two is
+ *   two versions, and a store that already applied the first would skip neither.
+ * - `proto/` is a byte-for-byte copy of Enroute's contract, kept so it can be diffed
+ *   against `.reference/enroute/proto`; splitting it destroys that comparison.
+ * - The design reference is plain HTML, CSS and JS with no build step (0059). A mock has
+ *   to open from disk; a stylesheet has to cascade as one document. Splitting them would
+ *   require the build step the design deliberately does not have.
+ *
+ * Everything else is authored code and is measured.
+ */
+const EXEMPT: RegExp[] = [
+  /^src\/store\/schema\/\d+-[a-z0-9-]+\.sql$/,
+  /^proto\//,
+  /^docs\/contributor\/design\/.*\.(css|js|html|svg)$/,
+];
+
+export function isMeasured(path: string): boolean {
+  return !EXEMPT.some((pattern) => pattern.test(path));
+}
+
 export interface FileMeasure {
   path: string;
   lines: number;

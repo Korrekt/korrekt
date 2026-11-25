@@ -74,8 +74,13 @@ No tracked text file may exceed **300 lines**. `bun lint` enforces it, and
 files that were already over the cap when the rule landed, with the count each had:
 a row is a ceiling, never a licence to grow, and `bun lint --fix` removes a row once
 the file is under the cap — the ledger only shrinks. Split by responsibility, not by
-line number: a module still has one reason to change. Generated `bun.lock` and binary
-files are not measured.
+line number: a module still has one reason to change.
+
+Not measured, because their length is their format: ordered store migrations
+(`src/store/schema/*.sql`), the copied Enroute contract (`proto/`), and the design
+reference's plain CSS/JS/HTML mocks (`docs/contributor/design/**`), which must open from
+disk and therefore cannot be split without the build step [0059](./docs/contributor/decisions/0059-visual-system.md)
+deliberately does not have. Generated `bun.lock` and binary files are not measured either.
 
 `docker compose up -d` brings up every service — Enroute, rqlite, the app, Caddy,
 the runner, the development IdP and the mail sink — and the app container runs

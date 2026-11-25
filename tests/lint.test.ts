@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { countLines, evaluateBudget, pruneBudget, type Budget } from "../scripts/lint-budget";
+import {
+  countLines,
+  evaluateBudget,
+  isMeasured,
+  pruneBudget,
+  type Budget,
+} from "../scripts/lint-budget";
 
 const budget = (files: Record<string, number> = {}): Budget => ({ max: 300, files });
 
@@ -47,6 +53,16 @@ describe("the line budget", () => {
       { path: "new.ts", lines: 1000 },
     ];
     expect(pruneBudget(files, ledger)).toEqual({ max: 300, files: { "big.ts": 900 } });
+  });
+
+  test("format-bound files are exempt; authored code is not", () => {
+    expect(isMeasured("src/store/schema/0001-init.sql")).toBe(false);
+    expect(isMeasured("proto/enroute/hook/v1alpha1/hook.proto")).toBe(false);
+    expect(isMeasured("docs/contributor/design/framework.css")).toBe(false);
+    expect(isMeasured("docs/contributor/design/mocks/login.html")).toBe(false);
+    expect(isMeasured("docs/contributor/design/README.md")).toBe(true);
+    expect(isMeasured("src/web/index.tsx")).toBe(true);
+    expect(isMeasured("src/store/schema/README.md")).toBe(true);
   });
 
   test("this repository is inside its budget", () => {
