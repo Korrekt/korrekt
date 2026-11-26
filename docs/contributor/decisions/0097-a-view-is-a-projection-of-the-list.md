@@ -48,9 +48,10 @@ Gantt.**
   number sequence and every other list are unchanged, on
   [0093](./0093-a-subtask-is-a-normal-issue.md)'s reasoning that fields and views may grow
   without forking the record.
-- **A start is not a plan without an end.** A `start_on` later than `due_on`, or a
-  `start_on` with no `due_on`, is refused at the write. A view never repairs one, and never
-  derives a missing date from another.
+- **A start is not a plan without an end.** A `start_on` later than `due_on` is refused at
+  the write ([0094](./0094-priority-and-dates-are-fields.md)). A `start_on` with no
+  `due_on` is allowed — "started, no end yet" is a real state — and the Gantt draws that
+  row with no bar: a view never repairs a date, and never invents the end the record lacks.
 
 ### The four readings
 

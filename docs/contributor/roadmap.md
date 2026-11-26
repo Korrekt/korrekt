@@ -50,7 +50,7 @@ Linked rule ([0090](./decisions/0090-a-reference-is-drawn-only-when-it-resolves.
 spacing holes ([0091](./decisions/0091-a-nudge-is-two-pixels.md)).
 
 What is left is not a queue but three lists below: **Replacing GitLab and a tracker like
-Plane, Linear or Kaneo**, which names the last chosen gap and the remaining differences;
+Plane, Linear or Kaneo**, which names what was taken from that class and what differs;
 **Divergences**, which are decisions with a reason; and **Not planned**, which are features
 this product does not want. An item moves from any of them into a real queue only when the
 owner says so; everything else in those lists is a candidate, not a promise.
