@@ -5,9 +5,9 @@ _can I use it today?_
 
 ## Status
 
-Implemented and tested (over 900 tests, 8 opt-in integration skips, `bun check` clean), on
-the rqlite store required by [0007](./decisions/0007-persistence-rqlite.md). The
-application boots against a real cluster, applies migrations 1–12, and serves the
+Implemented and tested (over 1,000 tests, 8 opt-in integration skips, `bun check` clean),
+on the rqlite store required by [0007](./decisions/0007-persistence-rqlite.md). The
+application boots against a real cluster, applies migrations 1–13, and serves the
 documentation below. `docker compose up -d` is the development environment, and a
 saved file shows up in the tab you already have open
 ([0066](./decisions/0066-development-loop.md)).
@@ -21,8 +21,9 @@ saved file shows up in the tab you already have open
 | Check runs, statuses, merge gate                                                        | implemented; one gate shared by REST, GraphQL and the queue                                                                                                                                                           |
 | Approvals: floor, fallback, stacking path rules, "Approving as", a request-changes hold | implemented                                                                                                                                                                                                           |
 | rqlite store, migrations, snapshots, strong reads                                       | implemented                                                                                                                                                                                                           |
-| Uploads: avatars, release assets, run artifacts                                         | implemented on the data volume. Object storage (0024) is **not** implemented: the volume is stateful and every replica that serves a download must mount it                                                           |
+| Uploads: avatars, release assets, run artifacts                                         | implemented; the bucket when one is configured, the data volume otherwise (0024). Issue attachments are **not** implemented                                                                                           |
 | Search                                                                                  | FTS5 for repositories, issues and pulls: a trigram candidate index (0070); qualifier-only queries still scan                                                                                                          |
+| Personal dashboard                                                                      | implemented: assigned, review-requested and mentioned work, issues and pulls, with the same search parser                                                                                                             |
 | Performance at an imported volume                                                       | measured, with the method and the remaining bounds in [performance.md](./performance.md)                                                                                                                              |
 | Replicas, leases, restore, store failover                                               | drilled against containers: three replicas, a killed lease holder, a settled-once webhook, a snapshot read back through the API, and a three-voter store whose leader is killed (election 0.9–2.2 s, writes continue) |
 | Proposal branches (no forks)                                                            | implemented: push policy, draft PR per branch, quotas, lifecycle                                                                                                                                                      |
@@ -48,9 +49,11 @@ reading of the console's facts rail on 2026-11-25 returned two items, both now c
 Linked rule ([0090](./decisions/0090-a-reference-is-drawn-only-when-it-resolves.md)) and the
 spacing holes ([0091](./decisions/0091-a-nudge-is-two-pixels.md)).
 
-What is left is not a queue but two lists below: **Divergences**, which are decisions with a
-reason, and **Not planned**, which are features this product does not want. An item moves
-from either into a real queue only when the owner says so.
+What is left is not a queue but three lists below: **Replacing GitLab and JIRA**, which
+names what a migration would still need; **Divergences**, which are decisions with a reason;
+and **Not planned**, which are features this product does not want. An item moves from any
+of them into a real queue only when the owner says so. The next task is not named: the
+replacement gaps are candidates, not promises.
 
 The two **design calls** recorded in [`design/QA.md`](./design/QA.md) have been decided: the
 console's right-hand facts rail stays as the mock draws it, and the filter strip now opens
@@ -77,39 +80,120 @@ named on the approval page, or it becomes approval phishing.
 
 Compared with Forgejo and GitHub, because those are what people migrate from.
 
-| Capability                                                      | Korrekt                                       |
-| --------------------------------------------------------------- | --------------------------------------------- |
-| HTTPS Git                                                       | yes                                           |
-| SSH Git                                                         | no, by decision                               |
-| Git LFS                                                         | no, by decision                               |
-| Repositories, branches, tags, blame, diffs, source archives     | yes                                           |
-| Issues, labels, milestones, assignees                           | yes                                           |
-| Pull requests, reviews, review requests                         | yes                                           |
-| Squash merge                                                    | yes                                           |
-| Merge commit, rebase merge                                      | no, by decision                               |
-| Forks                                                           | no, by decision — proposal branches instead   |
-| Branch protection, required reviews                             | yes, richer than GitHub                       |
-| Code owners                                                     | approval rules per path instead               |
-| CI: checks and statuses                                         | yes                                           |
-| CI: pipeline runner                                             | yes, own format                               |
-| GitHub Actions                                                  | no, by decision                               |
-| Releases and assets                                             | yes                                           |
-| Notifications                                                   | in-app, email opt-in                          |
-| Reactions on issues, pulls and comments                         | yes (0081)                                    |
-| Atom feeds (repository, person, timeline)                       | yes (0084)                                    |
-| Issue dependencies (blocked by / blocking)                      | yes (0082)                                    |
-| Issue and pull request templates                                | yes (0083), GitHub paths only                 |
-| Boards (projects)                                               | yes (0085, 0088): repository and organisation |
-| Commit signature verification (GPG, SSH)                        | yes (0086), RSA and Ed25519                   |
-| Blocking a person                                               | yes (0087), private and one-directional       |
-| Webhooks                                                        | repository and organisation                   |
-| Search                                                          | issues, pulls, repositories; code by scan     |
-| Organisations, teams                                            | yes                                           |
-| SSO (OIDC), passkeys, one-time codes                            | yes                                           |
-| Custom roles                                                    | no, fixed GitHub roles                        |
-| Wiki, registry, pages, discussions, gists, sponsors, codespaces | no, by decision                               |
-| Mirroring                                                       | pull and push                                 |
-| Import from Forgejo or GitHub                                   | yes, one-way CLI (0068)                       |
+| Capability                                                      | Korrekt                                                           |
+| --------------------------------------------------------------- | ----------------------------------------------------------------- |
+| HTTPS Git                                                       | yes                                                               |
+| SSH Git                                                         | no, by decision                                                   |
+| Git LFS                                                         | no, by decision                                                   |
+| Repositories, branches, tags, blame, diffs, source archives     | yes                                                               |
+| Issues, labels, milestones, assignees                           | yes                                                               |
+| Issue attachments                                               | no                                                                |
+| Pull requests, reviews, review requests                         | yes                                                               |
+| Closing keywords close on merge                                 | yes (0078)                                                        |
+| Squash merge                                                    | yes                                                               |
+| Merge commit, rebase merge                                      | no, by decision                                                   |
+| Forks                                                           | no, by decision — proposal branches instead                       |
+| Branch protection, required reviews                             | yes, richer than GitHub                                           |
+| Code owners                                                     | approval rules per path instead                                   |
+| CI: checks and statuses                                         | yes                                                               |
+| CI: pipeline runner                                             | yes, own format                                                   |
+| GitHub Actions                                                  | no, by decision                                                   |
+| Releases and assets                                             | yes                                                               |
+| Notifications                                                   | in-app, email opt-in; a mention is searchable but does not notify |
+| Reactions on issues, pulls and comments                         | yes (0081)                                                        |
+| Atom feeds (repository, person, timeline)                       | yes (0084)                                                        |
+| Issue dependencies (blocked by / blocking)                      | yes (0082)                                                        |
+| Issue and pull request templates                                | yes (0083), GitHub paths only                                     |
+| Boards (projects)                                               | yes (0085, 0088): repository and organisation                     |
+| Commit signature verification (GPG, SSH)                        | yes (0086), RSA and Ed25519                                       |
+| Blocking a person                                               | yes (0087), private and one-directional                           |
+| Webhooks                                                        | repository and organisation                                       |
+| Search                                                          | issues, pulls, repositories; code by scan                         |
+| Organisations, teams                                            | yes                                                               |
+| SSO (OIDC), passkeys, one-time codes                            | yes                                                               |
+| Custom roles                                                    | no, fixed GitHub roles                                            |
+| Wiki, registry, pages, discussions, gists, sponsors, codespaces | no, by decision                                                   |
+| Mirroring                                                       | pull and push                                                     |
+| Import from Forgejo or GitHub                                   | yes, one-way CLI (0068)                                           |
+
+## Replacing GitLab and JIRA
+
+GitLab and JIRA are not the same product, so there is no single answer. GitLab is a DevOps
+platform with a forge inside it; JIRA is a project-management suite. Korrekt is a forge with
+an issue tracker and a small CI. It replaces the part it implements and names the part it
+does not.
+
+**Not a drop-in replacement for either.** It is ready for the Git-forge, merge-request and
+simple-issue-tracking core of GitLab, and the list-and-board core of JIRA. It is not ready
+for the platform halves, and these are the gaps that are hard stops for a given team.
+
+### GitLab
+
+Ready today for a team that uses GitLab as HTTPS Git, merge requests, issues and a light CI:
+branches, tags, blame, diffs and archives; reviews, required approvals, a merge queue and
+squash merge; labels, milestones, assignees, comments, reactions and dependencies; checks
+and statuses gating a merge through Korrekt's own runner; webhooks, notifications and
+release assets.
+
+Not ready if the team depends on:
+
+- **SSH, Git LFS, forks, merge commits or rebase merges.** Each is a decision
+  ([0019](./decisions/0019-no-ssh-no-lfs.md), [0049](./decisions/0049-no-forks.md),
+  [0020](./decisions/0020-squash-only.md)); proposal branches replace forks.
+- **GitLab CI and the rest of the platform.** `.gitlab-ci.yml` is not read — the runner
+  takes `.korrekt/ci.yml` — and there is no container or package registry, Pages, wiki,
+  snippets, environments/deployments, security scanning, compliance or analytics. Scoped
+  boards, iterations and burnup/burndown are not here either: a board is a strip of columns.
+- **Resolvable review threads, suggested changes, multi-line review comments or GitLab-style
+  issue/MR templates.** Comments reply; the others are not implemented, and templates are
+  the `.github/` paths ([0083](./decisions/0083-templates-are-files.md)).
+- **Custom roles, LDAP or SAML.** Roles are fixed by decision; SSO is OIDC, with no LDAP or
+  SAML.
+- **A GitLab importer.** The one-way CLI reads Forgejo and GitHub only
+  ([0068](./decisions/0068-import-is-one-way-and-resumable.md)).
+
+### JIRA
+
+Ready today for a team that uses JIRA as a list of issues with labels, milestones,
+assignees, comments, reactions and dependencies; a board of columns over issues and pulls,
+owned by a repository or an organisation
+([0085](./decisions/0085-a-board-is-a-strip-of-columns.md),
+[0088](./decisions/0088-an-organisation-may-own-a-board.md)); search qualifiers, a personal
+dashboard, Atom feeds, webhooks and optional email; audit, repository-level permissions and
+SSO.
+
+Not ready if the team depends on:
+
+- **Sprints, backlog, velocity, burndown, epics, sub-tasks, components or configurable issue
+  link types.** A board has columns, not time; dependencies are blocked-by/blocking only; a
+  record has no parent.
+- **Custom fields, issue types, configurable workflows or per-issue security levels.** An
+  issue has a fixed shape and two states (open, closed), and access is repository-level.
+- **JQL, saved filters or report building.** Search is GitHub-style qualifiers, not JQL; the
+  dashboard is personal and has no velocity or custom reports.
+- **Issue attachments, `@mention` notifications, notifying watchers, time tracking or a JIRA
+  importer.** Uploads are avatars, release assets and run artifacts; a mention is searchable
+  but does not notify ([notifications](../user/notifications.md)); **Watch** is a bookmark,
+  not a mailbox; time tracking is not planned. Email is outbound only — there is no email-in
+  or reply-by-email.
+- **LDAP or SAML.** SSO is OIDC.
+
+### Both
+
+The API is GitHub's shape, not GitLab's or JIRA's
+([0009](./decisions/0009-ghes-presentation.md)). Scripts, GitLab CI integrations, JIRA
+automation and webhook receivers written for either product do not carry over; they need
+the GitHub-compatible API or a rewrite.
+
+### What would change the verdict
+
+These are candidates, not promises or queue items:
+
+- a GitLab importer and a JIRA importer, so a migration does not mean re-creating history
+- issue attachments and `@mention` notifications, the two gaps most likely to be a hard no
+- sprints and a backlog (a new decision: a board currently has columns, not time)
+- custom fields, workflows and per-issue security (a new decision: the record is fixed)
+- JQL and report building (a new decision: search is qualifiers and a personal dashboard)
 
 ## Divergences, stated plainly
 
@@ -158,11 +242,6 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   where it has none; the reviewer's later approval or a maintainer's dismissal lifts it
   ([0076](./decisions/0076-a-hold-blocks-a-merge.md)). A push does not lift it, because
   the floor's approvals survive a push.
-- **Closing keywords are text, not actions.** `fixes #12` becomes a link because a
-  reference is recorded when the body is written (0071); merging the pull request does
-  not close the issue. GitHub's closing grammar would need a merge-time mutation with
-  its own failure mode, and until it exists the published documentation says to close
-  the issue explicitly.
 - **A cross-repository reference is drawn only when the viewer may read the target.** The
   links endpoint resolves the target repository with the same access evaluator as every
   route, and omits an inaccessible one entirely, so a name with no facts never appears
