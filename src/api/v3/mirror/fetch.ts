@@ -17,6 +17,11 @@ export interface FetchIntoResult {
   rejected: MirrorRefRejection[];
   /** The default branch adopted, when the repository's own does not exist here. */
   defaultBranch?: string;
+  /**
+   * Set when the refs landed but Enroute's HEAD names a branch the fetch did not bring and
+   * no rule can choose one: the clone checks nothing out, and this says why and what to do.
+   */
+  headMismatch?: string;
 }
 
 /**
@@ -59,12 +64,18 @@ export async function fetchInto(
   // `main` mirroring an upstream that has only `master` would otherwise be unusable: the
   // clone finds HEAD pointing at a ref that does not exist. Checked against the refs rather
   // than this pass's changes, because a second fetch changes nothing and the problem would
-  // still be there.
+  // still be there. When nothing settles the default, the fetch still succeeds and carries
+  // the reason instead, so the run record can say why the clone is empty.
   if (input.alignDefaultBranch === false) return { changes, rejected };
 
   const aligned = await alignDefaultBranch(deps, input.key);
   if (!aligned.recreate) {
-    return { changes, rejected, ...(aligned.adopted ? { defaultBranch: aligned.adopted } : {}) };
+    return {
+      changes,
+      rejected,
+      ...(aligned.adopted ? { defaultBranch: aligned.adopted } : {}),
+      ...(aligned.headMismatch ? { headMismatch: aligned.headMismatch } : {}),
+    };
   }
 
   // Enroute reads a default branch only when the create that made the repository names it,

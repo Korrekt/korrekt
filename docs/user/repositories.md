@@ -74,6 +74,12 @@ A repository can mirror in either direction:
 - **pull** — fetch from a remote on demand or on a schedule
 - **push** — send selected refs to a remote, without force by default
 
+A pull mirror adopts its upstream's default branch when this repository does not have it:
+`main`, `master`, or the only branch the upstream brought. When the upstream has several branches
+and none of them is `main` or `master`, nothing says which one is its default, and the default
+branch cannot be changed after the repository exists — the mirror's last fetch says why a clone
+is empty rather than leaving the empty repository unexplained.
+
 Mirroring to GitHub from a Korrekt master is a supported arrangement.
 
 ## Collaborators

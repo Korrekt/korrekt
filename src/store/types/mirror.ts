@@ -51,8 +51,10 @@ export interface MirrorRunRecord {
    */
   truncated?: boolean;
   /**
-   * Why the call failed: unreachable upstream, refused credentials, a refused pack. Recorded
-   * rather than swallowed, because a mirror that cannot reach its upstream must look broken
+   * Why the call failed — unreachable upstream, refused credentials, a refused pack — or,
+   * when it did finish, why what it landed is unusable: Enroute's HEAD naming a branch the
+   * fetch did not bring leaves every clone empty (0058). Recorded rather than swallowed,
+   * because a mirror that cannot reach its upstream, or cannot be cloned, must look broken
    * and not merely old (D44).
    */
   error?: string;

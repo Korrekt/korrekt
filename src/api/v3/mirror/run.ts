@@ -61,7 +61,7 @@ export async function runMirror(deps: MirrorDeps, key: string): Promise<MirrorOu
       ...(mirror.credentials ? { credentials: mirror.credentials } : {}),
     });
 
-    const { changes, rejected, defaultBranch } = fetched;
+    const { changes, rejected, defaultBranch, headMismatch } = fetched;
 
     const finishedAt = deps.now();
     const oversized = changes.length > MAX_RECORDED_REFS || rejected.length > MAX_RECORDED_REFS;
@@ -71,7 +71,19 @@ export async function runMirror(deps: MirrorDeps, key: string): Promise<MirrorOu
       changes: changes.slice(0, MAX_RECORDED_REFS),
       rejected: rejected.slice(0, MAX_RECORDED_REFS),
       ...(oversized ? { truncated: true } : {}),
+      // The refs landed, so this is not a failed call — but the repository cannot be cloned,
+      // and D44 wants a broken mirror to look broken rather than current. The record's error
+      // is where the settings page reads why, so it goes there with the refs that did land.
+      ...(headMismatch ? { error: headMismatch } : {}),
     });
+
+    if (headMismatch) {
+      log.warn("mirror HEAD names a branch the fetch did not bring", {
+        repo: key,
+        upstream: mirror.upstream,
+        error: headMismatch,
+      });
+    }
 
     if (rejected.length > 0) {
       log.warn("mirror left refs behind", {
