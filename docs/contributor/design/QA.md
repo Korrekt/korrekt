@@ -74,8 +74,8 @@ Do these after the pages; they are the same console and repository you have alre
 
 ## The views
 
-Card 12 is for the four-view switcher in [0097](../decisions/0097-a-view-is-a-projection-of-the-list.md),
-after it is built; until then the mock is the only place to run it.
+Card 12 is for the four-view switcher in [0097](../decisions/0097-a-view-is-a-projection-of-the-list.md).
+It is runnable now: the four views are drawn at `/{owner}/{repo}/issues?view=…`.
 
 | Card                                                    | Sitting | What it covers                                          |
 | ------------------------------------------------------- | ------- | ------------------------------------------------------- |

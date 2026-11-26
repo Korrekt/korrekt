@@ -53,8 +53,7 @@ What is left is not a queue but three lists below: **Replacing GitLab and a trac
 Plane, Linear or Kaneo**, which names the last chosen gap and the remaining differences;
 **Divergences**, which are decisions with a reason; and **Not planned**, which are features
 this product does not want. An item moves from any of them into a real queue only when the
-owner says so. The views are designed and waiting ([0097](./decisions/0097-a-view-is-a-projection-of-the-list.md));
-everything else in those lists is a candidate, not a promise.
+owner says so; everything else in those lists is a candidate, not a promise.
 
 The two **design calls** recorded in [`design/QA.md`](./design/QA.md) have been decided: the
 console's right-hand facts rail stays as the mock draws it, and the filter strip now opens
@@ -166,12 +165,12 @@ console ([0096](./decisions/0096-a-change-feed-is-a-store-watermark.md)); search
 a personal dashboard, Atom feeds, webhooks and optional email; audit, repository-level
 access and SSO.
 
-One gap is decided and waiting to be built: **four views of the same list — Board, Backlog,
-Issues and Gantt — in one switcher over the existing filters**
+The last gap is delivered: **four views of the same list — Board, Backlog, Issues and
+Gantt — in one switcher over the existing filters**
 ([0097](./decisions/0097-a-view-is-a-projection-of-the-list.md)). A view is a URL
 (`?view=board|backlog|issues|gantt`, `issues` the default), so it is shareable and composes
-with labels, assignees and milestones. A calendar is not one of the four: the Gantt is the
-tracker's single time axis.
+with labels, assignees and milestones; opening one writes nothing. A calendar is not one
+of the four: the Gantt is the tracker's single time axis.
 
 Not in the chosen subset (differences, not promises):
 

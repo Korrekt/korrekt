@@ -43,11 +43,12 @@ the class names are the audit's job.
 
 - [ ] **Gantt.** A bar begins and ends on the days its label names, and the Monday ticks
       above it agree. An issue with only a due date is a **point**, not a bar. The today
-      line crosses every track at today. Groups are milestones, ordered by due date, each
-      with its count; an undated issue is absent rather than drawn as a quarter-width stub.
+      line crosses every track at today. Groups are milestones, ordered by the milestone's
+      number with "No milestone" last, each with its count; an undated issue keeps its row
+      with an empty track rather than an invented span.
       Wrong if: a point is a bar with an invented start; a bar ends a day short or long;
       the axis and the bars disagree after a horizontal scroll; the group order is
-      alphabetical or the issue's own order rather than the milestone's due date.
+      alphabetical or the issue's own order rather than the milestone's number.
 
 - [ ] **One record pane, all four views.** Select an issue in the board, the backlog and
       the Gantt; the pane beside the view answers the same record, with the same facts,
