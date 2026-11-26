@@ -147,6 +147,15 @@
             <a class="btn btn--sm btn--quiet" href="#">Milestones</a>
             <button class="btn btn--sm btn--primary">New issue</button>
           </div>
+          <!-- The change feed's one visible state (0096). The product renders this row
+               hidden and reveals it when another writer's change lands while there is a
+               draft a reload would throw away, or when a reload would repeat itself; the
+               button reloads the page the reader is on. -->
+          <p class="notice notice--brand console-live" data-live-notice role="status">
+            <span data-icon="history" data-icon-size="15"></span>
+            <span>This page is out of date — another change landed.</span>
+            <button class="btn btn--sm" type="button" data-live-reload>Reload</button>
+          </p>
         </div>
         <aside class="console-rail console-rail--strip">
           <div class="rail-section">

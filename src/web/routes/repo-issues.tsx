@@ -1,11 +1,17 @@
 import type { Hono } from "hono";
 import type { WebRuntime } from "../runtime/chain";
+import { issueWatermark, registerIssueLive } from "../live";
 import { IssueConsolePage } from "../console";
 import type { AttachmentRow, DependencyRow, ThreadComment } from "../console";
 import type { IssueSummary, SubtaskSummary } from "../pages";
 import type { IssueSummaryJson } from "../runtime/types";
 
 export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
+  // The console watches this repository's issues for another writer's change (0096). It
+  // is mounted with the page that draws it, so the feed exists exactly where the console
+  // does.
+  registerIssueLive(web, rt);
+
   const {
     apiAnswer,
     apiJson,
@@ -185,6 +191,7 @@ export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
         assignees={assignees}
         links={linked.links}
         linksFailure={linked.failure}
+        watermark={await issueWatermark(rt, key)}
         {...(dependencies ? { dependencies } : {})}
         {...(attachments ? { attachments } : {})}
       />,

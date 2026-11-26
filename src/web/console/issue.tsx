@@ -49,6 +49,11 @@ export function IssueConsolePage(props: {
   dependencies?: { blocked_by: DependencyRow[]; blocking: DependencyRow[] };
   /** Files attached to the selected issue (0095); the list rows carry none. */
   attachments?: AttachmentRow[];
+  /**
+   * The revision this page was drawn from, so the shell can tell a reader their page is
+   * stale without a second read (0096). Absent when it could not be read.
+   */
+  watermark?: string;
 }) {
   const base = `/${props.repo.full_name}`;
   const counts = props.counts;
@@ -67,6 +72,7 @@ export function IssueConsolePage(props: {
       reading={props.reading === true}
       backHref={listHref}
       backLabel="Back to issues"
+      live={props.watermark ? { href: `${base}/issues/live`, at: props.watermark } : undefined}
       rail={
         <IssueRail
           base={base}

@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 
 import { Icon, type IconName } from "../icons";
+import { LIVE_CONSOLE_SCRIPT } from "../live-script";
 import { FilterToggle } from "../pages";
 
 /**
@@ -15,6 +16,16 @@ import { FilterToggle } from "../pages";
  * The markup is the framework's console (`docs/contributor/design/mocks/console-*.html`),
  * so the product cannot drift from its own reference one class at a time.
  */
+
+/**
+ * The change feed a console watches (0096). `href` is the stream the page opens and `at`
+ * is the watermark this document was drawn from, so the first event can say "you are
+ * already stale" without a second read.
+ */
+export interface ConsoleLive {
+  href: string;
+  at: string;
+}
 
 /** One row the palette can jump to, copied from the list the page already drew. */
 export interface PaletteRecord {
@@ -59,6 +70,12 @@ export interface ConsoleShellProps {
    * console, and the pulls console says "Pull requests" because that is what its rows are.
    */
   records?: { title: string; rows: PaletteRecord[] };
+  /**
+   * The console watches its records and shows another writer's change (0096). Omitted
+   * when the page could not read a watermark, which is the whole feature failing quietly:
+   * no stream, no script, a page that still works.
+   */
+  live?: ConsoleLive;
 }
 
 export function ConsoleShell(props: ConsoleShellProps) {
@@ -69,7 +86,10 @@ export function ConsoleShell(props: ConsoleShellProps) {
       : "console";
 
   return (
-    <div class={shell}>
+    <div
+      class={shell}
+      {...(props.live ? { "data-live-href": props.live.href, "data-live-at": props.live.at } : {})}
+    >
       {/* Below 1180 the thread drops the rail column; this checkbox, with the label in
       the bar, brings it back as a strip. It is the desk's disclosure, reused: the
       checkbox is the state, the label is the button, and no script is involved. Above
@@ -96,6 +116,18 @@ export function ConsoleShell(props: ConsoleShellProps) {
             <FilterToggle detached id="console-filters" label="Filters" openLabel="Hide filters" />
           ) : null}
           {props.bar}
+          {/* Hidden until the feed hears a change (0096): a page with no feed never draws
+          it, and a page with one draws it only when there is a draft a reload would
+          throw away. Its row is the bar's own, below the controls. */}
+          {props.live ? (
+            <p class="notice notice--brand console-live" data-live-notice role="status" hidden>
+              <Icon name="history" size={15} />
+              <span>This page is out of date — another change landed.</span>
+              <button class="btn btn--sm" type="button" data-live-reload>
+                Reload
+              </button>
+            </p>
+          ) : null}
         </div>
         {props.thread ? (
           <aside class="console-rail console-rail--strip" aria-label="Filters">
@@ -159,6 +191,7 @@ export function ConsoleShell(props: ConsoleShellProps) {
 })();`,
         }}
       />
+      {props.live ? <script dangerouslySetInnerHTML={{ __html: LIVE_CONSOLE_SCRIPT }} /> : null}
     </div>
   );
 }

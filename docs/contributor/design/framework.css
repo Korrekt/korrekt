@@ -2665,6 +2665,23 @@ svg {
 .console-bar .cluster {
   margin-left: auto;
 }
+/* The console's live notice (0096): another writer's change landed while this tab was
+   open. It takes a row of its own under the bar's controls, so the heading and the
+   actions keep the width they had, and the button sits at the far end of that row. */
+.console-live {
+  flex-basis: 100%;
+  align-items: center;
+  padding: var(--s2) var(--s3);
+  font-size: 14px;
+}
+.console-live .btn {
+  margin-left: auto;
+}
+/* The product renders this row hidden and lets the feed reveal it, and `hidden` is a UA
+   rule that `.notice`'s own `display: flex` would otherwise win against. */
+.console-live[hidden] {
+  display: none;
+}
 
 .console-tabs {
   display: flex;
