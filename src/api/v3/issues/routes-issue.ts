@@ -14,7 +14,9 @@ import {
   type ApiDeps,
   type ApiEnv,
 } from "../helpers";
+import { deadlineProblem, readDate, readPriority } from "./fields";
 import { issueJson, pullIssueJson } from "./json";
+import { resolveParent, writeParent } from "./parents";
 import { findIssueByKey, findPullByNumber, mutateIssue, numberParam, readJson } from "./shared";
 import { normaliseLabels, stringList } from "./string-list";
 
@@ -121,6 +123,24 @@ export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
     let assignedNow: string[] = [];
     let closedNow = false;
 
+    // Korrekt's own fields (0094), read before the write: a value that is neither a date
+    // nor one of the four words is refused, never dropped in favour of the old one.
+    const priority = readPriority(body.priority);
+    if (!priority.ok) return unprocessable(c, priority.message);
+    const startOn = readDate("start_on", body.start_on);
+    if (!startOn.ok) return unprocessable(c, startOn.message);
+    const dueOn = readDate("due_on", body.due_on);
+    if (!dueOn.ok) return unprocessable(c, dueOn.message);
+    const parent = await resolveParent(repo, number, body.parent);
+    if ("message" in parent) return unprocessable(c, parent.message);
+    // Checked on the record the patch will leave behind, so setting one end is judged
+    // against the other end already stored.
+    const startAfter =
+      startOn.value === undefined ? previous?.startOn : (startOn.value ?? undefined);
+    const dueAfter = dueOn.value === undefined ? previous?.dueOn : (dueOn.value ?? undefined);
+    const deadline = deadlineProblem(startAfter, dueAfter);
+    if (deadline) return unprocessable(c, deadline);
+
     const updated = await mutateIssue(repo, number, async (issue) => {
       const next = { ...issue };
 
@@ -146,12 +166,19 @@ export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
         if (body.milestone === null) delete next.milestone;
         else next.milestone = body.milestone;
       }
+      if (priority.value === null) delete next.priority;
+      else if (priority.value !== undefined) next.priority = priority.value;
+      if (startOn.value === null) delete next.startOn;
+      else if (startOn.value !== undefined) next.startOn = startOn.value;
+      if (dueOn.value === null) delete next.dueOn;
+      else if (dueOn.value !== undefined) next.dueOn = dueOn.value;
 
       next.updatedAt = now;
       return next;
     });
 
     if (!updated) return c.json({ message: "Not Found" }, 404);
+    await writeParent(c, deps, loaded.key, repo, number, parent.parent, actor.login);
 
     deps.webhooks?.emit({
       repo: loaded.key,

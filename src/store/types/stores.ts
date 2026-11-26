@@ -10,6 +10,7 @@ import type {
   CounterRecord,
   DependencyRecord,
   IssueLink,
+  IssueParentRecord,
   IssueRecord,
   LabelRecord,
   MilestoneRecord,
@@ -64,6 +65,8 @@ export interface RepoStore {
   readonly reactions: Collection<ReactionRecord>;
   /** Which issue waits on which (0082). */
   readonly dependencies: Collection<DependencyRecord>;
+  /** Which issue's subtask this one is (0093). */
+  readonly issueParents: Collection<IssueParentRecord>;
   /** Boards, their columns and their cards (0085). */
   readonly projects: Collection<ProjectRecord>;
   readonly projectCards: Collection<ProjectCardRecord>;

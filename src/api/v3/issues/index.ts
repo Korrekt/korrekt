@@ -9,6 +9,7 @@ import { registerLabelRoutes } from "./routes-labels";
 import { registerIssueListRoutes } from "./routes-list";
 import { registerIssueLockRoutes } from "./routes-lock";
 import { registerMilestoneRoutes } from "./routes-milestones";
+import { registerSubtaskRoutes } from "./routes-subtasks";
 
 export { labelColour, labelJson } from "./labels";
 export { normaliseLabels, stringList } from "./string-list";
@@ -23,6 +24,7 @@ export { issueListQuery, selectIssues } from "./query";
  */
 export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   registerIssueListRoutes(api, deps);
+  registerSubtaskRoutes(api, deps);
   registerIssueDetailRoutes(api, deps);
   registerIssueAttachmentRoutes(api, deps);
   registerIssueLockRoutes(api, deps);

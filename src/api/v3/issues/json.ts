@@ -8,11 +8,13 @@ import {
 } from "../../../store/reactions";
 import type {
   Actor,
+  IssuePriority,
   IssueRecord,
   MilestoneRecord,
   PullRecord,
   RepoStore,
 } from "../../../store/types";
+import { parentId } from "../../../store/types";
 import {
   apiUrl,
   htmlUrl,
@@ -25,6 +27,7 @@ import {
   type JsonCache,
 } from "../helpers";
 
+import { dateJson } from "./fields";
 import { labelJson } from "./labels";
 import { milestoneCounts, milestoneJson, type MilestoneCounts } from "./milestones";
 import { type IssueOrPull } from "./shared";
@@ -46,6 +49,10 @@ interface IssueSubject {
   assignees: string[];
   labels: string[];
   milestone?: number;
+  /** Korrekt's own fields (0094); a pull request carries none of them. */
+  priority?: IssuePriority;
+  startOn?: number;
+  dueOn?: number;
   createdAt: number;
   updatedAt: number;
   closedAt?: number;
@@ -58,6 +65,27 @@ export interface IssueListCache extends JsonCache {
   reactions?: Promise<Map<string, ReactionSummary>>;
   milestones?: Promise<Map<number, MilestoneRecord>>;
   milestoneCounts?: Map<number, Promise<MilestoneCounts>>;
+  /** Each row's parent, from one read of the relation rows for the page (0093). */
+  parents?: Promise<Map<number, number>>;
+}
+
+/**
+ * The parent a row would draw. One read of the relation rows answers a whole page, because
+ * a list of a hundred issues must not cost a hundred lookups (performance.md); a single
+ * record asks for its own row.
+ */
+async function parentNumberOf(
+  repo: RepoStore,
+  number: number,
+  cache?: IssueListCache,
+): Promise<number | null> {
+  if (cache) {
+    cache.parents ??= repo.issueParents
+      .list()
+      .then((rows) => new Map(rows.map((row) => [row.childNumber, row.parentNumber])));
+    return (await cache.parents).get(number) ?? null;
+  }
+  return (await repo.issueParents.get(parentId(number)))?.parentNumber ?? null;
 }
 
 /**
@@ -135,6 +163,9 @@ async function issueSubjectJson(
     : summariseReactions(await reactionsFor(repo, "issue", issue.number));
 
   const url = apiUrl(deps, `/repos/${key}/issues/${issue.number}`);
+  // A pull request has no parent: the relation names issues only (0093).
+  const parent =
+    issue.subjectType === "issue" ? await parentNumberOf(repo, issue.number, cache) : null;
 
   return {
     url,
@@ -172,6 +203,12 @@ async function issueSubjectJson(
     body: issue.body,
     performed_via_github_app: null,
     timeline_url: `${url}/timeline`,
+    // Korrekt's own fields (0094). GitHub sends none of these, and a client that does not
+    // know them ignores unknown keys, so the shape `gh` reads is unchanged (0009).
+    priority: issue.priority ?? null,
+    start_on: dateJson(issue.startOn),
+    due_on: dateJson(issue.dueOn),
+    parent,
   };
 }
 

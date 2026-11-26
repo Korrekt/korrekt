@@ -17,7 +17,9 @@ import {
   type ApiDeps,
   type ApiEnv,
 } from "../helpers";
+import { deadlineProblem, readDate, readPriority } from "./fields";
 import { issueJson, type IssueListCache } from "./json";
+import { resolveParent, writeParent } from "./parents";
 import { issueListQuery, selectIssues } from "./query";
 import { readJson } from "./shared";
 import { normaliseLabels, stringList } from "./string-list";
@@ -87,8 +89,22 @@ export function registerIssueListRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void 
     const title = typeof body.title === "string" ? body.title.trim() : "";
     if (!title) return unprocessable(c, "title is required.");
 
+    // Korrekt's own fields (0094): validated before anything is written, so a mistyped
+    // date is a refusal rather than an issue created without it.
+    const priority = readPriority(body.priority);
+    if (!priority.ok) return unprocessable(c, priority.message);
+    const startOn = readDate("start_on", body.start_on);
+    if (!startOn.ok) return unprocessable(c, startOn.message);
+    const dueOn = readDate("due_on", body.due_on);
+    if (!dueOn.ok) return unprocessable(c, dueOn.message);
+    const deadline = deadlineProblem(startOn.value ?? undefined, dueOn.value ?? undefined);
+    if (deadline) return unprocessable(c, deadline);
+
     const repo = deps.store.repo(loaded.key);
     const number = await repo.allocate("issue");
+    const parent = await resolveParent(repo, number, body.parent);
+    if ("message" in parent) return unprocessable(c, parent.message);
+
     const labels = await normaliseLabels(deps, repo, loaded.key, stringList(body.labels));
     const assignees = stringList(body.assignees);
     const milestone = typeof body.milestone === "number" ? body.milestone : undefined;
@@ -107,12 +123,16 @@ export function registerIssueListRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void 
       assignees,
       labels,
       ...(milestone !== undefined ? { milestone } : {}),
+      ...(priority.value ? { priority: priority.value } : {}),
+      ...(startOn.value ? { startOn: startOn.value } : {}),
+      ...(dueOn.value ? { dueOn: dueOn.value } : {}),
       commentCount: 0,
       createdAt: now,
       updatedAt: now,
     };
 
     await repo.issues.put(issue, 0);
+    await writeParent(c, deps, loaded.key, repo, number, parent.parent, actor.login);
     deps.webhooks?.emit({
       repo: loaded.key,
       event: "issues",

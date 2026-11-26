@@ -3,6 +3,16 @@
 import type { IssueAttachment } from "./attachments";
 import type { Actor, Versioned } from "./core";
 
+/**
+ * The priority ladder (0094): four fixed words, ordered.
+ *
+ * Fixed words rather than custom fields, and no "none": an issue without a priority has no
+ * `priority` at all, so a record cannot claim a state the ladder does not have.
+ */
+export const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
+
+export type IssuePriority = (typeof PRIORITIES)[number];
+
 export interface IssueRecord extends Versioned {
   number: number;
   title: string;
@@ -13,6 +23,11 @@ export interface IssueRecord extends Versioned {
   assignees: string[];
   labels: string[];
   milestone?: number;
+  /** Absent is unset; there is no stored "none" (0094). */
+  priority?: IssuePriority;
+  /** Seconds at UTC midnight, the unit `MilestoneRecord.dueOn` uses (0094). */
+  startOn?: number;
+  dueOn?: number;
   commentCount: number;
   createdAt: number;
   updatedAt: number;
@@ -34,6 +49,26 @@ export interface DependencyRecord extends Versioned {
   blockingNumber: number;
   createdBy: string;
   createdAt: number;
+}
+
+/**
+ * One issue's direct parent (0093).
+ *
+ * A relation row like a dependency (0082), and the id is the child number: a child has at
+ * most one parent, so "who is my parent" is one lookup and "who are my children" is a
+ * filter over these rows rather than a scan of every issue. A parent that is itself a
+ * child is refused at the route, which is where deeper nesting would have to be decided.
+ */
+export interface IssueParentRecord extends Versioned {
+  childNumber: number;
+  parentNumber: number;
+  createdBy: string;
+  createdAt: number;
+}
+
+/** The row that holds one child's parent (0093). */
+export function parentId(childNumber: number): string {
+  return `child:${childNumber}`;
 }
 
 export interface CommentRecord extends Versioned {

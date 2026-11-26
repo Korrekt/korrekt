@@ -9,6 +9,7 @@ import type {
   CommentRecord,
   CounterRecord,
   DependencyRecord,
+  IssueParentRecord,
   IssueRecord,
   JobRecord,
   LabelRecord,
@@ -55,6 +56,7 @@ export function createRepoFactory(input: {
     const comments = bucket.add<CommentRecord>("comments", "comments.jsonl");
     const reactions = bucket.add<ReactionRecord>("reactions", "reactions.jsonl");
     const dependencies = bucket.add<DependencyRecord>("dependencies", "dependencies.jsonl");
+    const issueParents = bucket.add<IssueParentRecord>("issueParents", "issue-parents.jsonl");
     const projects = bucket.add<ProjectRecord>("projects", "projects.jsonl");
     const projectCards = bucket.add<ProjectCardRecord>("projectCards", "project-cards.jsonl");
     const pulls = bucket.add<PullRecord>("pulls", "pulls.jsonl");
@@ -91,6 +93,7 @@ export function createRepoFactory(input: {
       comments,
       reactions,
       dependencies,
+      issueParents,
       projects,
       projectCards,
       pulls,

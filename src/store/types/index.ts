@@ -26,10 +26,13 @@ export type {
   CounterRecord,
   DependencyRecord,
   IssueLink,
+  IssueParentRecord,
+  IssuePriority,
   IssueRecord,
   LabelRecord,
   MilestoneRecord,
 } from "./issues";
+export { PRIORITIES, parentId } from "./issues";
 export type {
   MergeQueueRecord,
   ProtectionRecord,
