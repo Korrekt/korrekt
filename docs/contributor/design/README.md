@@ -82,7 +82,7 @@ stays default; no letter-spacing except the +0.07em on uppercase eyebrows.
 
 ### Space, radius, border, shadow
 
-- Space: 4, 8, 12, 16, 24, 32, 48, 64. Section rhythm: title → 8 → subtitle → 16 → content.
+- Space: 2 (optical only), 4, 8, 12, 16, 24, 32, 48, 64. Section rhythm: title → 8 → subtitle → 16 → content. Two pixels align a glyph, icon or checkbox; they are never a gap between components (0091).
 - Radius: `0` by default. `4px` on inputs, selects and the menu panel (a floating field).
   `999px` on pills and dots. Nothing else.
 - Border: one weight, `1px solid var(--line)`; a strong border is `var(--line-strong)`.

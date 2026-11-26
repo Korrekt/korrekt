@@ -57,6 +57,8 @@
   --info: #0369a1;
   --info-wash: #dcefff;
 
+  /* Optical only: aligns a glyph, icon or checkbox; never a gap between components (0091). */
+  --s0: 2px;
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
@@ -396,7 +398,7 @@ svg {
 .search input {
   width: 100%;
   height: var(--control);
-  padding: 0 var(--s6) 0 40px;
+  padding: 0 var(--s6) 0 calc(var(--s6) + var(--s2));
   border: 1px solid #2a313a;
   border-radius: var(--radius-field);
   background: var(--header-field);
@@ -422,7 +424,7 @@ svg {
   color: var(--header-soft);
   border: 1px solid #333b45;
   border-radius: var(--radius-field);
-  padding: 4px 6px;
+  padding: var(--s1) var(--s2);
   background: #222831;
 }
 /* The same field on paper, not on the black masthead. */
@@ -555,7 +557,7 @@ svg {
   font: 600 13px/1 var(--font);
   min-width: 22px;
   height: 20px;
-  padding: 0 6px;
+  padding: 0 var(--s2);
   display: inline-grid;
   place-items: center;
   border-radius: 999px;
@@ -998,7 +1000,7 @@ svg {
   align-items: center;
   gap: var(--s1);
   height: 24px;
-  padding: 0 10px;
+  padding: 0 var(--s2);
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--surface-2);
@@ -1242,7 +1244,7 @@ svg {
   height: 20px;
   color: var(--faint);
   flex: none;
-  margin-top: 2px;
+  margin-top: var(--s0);
 }
 .list__icon--dir {
   color: var(--brand);
@@ -1394,7 +1396,7 @@ svg {
   color: var(--muted);
   background: var(--surface-2);
   border-radius: 2px;
-  padding: 2px 6px;
+  padding: var(--s0) var(--s2);
 }
 .muted {
   color: var(--muted);
@@ -1479,7 +1481,7 @@ svg {
   font-size: 0.88em;
   background: var(--surface-2);
   border-radius: 2px;
-  padding: 2px 5px;
+  padding: var(--s0) var(--s1);
 }
 .prose pre {
   background: var(--surface-2);
@@ -1545,7 +1547,7 @@ svg {
 }
 .notice svg {
   color: var(--muted);
-  margin-top: 1px;
+  margin-top: var(--s0);
 }
 /* A notice inside a console pane is part of the list, so it keeps the list's inset rather
    than reaching the pane's edge. */
@@ -1707,8 +1709,8 @@ svg {
    current segment is the strong yellow; no border touches it, so the fill is the shape. */
 .seg {
   display: inline-flex;
-  gap: 2px;
-  padding: 2px;
+  gap: var(--s0);
+  padding: var(--s0);
   border: 0;
   background: var(--surface-2);
 }
@@ -1749,7 +1751,7 @@ svg {
   gap: var(--s2);
   height: 44px;
   margin-bottom: -1px;
-  padding: 0 2px;
+  padding: 0 var(--s0);
   font-size: 15px;
   font-weight: 550;
   color: var(--muted);
@@ -1825,11 +1827,11 @@ svg {
   align-self: stretch;
   display: inline-flex;
   align-items: center;
-  padding: 0 var(--s2) 0 10px;
+  padding: 0 var(--s2);
   background: rgb(0 0 0 / 18%);
 }
 .lbl__value {
-  padding: 0 10px 0 var(--s2);
+  padding: 0 var(--s2);
 }
 
 .checks {
@@ -1943,7 +1945,7 @@ svg {
 .check-row input {
   width: 18px;
   height: 18px;
-  margin: 2px 0 0;
+  margin: var(--s0) 0 0;
   accent-color: var(--primary-hover);
   flex: none;
 }
@@ -2108,7 +2110,7 @@ svg {
 }
 .md-editor__modes {
   display: flex;
-  gap: 2px;
+  gap: var(--s0);
   margin-left: auto;
 }
 .md-editor__mode {
@@ -2189,7 +2191,7 @@ svg {
 }
 .profile__names {
   display: grid;
-  gap: 2px;
+  gap: var(--s0);
 }
 .profile__name {
   font-size: 26px;
@@ -2291,7 +2293,7 @@ svg {
 .heat__grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 4px;
+  gap: var(--s1);
 }
 .heat__cell {
   aspect-ratio: 1;
@@ -2350,7 +2352,7 @@ svg {
 }
 .feed__item svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: var(--s0);
 }
 .feed__item a {
   font-weight: 650;
@@ -2427,7 +2429,7 @@ svg {
 .stat__d {
   font-size: 14px;
   color: var(--muted);
-  margin-top: 2px;
+  margin-top: var(--s0);
 }
 
 .edge__filters {
@@ -2747,7 +2749,7 @@ svg {
   border-bottom: 0;
 }
 .rail-title {
-  padding: 6px var(--s3);
+  padding: var(--s1) var(--s3);
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -2804,14 +2806,14 @@ svg {
    so the scope is a heading and its values sit one indent in. A row still filters on the
    full name (`Risk::High`), which is the only thing the query string knows. */
 .rail-scope {
-  padding: 8px var(--s3) 2px;
+  padding: var(--s2) var(--s3) var(--s0);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--muted);
 }
 .rail-link--scoped {
-  padding-left: calc(var(--s3) + 12px);
+  padding-left: var(--s5);
 }
 
 /* the dense row: one issue, one pull, one run — 34px, scannable left to right */
@@ -3466,7 +3468,7 @@ span.reaction {
   border-bottom: 0;
 }
 .palette__group-title {
-  padding: 4px var(--s4);
+  padding: var(--s1) var(--s4);
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -3510,7 +3512,7 @@ span.reaction {
   display: flex;
   align-items: center;
   gap: var(--s4);
-  padding: 8px var(--s4);
+  padding: var(--s2) var(--s4);
   border-top: 1px solid var(--line);
   background: var(--surface-2);
   font-size: 12.5px;
@@ -3523,7 +3525,7 @@ span.reaction {
 .key {
   border: 1px solid var(--line-strong);
   border-bottom-width: 2px;
-  padding: 1px 5px;
+  padding: 1px var(--s1);
   font: 600 11.5px var(--mono);
   color: var(--ink-2);
   background: var(--surface);
@@ -3921,7 +3923,7 @@ span.reaction {
 }
 .confirm__stays svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: var(--s0);
   color: var(--open);
 }
 .confirm__actions {

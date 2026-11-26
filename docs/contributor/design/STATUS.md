@@ -49,6 +49,8 @@ typography beyond what `components.html` shows — that last one lives in the pr
     record written before it reads as `organisation`, so an upgrade changes no one's
     access. Above the ladder, a repository's `private` boolean is true for every rung but
     public.
+12. Spacing is one scale — 2px (optical), 4, 8, 12, 16, 24, 32, 48, 64. The 2px step aligns
+    a glyph, icon or checkbox; it is never a gap between components (0091).
 
 ## Product implementation
 

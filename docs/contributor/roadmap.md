@@ -38,28 +38,15 @@ saved file shows up in the tab you already have open
 
 ## What is owed
 
-The queue, in the order it is worth doing. Each entry names where the behaviour lives and
-what has to exist before it can change; the _reason_ it is not done is in
-[Divergences](#divergences-stated-plainly) or the decision record named here. An item
-leaves this list in the commit that closes it — not before, and not in a separate one.
-
-1. **The spacing scale has holes.** Twenty-two `margin`/`padding` declarations in
-   [`design/framework.css`](./design/framework.css) write literal pixels where the scale
-   has no step: pill and inline-code padding (`0 10px`, `2px 6px`, `2px 5px`), two-pixel
-   icon and checkbox nudges (`.list__icon`, `.feed__item svg`, `.stat__d`,
-   `.confirm__stays svg`, `.check-row input`), `6px` on `.rail-title`, `8px … 2px` on the
-   rail's scoped labels, and the `40px` offset in `.search input` that clears the icon.
-   Each belongs to one component, so each needs its mock before it moves; the scale may
-   need a two-pixel step, or the components may need to snap to `--s1`.
-
-The queue was emptied by Boards ([0085](./decisions/0085-a-board-is-a-strip-of-columns.md)),
-commit signature verification ([0086](./decisions/0086-signatures-are-verified.md)), blocking
+Nothing. The queue was emptied by Boards
+([0085](./decisions/0085-a-board-is-a-strip-of-columns.md)), commit signature verification
+([0086](./decisions/0086-signatures-are-verified.md)), blocking
 ([0087](./decisions/0087-a-block-hides-one-person.md)) and organisation boards
 ([0088](./decisions/0088-an-organisation-may-own-a-board.md)), in that order: the first from
 the queue, the rest from the owner's list of what parity still meant. The owner's close
-reading of the console's facts rail on 2026-11-25 returned two items: the Linked rule, closed
-by [0090](./decisions/0090-a-reference-is-drawn-only-when-it-resolves.md), and the spacing
-holes above.
+reading of the console's facts rail on 2026-11-25 returned two items, both now closed: the
+Linked rule ([0090](./decisions/0090-a-reference-is-drawn-only-when-it-resolves.md)) and the
+spacing holes ([0091](./decisions/0091-a-nudge-is-two-pixels.md)).
 
 What is left is not a queue but two lists below: **Divergences**, which are decisions with a
 reason, and **Not planned**, which are features this product does not want. An item moves
