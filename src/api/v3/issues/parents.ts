@@ -128,3 +128,30 @@ export async function writeParent(
     },
   );
 }
+
+/**
+ * Remove every relation row that names this issue (0093), before the issue itself goes.
+ *
+ * Both directions, because both name the issue: the row where it was a child, and every
+ * row where it was a parent. A child is orphaned rather than deleted — a subtask is work in
+ * its own right, not a checklist item on its parent — and a parent's removal leaves its
+ * children top-level, which is what the pane draws instead of a link to a number that no
+ * longer resolves. Each removal is audited like the write that made it.
+ */
+export async function clearParentRows(
+  c: ApiContext,
+  deps: ApiDeps,
+  key: string,
+  repo: RepoStore,
+  number: number,
+): Promise<void> {
+  for (const row of await repo.issueParents.list()) {
+    if (row.childNumber !== number && row.parentNumber !== number) continue;
+    await deleteWithAudit(c, deps, repo.issueParents, row.id, row.version, {
+      action: "issue.parent",
+      scope: key,
+      target: `${key}#${row.childNumber}`,
+      detail: { parent: row.parentNumber, added: false, deleted_issue: number },
+    });
+  }
+}

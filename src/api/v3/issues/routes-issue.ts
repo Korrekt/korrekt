@@ -16,7 +16,7 @@ import {
 } from "../helpers";
 import { deadlineProblem, readDate, readPriority } from "./fields";
 import { issueJson, pullIssueJson } from "./json";
-import { resolveParent, writeParent } from "./parents";
+import { clearParentRows, resolveParent, writeParent } from "./parents";
 import { findIssueByKey, findPullByNumber, mutateIssue, numberParam, readJson } from "./shared";
 import { normaliseLabels, stringList } from "./string-list";
 
@@ -235,6 +235,10 @@ export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
     const issue = await findIssueByKey(repo, String(number));
     if (!issue) return c.json({ message: "Not Found" }, 404);
 
+    // The relation rows name the issue, so they go before it does (0093): a child left
+    // behind would still be counted in its parent's progress, and a child pointing at a
+    // deleted parent would link to a number that no longer resolves.
+    await clearParentRows(c, deps, loaded.key, repo, number);
     await repo.issues.delete(issue.id, issue.version);
     // Comments belong to the issue; leaving them behind would make the projection grow
     // without anything able to read them.

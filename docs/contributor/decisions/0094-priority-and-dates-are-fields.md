@@ -61,9 +61,13 @@ a priority is, what a date is, and where a parent lives.
 - A subtask is a normal issue (0093), so it appears in lists, search, boards and feeds
   unchanged, and the list serializer answers the new fields for every row — nothing has to
   learn a second shape.
-- Deleting an issue leaves the relation rows that name it, as 0082 already accepts for
-  dependencies; a child whose parent is gone draws no parent, and the row goes when the
-  child is edited.
+- Deleting an issue removes every row that names it — the one where it was a child and the
+  ones where it was a parent — each through the audited write, before the delete is
+  recorded. A child is orphaned, not deleted, because a subtask is work in its own right;
+  a deleted parent leaves its children top-level rather than linking to a number that no
+  longer resolves. This is stricter than 0082's dependencies, which still leave their rows
+  behind; the parent relation cannot afford that, because the parent's progress counts
+  those rows.
 - Filters and ordering by priority, and the calendar and Gantt views, are not part of this
   change: the fields are stored, drawn and answered, and the views remain the roadmap's next
   items. Changing the ladder's words, or allowing a deeper tree, needs a new decision that
