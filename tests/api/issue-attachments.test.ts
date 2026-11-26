@@ -103,6 +103,32 @@ describe("a file on an issue is stored like a release asset (0095)", () => {
     expect(download.headers.get("content-disposition")).toContain("notes.txt");
   });
 
+  test("a name with a quote, a newline and a non-ASCII letter still downloads", async () => {
+    const { request, upload, base } = await withIssue();
+    const name = 'odd"name\ncafé.txt';
+    const uploaded = (await json(
+      await upload("bytes under a hostile name", name),
+    )) as AttachmentJson;
+
+    const download = await request(`${base}/${uploaded.id}`);
+    expect(download.status).toBe(200);
+    const header = download.headers.get("content-disposition") ?? "";
+    // The quote is escaped inside the quoted parameter, the newline is gone, and the
+    // non-ASCII name rides in `filename*` where it cannot break the header (0095).
+    expect(header).toContain('filename="odd\\"namecaf_.txt"');
+    expect(header).toContain("filename*=UTF-8''odd%22namecaf%C3%A9.txt");
+    expect(header).not.toMatch(/[\r\n]/);
+    expect(await download.text()).toBe("bytes under a hostile name");
+  });
+
+  test("a name longer than 200 characters is refused before the body is read", async () => {
+    const { upload, objects } = await withIssue();
+    const refused = await upload("small enough", `${"a".repeat(201)}.txt`);
+    expect(refused.status).toBe(422);
+    expect(((await json(refused)) as { message: string }).message).toContain("200");
+    expect(objects.items.size).toBe(0);
+  });
+
   test("an empty body is refused and nothing is stored", async () => {
     const { upload, objects } = await withIssue();
     const refused = await upload("");

@@ -20,8 +20,17 @@ import {
   type ApiEnv,
   type LoadedRepo,
 } from "../helpers";
-import { maxAssetMiB, receiveToFile, safeName, uploadDir } from "../releases/shared";
+import {
+  contentDisposition,
+  maxAssetMiB,
+  receiveToFile,
+  safeName,
+  uploadDir,
+} from "../releases/shared";
 import { mutateIssue, numberParam } from "./shared";
+
+/** A filesystem name is arbitrary; the object key and the ledger are not (0095). */
+const MAX_ATTACHMENT_NAME = 200;
 
 /**
  * Files on an issue (0095).
@@ -72,6 +81,12 @@ export function registerIssueAttachmentRoutes(api: Hono<ApiEnv>, deps: ApiDeps):
 
     const name = safeName(c.req.query("name") ?? "");
     if (!name) return unprocessable(c, "The name query parameter is required.");
+    if (name.length > MAX_ATTACHMENT_NAME) {
+      return unprocessable(
+        c,
+        `An attachment name may be at most ${MAX_ATTACHMENT_NAME} characters.`,
+      );
+    }
 
     // A declared length is not the length that arrives, so it is only a cheap early
     // refusal; the size that matters is measured after the body has been streamed (0095).
@@ -165,7 +180,7 @@ export function registerIssueAttachmentRoutes(api: Hono<ApiEnv>, deps: ApiDeps):
     return new Response(stored.body, {
       headers: {
         "content-type": attachment.contentType,
-        "content-disposition": `attachment; filename="${attachment.name}"`,
+        "content-disposition": contentDisposition(attachment.name),
         ...(stored.size !== undefined ? { "content-length": String(stored.size) } : {}),
       },
     });

@@ -81,6 +81,22 @@ export function safeName(name: string): string {
   return name.replace(/[\\/]/g, "_").replace(/^\.+/, "_");
 }
 
+/**
+ * A `Content-Disposition` for a stored file whose name a person chose (0095).
+ *
+ * The name is user input, and the header has no escaping to fall back on: a quote ends
+ * the parameter early and a CR/LF makes the runtime refuse the response outright, which
+ * is a 500 on a download rather than an answer. Controls are removed rather than escaped,
+ * the quoted parameter carries an ASCII fallback, and RFC 5987 `filename*` carries the
+ * real name so a non-ASCII one still arrives intact.
+ */
+export function contentDisposition(name: string): string {
+  const cleaned = name.replace(/[\u0000-\u001f\u007f]/g, "");
+  const escaped = cleaned.replace(/[\\"]/g, (character) => `\\${character}`);
+  const fallback = escaped.replace(/[^\x20-\x7e]/g, "_") || "attachment";
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(cleaned)}`;
+}
+
 /** The cap, in the unit the refusal names. */
 export function maxAssetMiB(): number {
   return Math.floor(config.maxAssetBytes / (1024 * 1024));
