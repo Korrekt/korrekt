@@ -97,4 +97,10 @@ whether the page you are looking at is the code you just wrote.
 Change the pinned tags in `compose.yaml`, then restart. Migrations run on boot
 under a store-side lock, and a replica refuses to serve if its binary's schema
 version does not match what the store holds — so a half-rolled-out deployment
-stops rather than corrupting data. See [Operations](./operations.md).
+stops rather than corrupting data.
+
+That describes Korrekt's own tag. Enroute's is not always the same move: any Enroute
+`0.x` release may change its storage format, and a release that did cannot read the
+bucket it finds — the way to it is a migration that copies every repository over Git
+into a new deployment, not a restart. Read Enroute's release notes before its tag
+moves. See [Operations](./operations.md#upgrades).

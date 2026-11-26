@@ -88,8 +88,19 @@ replica that booted anyway would serve half-understood data.
 
 ## Upgrades
 
-1. Read the release notes; check whether the Enroute tag moved.
+1. Read the release notes; check whether the Enroute tag moved. The two tags behave
+   differently, and only one of them is a restart.
 2. Change pinned tags in `compose.yaml`. Never `latest`.
+   - **Korrekt's tag** is the schema version. The steps below are its upgrade.
+   - **Enroute's tag** is a restart only when its notes say the storage format did not
+     change (0.4.0 → 0.4.1 was such a release). Any Enroute `0.x` release may change the
+     format, and one that did cannot read what the earlier release wrote
+     ([0002](../contributor/decisions/0002-containers-pinned.md)). That is not a restart:
+     it is a migration into a new deployment that copies every repository over Git while
+     the old one keeps serving. The bucket's `cluster/format` object names the release that
+     created it, and a node refuses to start on one a later release created. Follow
+     Enroute's own upgrade notes for that move; production packaging for it is not defined
+     here.
 3. Pull, then restart one replica at a time.
 4. Watch the store: the first replica applies migrations under a lock and gates on
    the schema version; the others wait for it.
