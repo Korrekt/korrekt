@@ -41,6 +41,10 @@ export const assetKey = (repoKey: string, releaseId: string, file: string) =>
 export const artifactKey = (repoKey: string, runId: string, file: string) =>
   `${repoKey}/runs/${runId}/artifacts/${file}`;
 
+/** A file on an issue (0095), under the issue that carries its ledger entry. */
+export const attachmentKey = (repoKey: string, issueNumber: number, id: string, name: string) =>
+  `${repoKey}/issues/${issueNumber}/attachments/${id}-${name}`;
+
 /**
  * One chunk of a job's log. The sequence is zero-padded so a listing reads in order, and
  * the job id keeps two jobs of one run apart.

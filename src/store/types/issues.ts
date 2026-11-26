@@ -1,5 +1,6 @@
 /** Issues, their comments, dependencies and labels, and the shared number sequence. */
 
+import type { IssueAttachment } from "./attachments";
 import type { Actor, Versioned } from "./core";
 
 export interface IssueRecord extends Versioned {
@@ -16,6 +17,7 @@ export interface IssueRecord extends Versioned {
   createdAt: number;
   updatedAt: number;
   closedAt?: number;
+  attachments?: IssueAttachment[];
 }
 
 /**

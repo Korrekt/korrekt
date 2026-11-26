@@ -4,6 +4,7 @@
  * module's surface is exactly what it was when this was one file, and
  * `import … from "./console"` keeps naming the same things.
  */
+export { AttachmentFacts, type AttachmentRow } from "./attachments";
 export { BlameConsolePage, type BlameLine, type BlameRange } from "./blame";
 export { BlobConsolePage } from "./blob";
 export { type CheckRow } from "./checks";

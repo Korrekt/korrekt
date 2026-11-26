@@ -36,6 +36,7 @@ import { registerProfiles } from "./routes/profiles";
 import { registerRepoIssues } from "./routes/repo-issues";
 import { registerRepoIssuesNew } from "./routes/repo-issues-new";
 import { registerRepoIssueActions } from "./routes/repo-issue-actions";
+import { registerRepoIssueAttachments } from "./routes/repo-issue-attachments";
 import { registerRepoLabels } from "./routes/repo-labels";
 import { registerRepoPulls } from "./routes/repo-pulls";
 import { registerRepoPullsNew } from "./routes/repo-pulls-new";
@@ -100,6 +101,7 @@ export function createWeb(deps: WebDeps): Hono {
   registerRepoIssues(web, rt);
   registerRepoIssuesNew(web, rt);
   registerRepoIssueActions(web, rt);
+  registerRepoIssueAttachments(web, rt);
   registerRepoLabels(web, rt);
   registerRepoPulls(web, rt);
   registerRepoPullsNew(web, rt);

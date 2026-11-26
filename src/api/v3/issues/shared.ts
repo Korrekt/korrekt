@@ -1,6 +1,6 @@
 import { ConflictError } from "../../../store/jsonl";
 import type { IssueRecord, PullRecord, RepoStore } from "../../../store/types";
-import { type ApiContext } from "../helpers";
+import { putWithAudit, type ApiContext, type ApiDeps, type MutationAudit } from "../helpers";
 
 export async function readJson(c: ApiContext): Promise<Record<string, unknown> | undefined> {
   try {
@@ -29,6 +29,16 @@ export async function mutateIssue(
   repo: RepoStore,
   number: number,
   change: (issue: IssueRecord) => IssueRecord | Promise<IssueRecord>,
+  /**
+   * When present, the write and its audit entry are one transaction (0013), as every
+   * audited mutation in the store is. Absent means a plain compare-and-set: a change
+   * that is not a mutation anybody audits has nothing to pair with.
+   */
+  audited?: {
+    c: ApiContext;
+    deps: ApiDeps;
+    audit: (next: IssueRecord) => MutationAudit;
+  },
 ): Promise<IssueRecord | undefined> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const current = await repo.issues.get(String(number));
@@ -38,7 +48,16 @@ export async function mutateIssue(
     try {
       // Awaited inside the try: a version conflict arrives as a rejection, and this is
       // the catch that drives the retry.
-      return await repo.issues.put(next, current.version);
+      return audited
+        ? await putWithAudit(
+            audited.c,
+            audited.deps,
+            repo.issues,
+            next,
+            current.version,
+            audited.audit(next),
+          )
+        : await repo.issues.put(next, current.version);
     } catch (error) {
       if (error instanceof ConflictError) continue;
       throw error;

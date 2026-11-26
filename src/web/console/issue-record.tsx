@@ -1,5 +1,6 @@
 import type { IssueSummary, RepoSummary } from "../pages";
 import type { PaneFailure } from "../panes";
+import { AttachmentFacts, type AttachmentRow } from "./attachments";
 import type { DependencyRow } from "./dependency";
 import { IssueFacts } from "./issue-facts";
 import type { LinkedRecord } from "./linked";
@@ -25,6 +26,8 @@ export function IssueRecord(props: {
   links?: LinkedRecord[];
   linksFailure?: PaneFailure;
   dependencies?: { blocked_by: DependencyRow[]; blocking: DependencyRow[] };
+  /** Files attached to the selected record (0095), read for that record alone. */
+  attachments?: AttachmentRow[];
   selected: IssueSummary & { body?: string; created_at?: string };
 }) {
   const base = props.base;
@@ -115,6 +118,16 @@ export function IssueRecord(props: {
         dependencies={props.dependencies}
         selected={selected}
       />
+
+      {props.attachments ? (
+        <AttachmentFacts
+          base={base}
+          number={selected.number}
+          attachments={props.attachments}
+          next={props.href}
+          canWrite={props.canWrite}
+        />
+      ) : null}
 
       {/* Only the replies: the record's own words are above the facts, so the conversation
       is what is left below them. */}

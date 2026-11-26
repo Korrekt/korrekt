@@ -1,6 +1,7 @@
 import { Icon } from "../icons";
 import type { IssueSummary, RepoSummary } from "../pages";
 import { PaneState, type PaneFailure } from "../panes";
+import type { AttachmentRow } from "./attachments";
 import type { DependencyRow } from "./dependency";
 import { issueHref, issueListHref } from "./issue-href";
 import { IssueList } from "./issue-list";
@@ -46,6 +47,8 @@ export function IssueConsolePage(props: {
   linksFailure?: PaneFailure;
   /** What this issue waits for and what waits for it (0082). */
   dependencies?: { blocked_by: DependencyRow[]; blocking: DependencyRow[] };
+  /** Files attached to the selected issue (0095); the list rows carry none. */
+  attachments?: AttachmentRow[];
 }) {
   const base = `/${props.repo.full_name}`;
   const counts = props.counts;
@@ -159,6 +162,7 @@ export function IssueConsolePage(props: {
             links={props.links}
             linksFailure={props.linksFailure}
             dependencies={props.dependencies}
+            attachments={props.attachments}
             selected={selected}
           />
         ) : (

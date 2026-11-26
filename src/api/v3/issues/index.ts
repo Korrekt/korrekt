@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 
 import type { ApiDeps, ApiEnv } from "../helpers";
+import { registerIssueAttachmentRoutes } from "./attachments";
 import { registerAssigneeRoutes } from "./routes-assignees";
 import { registerIssueCommentRoutes } from "./routes-comments";
 import { registerIssueDetailRoutes } from "./routes-issue";
@@ -23,6 +24,7 @@ export { issueListQuery, selectIssues } from "./query";
 export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   registerIssueListRoutes(api, deps);
   registerIssueDetailRoutes(api, deps);
+  registerIssueAttachmentRoutes(api, deps);
   registerIssueLockRoutes(api, deps);
   registerIssueCommentRoutes(api, deps);
   registerLabelRoutes(api, deps);

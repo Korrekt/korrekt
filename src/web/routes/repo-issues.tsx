@@ -1,7 +1,7 @@
 import type { Hono } from "hono";
 import type { WebRuntime } from "../runtime/chain";
 import { IssueConsolePage } from "../console";
-import type { DependencyRow, ThreadComment } from "../console";
+import type { AttachmentRow, DependencyRow, ThreadComment } from "../console";
 import type { IssueSummary } from "../pages";
 import type { IssueSummaryJson } from "../runtime/types";
 
@@ -131,6 +131,12 @@ export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
 
     const linked = selected ? await recordLinks(c, key, selected.number) : { links: [] };
 
+    // Files on the selected issue (0095). One read, for that record alone: a list row
+    // carries no ledger, so a page of issues does not pay for every attachment in it.
+    const attachments = selected
+      ? await apiJson<AttachmentRow[]>(c, `/repos/${key}/issues/${selected.number}/attachments`)
+      : undefined;
+
     // The pane's label and assignee pickers set the complete set, so they open with the
     // repository's own lists. A reader who cannot write is offered no picker, and is not
     // charged the two reads that would fill one.
@@ -170,6 +176,7 @@ export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
         links={linked.links}
         linksFailure={linked.failure}
         {...(dependencies ? { dependencies } : {})}
+        {...(attachments ? { attachments } : {})}
       />,
       { title: "Issues", viewer: login ? { login } : null, console: true },
     );

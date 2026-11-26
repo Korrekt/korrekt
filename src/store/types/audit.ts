@@ -44,6 +44,7 @@ export const AUDIT_ACTIONS = [
   "issue.delete",
   "issue.lock",
   "issue.dependency",
+  "issue.attachment",
   "project.create",
   "project.update",
   "project.delete",

@@ -421,6 +421,34 @@
           </div>
         </dl>
 
+        <!-- 0095: files on an issue are a ledger on the issue record and the bytes are
+             objects (0024). One row per upload, with who and when; the download and the
+             remove control sit beside the list they change, and the upload form is a real
+             form so it works with the script absent. -->
+        <dl class="con__facts" id="d-files">
+          <div class="con__fact">
+            <dt>Files</dt>
+            <dd class="stack stack--tight">
+              <div class="cluster" style="gap: var(--s2); min-width: 0">
+                <a class="mono" href="#">tls-handshake.pcap</a>
+                <span class="muted">312 KiB</span>
+                <span class="person"
+                  ><span class="avatar" data-user="bjorn" style="width: 16px; height: 16px"></span
+                  >bjorn</span
+                >
+                <time class="muted" datetime="2026-11-24">2026-11-24</time>
+                <button class="btn btn--sm btn--quiet" style="margin-left: auto" type="button">
+                  Remove
+                </button>
+              </div>
+              <form class="cluster" enctype="multipart/form-data">
+                <input class="input" type="file" aria-label="Attach a file" />
+                <button class="btn btn--sm" type="button">Upload</button>
+              </form>
+            </dd>
+          </div>
+        </dl>
+
         <div class="con__thread">
           <article class="con__comment">
             <span class="avatar avatar--sm" data-user="bjorn"></span>
