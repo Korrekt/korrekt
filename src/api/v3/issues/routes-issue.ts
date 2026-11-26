@@ -3,8 +3,10 @@ import type { Hono } from "hono";
 import { notify } from "../../../policy/notifications";
 import { issuePayload } from "../../../webhooks/payloads";
 import {
+  accessOf,
   actorFromClaims,
   auditRequest,
+  canRead,
   htmlUrl,
   loadRepo,
   sendJson,
@@ -15,6 +17,9 @@ import {
 import { issueJson, pullIssueJson } from "./json";
 import { findIssueByKey, findPullByNumber, mutateIssue, numberParam, readJson } from "./shared";
 import { normaliseLabels, stringList } from "./string-list";
+
+/** The metadata a resolved link row draws, from the target repository's own records. */
+type LinkTarget = { kind: "issue" | "pull"; title: string; state: string };
 
 export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/repos/:owner/:repo/issues/:number", async (c) => {
@@ -36,12 +41,13 @@ export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
   });
 
   /**
-   * The references recorded on a record's text (0071).
+   * The references recorded on a record's text (0071, 0090).
    *
    * Not a GitHub endpoint: GitHub derives links from its timeline service and exposes no
    * read for them. Korrekt records the references when the body or comment is written, so
-   * this answers from one indexed read and never scans. A cross-repository reference keeps
-   * its number and `null` metadata — this repository never read the other record.
+   * this answers from one indexed read and never scans. A cross-repository target is
+   * resolved only when the caller may read that repository; an inaccessible target is
+   * omitted entirely, so the answer cannot disclose a record the caller cannot open.
    */
   api.get("/repos/:owner/:repo/issues/:number/links", async (c) => {
     const loaded = await loadRepo(c, deps, "read");
@@ -55,7 +61,37 @@ export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
       (await findIssueByKey(repo, String(number))) ?? (await findPullByNumber(repo, number));
     if (!record) return c.json({ message: "Not Found" }, 404);
 
-    const links = (await repo.links?.(number)) ?? [];
+    const recorded = (await repo.links?.(number)) ?? [];
+    const access = await accessOf(c);
+
+    // One batch per target repository the caller may read. A repository with no metadata
+    // is closed to the owning group until somebody says otherwise, the same default
+    // `synthesizedMeta` applies; it is not public merely because no record says.
+    const wanted = new Map<string, number[]>();
+    for (const link of recorded) {
+      if (link.scope === loaded.key) continue;
+      const numbers = wanted.get(link.scope) ?? [];
+      numbers.push(link.number);
+      wanted.set(link.scope, numbers);
+    }
+
+    const resolved = new Map<string, Map<number, LinkTarget>>();
+    for (const [scope, numbers] of wanted) {
+      const meta = await deps.store.repositories.get(scope);
+      const visible = meta
+        ? canRead(access, scope, meta)
+        : canRead(access, scope, { visibility: "organisation" as const, private: true });
+      if (!visible) continue;
+      const targets = await deps.store.repo(scope).resolveLinks?.(numbers);
+      if (targets) resolved.set(scope, targets);
+    }
+
+    const links = recorded.flatMap((link) => {
+      if (link.scope === loaded.key) return [link];
+      const target = resolved.get(link.scope)?.get(link.number);
+      return target ? [{ ...link, ...target }] : [];
+    });
+
     return sendJson(
       c,
       links.map((link) => ({

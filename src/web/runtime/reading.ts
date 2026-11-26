@@ -6,12 +6,14 @@ import type { WebContext } from "./types";
 export function readingRuntime(rt: Stage3) {
   const { apiAnswer, sessionClaims } = rt;
   /**
-   * The references recorded on one record's text (0071). Read for the selected record and
-   * nothing else, the same way its comments are: the fact row decorates that record.
+   * The references recorded on one record's text (0071, 0090). Read for the selected record
+   * and nothing else, the same way its comments are: the fact row decorates that record.
+   * The endpoint answers only records this viewer may read, so an absent row means there is
+   * nothing here to open.
    *
    * A 404 is a store with no link index (the JSONL double), which is "no links" rather than
    * a failure. A 5xx is a read that did not happen, and the row says so instead of showing
-   * an empty Linked section that would claim nothing was written.
+   * an empty Linked section that would claim there was nothing to open.
    */
   async function recordLinks(
     c: WebContext,

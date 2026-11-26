@@ -104,6 +104,13 @@ export interface SqlRepoStore {
    */
   links(number: number): Promise<IssueLink[]>;
   /**
+   * Resolve a batch of issue or pull numbers in this repository to the metadata a link row
+   * draws. The links route calls it only for a repository the caller may read (0090).
+   */
+  resolveLinks(
+    numbers: readonly number[],
+  ): Promise<Map<number, { kind: "issue" | "pull"; title: string; state: string }>>;
+  /**
    * The issues this pull's own text asks to close on merge (0078). Only the pull's title
    * and body count: a comment that says `fixes #3` is a person talking, not the pull.
    */

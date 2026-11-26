@@ -73,7 +73,7 @@ describe("a console pane fails on its own", () => {
     expect(page).toContain("data-markdown-editor");
   });
 
-  test("the Linked fact draws only the references this repository can resolve", async () => {
+  test("the Linked fact draws the references the API resolved, here and elsewhere", async () => {
     const { web, signedIn } = fixture({
       linked: [
         {
@@ -86,6 +86,13 @@ describe("a console pane fails on its own", () => {
         {
           repository: "other/repo",
           number: 9,
+          kind: "issue",
+          title: "Stale signature window on the mirror",
+          state: "open",
+        },
+        {
+          repository: "other/repo",
+          number: 10,
           kind: null,
           title: null,
           state: null,
@@ -105,17 +112,43 @@ describe("a console pane fails on its own", () => {
       await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
     ).text();
 
-    // The mock's row: a number, and the title the pane could read (0071).
+    // The mock's row: a number, and the title the viewer may read (0071, 0090).
     expect(page).toContain("<dt>Linked</dt>");
     expect(page).toContain('href="/acme/widgets/pulls?selected=2"');
     expect(page).toContain("Warn when a hook signature fails to verify");
-    // 0090: another repository's record, and a local number with no record, draw nothing.
-    expect(page).not.toContain("other/repo#9");
+    expect(page).toContain('href="/other/repo/issues?selected=9"');
+    expect(page).toContain("other/repo#9");
+    expect(page).toContain("Stale signature window on the mirror");
+    // 0090: a row the API did not resolve draws nothing, local or elsewhere.
+    expect(page).not.toContain("other/repo#10");
     expect(page).not.toContain(">#99</a>");
     expect(page).not.toContain("selected=99");
   });
 
-  test("a record whose only reference is elsewhere draws no Linked row", async () => {
+  test("a record whose only reference is elsewhere draws it when resolved", async () => {
+    const { web, signedIn } = fixture({
+      linked: [
+        {
+          repository: "other/repo",
+          number: 9,
+          kind: "issue",
+          title: "Stale signature window on the mirror",
+          state: "open",
+        },
+      ],
+    });
+    const cookie = await signedIn();
+
+    const page = await (
+      await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+
+    expect(page).toContain("<dt>Linked</dt>");
+    expect(page).toContain('href="/other/repo/issues?selected=9"');
+    expect(page).toContain("Stale signature window on the mirror");
+  });
+
+  test("an unresolved reference elsewhere draws no Linked row", async () => {
     const { web, signedIn } = fixture({
       linked: [
         {

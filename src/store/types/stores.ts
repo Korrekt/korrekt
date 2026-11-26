@@ -109,6 +109,13 @@ export interface RepoStore {
    */
   readonly links?: (number: number) => Promise<IssueLink[]>;
   /**
+   * Resolve a batch of issue or pull numbers in this repository to the metadata a link row
+   * draws. The links route calls it only for a repository the caller may read (0090).
+   */
+  readonly resolveLinks?: (
+    numbers: readonly number[],
+  ) => Promise<Map<number, { kind: "issue" | "pull"; title: string; state: string }>>;
+  /**
    * How many comments each of these subjects holds, keyed by subject number — one grouped
    * query for a page instead of reading every comment to count them (performance.md).
    * Absent on the JSONL double, which counts its own comment list.

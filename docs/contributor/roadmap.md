@@ -163,12 +163,11 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   not close the issue. GitHub's closing grammar would need a merge-time mutation with
   its own failure mode, and until it exists the published documentation says to close
   the issue explicitly.
-- **A cross-repository reference is recorded but never drawn.** The console's Linked row
-  shows only references this repository can resolve; `other/repo#9` remains in the store and
-  in `GET /repos/:owner/:repo/issues/:number/links`, but draws no row
-  ([0090](./decisions/0090-a-reference-is-drawn-only-when-it-resolves.md)). GitHub shows a
-  cross-repository reference it can read; this deployment never reads another repository, so
-  the choice is a name with no facts — which the owner rejected — or no row.
+- **A cross-repository reference is drawn only when the viewer may read the target.** The
+  links endpoint resolves the target repository with the same access evaluator as every
+  route, and omits an inaccessible one entirely, so a name with no facts never appears
+  ([0090](./decisions/0090-a-reference-is-drawn-only-when-it-resolves.md)). GitHub also
+  places a cross-reference in the target's timeline; Korrekt records no such event (0071).
 - **There is no self-registration.** An account is created by an identity-provider
   sign-in that asserts a verified email, or by an administrator who hands over a
   one-time code ([0079](./decisions/0079-an-account-is-created-by-an-administrator.md)).

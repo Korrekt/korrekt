@@ -85,6 +85,42 @@ export function createSqlRepoFactory(input: SqlRepoFactoryOptions): (key: string
 
     const counters = new SqlCounters(driver, key);
 
+    /**
+     * Resolve record numbers in this repository to the metadata a link row draws. One
+     * query for a batch: a cross-repository reader resolves each target repository once,
+     * not one round trip per reference (0090).
+     */
+    async function resolveLinks(
+      numbers: readonly number[],
+    ): Promise<Map<number, { kind: "issue" | "pull"; title: string; state: string }>> {
+      const resolved = new Map<number, { kind: "issue" | "pull"; title: string; state: string }>();
+      const unique = [...new Set(numbers)];
+      if (unique.length === 0) return resolved;
+
+      const ids = unique.map(String);
+      const found = await driver.query<{ kind: string; doc: string }>(
+        `SELECT kind, doc FROM records
+        WHERE scope = ? AND kind IN ('issues', 'pulls')
+          AND id IN (${ids.map(() => "?").join(", ")})`,
+        [key, ...ids],
+        "weak",
+      );
+      for (const row of found) {
+        try {
+          const doc = JSON.parse(row.doc) as { number: number; title: string; state: string };
+          resolved.set(Number(doc.number), {
+            kind: row.kind === "pulls" ? "pull" : "issue",
+            title: doc.title,
+            state: doc.state,
+          });
+        } catch {
+          // A record that will not parse is not a link target. Its own pane reports the
+          // corruption; a reference to it does not repeat the error.
+        }
+      }
+      return resolved;
+    }
+
     const state: SqlRepoStore = {
       key,
       objects,
@@ -167,6 +203,8 @@ export function createSqlRepoFactory(input: SqlRepoFactoryOptions): (key: string
         return rows.map((row) => Number(row.target_number));
       },
 
+      resolveLinks,
+
       async links(number) {
         const rows = await driver.query<{ target_scope: string; target_number: number }>(
           `SELECT target_scope, target_number FROM issue_links
@@ -177,34 +215,7 @@ export function createSqlRepoFactory(input: SqlRepoFactoryOptions): (key: string
           "weak",
         );
         const local = rows.filter((row) => row.target_scope === key);
-        const resolved = new Map<
-          number,
-          { kind: "issue" | "pull"; title: string; state: string }
-        >();
-
-        if (local.length > 0) {
-          const ids = local.map((row) => String(row.target_number));
-          const found = await driver.query<{ kind: string; doc: string }>(
-            `SELECT kind, doc FROM records
-            WHERE scope = ? AND kind IN ('issues', 'pulls')
-              AND id IN (${ids.map(() => "?").join(", ")})`,
-            [key, ...ids],
-            "weak",
-          );
-          for (const row of found) {
-            try {
-              const doc = JSON.parse(row.doc) as { number: number; title: string; state: string };
-              resolved.set(Number(doc.number), {
-                kind: row.kind === "pulls" ? "pull" : "issue",
-                title: doc.title,
-                state: doc.state,
-              });
-            } catch {
-              // A record that will not parse is not a link target. Its own pane reports the
-              // corruption; a reference to it does not repeat the error.
-            }
-          }
-        }
+        const resolved = await resolveLinks(local.map((row) => Number(row.target_number)));
 
         const out: IssueLink[] = [];
         for (const row of local) {

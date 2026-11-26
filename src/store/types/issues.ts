@@ -47,9 +47,9 @@ export interface CommentRecord extends Versioned {
  * One reference a record's text made, as the console reads it back (0071).
  *
  * A reference is recorded when the text is written — an issue or pull body, or a comment —
- * so this is a row lookup and not a scan. `kind`, `title` and `state` are resolved only for
- * a reference inside the same repository: another repository's record was never read here,
- * and guessing at it would be worse than linking the number the author wrote.
+ * so this is a row lookup and not a scan. `kind`, `title` and `state` are filled for a
+ * target inside the same repository; a cross-repository row leaves them absent at the store,
+ * and the links route fills them only for a caller who may read the target repository (0090).
  */
 export interface IssueLink {
   /** Repository key the reference names. */

@@ -398,15 +398,21 @@
             </dd>
           </div>
           <!-- References are recorded when the body or comment is written (0071), so this
-               row is a lookup and never a scan. Only a reference this repository can
-               resolve is drawn (0090); another repository's record, or a number whose
-               record is gone, draws no row at all. The body below names one. -->
+               row is a lookup and never a scan. The endpoint resolves a cross-repository
+               target only when the viewer may read that repository and omits it otherwise
+               (0090): this row draws other/repo#9 with its title, and does not draw
+               secret/repo#7 at all. -->
           <div class="con__fact">
             <dt>Linked</dt>
             <dd class="stack stack--tight">
               <div class="cluster" style="gap: var(--s2); min-width: 0">
                 <a class="mono" href="console-pull.html">#42</a>
                 <span class="muted">Warn when a hook signature fails to verify</span>
+              </div>
+              <div class="cluster" style="gap: var(--s2); min-width: 0">
+                <a class="mono" href="console-issues.html">other/repo#9</a>
+                <span class="muted">Stale signature window on the mirror</span>
+                <span class="muted">· closed</span>
               </div>
             </dd>
           </div>
@@ -485,7 +491,7 @@
           who: "anner",
           when: "3 days ago",
           c: 6,
-          body: "Rule 7 requires the covered-component list to be exactly the four names. The check compares a set, so a caller can drop content-digest and the signature still validates. See also other/repo#9.",
+          body: "Rule 7 requires the covered-component list to be exactly the four names. The check compares a set, so a caller can drop content-digest and the signature still validates. See also other/repo#9. The same text names secret/repo#7, which this viewer cannot read.",
         },
         {
           n: 38,

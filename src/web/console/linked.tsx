@@ -3,9 +3,9 @@ import type { PaneFailure } from "../panes";
 /**
  * One reference a record's text made, as the API answers it (0071).
  *
- * `title`, `kind` and `state` are resolved only inside this repository. Another
- * repository's record was never read here: the endpoint still answers the row, but the
- * pane does not draw it (0090).
+ * `title`, `kind` and `state` are resolved only for a record the viewer may read. The
+ * endpoint omits a reference to a repository the viewer cannot read (0090), so every
+ * answered row is drawable.
  */
 export interface LinkedRecord {
   repository: string;
@@ -17,11 +17,11 @@ export interface LinkedRecord {
 
 /**
  * The `Linked` fact row (0071, 0090): references recorded when a body or comment was
- * written, drawn only when this repository can resolve them.
+ * written, drawn when the viewer may read the target.
  *
  * It is not a scan, so the row is absent rather than saying "none". An absent row means
- * there is nothing here to open, not that the text made no references: a cross-repository
- * reference is recorded and answered, but never drawn.
+ * there is nothing here to open, not that the text made no references: an inaccessible
+ * reference is not answered, and one whose record is gone is dropped.
  */
 export function LinkedFact(props: {
   /** This repository's key, to tell its own numbers from another repository's. */
@@ -40,10 +40,16 @@ export function LinkedFact(props: {
     );
   }
   const links = (props.links ?? []).filter(
-    (link): link is LinkedRecord & { kind: "issue" | "pull" } =>
-      link.repository === props.repo && Boolean(link.kind),
+    (link): link is LinkedRecord & { kind: "issue" | "pull" } => Boolean(link.kind),
   );
   if (links.length === 0) return null;
+
+  const hrefOf = (link: LinkedRecord & { kind: "issue" | "pull" }): string => {
+    const route = link.kind === "pull" ? "pulls" : "issues";
+    return link.repository === props.repo
+      ? `${props.base}/${route}?selected=${link.number}`
+      : `/${link.repository}/${route}?selected=${link.number}`;
+  };
 
   return (
     <div class="con__fact">
@@ -51,13 +57,10 @@ export function LinkedFact(props: {
       <dd class="stack stack--tight">
         {links.map((link) => (
           <div class="cluster" style="gap: var(--s2); min-width: 0">
-            <a
-              class="mono"
-              href={`${props.base}/${link.kind === "pull" ? "pulls" : "issues"}?selected=${
-                link.number
-              }`}
-            >
-              #{link.number}
+            <a class="mono" href={hrefOf(link)}>
+              {link.repository === props.repo
+                ? `#${link.number}`
+                : `${link.repository}#${link.number}`}
             </a>
             {link.title ? (
               <span

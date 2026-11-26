@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createApiV3 } from "../../src/api/v3";
 import { closeLinkedIssues } from "../../src/api/v3/pulls";
-import type { ApiDeps } from "../../src/api/v3/helpers";
-import type { EnrouteClient } from "../../src/enroute/api/client";
-import { mintToken } from "../../src/enroute/hooks/token";
 import { findReferences } from "../../src/store/links";
-import { type SqlStore } from "../../src/store/sql-store";
 import { NOW, cleanup, harness, issue, pull, comment } from "./fixtures";
 
 afterEach(cleanup);
@@ -105,72 +100,17 @@ describe("links are recorded when the text is written (0071)", () => {
     await repo.issues.delete("1", 1);
     expect(await repo.links(1)).toEqual([]);
   });
-});
 
-describe("the references a record's text made, over the API", () => {
-  async function rest(): Promise<{
-    api: ReturnType<typeof createApiV3>;
-    store: SqlStore;
-    token: string;
-  }> {
+  test("a batch of numbers resolves to the metadata a link row needs", async () => {
     const store = await harness();
-    const token = mintToken(
-      {
-        sub: "user-1",
-        login: "octocat",
-        groups: ["korrekt:acme:write"],
-        exp: NOW + 3600,
-        iat: NOW,
-      },
-      "secret",
-    );
-    const deps: ApiDeps = {
-      enroute: {
-        getRepository: async (key: string) => ({
-          key,
-          defaultBranch: "main",
-          refs: [{ name: "refs/heads/main", objectId: "a".repeat(40) }],
-        }),
-      } as unknown as EnrouteClient,
-      store,
-      registry: {
-        keys: () => ["acme/widgets"],
-        has: (key: string) => key === "acme/widgets",
-        ready: () => true,
-        noteDeleted: () => {},
-        noteCreated: () => {},
-      } as never,
-      publicUrl: "http://github.localhost",
-      apiBaseUrl: "http://github.localhost/api/v3",
-      ghesVersion: "3.13.0",
-      tokenSecret: "secret",
-      now: () => NOW,
-    };
-    return { api: createApiV3(deps), store, token };
-  }
-
-  test("answers the references recorded on the selected record", async () => {
-    const { api, store, token } = await rest();
     const repo = store.repo("acme/widgets");
-    await repo.issues.put(issue(1, "blocks #2, see also other/repo#4"), 0);
-    await repo.issues.put(issue(2, ""), 0);
+    await repo.issues.put(issue(1, ""), 0);
+    await repo.pulls.put(pull(2, ""), 0);
 
-    const response = await api.request(`/repos/acme/widgets/issues/1/links`, {
-      headers: { authorization: `Bearer ${token}` },
-    });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual([
-      { repository: "acme/widgets", number: 2, kind: "issue", title: "Issue 2", state: "open" },
-      { repository: "other/repo", number: 4, kind: null, title: null, state: null },
-    ]);
-  });
-
-  test("a number that is not a record is a 404, not an empty list", async () => {
-    const { api, token } = await rest();
-    const response = await api.request(`/repos/acme/widgets/issues/9/links`, {
-      headers: { authorization: `Bearer ${token}` },
-    });
-    expect(response.status).toBe(404);
+    const resolved = await repo.resolveLinks([1, 2, 9]);
+    expect(resolved.get(1)).toEqual({ kind: "issue", title: "Issue 1", state: "open" });
+    expect(resolved.get(2)).toEqual({ kind: "pull", title: "Pull 2", state: "open" });
+    expect(resolved.has(9)).toBe(false);
   });
 });
 

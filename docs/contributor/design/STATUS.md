@@ -123,9 +123,9 @@ that has drifted.
      pull body is a scan. It is not drawn that way: a reference (`#42`, `owner/repo#42`) is
      recorded when the body or comment is written, in the same transaction, and the pane
      reads one indexed row set. Editing or deleting the text takes its references with it.
-     A reference this repository cannot resolve — another repository's, or a number whose
-     record is gone — draws no row at all (0090). _Related_ is gone from the code and blame
-     side sections: a path is not text, so
+     A reference to a repository the viewer may read is drawn with its title; one they may
+     not read is not answered at all (0090). _Related_ is gone from the code and blame side
+     sections: a path is not text, so
      there is nothing to record on write, and a section that can only ever say "nothing
      references this path" is furniture.
    - **Removed, because the substrate cannot answer them.** _Touching this file_ — the
@@ -183,7 +183,7 @@ answer, the mock where it asked for state nothing keeps.
 | Sign-in                                                                   | `login.html`                                             | closed    | Both: the emailed-code method and the development form are gone (0074); the page leads with the passkey, then the one-time code form. Its own stylesheet is still the approved original for chrome         |
 | Repository overview                                                       | `repo.html`                                              | **fixed** | Product: the head commit's checks chip. Mock: no Fork (0049), no duplicate latest-release pill. Both: the facts follow the content once the desk is one column (1180 for `desk--two`, 900 for a rail desk) |
 | Ref list, compare                                                         | none                                                     | agrees    | Table or diff in a card                                                                                                                                                                                    |
-| Issues console                                                            | `console-issues.html`                                    | **fixed** | Product: the `Linked` fact row (0071), drawing only what resolves here (0090). Both: the rail's `Filters` disclosure below 1180. Mock: the row's real markup, so the two cannot drift                      |
+| Issues console                                                            | `console-issues.html`                                    | **fixed** | Product: the `Linked` fact row (0071), drawing only what the viewer may read (0090). Both: the rail's `Filters` disclosure below 1180. Mock: the row's real markup, so the two cannot drift                |
 | Pulls console                                                             | `console-pulls.html`                                     | **fixed** | Framework: `.merge-ready`/`.merge-blocked` moved in from `app.css`; the mock already used them. Both: the `Filters` rail disclosure below 1180                                                             |
 | Pull record pane                                                          | `console-pull.html`                                      | **fixed** | Mock: its older `con__sect` sections became the `dl.con__facts` both record panes share, `Linked` included                                                                                                 |
 | Blob, blame                                                               | `console-code.html`, `console-blame.html`                | **fixed** | Mock: the always-empty `Related` section removed — a path is not text, so there is nothing to record                                                                                                       |
