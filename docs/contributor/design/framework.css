@@ -4058,6 +4058,304 @@ span.reaction {
   }
 }
 
+/* ---------- views: the issue list as a board, a backlog, a list or a Gantt (0097) ----------
+
+   A view is a reading of the list, not another record: the same fields, the same filters,
+   and a URL that names the arrangement. Whichever view selected an issue, the console
+   answers it in the same record pane. The markup carries `console--thread` as well, for
+   its rail disclosure: below 1180 the rail becomes the bar's Filters strip, because a view
+   that loses its filters to the width is a picture of an arbitrary subset. */
+
+.console--views {
+  grid-template-columns: 244px minmax(0, 1fr) 380px;
+}
+@media (max-width: 1180px) {
+  /* The thread's rule keeps its record pane in the second column; a view keeps its pane
+     too, so only the rail steps aside. */
+  .console--views {
+    grid-template-columns: minmax(0, 1fr) 380px;
+  }
+}
+@media (max-width: 900px) {
+  /* One column: the view is the page and the pane is the console's reading state, as it
+     is in the list console. */
+  .console--views {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The main column stacks four parts once the strip is open: bar, strip, switch, list.
+   Flex rather than the console's three-row grid, so the list takes the remaining height
+   whether or not the strip is drawn. */
+.console--views .console-main {
+  display: flex;
+  flex-direction: column;
+}
+.console--views .console-list {
+  flex: 1;
+  min-height: 0;
+}
+
+.view-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  row-gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+/* The one sentence that says what the projection is: the filter set, then the count. It
+   sits where the tabs' counts sit in the list console, and it never shrinks to an icon. */
+.view-switch__where {
+  margin-left: auto;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.view__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--line);
+}
+.view__kind {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.view__title {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.view__note {
+  padding: var(--s2) var(--s4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 13.5px;
+  color: var(--muted);
+}
+/* A view that is not a row list — the board's strip — needs the page's inset; the rows
+   and the Gantt carry their own. */
+.view__body {
+  padding: var(--s3) var(--s4) var(--s4);
+}
+.view__body > .board {
+  margin-top: 0;
+}
+
+/* ---- Gantt: a date axis, grouped by milestone ---- */
+
+/* The axis is days. It is 900px wide in a pane that can be narrower, so the chart scrolls
+   inside its own pane and the page never does. */
+.gantt-scroll {
+  overflow-x: auto;
+}
+.gantt {
+  /* Today is 26 November: the 18th of the 42 days from 9 November to 20 December. The
+     track's line and the scale use this one value, so they cannot disagree. */
+  --today: calc(17.5 / 42 * 100%);
+  min-width: 900px;
+}
+.gantt__scale {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.gantt__scale-label {
+  display: flex;
+  align-items: center;
+  padding: var(--s1) var(--s3);
+  border-right: 1px solid var(--line);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.gantt__timeline {
+  display: grid;
+  grid-template-columns: repeat(42, minmax(0, 1fr));
+  grid-template-rows: auto auto;
+  min-width: 0;
+}
+.gantt__month {
+  grid-row: 1;
+  padding: var(--s1) var(--s2);
+  border-left: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+/* A tick is the Monday, not every day: forty-two numbers in 900px is a ruler nobody reads.
+   The bar's own dates carry the precision. */
+.gantt__tick {
+  position: relative;
+  grid-row: 2;
+  padding: 0 0 var(--s1) var(--s1);
+  border-left: 1px solid var(--line);
+  font: 500 11.5px var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.gantt__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  min-height: var(--s6);
+  padding: var(--s1) var(--s3);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 13.5px;
+}
+.gantt__group-name {
+  font-weight: 650;
+}
+.gantt__row {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  height: 36px;
+  border-bottom: 1px solid var(--line);
+}
+.gantt__task {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  padding: 0 var(--s3);
+  border-right: 1px solid var(--line);
+  font-size: 13.5px;
+}
+.gantt__task .num {
+  flex: none;
+  font: 600 12px var(--mono);
+  color: var(--muted);
+}
+.gantt__task-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gantt__track {
+  position: relative;
+  min-width: 0;
+}
+/* Today runs through every track, which is what makes a bar's distance from it readable;
+   the scale above carries no second marker. */
+.gantt__track::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--today);
+  border-left: 1px solid var(--line-strong);
+}
+.gantt__bar {
+  --bar: var(--open);
+  --bar-wash: var(--open-wash);
+  position: absolute;
+  top: var(--s1);
+  display: flex;
+  align-items: center;
+  height: var(--s5);
+  padding: 0 var(--s2);
+  border-left: 3px solid var(--bar);
+  background: var(--bar-wash);
+  color: var(--ink);
+  font: 500 12px var(--mono);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.gantt__bar--shut {
+  --bar: var(--shut);
+  --bar-wash: var(--shut-wash);
+}
+.gantt__bar--draft {
+  --bar: var(--draft);
+  --bar-wash: var(--draft-wash);
+}
+/* A due date without a start is a point: a bar would draw a beginning the record does not
+   have. */
+.gantt__point {
+  position: absolute;
+  top: calc(var(--s3) + var(--s0));
+  width: var(--s2);
+  height: var(--s2);
+  border-radius: 999px;
+  background: var(--open);
+  transform: translateX(-50%);
+}
+.gantt__point--shut {
+  background: var(--shut);
+}
+.gantt__point--draft {
+  background: var(--draft);
+}
+
+/* ---- backlog: the issues with no milestone and no start ---- */
+
+/* The row is one line at 36px, and the width it needs is the width it keeps: the backlog
+   scrolls sideways in its pane at a phone's width rather than hiding the priority or the
+   date it is ordered by. */
+.backlog-scroll {
+  overflow-x: auto;
+}
+.vrow {
+  display: grid;
+  grid-template-columns: var(--s5) 18px 56px minmax(0, 1fr) 88px 88px 152px;
+  align-items: center;
+  gap: var(--s3);
+  height: 36px;
+  min-width: 680px;
+  padding: 0 var(--s3);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.vrow--head {
+  height: var(--s6);
+  background: var(--surface-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.vrow__pos {
+  font: 600 12px var(--mono);
+  color: var(--muted);
+  text-align: right;
+}
+.vrow__num {
+  font: 600 12.5px var(--mono);
+  color: var(--muted);
+}
+.vrow__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+  color: var(--ink);
+}
+.vrow__due {
+  font: 500 12.5px var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.vrow .btn {
+  justify-self: end;
+}
+
 /* --------------------------------------------------------------------------
  * Narrow widths: the shell and the console
  *

@@ -1,0 +1,985 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Issues · board, backlog, list and Gantt — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="repo" data-active="issues">
+    <div id="site-header"></div>
+
+    <!--
+      0097. A view is a projection of the issue list, not another record: the same rows,
+      the same filters, four arrangements. This file shows one repository and one filter
+      set (open issues, every milestone) as a board, a backlog, the list and a Gantt.
+
+      What the mock needs from the substrate, and nothing more:
+      - `due_on` and `start_on`, dates (not timestamps), both nullable, on the issue
+        record. A `start_on` without a `due_on` is refused, and a `start_on` after the
+        `due_on` is refused: a start with no end is not a span.
+      - `priority`: one of urgent | high | normal | low, nullable. A closed vocabulary,
+        not a custom field: this is the only ordering a backlog has.
+      - milestone membership, state and assignee: already on the issue; the rail's
+        filters are the API's existing `milestone`, `state` and `assignee` parameters.
+      - the board's columns and card positions: the board's own records (0085, 0088) over
+        issues and pulls. The view adds no card, no column and no second way to move one.
+      The list endpoint answers the date window (`due_on` from/to) so the store filters and
+      the page does not read every issue (0072). No saved view, no cycle, no capacity, no
+      second schedule: those are refused in 0097. A calendar is not one of the four.
+    -->
+
+    <div class="console console--thread console--views">
+      <!-- The rail steps aside below 1180 for the bar's Filters control, exactly as the
+           issues console does; a view that loses its filters to the width is a picture of
+           an arbitrary subset. The checkbox is the state and the label is the button. -->
+      <input class="visually-hidden console-filters" type="checkbox" id="console-filters" />
+      <aside class="console-rail">
+        <div class="rail-section">
+          <p class="rail-title">
+            Repositories<span class="cluster"
+              ><span data-icon="plus" data-icon-size="14"></span
+            ></span>
+          </p>
+          <a class="rail-link" href="#" aria-current="page"
+            ><span data-icon="book" data-icon-size="15"></span>enroute-041<span class="n"
+              >12</span
+            ></a
+          ><a class="rail-link" href="#"
+            ><span data-icon="book" data-icon-size="15"></span>korrekt<span class="n">34</span></a
+          ><a class="rail-link" href="#"
+            ><span data-icon="book" data-icon-size="15"></span>korrekt-web<span class="n"
+              >8</span
+            ></a
+          ><a class="rail-link" href="#"
+            ><span data-icon="book" data-icon-size="15"></span>protobuf-vendor<span class="n"
+              >1</span
+            ></a
+          >
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">State</p>
+          <a class="rail-link" href="#issues" aria-current="page"
+            ><span data-icon="open" data-icon-size="15"></span>Open<span class="n">10</span></a
+          ><a class="rail-link" href="#issues"
+            ><span data-icon="shut" data-icon-size="15"></span>Closed<span class="n">2</span></a
+          >
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">Milestone</p>
+          <a class="rail-link" href="#issues">0.4.1<span class="n">5</span></a
+          ><a class="rail-link" href="#issues">0.5<span class="n">2</span></a
+          ><a class="rail-link" href="#backlog">No milestone<span class="n">3</span></a>
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">Priority</p>
+          <a class="rail-link" href="#backlog"
+            ><span class="dot" style="background: var(--fail)"></span>Urgent<span class="n"
+              >1</span
+            ></a
+          ><a class="rail-link" href="#backlog"
+            ><span class="dot" style="background: var(--warn)"></span>High<span class="n"
+              >3</span
+            ></a
+          ><a class="rail-link" href="#backlog"
+            ><span class="dot" style="background: var(--faint)"></span>Normal<span class="n"
+              >3</span
+            ></a
+          ><a class="rail-link" href="#backlog"
+            ><span class="dot" style="background: var(--faint)"></span>Low<span class="n"
+              >3</span
+            ></a
+          >
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">Assignee</p>
+          <a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="anner"></span>anner<span class="n"
+              >2</span
+            ></a
+          ><a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="bjorn"></span>bjorn<span class="n"
+              >2</span
+            ></a
+          ><a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="dana"></span>dana<span class="n">2</span></a
+          ><a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="elin"></span>elin<span class="n">1</span></a
+          >
+        </div>
+      </aside>
+
+      <section class="console-main">
+        <div class="console-bar">
+          <label class="filter-toggle" for="console-filters">
+            <span data-icon="list-filter" data-icon-size="16"></span>
+            <span class="filter-toggle__closed">Filters</span>
+            <span class="filter-toggle__open">Hide filters</span>
+          </label>
+          <h1>Issues<span class="muted num">10</span></h1>
+          <span class="muted console-bar__repo">octocat/enroute-041</span>
+          <div class="cluster">
+            <a class="btn btn--sm btn--quiet" href="#">Labels</a>
+            <a class="btn btn--sm btn--quiet" href="#">Milestones</a>
+            <button class="btn btn--sm btn--primary">New issue</button>
+          </div>
+        </div>
+        <aside class="console-rail console-rail--strip">
+          <div class="rail-section">
+            <p class="rail-title">
+              Repositories<span class="cluster"
+                ><span data-icon="plus" data-icon-size="14"></span
+              ></span>
+            </p>
+            <a class="rail-link" href="#" aria-current="page"
+              ><span data-icon="book" data-icon-size="15"></span>enroute-041<span class="n"
+                >12</span
+              ></a
+            ><a class="rail-link" href="#"
+              ><span data-icon="book" data-icon-size="15"></span>korrekt<span class="n">34</span></a
+            ><a class="rail-link" href="#"
+              ><span data-icon="book" data-icon-size="15"></span>korrekt-web<span class="n"
+                >8</span
+              ></a
+            ><a class="rail-link" href="#"
+              ><span data-icon="book" data-icon-size="15"></span>protobuf-vendor<span class="n"
+                >1</span
+              ></a
+            >
+          </div>
+          <div class="rail-section">
+            <p class="rail-title">State</p>
+            <a class="rail-link" href="#issues" aria-current="page"
+              ><span data-icon="open" data-icon-size="15"></span>Open<span class="n">10</span></a
+            ><a class="rail-link" href="#issues"
+              ><span data-icon="shut" data-icon-size="15"></span>Closed<span class="n">2</span></a
+            >
+          </div>
+          <div class="rail-section">
+            <p class="rail-title">Milestone</p>
+            <a class="rail-link" href="#issues">0.4.1<span class="n">5</span></a
+            ><a class="rail-link" href="#issues">0.5<span class="n">2</span></a
+            ><a class="rail-link" href="#backlog">No milestone<span class="n">3</span></a>
+          </div>
+          <div class="rail-section">
+            <p class="rail-title">Priority</p>
+            <a class="rail-link" href="#backlog"
+              ><span class="dot" style="background: var(--fail)"></span>Urgent<span class="n"
+                >1</span
+              ></a
+            ><a class="rail-link" href="#backlog"
+              ><span class="dot" style="background: var(--warn)"></span>High<span class="n"
+                >3</span
+              ></a
+            ><a class="rail-link" href="#backlog"
+              ><span class="dot" style="background: var(--faint)"></span>Normal<span class="n"
+                >3</span
+              ></a
+            ><a class="rail-link" href="#backlog"
+              ><span class="dot" style="background: var(--faint)"></span>Low<span class="n"
+                >3</span
+              ></a
+            >
+          </div>
+          <div class="rail-section">
+            <p class="rail-title">Assignee</p>
+            <a class="rail-link" href="#"
+              ><span class="avatar avatar--sm" data-user="anner"></span>anner<span class="n"
+                >2</span
+              ></a
+            ><a class="rail-link" href="#"
+              ><span class="avatar avatar--sm" data-user="bjorn"></span>bjorn<span class="n"
+                >2</span
+              ></a
+            ><a class="rail-link" href="#"
+              ><span class="avatar avatar--sm" data-user="dana"></span>dana<span class="n"
+                >2</span
+              ></a
+            ><a class="rail-link" href="#"
+              ><span class="avatar avatar--sm" data-user="elin"></span>elin<span class="n"
+                >1</span
+              ></a
+            >
+          </div>
+        </aside>
+
+        <!-- One switcher, four views, in this order: Board, Backlog, Issues, Gantt. Issues
+             is the default and may omit `view=`; the others are `?view=`. The URL carries
+             the view and the console's existing filters, so a view is shareable and the
+             filters compose (0097). Without script all four sections stay on the page,
+             each with its own heading. -->
+        <div class="view-switch">
+          <div class="seg" role="group" aria-label="View">
+            <a href="#board" data-view="board">Board</a>
+            <a href="#backlog" data-view="backlog">Backlog</a>
+            <a href="#issues" data-view="issues">Issues</a>
+            <a href="#gantt" data-view="gantt">Gantt</a>
+          </div>
+          <span class="view-switch__where">Open · all milestones · 10 records</span>
+        </div>
+
+        <div class="console-list">
+          <!-- Board. The strip of columns is the board's own record (0085): the view reads
+               its cards and adds no column, no card and no move gesture. A filter narrows
+               the cards in place; it never adds a column. The card's move form is the
+               board page's and is not redrawn here. -->
+          <section class="view" id="view-board">
+            <div class="view__head">
+              <div>
+                <p class="view__kind">Board · a strip of columns</p>
+                <h2 class="view__title">Release 2.0</h2>
+              </div>
+              <div class="cluster">
+                <a class="btn btn--sm btn--quiet" href="#">All boards</a>
+                <span class="muted">What ships in the next major version</span>
+              </div>
+            </div>
+            <div class="view__body">
+              <div class="board">
+                <section class="board__column">
+                  <h2 class="board__title">Todo <span class="muted num">2</span></h2>
+                  <ul class="board__cards">
+                    <li class="board__card">
+                      <a href="#"
+                        ><span class="num mono">#41</span> Hook verifier accepts a covered-component
+                        list</a
+                      >
+                      <div class="cluster" style="margin-top: var(--s2)">
+                        <span class="pill pill--fail">Urgent</span
+                        ><span class="muted">due 20 Nov</span>
+                      </div>
+                    </li>
+                    <li class="board__card">
+                      <a href="#"
+                        ><span class="num mono">#44</span> Import from a Forgejo instance</a
+                      >
+                      <div class="cluster" style="margin-top: var(--s2)">
+                        <span class="pill pill--draft">Draft</span
+                        ><span class="muted">due 11 Dec</span>
+                      </div>
+                    </li>
+                  </ul>
+                </section>
+                <section class="board__column">
+                  <h2 class="board__title">In progress <span class="muted num">2</span></h2>
+                  <ul class="board__cards">
+                    <li class="board__card">
+                      <a href="#"
+                        ><span class="num mono">#38</span> Push to an unknown key answers
+                        DENIAL_NOT_FOUND</a
+                      >
+                      <div class="cluster" style="margin-top: var(--s2)">
+                        <span class="pill pill--warn">High</span
+                        ><span class="muted">due 27 Nov</span>
+                      </div>
+                    </li>
+                    <li class="board__card">
+                      <a href="#"
+                        ><span class="num mono">#29</span> Merges are commits Korrekt pushes, never
+                        UpdateRefs</a
+                      >
+                      <div class="cluster" style="margin-top: var(--s2)">
+                        <span class="pill pill--warn">High</span
+                        ><span class="muted">due 11 Dec</span>
+                      </div>
+                    </li>
+                  </ul>
+                </section>
+                <section class="board__column">
+                  <h2 class="board__title">Done <span class="muted num">1</span></h2>
+                  <ul class="board__cards">
+                    <li class="board__card">
+                      <a href="#"><span class="num mono">#33</span> Retire the JSONL projection</a>
+                      <div class="cluster" style="margin-top: var(--s2)">
+                        <span class="pill pill--shut">Closed</span
+                        ><span class="muted">due 28 Nov</span>
+                      </div>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+            <p class="view__note">
+              The board's cards are its own records over these issues and pulls; the view changes
+              where they are read, not where they sit. A closed card stays in Done, which is what
+              the board is for.
+            </p>
+          </section>
+
+          <!-- Backlog: not in a milestone and not started. Ordered by priority, then due
+               date, then number — a stored rank would be a second schedule (0097). The
+               due date is drawn because a deadline is not a plan: #22 keeps its place
+               here even though it has one. "Place in milestone" is the existing milestone
+               write; the button is inert in this mock. -->
+          <section class="view" id="view-backlog">
+            <div class="view__head">
+              <div>
+                <p class="view__kind">Backlog · not in a milestone and not started</p>
+                <h2 class="view__title">3 issues</h2>
+              </div>
+              <div class="cluster">
+                <span class="muted">Ordered by priority, then due date, then number</span>
+              </div>
+            </div>
+            <p class="view__note">
+              A due date without a start is still unplaced: #22 keeps its deadline and its place
+              here. Placing an issue in a milestone is the existing write on the issue, one at a
+              time.
+            </p>
+            <div class="backlog-scroll">
+              <div class="vrow vrow--head">
+                <span></span><span></span><span style="grid-column: 3 / 5">Issue</span
+                ><span>Priority</span><span>Due</span><span></span>
+              </div>
+              <div class="vrow">
+                <span class="vrow__pos">1</span
+                ><span
+                  class="state state--open state__icon"
+                  data-icon="open"
+                  data-icon-size="18"
+                ></span
+                ><span class="vrow__num">#22</span
+                ><a
+                  class="vrow__title"
+                  href="#"
+                  title="#22 Branch protection ignores the merge queue for organisation owners"
+                  >Branch protection ignores the merge queue for organisation owners</a
+                ><span class="pill pill--warn">High</span><span class="vrow__due">20 Dec</span
+                ><button
+                  class="btn btn--sm"
+                  type="button"
+                  aria-disabled="true"
+                  aria-label="Place #22 in a milestone"
+                >
+                  Place in milestone
+                </button>
+              </div>
+              <div class="vrow">
+                <span class="vrow__pos">2</span
+                ><span
+                  class="state state--open state__icon"
+                  data-icon="open"
+                  data-icon-size="18"
+                ></span
+                ><span class="vrow__num">#24</span
+                ><a
+                  class="vrow__title"
+                  href="#"
+                  title="#24 Device flow prints the verification URL, not only the code"
+                  >Device flow prints the verification URL, not only the code</a
+                ><span class="pill pill--plain">Normal</span><span class="vrow__due">No date</span
+                ><button
+                  class="btn btn--sm"
+                  type="button"
+                  aria-disabled="true"
+                  aria-label="Place #24 in a milestone"
+                >
+                  Place in milestone
+                </button>
+              </div>
+              <div class="vrow">
+                <span class="vrow__pos">3</span
+                ><span
+                  class="state state--open state__icon"
+                  data-icon="open"
+                  data-icon-size="18"
+                ></span
+                ><span class="vrow__num">#19</span
+                ><a
+                  class="vrow__title"
+                  href="#"
+                  title="#19 Search qualifier is:pr matches issues on a label term"
+                  >Search qualifier is:pr matches issues on a label term</a
+                ><span class="pill pill--plain">Low</span><span class="vrow__due">No date</span
+                ><button
+                  class="btn btn--sm"
+                  type="button"
+                  aria-disabled="true"
+                  aria-label="Place #19 in a milestone"
+                >
+                  Place in milestone
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Issues: the console's list, unchanged. The selected row is the record in the
+               pane beside it; `?selected=` opens a record, as the list console does. -->
+          <section class="view" id="view-issues">
+            <div class="view__head">
+              <div>
+                <p class="view__kind">Issues · the console's list</p>
+                <h2 class="view__title">10 open · 2 closed</h2>
+              </div>
+              <div class="cluster">
+                <span class="muted">Recently updated first</span>
+              </div>
+            </div>
+            <a class="crow" href="#issues" aria-current="true"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">#41</span
+              ><span class="crow-title"
+                >Hook verifier accepts a covered-component list that omits content-digest</span
+              ><span class="crow-labels"
+                ><span class="lbl lbl--bug">bug</span
+                ><span class="lbl lbl--feature">security</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>6<span class="crow-byline">
+                  · anner</span
+                ></span
+              ></a
+            ><a class="crow" href="#issues"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">#38</span
+              ><span class="crow-title">Push to an unknown key answers DENIAL_NOT_FOUND</span
+              ><span class="crow-labels"><span class="lbl lbl--bug">bug</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>4<span class="crow-byline">
+                  · korrekt</span
+                ></span
+              ></a
+            ><a class="crow" href="#issues"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">#36</span
+              ><span class="crow-title">Two writer processes corrupt the JSONL projection</span
+              ><span class="crow-labels"><span class="lbl lbl--bug">bug</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>2<span class="crow-byline">
+                  · bjorn</span
+                ></span
+              ></a
+            ><a class="crow" href="#issues"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">#35</span
+              ><span class="crow-title">Document the backup and restore checksums</span
+              ><span class="crow-labels"><span class="lbl lbl--docs">docs</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>1<span class="crow-byline">
+                  · dana</span
+                ></span
+              ></a
+            ><a class="crow" href="#issues"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">#37</span
+              ><span class="crow-title">Avatar route answers 404 for an unknown login</span
+              ><span class="crow-labels"><span class="lbl lbl--good">good first issue</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>0<span class="crow-byline">
+                  · dana</span
+                ></span
+              ></a
+            ><a class="crow" href="#issues"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">#29</span
+              ><span class="crow-title">Merges are commits Korrekt pushes, never UpdateRefs</span
+              ><span class="crow-labels"><span class="lbl lbl--feature">enhancement</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>9<span class="crow-byline">
+                  · anner</span
+                ></span
+              ></a
+            ><a class="crow" href="#issues"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">#25</span
+              ><span class="crow-title">Blob page line numbers are copied as text</span
+              ><span class="crow-labels"
+                ><span class="lbl lbl--design">design</span
+                ><span class="lbl lbl--bug">bug</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>3<span class="crow-byline">
+                  · elin</span
+                ></span
+              ></a
+            ><a class="crow" href="#issues"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">#24</span
+              ><span class="crow-title"
+                >Device flow prints the verification URL, not only the code</span
+              ><span class="crow-labels"><span class="lbl lbl--feature">enhancement</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>0<span class="crow-byline">
+                  · sefaxalma</span
+                ></span
+              ></a
+            ><a class="crow" href="#issues"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">#22</span
+              ><span class="crow-title"
+                >Branch protection ignores the merge queue for organisation owners</span
+              ><span class="crow-labels"><span class="lbl lbl--bug">bug</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>7<span class="crow-byline">
+                  · bjorn</span
+                ></span
+              ></a
+            ><a class="crow" href="#issues"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">#19</span
+              ><span class="crow-title">Search qualifier is:pr matches issues on a label term</span
+              ><span class="crow-labels"><span class="lbl lbl--bug">bug</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>2<span class="crow-byline">
+                  · greta</span
+                ></span
+              ></a
+            >
+          </section>
+
+          <!-- Gantt, grouped by milestone rather than assignee: a milestone is a record
+               with a title, a due date and an order the store already answers, while an
+               assignee is a list and an issue may have two — grouping by one would draw
+               the issue twice or pick an assignee the reader did not. An issue with only
+               a due date is a point: a bar would draw a beginning the record lacks. -->
+          <section class="view" id="view-gantt">
+            <div class="view__head">
+              <div>
+                <p class="view__kind">Gantt · start to due, by milestone</p>
+                <h2 class="view__title">9 November – 20 December</h2>
+              </div>
+              <div class="cluster">
+                <span class="muted">Today · 26 November</span>
+              </div>
+            </div>
+            <div class="gantt-scroll">
+              <div class="gantt">
+                <div class="gantt__scale">
+                  <div class="gantt__scale-label">Milestone / issue</div>
+                  <div class="gantt__timeline">
+                    <span class="gantt__month" style="grid-column: 1 / 23">November 2026</span
+                    ><span class="gantt__month" style="grid-column: 23 / 43">December 2026</span
+                    ><span class="gantt__tick" style="grid-column: 1">9 Nov</span
+                    ><span class="gantt__tick" style="grid-column: 8">16</span
+                    ><span class="gantt__tick" style="grid-column: 15">23</span
+                    ><span class="gantt__tick" style="grid-column: 22">30</span
+                    ><span class="gantt__tick" style="grid-column: 29">7 Dec</span
+                    ><span class="gantt__tick" style="grid-column: 36">14</span
+                    ><span class="visually-hidden">Today is 26 November.</span>
+                  </div>
+                </div>
+                <div class="gantt__group">
+                  <span class="gantt__group-name">0.4.1</span
+                  ><span class="pill pill--plain">due 28 Nov</span
+                  ><span class="muted">5 open · 1 closed</span>
+                </div>
+                <div class="gantt__row">
+                  <div class="gantt__task">
+                    <span
+                      class="state state--open state__icon"
+                      data-icon="open"
+                      data-icon-size="15"
+                    ></span
+                    ><span class="num">#35</span
+                    ><a
+                      class="gantt__task-title"
+                      href="#"
+                      title="#35 Document the backup and restore checksums · 9 Nov–13 Nov"
+                      >Document the backup and restore checksums</a
+                    >
+                  </div>
+                  <div class="gantt__track">
+                    <span
+                      class="gantt__bar"
+                      style="left: calc(0 / 42 * 100%); width: calc(5 / 42 * 100%)"
+                      title="#35 9 Nov–13 Nov"
+                      >5 days</span
+                    >
+                  </div>
+                </div>
+                <div class="gantt__row">
+                  <div class="gantt__task">
+                    <span
+                      class="state state--open state__icon"
+                      data-icon="open"
+                      data-icon-size="15"
+                    ></span
+                    ><span class="num">#37</span
+                    ><a
+                      class="gantt__task-title"
+                      href="#"
+                      title="#37 Avatar route answers 404 for an unknown login · due 10 Nov"
+                      >Avatar route answers 404 for an unknown login</a
+                    >
+                  </div>
+                  <div class="gantt__track">
+                    <span
+                      class="gantt__point"
+                      style="left: calc(1.5 / 42 * 100%)"
+                      title="#37 due 10 Nov"
+                      aria-hidden="true"
+                    ></span>
+                  </div>
+                </div>
+                <div class="gantt__row">
+                  <div class="gantt__task">
+                    <span
+                      class="state state--open state__icon"
+                      data-icon="open"
+                      data-icon-size="15"
+                    ></span
+                    ><span class="num">#41</span
+                    ><a
+                      class="gantt__task-title"
+                      href="#"
+                      title="#41 Hook verifier accepts a covered-component list that omits content-digest · 16 Nov–20 Nov"
+                      >Hook verifier accepts a covered-component list that omits content-digest</a
+                    >
+                  </div>
+                  <div class="gantt__track">
+                    <span
+                      class="gantt__bar"
+                      style="left: calc(7 / 42 * 100%); width: calc(5 / 42 * 100%)"
+                      title="#41 16 Nov–20 Nov"
+                      >5 days</span
+                    >
+                  </div>
+                </div>
+                <div class="gantt__row">
+                  <div class="gantt__task">
+                    <span
+                      class="state state--open state__icon"
+                      data-icon="open"
+                      data-icon-size="15"
+                    ></span
+                    ><span class="num">#38</span
+                    ><a
+                      class="gantt__task-title"
+                      href="#"
+                      title="#38 Push to an unknown key answers DENIAL_NOT_FOUND · 23 Nov–27 Nov"
+                      >Push to an unknown key answers DENIAL_NOT_FOUND</a
+                    >
+                  </div>
+                  <div class="gantt__track">
+                    <span
+                      class="gantt__bar"
+                      style="left: calc(14 / 42 * 100%); width: calc(5 / 42 * 100%)"
+                      title="#38 23 Nov–27 Nov"
+                      >5 days</span
+                    >
+                  </div>
+                </div>
+                <div class="gantt__row">
+                  <div class="gantt__task">
+                    <span
+                      class="state state--open state__icon"
+                      data-icon="open"
+                      data-icon-size="15"
+                    ></span
+                    ><span class="num">#36</span
+                    ><a
+                      class="gantt__task-title"
+                      href="#"
+                      title="#36 Two writer processes corrupt the JSONL projection · due 28 Nov"
+                      >Two writer processes corrupt the JSONL projection</a
+                    >
+                  </div>
+                  <div class="gantt__track">
+                    <span
+                      class="gantt__point"
+                      style="left: calc(19.5 / 42 * 100%)"
+                      title="#36 due 28 Nov"
+                      aria-hidden="true"
+                    ></span>
+                  </div>
+                </div>
+                <div class="gantt__group">
+                  <span class="gantt__group-name">0.5</span
+                  ><span class="pill pill--plain">due 18 Dec</span
+                  ><span class="muted">2 open · 1 closed</span>
+                </div>
+                <div class="gantt__row">
+                  <div class="gantt__task">
+                    <span
+                      class="state state--open state__icon"
+                      data-icon="open"
+                      data-icon-size="15"
+                    ></span
+                    ><span class="num">#29</span
+                    ><a
+                      class="gantt__task-title"
+                      href="#"
+                      title="#29 Merges are commits Korrekt pushes, never UpdateRefs · 30 Nov–11 Dec"
+                      >Merges are commits Korrekt pushes, never UpdateRefs</a
+                    >
+                  </div>
+                  <div class="gantt__track">
+                    <span
+                      class="gantt__bar"
+                      style="left: calc(21 / 42 * 100%); width: calc(12 / 42 * 100%)"
+                      title="#29 30 Nov–11 Dec"
+                      >12 days</span
+                    >
+                  </div>
+                </div>
+                <div class="gantt__row">
+                  <div class="gantt__task">
+                    <span
+                      class="state state--open state__icon"
+                      data-icon="open"
+                      data-icon-size="15"
+                    ></span
+                    ><span class="num">#25</span
+                    ><a
+                      class="gantt__task-title"
+                      href="#"
+                      title="#25 Blob page line numbers are copied as text · due 18 Dec"
+                      >Blob page line numbers are copied as text</a
+                    >
+                  </div>
+                  <div class="gantt__track">
+                    <span
+                      class="gantt__point"
+                      style="left: calc(39.5 / 42 * 100%)"
+                      title="#25 due 18 Dec"
+                      aria-hidden="true"
+                    ></span>
+                  </div>
+                </div>
+                <div class="gantt__group">
+                  <span class="gantt__group-name">No milestone</span
+                  ><span class="pill pill--plain">no milestone date</span
+                  ><span class="muted">1 open</span>
+                </div>
+                <div class="gantt__row">
+                  <div class="gantt__task">
+                    <span
+                      class="state state--open state__icon"
+                      data-icon="open"
+                      data-icon-size="15"
+                    ></span
+                    ><span class="num">#22</span
+                    ><a
+                      class="gantt__task-title"
+                      href="#"
+                      title="#22 Branch protection ignores the merge queue for organisation owners · due 20 Dec"
+                      >Branch protection ignores the merge queue for organisation owners</a
+                    >
+                  </div>
+                  <div class="gantt__track">
+                    <span
+                      class="gantt__point"
+                      style="left: calc(41.5 / 42 * 100%)"
+                      title="#22 due 20 Dec"
+                      aria-hidden="true"
+                    ></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="view__note">
+              The line is today, 26 November. The three issues with no date are not on a timeline;
+              they are in the Backlog, which is where work without a start goes.
+            </p>
+          </section>
+        </div>
+      </section>
+
+      <!-- The record pane is the console's: whichever view selected the issue, this is
+           where it is read and answered. The four views do not each grow a pane. -->
+      <aside class="console-side">
+        <div class="con__head">
+          <div class="cluster" style="gap: var(--s2)">
+            <span class="mono muted">#41</span><span class="pill pill--open">Open</span>
+          </div>
+          <div class="con__title">
+            <p class="side-title">
+              Hook verifier accepts a covered-component list that omits content-digest
+            </p>
+            <div class="con__acts">
+              <button class="btn btn--sm" type="button">Close issue</button
+              ><a class="btn btn--sm" href="#">Edit</a>
+            </div>
+          </div>
+          <div class="side-meta">
+            <span class="avatar avatar--sm" data-user="anner"></span
+            ><span>anner opened 3 days ago · 6 comments</span>
+          </div>
+        </div>
+        <dl class="con__facts">
+          <div class="con__fact">
+            <dt>Milestone</dt>
+            <dd>0.4.1</dd>
+          </div>
+          <div class="con__fact">
+            <dt>Start</dt>
+            <dd>16 Nov 2026</dd>
+          </div>
+          <div class="con__fact">
+            <dt>Due</dt>
+            <dd>20 Nov 2026 <span class="muted">· 4 days</span></dd>
+          </div>
+          <div class="con__fact">
+            <dt>Priority</dt>
+            <dd><span class="pill pill--fail">Urgent</span></dd>
+          </div>
+          <div class="con__fact">
+            <dt>Assignees</dt>
+            <dd class="person">
+              <span class="avatar" data-user="anner" style="width: 16px; height: 16px"></span>anner
+            </dd>
+          </div>
+          <div class="con__fact">
+            <dt>Blocked by</dt>
+            <dd class="cluster" style="gap: var(--s2)">
+              <a class="mono" href="#">#39</a
+              ><span class="muted">Hook verifier rejects the published test vector</span>
+            </dd>
+          </div>
+        </dl>
+        <div class="con__thread">
+          <article class="con__comment">
+            <span class="avatar avatar--sm" data-user="bjorn"></span>
+            <div>
+              <div class="con__comment-head"><b>bjorn</b><span>2 days ago</span></div>
+              <div class="con__comment-text prose">
+                <p>
+                  Keep the covered-component list exact. A caller who drops content-digest otherwise
+                  signs nothing about the body.
+                </p>
+              </div>
+            </div>
+          </article>
+        </div>
+        <form class="con__reply">
+          <div class="md-editor">
+            <div class="md-editor__bar">
+              <div class="md-editor__modes">
+                <button class="md-editor__mode" aria-selected="true" type="button">Write</button
+                ><button class="md-editor__mode" type="button">Preview</button>
+              </div>
+            </div>
+            <textarea class="md-editor__input" rows="3" placeholder="Leave a comment"></textarea>
+          </div>
+          <div class="form__actions">
+            <button class="btn btn--primary btn--sm" type="submit">Comment</button>
+          </div>
+        </form>
+      </aside>
+
+      <footer class="console-foot">
+        <span>Open issues · all milestones</span>
+        <span class="console-foot__extra">
+          <span class="sep">|</span>
+          <span>octocat/enroute-041</span>
+        </span>
+        <div class="cluster"><span class="mono" id="view-url">?view=issues</span></div>
+      </footer>
+    </div>
+
+    <!-- A key to the mock, not a page in the product. The state pills are the record
+         pane's; a view keeps their colours and the list keeps the glyph, so the two never
+         drift apart. -->
+    <main class="wrap page">
+      <section class="card" style="margin-top: var(--s5)">
+        <div class="card__head">
+          <span class="card__title">Key to this mock</span>
+          <span class="muted">Not part of the page</span>
+        </div>
+        <div class="card__body stack">
+          <div class="cluster">
+            <span class="muted">State, as the record pane draws it</span>
+            <span class="pill pill--open">Open</span>
+            <span class="pill pill--shut">Closed</span>
+            <span class="pill pill--draft">Draft</span>
+          </div>
+          <p class="muted">
+            Draft is a pull's state, and the board's draft card carries it. A view projects the
+            issue list, so no issue here is draft, and a closed issue is drawn only when the state
+            filter includes it.
+          </p>
+          <div class="cluster">
+            <span class="muted">Priority, in the backlog's order</span>
+            <span class="pill pill--fail">Urgent</span>
+            <span class="pill pill--warn">High</span>
+            <span class="pill pill--plain">Normal</span>
+            <span class="pill pill--plain">Low</span>
+            <span class="muted"
+              >Only Urgent and High carry colour: normal work is not a warning.</span
+            >
+          </div>
+          <p class="muted">
+            A bar is a start..due span; a dot on the Gantt is a due date without a start. The
+            board's cards and the list's rows name the same records.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      // The switch is the address: `?view=board|backlog|issues|gantt` (0097), with
+      // `issues` the default the console has today. The mock uses the hash so it opens
+      // from disk; the product writes the query string. On load one view is shown; with
+      // script off all four sections stay legible.
+      (function () {
+        var names = ["board", "backlog", "issues", "gantt"];
+        var tabs = document.querySelectorAll("[data-view]");
+        var views = document.querySelectorAll(".view");
+        var url = document.getElementById("view-url");
+        function show(name) {
+          for (var i = 0; i < views.length; i++) views[i].hidden = views[i].id !== "view-" + name;
+          for (var j = 0; j < tabs.length; j++) {
+            if (tabs[j].getAttribute("data-view") === name)
+              tabs[j].setAttribute("aria-current", "page");
+            else tabs[j].removeAttribute("aria-current");
+          }
+          url.textContent = "?view=" + name;
+        }
+        function wanted() {
+          var name = location.hash.replace("#", "");
+          return names.indexOf(name) >= 0 ? name : "issues";
+        }
+        for (var k = 0; k < tabs.length; k++) {
+          tabs[k].addEventListener("click", function (e) {
+            e.preventDefault();
+            location.hash = this.getAttribute("data-view");
+          });
+        }
+        window.addEventListener("hashchange", function () {
+          show(wanted());
+        });
+        show(wanted());
+      })();
+    </script>
+  </body>
+</html>
