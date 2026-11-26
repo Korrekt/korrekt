@@ -43,17 +43,7 @@ what has to exist before it can change; the _reason_ it is not done is in
 [Divergences](#divergences-stated-plainly) or the decision record named here. An item
 leaves this list in the commit that closes it — not before, and not in a separate one.
 
-1. **Linked names a record this repository never read.** The fact row in
-   `src/web/console/linked.tsx` draws a cross-repository reference as the name the author
-   wrote — `other/repo#9`, with no title and no state — because [0071](./decisions/0071-linked-is-recorded-not-scanned.md)
-   says never to read another repository. The owner has rejected that: a reference the
-   console cannot resolve must not appear at all, which is what GitHub's own sidebar does.
-   Needs a record superseding 0071's cross-repository clause, the filter in the pane, a
-   decision on whether `GET /repos/:owner/:repo/issues/:number/links` keeps answering rows
-   the pane will not draw, a test that an unresolvable reference draws no row, and the mock's
-   Linked row moved with it.
-
-2. **The spacing scale has holes.** Twenty-two `margin`/`padding` declarations in
+1. **The spacing scale has holes.** Twenty-two `margin`/`padding` declarations in
    [`design/framework.css`](./design/framework.css) write literal pixels where the scale
    has no step: pill and inline-code padding (`0 10px`, `2px 6px`, `2px 5px`), two-pixel
    icon and checkbox nudges (`.list__icon`, `.feed__item svg`, `.stat__d`,
@@ -66,8 +56,10 @@ The queue was emptied by Boards ([0085](./decisions/0085-a-board-is-a-strip-of-c
 commit signature verification ([0086](./decisions/0086-signatures-are-verified.md)), blocking
 ([0087](./decisions/0087-a-block-hides-one-person.md)) and organisation boards
 ([0088](./decisions/0088-an-organisation-may-own-a-board.md)), in that order: the first from
-the queue, the rest from the owner's list of what parity still meant. The two items above
-came back from the owner on 2026-11-25, after the console's facts rail was read closely.
+the queue, the rest from the owner's list of what parity still meant. The owner's close
+reading of the console's facts rail on 2026-11-25 returned two items: the Linked rule, closed
+by [0090](./decisions/0090-a-reference-is-drawn-only-when-it-resolves.md), and the spacing
+holes above.
 
 What is left is not a queue but two lists below: **Divergences**, which are decisions with a
 reason, and **Not planned**, which are features this product does not want. An item moves
@@ -184,6 +176,12 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
   not close the issue. GitHub's closing grammar would need a merge-time mutation with
   its own failure mode, and until it exists the published documentation says to close
   the issue explicitly.
+- **A cross-repository reference is recorded but never drawn.** The console's Linked row
+  shows only references this repository can resolve; `other/repo#9` remains in the store and
+  in `GET /repos/:owner/:repo/issues/:number/links`, but draws no row
+  ([0090](./decisions/0090-a-reference-is-drawn-only-when-it-resolves.md)). GitHub shows a
+  cross-repository reference it can read; this deployment never reads another repository, so
+  the choice is a name with no facts — which the owner rejected — or no row.
 - **There is no self-registration.** An account is created by an identity-provider
   sign-in that asserts a verified email, or by an administrator who hands over a
   one-time code ([0079](./decisions/0079-an-account-is-created-by-an-administrator.md)).

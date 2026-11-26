@@ -73,7 +73,7 @@ describe("a console pane fails on its own", () => {
     expect(page).toContain("data-markdown-editor");
   });
 
-  test("the Linked fact draws what the text referenced, and only what it can name", async () => {
+  test("the Linked fact draws only the references this repository can resolve", async () => {
     const { web, signedIn } = fixture({
       linked: [
         {
@@ -90,6 +90,13 @@ describe("a console pane fails on its own", () => {
           title: null,
           state: null,
         },
+        {
+          repository: "acme/widgets",
+          number: 99,
+          kind: null,
+          title: null,
+          state: null,
+        },
       ],
     });
     const cookie = await signedIn();
@@ -102,9 +109,32 @@ describe("a console pane fails on its own", () => {
     expect(page).toContain("<dt>Linked</dt>");
     expect(page).toContain('href="/acme/widgets/pulls?selected=2"');
     expect(page).toContain("Warn when a hook signature fails to verify");
-    // Another repository's record was never read here, so it is named, not described.
-    expect(page).toContain("other/repo#9");
-    expect(page).not.toContain('href="other/repo#9"');
+    // 0090: another repository's record, and a local number with no record, draw nothing.
+    expect(page).not.toContain("other/repo#9");
+    expect(page).not.toContain(">#99</a>");
+    expect(page).not.toContain("selected=99");
+  });
+
+  test("a record whose only reference is elsewhere draws no Linked row", async () => {
+    const { web, signedIn } = fixture({
+      linked: [
+        {
+          repository: "other/repo",
+          number: 9,
+          kind: null,
+          title: null,
+          state: null,
+        },
+      ],
+    });
+    const cookie = await signedIn();
+
+    const page = await (
+      await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+
+    expect(page).not.toContain("<dt>Linked</dt>");
+    expect(page).not.toContain("other/repo#9");
   });
 
   test("a console row keeps the title's room at a narrow width", async () => {

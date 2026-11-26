@@ -398,9 +398,9 @@
             </dd>
           </div>
           <!-- References are recorded when the body or comment is written (0071), so this
-               row is a lookup and never a scan. A same-repository reference links, and
-               carries the title the pane could read; another repository's record is named
-               and not described, because this pane never read it. -->
+               row is a lookup and never a scan. Only a reference this repository can
+               resolve is drawn (0090); another repository's record, or a number whose
+               record is gone, draws no row at all. The body below names one. -->
           <div class="con__fact">
             <dt>Linked</dt>
             <dd class="stack stack--tight">
@@ -485,7 +485,7 @@
           who: "anner",
           when: "3 days ago",
           c: 6,
-          body: "Rule 7 requires the covered-component list to be exactly the four names. The check compares a set, so a caller can drop content-digest and the signature still validates.",
+          body: "Rule 7 requires the covered-component list to be exactly the four names. The check compares a set, so a caller can drop content-digest and the signature still validates. See also other/repo#9.",
         },
         {
           n: 38,

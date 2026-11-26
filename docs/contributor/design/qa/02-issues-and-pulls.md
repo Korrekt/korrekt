@@ -10,8 +10,9 @@
       the reply is not in the pane; one pane failing blanks the others.
 - [ ] **Open a record (`?selected=<n>`).** The `Linked` facts sit under the record's own
       facts: `#n` in mono, the target's title in muted.
-      Wrong if: a reference to another repository is drawn as a link with a title this
-      repository never read; the record lists a reference to itself.
+      Wrong if: a reference this repository cannot resolve — another repository's, or a
+      number whose record is gone — is drawn at all; the record lists a reference to
+      itself.
 - [ ] **The pulls console.** Same frame, same even split, plus the review form, the checks
       list and the merge gate.
       Wrong if: the gate sentence is not green or red by state; the record is a page again

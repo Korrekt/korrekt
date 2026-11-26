@@ -1,6 +1,7 @@
 # 0071 — Linked is recorded when text is written, not scanned when it is read
 
-- **Status:** Accepted
+- **Status:** Accepted (cross-repository clause superseded by
+  [0090](0090-a-reference-is-drawn-only-when-it-resolves.md))
 - **Date:** 2026-11-23
 
 ## Context
