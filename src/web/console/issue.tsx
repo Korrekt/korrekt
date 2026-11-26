@@ -1,16 +1,28 @@
-import { Icon } from "../icons";
 import type { IssueSummary, RepoSummary } from "../pages";
 import { PaneState, type PaneFailure } from "../panes";
 import type { AttachmentRow } from "./attachments";
 import type { DependencyRow } from "./dependency";
 import { issueHref, issueListHref } from "./issue-href";
-import { IssueList } from "./issue-list";
+import type { BoardData } from "./issue-board-view";
 import { IssueRail } from "./issue-rail";
+import { IssueView } from "./issue-views";
 import { IssueRecord } from "./issue-record";
 import type { LinkedRecord } from "./linked";
 import { ConsoleShell } from "./shell";
 import { paletteRecord } from "./state";
 import type { ThreadComment } from "./thread";
+import type { ConsoleView } from "./views-data";
+
+/**
+ * The switcher's order and words (0097). `issues` is the default arrangement, so it is the
+ * one an address without `view=` draws.
+ */
+const SWITCH: Array<[ConsoleView, string]> = [
+  ["board", "Board"],
+  ["backlog", "Backlog"],
+  ["issues", "Issues"],
+  ["gantt", "Gantt"],
+];
 
 export function IssueConsolePage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
@@ -18,6 +30,9 @@ export function IssueConsolePage(props: {
   state: string;
   label?: string;
   assignee?: string;
+  /** The rail's milestone filter and the list's sort, kept in every link a view draws. */
+  milestone?: string;
+  sort?: string;
   selected: (IssueSummary & { body?: string; created_at?: string }) | null;
   counts: { open: number; closed: number };
   limit: number;
@@ -54,21 +69,39 @@ export function IssueConsolePage(props: {
    * stale without a second read (0096). Absent when it could not be read.
    */
   watermark?: string;
+  /** Which of the four arrangements of this list the address names (0097). */
+  view: ConsoleView;
+  /** The board `?board=` names, kept on the board's own links. */
+  board?: string;
+  /** The board's columns and cards, read only when the view is the board. */
+  boardData?: BoardData;
+  /** The injected clock's date (ISO), for the Gantt's today line. */
+  today: string;
 }) {
   const base = `/${props.repo.full_name}`;
   const counts = props.counts;
   const visible = props.issues.slice(0, props.limit);
-  const listHref = issueListHref({
+  const common = {
     base,
     state: props.state,
     label: props.label,
     assignee: props.assignee,
-  });
+    milestone: props.milestone,
+    sort: props.sort,
+  };
+  const listHref = issueListHref({ ...common, view: props.view, board: props.board });
   const selected = props.selected;
+  // The one sentence that says what the projection is: the filter set, then the count.
+  // A failed read has no count to stand behind, so it names the filters alone.
+  const stateWord = props.state === "closed" ? "Closed" : "Open";
+  const milestoneWord = props.milestone ? `milestone ${props.milestone}` : "all milestones";
+  const count = props.recordsFailure
+    ? ""
+    : ` · ${props.issues.length} ${props.issues.length === 1 ? "record" : "records"}`;
 
   return (
     <ConsoleShell
-      thread
+      views
       reading={props.reading === true}
       backHref={listHref}
       backLabel="Back to issues"
@@ -79,6 +112,10 @@ export function IssueConsolePage(props: {
           state={props.state}
           counts={counts}
           label={props.label}
+          assignee={props.assignee}
+          milestone={props.milestone}
+          sort={props.sort}
+          view={props.view}
           recordsFailure={props.recordsFailure}
           href={props.href}
           issues={props.issues}
@@ -114,37 +151,43 @@ export function IssueConsolePage(props: {
           </div>
         </>
       }
-      tabs={
+      viewSwitch={
         <>
-          <a
-            class="console-tab"
-            href={`${base}/issues`}
-            aria-current={props.state === "open" ? "page" : undefined}
-          >
-            <Icon name="open" size={14} />
-            Open{props.recordsFailure ? null : ` ${counts.open}`}
-          </a>
-          <a
-            class="console-tab"
-            href={`${base}/issues?state=closed`}
-            aria-current={props.state === "closed" ? "page" : undefined}
-          >
-            <Icon name="shut" size={14} />
-            Closed{props.recordsFailure ? null : ` ${counts.closed}`}
-          </a>
+          {/* No script: four links, and the address is the state (0097). */}
+          <div class="seg" role="group" aria-label="View">
+            {SWITCH.map(([value, label]) => (
+              <a
+                data-view={value}
+                href={issueListHref({
+                  ...common,
+                  view: value,
+                  board: value === "board" ? props.board : undefined,
+                })}
+                aria-current={props.view === value ? "page" : undefined}
+              >
+                {label}
+              </a>
+            ))}
+          </div>
+          <span class="view-switch__where">
+            {stateWord} · {milestoneWord}
+            {count}
+          </span>
         </>
       }
       list={
-        <IssueList
-          base={base}
-          state={props.state}
-          label={props.label}
-          assignee={props.assignee}
+        <IssueView
+          {...common}
+          view={props.view}
           issues={props.issues}
           visible={visible}
           selected={selected}
+          counts={counts}
           recordsFailure={props.recordsFailure}
           href={props.href}
+          today={props.today}
+          board={props.board}
+          boardData={props.boardData}
         />
       }
       side={
@@ -184,10 +227,9 @@ export function IssueConsolePage(props: {
               rows: visible.map((issue) =>
                 paletteRecord({
                   href: issueHref({
-                    base,
-                    state: props.state,
-                    label: props.label,
-                    assignee: props.assignee,
+                    ...common,
+                    view: props.view,
+                    board: props.board,
                     number: issue.number,
                   }),
                   number: issue.number,

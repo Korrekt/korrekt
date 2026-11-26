@@ -1,7 +1,9 @@
 import { Icon } from "../icons";
 import { Avatar, type IssueSummary } from "../pages";
 import { PaneState, type PaneFailure } from "../panes";
+import { issueListHref } from "./issue-href";
 import { countBy, railLabels, tallyLabels } from "./state";
+import type { ConsoleView } from "./views-data";
 
 /** The issues console's rail: the state links, then the label tallies and the reporters. */
 export function IssueRail(props: {
@@ -9,6 +11,11 @@ export function IssueRail(props: {
   state: string;
   counts: { open: number; closed: number };
   label?: string;
+  assignee?: string;
+  milestone?: string;
+  sort?: string;
+  /** The view the reader is in: a filter click narrows in place, it does not leave (0097). */
+  view?: ConsoleView;
   recordsFailure?: PaneFailure;
   href: string;
   issues: IssueSummary[];
@@ -24,7 +31,7 @@ export function IssueRail(props: {
         <p class="rail-title">State</p>
         <a
           class="rail-link"
-          href={`${base}/issues`}
+          href={issueListHref({ ...props, state: "open" })}
           aria-current={props.state === "open" ? "page" : undefined}
         >
           <Icon name="open" size={15} />
@@ -33,7 +40,7 @@ export function IssueRail(props: {
         </a>
         <a
           class="rail-link"
-          href={`${base}/issues?state=closed`}
+          href={issueListHref({ ...props, state: "closed" })}
           aria-current={props.state === "closed" ? "page" : undefined}
         >
           <Icon name="shut" size={15} />
@@ -59,7 +66,7 @@ export function IssueRail(props: {
               {rail.plain.map((row) => (
                 <a
                   class="rail-link"
-                  href={`${base}/issues?labels=${encodeURIComponent(row.name)}`}
+                  href={issueListHref({ ...props, label: row.name })}
                   aria-current={props.label === row.name ? "page" : undefined}
                 >
                   <span
@@ -77,7 +84,7 @@ export function IssueRail(props: {
                   {group.rows.map((row) => (
                     <a
                       class="rail-link rail-link--scoped"
-                      href={`${base}/issues?labels=${encodeURIComponent(row.name)}`}
+                      href={issueListHref({ ...props, label: row.name })}
                       aria-current={props.label === row.name ? "page" : undefined}
                       title={row.name}
                     >

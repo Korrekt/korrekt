@@ -1,9 +1,9 @@
 import type { Hono } from "hono";
 import type { WebRuntime } from "../runtime/chain";
 import { issueWatermark, registerIssueLive } from "../live";
-import { IssueConsolePage } from "../console";
+import { IssueConsolePage, consoleView } from "../console";
 import type { AttachmentRow, DependencyRow, ThreadComment } from "../console";
-import type { IssueSummary, SubtaskSummary } from "../pages";
+import type { BoardColumn, BoardProject, IssueSummary, SubtaskSummary } from "../pages";
 import type { IssueSummaryJson } from "../runtime/types";
 
 export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
@@ -30,6 +30,9 @@ export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
     if (!repo) return c.notFound();
 
     const state = c.req.query("state") === "closed" ? "closed" : "open";
+    // A view is a URL (0097): anything this console does not draw is the list.
+    const view = consoleView(c.req.query("view"));
+    const wantedBoard = c.req.query("board")?.trim() || undefined;
     const filters = {
       label: c.req.query("labels")?.trim() || undefined,
       assignee: c.req.query("assignee")?.trim() || undefined,
@@ -166,6 +169,26 @@ export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
       ? ((await apiJson<Array<{ login: string }>>(c, `/repos/${key}/assignees?per_page=100`)) ?? [])
       : [];
 
+    // The board is the board's own records over these rows (0085, 0088), read only when
+    // the view asks. An absent board — no project, a refusal, an outage — is "no board",
+    // not a page failure: the console still draws its rail, bar, pane and foot.
+    let boardData: { project: BoardProject; columns: BoardColumn[] } | undefined;
+    if (view === "board") {
+      const projects = await apiAnswer<BoardProject[]>(c, `/repos/${key}/projects`);
+      const chosen = projects.ok
+        ? ((wantedBoard
+            ? projects.data.find((project) => String(project.id) === wantedBoard)
+            : undefined) ?? projects.data.find((project) => project.state === "open"))
+        : undefined;
+      if (chosen) {
+        const answer = await apiAnswer<{ project: BoardProject; columns: BoardColumn[] }>(
+          c,
+          `/repos/${key}/projects/${chosen.id}/board`,
+        );
+        if (answer.ok) boardData = answer.data;
+      }
+    }
+
     const limit = listLimit(c, issues.length);
 
     return c.render(
@@ -194,6 +217,12 @@ export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
         watermark={await issueWatermark(rt, key)}
         {...(dependencies ? { dependencies } : {})}
         {...(attachments ? { attachments } : {})}
+        view={view}
+        {...(wantedBoard ? { board: wantedBoard } : {})}
+        {...(boardData ? { boardData } : {})}
+        today={new Date(rt.deps.now() * 1000).toISOString().slice(0, 10)}
+        {...(filters.milestone ? { milestone: filters.milestone } : {})}
+        {...(filters.sort ? { sort: filters.sort } : {})}
       />,
       { title: "Issues", viewer: login ? { login } : null, console: true },
     );

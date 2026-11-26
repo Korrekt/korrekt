@@ -14,6 +14,7 @@ export { DependencyFacts, type DependencyRow } from "./dependency";
 export { DirectoryConsolePage } from "./directory";
 export { EditFileConsolePage } from "./edit-file";
 export { IssueConsolePage } from "./issue";
+export { CONSOLE_VIEWS, consoleView, type ConsoleView } from "./views-data";
 export { LinkedFact, type LinkedRecord } from "./linked";
 export { PullConsolePage, type PullRow } from "./pull";
 export { ReactionStrip, type ReactionSummaryJson } from "./reactions";

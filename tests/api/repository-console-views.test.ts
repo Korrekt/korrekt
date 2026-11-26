@@ -23,8 +23,9 @@ describe("repository routes", () => {
     const page = await (await app.request("/acme/widgets/issues", { headers: { cookie } })).text();
 
     // Three panes and a status line, all on one screen, and the record pane is wide enough
-    // to read the conversation in.
-    expect(page).toMatch(/class="console console--thread"/);
+    // to read the conversation in. `console--views` is 0097's one shell for four views; it
+    // keeps `console--thread` for the rail's disclosure.
+    expect(page).toMatch(/class="console console--thread console--views"/);
     expect(page).toContain('class="con__thread"');
     expect(page).toContain('class="console-rail"');
     expect(page).toContain('class="console-side"');

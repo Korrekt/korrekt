@@ -48,9 +48,13 @@ export interface IssueSummaryJson {
   user?: { login: string } | null;
   labels: Array<{ name: string; color: string }>;
   assignees?: Array<{ login: string }>;
-  milestone?: { title: string } | null;
+  milestone?: { number?: number; title: string; due_on?: string | null } | null;
   comments: number;
   updated_at: string;
+  /** Korrekt's own schedule fields (0094); a view reads them and derives nothing. */
+  priority?: string | null;
+  start_on?: string | null;
+  due_on?: string | null;
   /** GitHub's `reactions` object: a total and one count per content (0081). */
   reactions?: Record<string, number>;
 }

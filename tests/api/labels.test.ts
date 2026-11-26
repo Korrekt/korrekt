@@ -268,7 +268,9 @@ describe("labels and issue editing in the browser", () => {
     const withSelection = await (
       await app.request("/acme/widgets/issues?labels=bug&selected=1", { headers: { cookie } })
     ).text();
-    expect(withSelection).toMatch(/class="console console--thread console--reading"/);
+    expect(withSelection).toMatch(
+      /class="console console--thread console--views console--reading"/,
+    );
     expect(withSelection).toContain('<a class="con__back" href="/acme/widgets/issues?labels=bug">');
     expect(withSelection).toContain("Back to issues");
 
@@ -276,7 +278,7 @@ describe("labels and issue editing in the browser", () => {
     const without = await (
       await app.request("/acme/widgets/issues", { headers: { cookie } })
     ).text();
-    expect(without).toMatch(/class="console console--thread"/);
+    expect(without).toMatch(/class="console console--thread console--views"/);
     expect(without).not.toContain('class="con__back"');
   });
 });

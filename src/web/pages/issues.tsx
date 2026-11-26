@@ -14,7 +14,8 @@ export interface IssueSummary {
   user?: { login: string } | null;
   labels: Array<{ name: string; color: string }>;
   assignees?: Array<{ login: string }>;
-  milestone?: { title: string } | null;
+  /** The milestone's own number and due date: the Gantt groups and dates by them (0097). */
+  milestone?: { number?: number; title: string; due_on?: string | null } | null;
   comments: number;
   updated_at: string;
   /** GitHub's `reactions` object (0081). */

@@ -3,6 +3,7 @@ import { CompactTime, Empty, LabelChip, type IssueSummary } from "../pages";
 import { PaneState, type PaneFailure } from "../panes";
 import { issueHref } from "./issue-href";
 import { stateGlyph } from "./state";
+import type { ConsoleView } from "./views-data";
 
 /** One row per issue: the state it is in, its number, its labels and its last word. */
 export function IssueList(props: {
@@ -10,6 +11,10 @@ export function IssueList(props: {
   state: string;
   label?: string;
   assignee?: string;
+  milestone?: string;
+  sort?: string;
+  /** The view the reader is in, so a row opens the record without leaving it (0097). */
+  view?: ConsoleView;
   issues: IssueSummary[];
   visible: IssueSummary[];
   selected: IssueSummary | null;
@@ -39,6 +44,9 @@ export function IssueList(props: {
             state: props.state,
             label: props.label,
             assignee: props.assignee,
+            milestone: props.milestone,
+            sort: props.sort,
+            view: props.view,
             number: issue.number,
           })}
           aria-current={active ? "true" : undefined}

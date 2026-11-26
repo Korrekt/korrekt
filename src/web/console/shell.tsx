@@ -41,6 +41,8 @@ export interface ConsoleShellProps {
   rail: Child;
   bar: Child;
   tabs?: Child;
+  /** The view switcher, drawn where the tabs sit in the list console (0097). */
+  viewSwitch?: Child;
   list: Child;
   /** The middle pane's own class: the code page adds `.code` so each child is a line. */
   listClass?: string;
@@ -53,6 +55,15 @@ export interface ConsoleShellProps {
    * disclosure in the bar, because filtering must not become URL-only.
    */
   thread?: boolean;
+  /**
+   * The issue console's four arrangements of one list (0097). The shell is the same one:
+   * the rail, the bar, the record pane and the foot do not move when the view does, so
+   * this class only changes what the middle column stacks. It carries `console--thread`
+   * as well — the rail's `Filters` disclosure and the strip below the bar are that
+   * layout's rules, and a view that loses its filters to the width is a picture of an
+   * arbitrary subset.
+   */
+  views?: boolean;
   /**
    * A record is selected. Below 900px there is no room for the list and the pane at once,
    * so this class makes the pane the page; the back link is where the list comes back.
@@ -79,11 +90,15 @@ export interface ConsoleShellProps {
 }
 
 export function ConsoleShell(props: ConsoleShellProps) {
-  const shell = props.thread
-    ? `console console--thread${props.reading ? " console--reading" : ""}`
-    : props.wide
-      ? "console console--wide"
-      : "console";
+  const classes = ["console"];
+  if (props.views) classes.push("console--thread", "console--views");
+  else if (props.thread) classes.push("console--thread");
+  else if (props.wide) classes.push("console--wide");
+  if (props.reading && (props.thread || props.views)) classes.push("console--reading");
+  const shell = classes.join(" ");
+  // The rail steps behind the bar's control in both layouts; the strip and the label are
+  // the same component, so the arrangement differs and the behaviour does not.
+  const disclosure = props.thread === true || props.views === true;
 
   return (
     <div
@@ -94,7 +109,7 @@ export function ConsoleShell(props: ConsoleShellProps) {
       the bar, brings it back as a strip. It is the desk's disclosure, reused: the
       checkbox is the state, the label is the button, and no script is involved. Above
       1180 the rail is a column and neither is drawn. */}
-      {props.thread ? (
+      {disclosure ? (
         <input class="visually-hidden console-filters" type="checkbox" id="console-filters" />
       ) : null}
       {/* The rail is the desk's first column above 1180. The strip below is the same
@@ -112,7 +127,7 @@ export function ConsoleShell(props: ConsoleShellProps) {
         aria-label="Records"
       >
         <div class="console-bar">
-          {props.thread ? (
+          {disclosure ? (
             <FilterToggle detached id="console-filters" label="Filters" openLabel="Hide filters" />
           ) : null}
           {props.bar}
@@ -129,11 +144,12 @@ export function ConsoleShell(props: ConsoleShellProps) {
             </p>
           ) : null}
         </div>
-        {props.thread ? (
+        {disclosure ? (
           <aside class="console-rail console-rail--strip" aria-label="Filters">
             {props.rail}
           </aside>
         ) : null}
+        {props.viewSwitch ? <div class="view-switch">{props.viewSwitch}</div> : null}
         {props.tabs ? <div class="console-tabs">{props.tabs}</div> : null}
         <div class={props.listClass ? `console-list ${props.listClass}` : "console-list"}>
           {props.list}

@@ -104,6 +104,11 @@ export interface FixtureOptions {
   assignees?: Array<{ login: string }>;
   /** The selected issue's own schedule fields, which the facts rail reads (0094). */
   issue?: Record<string, unknown>;
+  /** The whole list a view projects; overrides `issue` when it is served. */
+  issues?: Array<Record<string, unknown>>;
+  /** The repository's boards, and the one board a `?view=board` reads. */
+  projects?: Array<Record<string, unknown>>;
+  board?: Record<string, unknown>;
   /** The selected record's direct subtasks, which the pane counts (0093). */
   subtasks?: Array<{
     number: number;

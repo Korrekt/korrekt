@@ -206,7 +206,16 @@ export function fixture(options: FixtureOptions = {}) {
       }
       if (url.pathname === "/repos/acme/widgets/pulls") return jsonResponse(options.pulls ?? []);
       if (url.pathname === "/repos/acme/widgets/issues") {
-        return jsonResponse([{ ...ISSUE, ...options.issue }]);
+        return jsonResponse(options.issues ?? [{ ...ISSUE, ...options.issue }]);
+      }
+      if (url.pathname === "/repos/acme/widgets/projects") {
+        return jsonResponse(options.projects ?? []);
+      }
+      const board = /^\/repos\/acme\/widgets\/projects\/(\d+)\/board$/.exec(url.pathname);
+      if (board) {
+        return options.board
+          ? jsonResponse(options.board)
+          : jsonResponse({ message: "Not Found" }, 404);
       }
       if (url.pathname === "/repos/acme/widgets/issues/1/subtasks") {
         return jsonResponse(options.subtasks ?? []);
