@@ -58,6 +58,8 @@ export interface IssueLink {
   kind?: "issue" | "pull";
   title?: string;
   state?: string;
+  /** A pull that is still a draft; the pane draws its own state, not "Open" (0090). */
+  draft?: boolean;
 }
 
 export interface LabelRecord extends Versioned {

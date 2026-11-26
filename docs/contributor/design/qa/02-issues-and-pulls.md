@@ -11,8 +11,9 @@
 - [ ] **Open a record (`?selected=<n>`).** The `Linked` facts sit under the record's own
       facts: `#n` in mono, the target's title in muted.
       Wrong if: a reference to a repository the viewer cannot read is drawn at all; a
-      readable cross-repository reference is drawn without its title; the record lists a
-      reference to itself.
+      readable cross-repository reference is drawn without its title; a linked record's
+      state is plain text or missing when open — it is the state pill, open included; the
+      record lists a reference to itself.
 - [ ] **The pulls console.** Same frame, same even split, plus the review form, the checks
       list and the merge gate.
       Wrong if: the gate sentence is not green or red by state; the record is a page again

@@ -5,7 +5,7 @@ import type { EnrouteClient } from "../../src/enroute/api/client";
 import { mintToken } from "../../src/enroute/hooks/token";
 import { type SqlStore } from "../../src/store/sql-store";
 import type { RepositoryMeta, Visibility } from "../../src/store/types";
-import { NOW, cleanup, harness, issue } from "./fixtures";
+import { NOW, cleanup, harness, issue, pull } from "./fixtures";
 
 afterEach(cleanup);
 
@@ -89,10 +89,11 @@ describe("the references a record's text made, over the API (0071, 0090)", () =>
   test("resolves a cross-repository reference the viewer may read", async () => {
     const { api, store, token } = await rest();
     const repo = store.repo("acme/widgets");
-    await repo.issues.put(issue(1, "blocks #2, see also other/repo#4"), 0);
+    await repo.issues.put(issue(1, "blocks #2, see also other/repo#4 and other/repo#5"), 0);
     await repo.issues.put(issue(2, ""), 0);
     await store.repositories.put(repositoryMeta("other/repo", "internal"), 0);
     await store.repo("other/repo").issues.put(issue(4, ""), 0);
+    await store.repo("other/repo").pulls.put({ ...pull(5, ""), draft: true }, 0);
 
     const response = await api.request(`/repos/acme/widgets/issues/1/links`, {
       headers: { authorization: `Bearer ${token}` },
@@ -101,6 +102,14 @@ describe("the references a record's text made, over the API (0071, 0090)", () =>
     expect(await response.json()).toEqual([
       { repository: "acme/widgets", number: 2, kind: "issue", title: "Issue 2", state: "open" },
       { repository: "other/repo", number: 4, kind: "issue", title: "Issue 4", state: "open" },
+      {
+        repository: "other/repo",
+        number: 5,
+        kind: "pull",
+        title: "Pull 5",
+        state: "open",
+        draft: true,
+      },
     ]);
   });
 

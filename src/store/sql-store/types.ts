@@ -109,7 +109,9 @@ export interface SqlRepoStore {
    */
   resolveLinks(
     numbers: readonly number[],
-  ): Promise<Map<number, { kind: "issue" | "pull"; title: string; state: string }>>;
+  ): Promise<
+    Map<number, { kind: "issue" | "pull"; title: string; state: string; draft?: boolean }>
+  >;
   /**
    * The issues this pull's own text asks to close on merge (0078). Only the pull's title
    * and body count: a comment that says `fixes #3` is a person talking, not the pull.

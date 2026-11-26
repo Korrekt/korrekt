@@ -106,10 +106,19 @@ describe("links are recorded when the text is written (0071)", () => {
     const repo = store.repo("acme/widgets");
     await repo.issues.put(issue(1, ""), 0);
     await repo.pulls.put(pull(2, ""), 0);
+    await repo.pulls.put({ ...pull(3, ""), state: "merged" }, 0);
+    await repo.pulls.put({ ...pull(4, ""), draft: true }, 0);
 
-    const resolved = await repo.resolveLinks([1, 2, 9]);
+    const resolved = await repo.resolveLinks([1, 2, 3, 4, 9]);
     expect(resolved.get(1)).toEqual({ kind: "issue", title: "Issue 1", state: "open" });
     expect(resolved.get(2)).toEqual({ kind: "pull", title: "Pull 2", state: "open" });
+    expect(resolved.get(3)).toEqual({ kind: "pull", title: "Pull 3", state: "merged" });
+    expect(resolved.get(4)).toEqual({
+      kind: "pull",
+      title: "Pull 4",
+      state: "open",
+      draft: true,
+    });
     expect(resolved.has(9)).toBe(false);
   });
 });

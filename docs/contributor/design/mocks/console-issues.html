@@ -400,19 +400,22 @@
           <!-- References are recorded when the body or comment is written (0071), so this
                row is a lookup and never a scan. The endpoint resolves a cross-repository
                target only when the viewer may read that repository and omits it otherwise
-               (0090): this row draws other/repo#9 with its title, and does not draw
-               secret/repo#7 at all. -->
+               (0090): this row draws other/repo#9 with its state and title, and does not
+               draw secret/repo#7 at all. The state is always the pill the record header
+               uses — green Open, purple Closed, magenta Merged, grey Draft — so a reader
+               never has to infer "open" from a missing word. -->
           <div class="con__fact">
             <dt>Linked</dt>
             <dd class="stack stack--tight">
               <div class="cluster" style="gap: var(--s2); min-width: 0">
                 <a class="mono" href="console-pull.html">#42</a>
+                <span class="pill pill--open">Open</span>
                 <span class="muted">Warn when a hook signature fails to verify</span>
               </div>
               <div class="cluster" style="gap: var(--s2); min-width: 0">
                 <a class="mono" href="console-issues.html">other/repo#9</a>
+                <span class="pill pill--shut">Closed</span>
                 <span class="muted">Stale signature window on the mirror</span>
-                <span class="muted">· closed</span>
               </div>
             </dd>
           </div>

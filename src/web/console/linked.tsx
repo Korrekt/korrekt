@@ -1,4 +1,5 @@
 import type { PaneFailure } from "../panes";
+import { statePill, stateWord } from "./state";
 
 /**
  * One reference a record's text made, as the API answers it (0071).
@@ -13,15 +14,19 @@ export interface LinkedRecord {
   kind?: "issue" | "pull" | null;
   title?: string | null;
   state?: string | null;
+  /** A linked pull that is still a draft; its state pill says Draft, not Open (0090). */
+  draft?: boolean | null;
 }
 
 /**
  * The `Linked` fact row (0071, 0090): references recorded when a body or comment was
  * written, drawn when the viewer may read the target.
  *
- * It is not a scan, so the row is absent rather than saying "none". An absent row means
- * there is nothing here to open, not that the text made no references: an inaccessible
- * reference is not answered, and one whose record is gone is dropped.
+ * The state is the same pill the record header uses, shown for open as well as closed:
+ * the colour is the fact, and a reader should not have to infer "open" from a missing
+ * word. It is not a scan, so the row is absent rather than saying "none". An absent row
+ * means there is nothing here to open, not that the text made no references: an
+ * inaccessible reference is not answered, and one whose record is gone is dropped.
  */
 export function LinkedFact(props: {
   /** This repository's key, to tell its own numbers from another repository's. */
@@ -40,7 +45,8 @@ export function LinkedFact(props: {
     );
   }
   const links = (props.links ?? []).filter(
-    (link): link is LinkedRecord & { kind: "issue" | "pull" } => Boolean(link.kind),
+    (link): link is LinkedRecord & { kind: "issue" | "pull"; state: string } =>
+      Boolean(link.kind) && Boolean(link.state),
   );
   if (links.length === 0) return null;
 
@@ -62,6 +68,9 @@ export function LinkedFact(props: {
                 ? `#${link.number}`
                 : `${link.repository}#${link.number}`}
             </a>
+            <span class={statePill(link.state, link.draft ?? false)}>
+              {stateWord(link.state, link.draft ?? false)}
+            </span>
             {link.title ? (
               <span
                 class="muted"
@@ -70,7 +79,6 @@ export function LinkedFact(props: {
                 {link.title}
               </span>
             ) : null}
-            {link.state && link.state !== "open" ? <span class="muted">· {link.state}</span> : null}
           </div>
         ))}
       </dd>

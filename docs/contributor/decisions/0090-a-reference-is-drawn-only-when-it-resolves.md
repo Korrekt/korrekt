@@ -45,6 +45,9 @@ title; if not, it does not exist.
   A body is capped at fifty references, so the fan-out is bounded.
 - An absent row means "nothing here to open", not "the text made no references". A
   reference to a repository the viewer cannot read is deliberately in that category.
+- The row draws the target's state with the framework's pill, always, open included; a
+  draft pull says Draft rather than Open. The colour is the fact, and a missing word must
+  not be the only signal that a record is open.
 - A reference is still not a notification and not a timeline entry; 0071's consequence
   about the target's thread stands.
 - The mock draws both cases: one cross-repository reference the viewer may read, and one

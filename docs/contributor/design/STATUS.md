@@ -123,9 +123,9 @@ that has drifted.
      pull body is a scan. It is not drawn that way: a reference (`#42`, `owner/repo#42`) is
      recorded when the body or comment is written, in the same transaction, and the pane
      reads one indexed row set. Editing or deleting the text takes its references with it.
-     A reference to a repository the viewer may read is drawn with its title; one they may
-     not read is not answered at all (0090). _Related_ is gone from the code and blame side
-     sections: a path is not text, so
+     A reference to a repository the viewer may read is drawn with its title and state pill,
+     open included; one they may not read is not answered at all (0090). _Related_ is gone
+     from the code and blame side sections: a path is not text, so
      there is nothing to record on write, and a section that can only ever say "nothing
      references this path" is furniture.
    - **Removed, because the substrate cannot answer them.** _Touching this file_ — the

@@ -114,7 +114,9 @@ export interface RepoStore {
    */
   readonly resolveLinks?: (
     numbers: readonly number[],
-  ) => Promise<Map<number, { kind: "issue" | "pull"; title: string; state: string }>>;
+  ) => Promise<
+    Map<number, { kind: "issue" | "pull"; title: string; state: string; draft?: boolean }>
+  >;
   /**
    * How many comments each of these subjects holds, keyed by subject number — one grouped
    * query for a page instead of reading every comment to count them (performance.md).

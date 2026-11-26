@@ -19,7 +19,7 @@ import { findIssueByKey, findPullByNumber, mutateIssue, numberParam, readJson } 
 import { normaliseLabels, stringList } from "./string-list";
 
 /** The metadata a resolved link row draws, from the target repository's own records. */
-type LinkTarget = { kind: "issue" | "pull"; title: string; state: string };
+type LinkTarget = { kind: "issue" | "pull"; title: string; state: string; draft?: boolean };
 
 export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.get("/repos/:owner/:repo/issues/:number", async (c) => {
@@ -100,6 +100,7 @@ export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
         kind: link.kind ?? null,
         title: link.title ?? null,
         state: link.state ?? null,
+        ...(link.draft ? { draft: true } : {}),
       })),
     );
   });

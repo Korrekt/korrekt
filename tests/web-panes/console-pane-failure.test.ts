@@ -88,7 +88,7 @@ describe("a console pane fails on its own", () => {
           number: 9,
           kind: "issue",
           title: "Stale signature window on the mirror",
-          state: "open",
+          state: "closed",
         },
         {
           repository: "other/repo",
@@ -119,6 +119,10 @@ describe("a console pane fails on its own", () => {
     expect(page).toContain('href="/other/repo/issues?selected=9"');
     expect(page).toContain("other/repo#9");
     expect(page).toContain("Stale signature window on the mirror");
+    // The state is a pill, always: the header's open pill and the linked open pull are
+    // both there, and the closed target is purple rather than a muted word.
+    expect(page.match(/pill--open/g)).toHaveLength(2);
+    expect(page).toContain("pill--shut");
     // 0090: a row the API did not resolve draws nothing, local or elsewhere.
     expect(page).not.toContain("other/repo#10");
     expect(page).not.toContain(">#99</a>");
@@ -133,7 +137,7 @@ describe("a console pane fails on its own", () => {
           number: 9,
           kind: "issue",
           title: "Stale signature window on the mirror",
-          state: "open",
+          state: "closed",
         },
       ],
     });
@@ -146,6 +150,31 @@ describe("a console pane fails on its own", () => {
     expect(page).toContain("<dt>Linked</dt>");
     expect(page).toContain('href="/other/repo/issues?selected=9"');
     expect(page).toContain("Stale signature window on the mirror");
+    expect(page).toContain("pill--shut");
+  });
+
+  test("a linked draft pull wears the Draft pill", async () => {
+    const { web, signedIn } = fixture({
+      linked: [
+        {
+          repository: "other/repo",
+          number: 12,
+          kind: "pull",
+          title: "A draft proposal",
+          state: "open",
+          draft: true,
+        },
+      ],
+    });
+    const cookie = await signedIn();
+
+    const page = await (
+      await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+
+    expect(page).toContain('href="/other/repo/pulls?selected=12"');
+    expect(page).toContain("pill--draft");
+    expect(page).toContain(">Draft</span>");
   });
 
   test("an unresolved reference elsewhere draws no Linked row", async () => {

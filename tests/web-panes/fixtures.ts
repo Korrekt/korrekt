@@ -109,6 +109,7 @@ export interface FixtureOptions {
     kind: "issue" | "pull" | null;
     title: string | null;
     state: string | null;
+    draft?: boolean;
   }>;
   /** What the selected issue waits for and what waits for it (0082). */
   dependencies?: {

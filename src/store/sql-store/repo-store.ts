@@ -92,8 +92,13 @@ export function createSqlRepoFactory(input: SqlRepoFactoryOptions): (key: string
      */
     async function resolveLinks(
       numbers: readonly number[],
-    ): Promise<Map<number, { kind: "issue" | "pull"; title: string; state: string }>> {
-      const resolved = new Map<number, { kind: "issue" | "pull"; title: string; state: string }>();
+    ): Promise<
+      Map<number, { kind: "issue" | "pull"; title: string; state: string; draft?: boolean }>
+    > {
+      const resolved = new Map<
+        number,
+        { kind: "issue" | "pull"; title: string; state: string; draft?: boolean }
+      >();
       const unique = [...new Set(numbers)];
       if (unique.length === 0) return resolved;
 
@@ -107,11 +112,17 @@ export function createSqlRepoFactory(input: SqlRepoFactoryOptions): (key: string
       );
       for (const row of found) {
         try {
-          const doc = JSON.parse(row.doc) as { number: number; title: string; state: string };
+          const doc = JSON.parse(row.doc) as {
+            number: number;
+            title: string;
+            state: string;
+            draft?: boolean;
+          };
           resolved.set(Number(doc.number), {
             kind: row.kind === "pulls" ? "pull" : "issue",
             title: doc.title,
             state: doc.state,
+            ...(doc.draft ? { draft: true } : {}),
           });
         } catch {
           // A record that will not parse is not a link target. Its own pane reports the

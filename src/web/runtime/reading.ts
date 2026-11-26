@@ -27,6 +27,7 @@ export function readingRuntime(rt: Stage3) {
         kind: "issue" | "pull" | null;
         title: string | null;
         state: string | null;
+        draft?: boolean;
       }>
     >(c, `/repos/${key}/issues/${number}/links`);
     if (!answer.ok) {
@@ -41,6 +42,7 @@ export function readingRuntime(rt: Stage3) {
         ...(link.kind ? { kind: link.kind } : {}),
         ...(link.title ? { title: link.title } : {}),
         ...(link.state ? { state: link.state } : {}),
+        ...(link.draft ? { draft: true } : {}),
       })),
     };
   }
