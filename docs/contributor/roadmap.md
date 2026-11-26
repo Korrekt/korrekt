@@ -29,7 +29,7 @@ saved file shows up in the tab you already have open
 | Proposal branches (no forks)                                                            | implemented: push policy, draft PR per branch, quotas, lifecycle                                                                                                                                                      |
 | CI: pipelines, runner, per-job capabilities, OIDC for jobs                              | implemented; per-repository CI push policy enforced in `pre_receive`                                                                                                                                                  |
 | Delivery: webhook queue, email outbox, push mirrors                                     | implemented                                                                                                                                                                                                           |
-| Identity: passkeys, several providers, one-time codes                                   | implemented, including the sign-in page and the console page that adds providers and mints one-time codes                                                                                                             |
+| Identity: OIDC, passkeys, one-time codes                                                | implemented, including the sign-in page and the console page that adds providers and mints one-time codes. **No LDAP or SAML**                                                                                        |
 | Personal access tokens: list, per-row revoke, last used                                 | implemented as registry rows (0067); runner tokens and CI capabilities stay signed claims                                                                                                                             |
 | Token scopes and API budgets                                                            | implemented (0069): six enforced scopes on REST, GraphQL and Git; store-backed counters and real `X-RateLimit-*` headers                                                                                              |
 | Audit                                                                                   | fail closed, and the record lands in the same transaction as the mutation for review state and credentials; identity events are ordered before the credential is issued (0038)                                        |
@@ -49,11 +49,11 @@ reading of the console's facts rail on 2026-11-25 returned two items, both now c
 Linked rule ([0090](./decisions/0090-a-reference-is-drawn-only-when-it-resolves.md)) and the
 spacing holes ([0091](./decisions/0091-a-nudge-is-two-pixels.md)).
 
-What is left is not a queue but three lists below: **Replacing GitLab and JIRA**, which
-names what a migration would still need; **Divergences**, which are decisions with a reason;
-and **Not planned**, which are features this product does not want. An item moves from any
-of them into a real queue only when the owner says so. The next task is not named: the
-replacement gaps are candidates, not promises.
+What is left is not a queue but three lists below: **Replacing GitLab and a tracker like
+Plane or Linear**, which names what a migration would still need; **Divergences**, which are
+decisions with a reason; and **Not planned**, which are features this product does not want.
+An item moves from any of them into a real queue only when the owner says so. The next task
+is not named: the replacement gaps are candidates, not promises.
 
 The two **design calls** recorded in [`design/QA.md`](./design/QA.md) have been decided: the
 console's right-hand facts rail stays as the mock draws it, and the filter strip now opens
@@ -110,22 +110,23 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | Webhooks                                                        | repository and organisation                                       |
 | Search                                                          | issues, pulls, repositories; code by scan                         |
 | Organisations, teams                                            | yes                                                               |
-| SSO (OIDC), passkeys, one-time codes                            | yes                                                               |
+| SSO (OIDC), passkeys, one-time codes                            | yes; no LDAP or SAML                                              |
 | Custom roles                                                    | no, fixed GitHub roles                                            |
 | Wiki, registry, pages, discussions, gists, sponsors, codespaces | no, by decision                                                   |
 | Mirroring                                                       | pull and push                                                     |
 | Import from Forgejo or GitHub                                   | yes, one-way CLI (0068)                                           |
 
-## Replacing GitLab and JIRA
+## Replacing GitLab and a tracker like Plane or Linear
 
-GitLab and JIRA are not the same product, so there is no single answer. GitLab is a DevOps
-platform with a forge inside it; JIRA is a project-management suite. Korrekt is a forge with
-an issue tracker and a small CI. It replaces the part it implements and names the part it
-does not.
+GitLab is a DevOps platform with a forge inside it; Plane and Linear are fast issue
+trackers. Korrekt is a forge with an issue tracker and a small CI. The tracker target is the
+Plane/Linear class, **not JIRA**: a small fixed record, simple states, a board and a fast
+list, without per-issue security, custom fields, a workflow engine or JQL. Those are
+refused in [Not planned](#not-planned), not deferred.
 
-**Not a drop-in replacement for either.** It is ready for the Git-forge, merge-request and
-simple-issue-tracking core of GitLab, and the list-and-board core of JIRA. It is not ready
-for the platform halves, and these are the gaps that are hard stops for a given team.
+**Not a drop-in replacement for GitLab.** It is ready for the Git-forge, merge-request and
+simple-issue-tracking core; it is not ready for the platform halves, and these are the gaps
+that are hard stops for a given team.
 
 ### GitLab
 
@@ -147,53 +148,57 @@ Not ready if the team depends on:
 - **Resolvable review threads, suggested changes, multi-line review comments or GitLab-style
   issue/MR templates.** Comments reply; the others are not implemented, and templates are
   the `.github/` paths ([0083](./decisions/0083-templates-are-files.md)).
-- **Custom roles, LDAP or SAML.** Roles are fixed by decision; SSO is OIDC, with no LDAP or
-  SAML.
+- **Custom roles, LDAP or SAML.** Roles are fixed by decision; SSO is OIDC only — LDAP and
+  SAML are refused in [Not planned](#not-planned).
 - **A GitLab importer.** The one-way CLI reads Forgejo and GitHub only
   ([0068](./decisions/0068-import-is-one-way-and-resumable.md)).
 
-### JIRA
+### Plane and Linear
 
-Ready today for a team that uses JIRA as a list of issues with labels, milestones,
-assignees, comments, reactions and dependencies; a board of columns over issues and pulls,
-owned by a repository or an organisation
+Ready today for the list-and-board core: issues with labels, milestones, assignees,
+comments, reactions and dependencies; a board of columns over issues and pulls, owned by a
+repository or an organisation
 ([0085](./decisions/0085-a-board-is-a-strip-of-columns.md),
 [0088](./decisions/0088-an-organisation-may-own-a-board.md)); search qualifiers, a personal
-dashboard, Atom feeds, webhooks and optional email; audit, repository-level permissions and
-SSO.
+dashboard, Atom feeds, webhooks and optional email; audit, repository-level access and SSO.
 
 Not ready if the team depends on:
 
-- **Sprints, backlog, velocity, burndown, epics, sub-tasks, components or configurable issue
-  link types.** A board has columns, not time; dependencies are blocked-by/blocking only; a
-  record has no parent.
-- **Custom fields, issue types, configurable workflows or per-issue security levels.** An
-  issue has a fixed shape and two states (open, closed), and access is repository-level.
-- **JQL, saved filters or report building.** Search is GitHub-style qualifiers, not JQL; the
-  dashboard is personal and has no velocity or custom reports.
-- **Issue attachments, `@mention` notifications, notifying watchers, time tracking or a JIRA
-  importer.** Uploads are avatars, release assets and run artifacts; a mention is searchable
-  but does not notify ([notifications](../user/notifications.md)); **Watch** is a bookmark,
-  not a mailbox; time tracking is not planned. Email is outbound only — there is no email-in
-  or reply-by-email.
-- **LDAP or SAML.** SSO is OIDC.
+- **First-class workflow states.** An issue is open or closed; a board column is a place, not
+  a state. Plane/Linear's Backlog, Todo, In progress, Done and Cancelled are not here.
+- **Cycles, backlog or analytics.** A board has columns, not time; the dashboard is personal
+  and has no velocity or reports.
+- **Sub-issues, duplicate/related relations, priority or estimates.** Dependencies are
+  blocked-by/blocking only; priority and estimate are labels or milestones at best.
+- **Projects/modules, attachments, `@mention` notifications or a Plane/Linear importer.**
+  Uploads are avatars, release assets and run artifacts; a mention is searchable but does
+  not notify ([notifications](../user/notifications.md)); **Watch** is a bookmark, not a
+  mailbox. The one-way CLI reads Forgejo and GitHub only.
+- **Real-time collaboration.** Pages are server-rendered; a change is seen on the next read.
 
-### Both
+### JIRA is not the target
 
-The API is GitHub's shape, not GitLab's or JIRA's
-([0009](./decisions/0009-ghes-presentation.md)). Scripts, GitLab CI integrations, JIRA
-automation and webhook receivers written for either product do not carry over; they need
-the GitHub-compatible API or a rewrite.
+If you are on JIRA, the enterprise half — per-issue security, custom fields, issue types, a
+configurable workflow engine, JQL, reports, LDAP/SAML, service management — is refused, not
+deferred (see [Not planned](#not-planned)); only the simple tracker core above is the target.
+
+### All of them
+
+The API is GitHub's shape, not GitLab's, Plane's, Linear's or JIRA's
+([0009](./decisions/0009-ghes-presentation.md)); scripts, CI integrations, automation and
+webhook receivers written for those products need the API or a rewrite.
 
 ### What would change the verdict
 
 These are candidates, not promises or queue items:
 
-- a GitLab importer and a JIRA importer, so a migration does not mean re-creating history
+- a GitLab importer and a Plane/Linear importer, so a migration need not re-create history
 - issue attachments and `@mention` notifications, the two gaps most likely to be a hard no
-- sprints and a backlog (a new decision: a board currently has columns, not time)
-- custom fields, workflows and per-issue security (a new decision: the record is fixed)
-- JQL and report building (a new decision: search is qualifiers and a personal dashboard)
+- first-class workflow states (a new decision: a record is open or closed today)
+- sub-issues and the relation types Plane/Linear have, not just blocked-by/blocking
+- cycles, backlog and analytics (a new decision: a board has columns, not time)
+- priority, estimate and projects/modules (a new decision: labels and milestones are not
+  those)
 
 ## Divergences, stated plainly
 
@@ -253,6 +258,10 @@ These are candidates, not promises or queue items:
   Nothing emailed can prove an address (0074), so an open signup would let anyone claim
   an unclaimed login; a deployment that wants one needs an approval step, which is a
   decision of its own.
+- **No LDAP and no SAML.** SSO is OIDC ([0003](./decisions/0003-identity.md),
+  [0092](./decisions/0092-no-ldap-no-saml.md)). A deployment that needs a directory bind or
+  SAML assertions bridges them to OIDC; this product does not grow a second identity
+  authority.
 - **No time tracking, custom emoji or saved searches.** Each is a small Forgejo feature
   with its own storage and page. They are dropped by the owner's decision, not deferred:
   the value is low enough that they are not on the queue at all.
@@ -271,6 +280,19 @@ These are candidates, not promises or queue items:
   become an account takeover.
 
 ## Not planned
+
+The tracker target is the Plane/Linear class, not JIRA. These are refused, not deferred:
+
+- **Per-issue security levels.** Access is the repository's visibility ladder and its
+  grants; an issue has no ACL of its own.
+- **Custom fields, issue types and a configurable workflow engine.** An issue has a fixed
+  shape and simple states; a state is not a user-defined transition graph.
+- **JQL, report builders and enterprise dashboards.** Search is GitHub-style qualifiers and
+  the dashboard is personal.
+- **No LDAP and no SAML.** SSO is OIDC only ([0003](./decisions/0003-identity.md),
+  [0092](./decisions/0092-no-ldap-no-saml.md)); neither a directory bind nor SAML assertions
+  are planned.
+- **JIRA service management, SLAs and email-in.** Email is outbound only.
 
 Nothing on this page is a promise with a date. Decisions are recorded in
 `docs/contributor/decisions/`; a change of direction is a new decision, not a silent addition.

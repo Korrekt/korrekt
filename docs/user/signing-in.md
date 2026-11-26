@@ -6,11 +6,14 @@ no "forgot password" page to phish.
 An existing account is proved in one of three ways, and an instance may offer any
 combination of them. `/login` shows the ones this one has.
 
-| Method         | What it needs                                                               | Where it is managed     |
-| -------------- | --------------------------------------------------------------------------- | ----------------------- |
-| Single sign-on | An OIDC provider the operator configured                                    | At the provider         |
-| Passkey        | An authenticator: this device's unlock, a security key, or a synced passkey | **Settings → Security** |
-| One-time code  | A code minted by a device that is signed in, or by an administrator         | The device or the admin |
+| Method         | What it needs                            | Where it is managed |
+| -------------- | ---------------------------------------- | ------------------- |
+| Single sign-on | An OIDC provider the operator configured | At the provider     |
+
+There is **no LDAP and no SAML**. A directory that speaks only those bridges to OIDC;
+this product neither binds to a directory nor accepts SAML assertions.
+| Passkey | An authenticator: this device's unlock, a security key, or a synced passkey | **Settings → Security** |
+| One-time code | A code minted by a device that is signed in, or by an administrator | The device or the admin |
 
 An account has to exist before any of this works: a single sign-on sign-in creates it, or
 an administrator creates it and gives you a one-time code, which you spend once and then
