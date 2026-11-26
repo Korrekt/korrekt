@@ -50,10 +50,10 @@ Linked rule ([0090](./decisions/0090-a-reference-is-drawn-only-when-it-resolves.
 spacing holes ([0091](./decisions/0091-a-nudge-is-two-pixels.md)).
 
 What is left is not a queue but three lists below: **Replacing GitLab and a tracker like
-Plane or Linear**, which names what a migration would still need; **Divergences**, which are
-decisions with a reason; and **Not planned**, which are features this product does not want.
-An item moves from any of them into a real queue only when the owner says so. The next task
-is not named: the replacement gaps are candidates, not promises.
+Plane, Linear or Kaneo**, which names the chosen gaps and the remaining differences;
+**Divergences**, which are decisions with a reason; and **Not planned**, which are features
+this product does not want. An item moves from any of them into a real queue only when the
+owner says so. The next task is not named: the chosen gaps are candidates, not promises.
 
 The two **design calls** recorded in [`design/QA.md`](./design/QA.md) have been decided: the
 console's right-hand facts rail stays as the mock draws it, and the filter strip now opens
@@ -116,11 +116,11 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | Mirroring                                                       | pull and push                                                     |
 | Import from Forgejo or GitHub                                   | yes, one-way CLI (0068)                                           |
 
-## Replacing GitLab and a tracker like Plane or Linear
+## Replacing GitLab and a tracker like Plane, Linear or Kaneo
 
-GitLab is a DevOps platform with a forge inside it; Plane and Linear are fast issue
+GitLab is a DevOps platform with a forge inside it; Plane, Linear and Kaneo are fast issue
 trackers. Korrekt is a forge with an issue tracker and a small CI. The tracker target is the
-Plane/Linear class, **not JIRA**: a small fixed record, simple states, a board and a fast
+simple-tracker class, **not JIRA**: a small fixed record, simple states, a board and a fast
 list, without per-issue security, custom fields, a workflow engine or JQL. Those are
 refused in [Not planned](#not-planned), not deferred.
 
@@ -150,10 +150,8 @@ Not ready if the team depends on:
   the `.github/` paths ([0083](./decisions/0083-templates-are-files.md)).
 - **Custom roles, LDAP or SAML.** Roles are fixed by decision; SSO is OIDC only — LDAP and
   SAML are refused in [Not planned](#not-planned).
-- **A GitLab importer.** The one-way CLI reads Forgejo and GitHub only
-  ([0068](./decisions/0068-import-is-one-way-and-resumable.md)).
 
-### Plane and Linear
+### Plane, Linear and Kaneo
 
 Ready today for the list-and-board core: issues with labels, milestones, assignees,
 comments, reactions and dependencies; a board of columns over issues and pulls, owned by a
@@ -162,19 +160,27 @@ repository or an organisation
 [0088](./decisions/0088-an-organisation-may-own-a-board.md)); search qualifiers, a personal
 dashboard, Atom feeds, webhooks and optional email; audit, repository-level access and SSO.
 
-Not ready if the team depends on:
+The chosen gaps, taken from this class and not promises:
 
-- **First-class workflow states.** An issue is open or closed; a board column is a place, not
-  a state. Plane/Linear's Backlog, Todo, In progress, Done and Cancelled are not here.
-- **Cycles, backlog or analytics.** A board has columns, not time; the dashboard is personal
-  and has no velocity or reports.
-- **Sub-issues, duplicate/related relations, priority or estimates.** Dependencies are
-  blocked-by/blocking only; priority and estimate are labels or milestones at best.
-- **Projects/modules, attachments, `@mention` notifications or a Plane/Linear importer.**
-  Uploads are avatars, release assets and run artifacts; a mention is searchable but does
-  not notify ([notifications](../user/notifications.md)); **Watch** is a bookmark, not a
-  mailbox. The one-way CLI reads Forgejo and GitHub only.
-- **Real-time collaboration.** Pages are server-rendered; a change is seen on the next read.
+- **Live updates.** Another writer's change appears without a reload.
+- **Calendar, Gantt and backlog views.** The console has a list and a board; these add a
+  timeline, a calendar and a backlog of work not yet placed.
+- **Attachments.** A file on an issue or a comment, stored like the other uploads
+  ([0024](./decisions/0024-file-storage.md)).
+- **Subtasks as normal issues.** A child is a normal issue in the same repository with a
+  parent reference; it is not an issue type, a second number sequence or a separate record
+  ([0093](./decisions/0093-a-subtask-is-a-normal-issue.md)).
+- **Priority and due dates.** A priority field and a due date on the issue; the Gantt view
+  also needs a start date.
+
+Not in the chosen subset (differences, not promises):
+
+- first-class workflow states; Korrekt keeps open/closed plus board columns
+- cycles and analytics
+- custom fields, custom roles and time tracking; JIRA's data model is refused
+- duplicate/related relation types; dependencies are blocked-by/blocking plus the subtask
+  parent
+- an importer for these products (see [Not planned](#not-planned))
 
 ### JIRA is not the target
 
@@ -184,21 +190,9 @@ deferred (see [Not planned](#not-planned)); only the simple tracker core above i
 
 ### All of them
 
-The API is GitHub's shape, not GitLab's, Plane's, Linear's or JIRA's
+The API is GitHub's shape, not GitLab's, Plane's, Linear's, Kaneo's or JIRA's
 ([0009](./decisions/0009-ghes-presentation.md)); scripts, CI integrations, automation and
 webhook receivers written for those products need the API or a rewrite.
-
-### What would change the verdict
-
-These are candidates, not promises or queue items:
-
-- a GitLab importer and a Plane/Linear importer, so a migration need not re-create history
-- issue attachments and `@mention` notifications, the two gaps most likely to be a hard no
-- first-class workflow states (a new decision: a record is open or closed today)
-- sub-issues and the relation types Plane/Linear have, not just blocked-by/blocking
-- cycles, backlog and analytics (a new decision: a board has columns, not time)
-- priority, estimate and projects/modules (a new decision: labels and milestones are not
-  those)
 
 ## Divergences, stated plainly
 
@@ -281,7 +275,8 @@ These are candidates, not promises or queue items:
 
 ## Not planned
 
-The tracker target is the Plane/Linear class, not JIRA. These are refused, not deferred:
+The tracker target is the Plane/Linear/Kaneo class, not JIRA. These are refused, not
+deferred:
 
 - **Per-issue security levels.** Access is the repository's visibility ladder and its
   grants; an issue has no ACL of its own.
@@ -293,6 +288,9 @@ The tracker target is the Plane/Linear class, not JIRA. These are refused, not d
   [0092](./decisions/0092-no-ldap-no-saml.md)); neither a directory bind nor SAML assertions
   are planned.
 - **JIRA service management, SLAs and email-in.** Email is outbound only.
+- **No importer for GitLab, JIRA, Plane, Linear or Kaneo.** The one-way CLI covers Forgejo
+  and GitHub ([0068](./decisions/0068-import-is-one-way-and-resumable.md)); migration from
+  the other products is out of scope.
 
 Nothing on this page is a promise with a date. Decisions are recorded in
 `docs/contributor/decisions/`; a change of direction is a new decision, not a silent addition.
