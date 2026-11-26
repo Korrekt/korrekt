@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import type { WebRuntime } from "../runtime/chain";
+import type { WebContext } from "../runtime/types";
 import { IssueEditPage } from "../pages";
 
 export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
@@ -35,6 +36,10 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
       comments: number;
       updated_at: string;
       milestone?: { number?: number; title: string } | null;
+      priority?: string | null;
+      start_on?: string | null;
+      due_on?: string | null;
+      parent?: number | null;
     }>(c, `/repos/${key}/issues/${number}`);
     if (!repo || !issue) return c.notFound();
 
@@ -78,6 +83,11 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
         assignees: split(form.assignees),
         milestone: Number.isInteger(milestone) && milestone > 0 ? milestone : null,
         state: form.state === "closed" ? "closed" : "open",
+        // The form carries the complete set, so an empty field clears the value (0094).
+        priority: String(form.priority ?? "") || null,
+        start_on: String(form.start_on ?? "") || null,
+        due_on: String(form.due_on ?? "") || null,
+        parent: Number(form.parent) > 0 ? Number(form.parent) : null,
       }),
     });
     if (!response.ok) {
@@ -134,6 +144,65 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
       { method: "DELETE" },
     );
     return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
+  });
+
+  // The facts rail's three pickers (0094, 0093). Each one patches the record and comes back
+  // to the pane it was opened from, the same shape the label and assignee pickers use.
+  const factWrite = async (
+    c: WebContext,
+    number: string,
+    body: Record<string, unknown>,
+    refusal: string,
+  ) => {
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/repos/${key}/issues/${number}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return fail(c, response.status, error.message ?? refusal, { title: "Issues", viewer: null });
+    }
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
+  };
+
+  web.post("/:owner/:repo/issues/:number/priority", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    return factWrite(
+      c,
+      c.req.param("number"),
+      { priority: String(form.priority ?? "") || null },
+      "That priority was not set.",
+    );
+  });
+
+  web.post("/:owner/:repo/issues/:number/dates", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    return factWrite(
+      c,
+      c.req.param("number"),
+      {
+        start_on: String(form.start_on ?? "") || null,
+        due_on: String(form.due_on ?? "") || null,
+      },
+      "Those dates were not set.",
+    );
+  });
+
+  web.post("/:owner/:repo/issues/:number/parent", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const parent = Number(form.number);
+    return factWrite(
+      c,
+      c.req.param("number"),
+      { parent: Number.isInteger(parent) && parent > 0 ? parent : null },
+      "That parent was not set.",
+    );
   });
 
   web.post("/:owner/:repo/issues/:number/assignees", async (c) => {

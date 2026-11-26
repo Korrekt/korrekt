@@ -2,6 +2,7 @@ import { Icon } from "../icons";
 import { Avatar, LabelChip, sortLabels, type IssueSummary, type RepoSummary } from "../pages";
 import type { PaneFailure } from "../panes";
 import { DependencyFacts, type DependencyRow } from "./dependency";
+import { IssueScheduleFacts } from "./issue-schedule";
 import { LinkedFact, type LinkedRecord } from "./linked";
 
 /** The record's facts: each row carries the value and the picker that edits it. */
@@ -117,6 +118,19 @@ export function IssueFacts(props: {
           <dt>Milestone</dt>
           <dd>{selected.milestone?.title ?? "none"}</dd>
         </div>
+        {/* Priority, the two dates, the parent and the subtasks (0094, 0093). They travel
+            on the record itself, so a pane that has the issue has them. */}
+        <IssueScheduleFacts
+          base={base}
+          number={selected.number}
+          next={props.href}
+          canWrite={props.canWrite}
+          priority={selected.priority}
+          startOn={selected.start_on}
+          dueOn={selected.due_on}
+          parent={selected.parent}
+          subtasks={selected.subtasks}
+        />
         {props.dependencies ? (
           <DependencyFacts
             base={base}

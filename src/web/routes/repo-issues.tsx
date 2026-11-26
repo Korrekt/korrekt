@@ -2,7 +2,7 @@ import type { Hono } from "hono";
 import type { WebRuntime } from "../runtime/chain";
 import { IssueConsolePage } from "../console";
 import type { AttachmentRow, DependencyRow, ThreadComment } from "../console";
-import type { IssueSummary } from "../pages";
+import type { IssueSummary, SubtaskSummary } from "../pages";
 import type { IssueSummaryJson } from "../runtime/types";
 
 export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
@@ -118,6 +118,16 @@ export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
         for (const row of listed) counts[row.content] = (counts[row.content] ?? 0) + 1;
         selected = { ...selected, reactions: counts };
       }
+    }
+
+    // The selected record's direct subtasks (0093): one read of the relation rows, which
+    // is what lets the pane say "1 of 2" without reading every issue in the repository.
+    if (selected) {
+      const subtasks = await apiJson<SubtaskSummary[]>(
+        c,
+        `/repos/${key}/issues/${selected.number}/subtasks`,
+      );
+      if (subtasks) selected = { ...selected, subtasks };
     }
 
     // What the selected issue waits for, and what waits for it (0082). One read for the

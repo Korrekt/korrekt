@@ -378,6 +378,59 @@
             <dt>Milestone</dt>
             <dd>0.4.1</dd>
           </div>
+          <!-- 0094: Korrekt's own fields. Priority is a word ranked by weight, never a
+               state pill — colour in this framework means state (open, closed, merged) and
+               urgency is not one. A date is a day, and an unset end is said in words
+               rather than drawn as an empty slot. -->
+          <div class="con__fact">
+            <dt>Priority</dt>
+            <dd class="cluster" style="gap: var(--s2)">
+              <b>urgent</b>
+              <button class="btn btn--sm btn--quiet" type="button" aria-label="Edit priority">
+                <span data-icon="gear" data-icon-size="14"></span>
+              </button>
+            </dd>
+          </div>
+          <div class="con__fact">
+            <dt>Dates</dt>
+            <dd class="cluster" style="gap: var(--s2)">
+              <span class="muted">start</span>
+              <span class="num">2026-12-01</span>
+              <span class="muted">due</span>
+              <span class="num">2026-12-24</span>
+              <button class="btn btn--sm btn--quiet" type="button" aria-label="Edit dates">
+                <span data-icon="gear" data-icon-size="14"></span>
+              </button>
+            </dd>
+          </div>
+          <!-- 0093: a subtask is a normal issue with one direct parent. The parent is a
+               link to the record it names, and the children are the same relation read the
+               other way: the row counts them and links to each rather than holding a
+               checklist of its own. -->
+          <div class="con__fact">
+            <dt>Parent</dt>
+            <dd class="cluster" style="gap: var(--s2); min-width: 0">
+              <a class="mono" href="console-issues.html">#38</a>
+            </dd>
+          </div>
+          <div class="con__fact">
+            <dt>Subtasks</dt>
+            <dd class="stack stack--tight">
+              <span class="small"><span class="num">1 of 2</span> closed</span>
+              <div class="cluster" style="gap: var(--s2); min-width: 0">
+                <a class="mono" href="console-issues.html">#44</a>
+                <span class="muted">Re-sign the test vector after the bump</span>
+                <span class="pill pill--shut">Closed</span>
+                <span class="faint">low</span>
+                <span class="faint num">2026-12-10</span>
+              </div>
+              <div class="cluster" style="gap: var(--s2); min-width: 0">
+                <a class="mono" href="console-issues.html">#45</a>
+                <span class="muted">Publish the verifier notes</span>
+                <b>urgent</b>
+              </div>
+            </dd>
+          </div>
           <!-- 0082: one relation drawn from both ends; the add and remove controls sit
                beside the list they change. -->
           <div class="con__fact">

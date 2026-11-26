@@ -102,6 +102,18 @@ export interface FixtureOptions {
   /** The repository's label and assignee sets, which the pane's pickers submit whole. */
   labels?: Array<{ name: string; color: string }>;
   assignees?: Array<{ login: string }>;
+  /** The selected issue's own schedule fields, which the facts rail reads (0094). */
+  issue?: Record<string, unknown>;
+  /** The selected record's direct subtasks, which the pane counts (0093). */
+  subtasks?: Array<{
+    number: number;
+    title: string;
+    state: string;
+    priority: string | null;
+    due_on: string | null;
+  }>;
+  /** The bodies the record's facts pickers patched, in order. */
+  issuePatches?: Array<Record<string, unknown>>;
   /** The references the API recorded for the selected record (0071). */
   linked?: Array<{
     repository: string;

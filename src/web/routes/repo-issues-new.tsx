@@ -56,6 +56,12 @@ export function registerRepoIssuesNew(web: Hono, rt: WebRuntime): void {
         labels,
         assignees,
         ...(Number(form.milestone) ? { milestone: Number(form.milestone) } : {}),
+        // Korrekt's own fields (0094, 0093); an empty form field is "not set", which the
+        // API reads as absence rather than as a stored word.
+        ...(String(form.priority ?? "") ? { priority: String(form.priority) } : {}),
+        ...(String(form.start_on ?? "") ? { start_on: String(form.start_on) } : {}),
+        ...(String(form.due_on ?? "") ? { due_on: String(form.due_on) } : {}),
+        ...(Number(form.parent) ? { parent: Number(form.parent) } : {}),
       }),
     });
 
