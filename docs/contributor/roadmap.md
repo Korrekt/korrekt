@@ -21,7 +21,7 @@ saved file shows up in the tab you already have open
 | Check runs, statuses, merge gate                                                        | implemented; one gate shared by REST, GraphQL and the queue                                                                                                                                                           |
 | Approvals: floor, fallback, stacking path rules, "Approving as", a request-changes hold | implemented                                                                                                                                                                                                           |
 | rqlite store, migrations, snapshots, strong reads                                       | implemented                                                                                                                                                                                                           |
-| Uploads: avatars, release assets, run artifacts                                         | implemented; the bucket when one is configured, the data volume otherwise (0024). Issue attachments are **not** implemented                                                                                           |
+| Uploads: avatars, release assets, run artifacts, issue attachments                      | implemented; the bucket when one is configured, the data volume otherwise (0024), and an attachment's ledger is a list on the issue (0095)                                                                            |
 | Search                                                                                  | FTS5 for repositories, issues and pulls: a trigram candidate index (0070); qualifier-only queries still scan                                                                                                          |
 | Personal dashboard                                                                      | implemented: assigned, review-requested and mentioned work, issues and pulls, with the same search parser                                                                                                             |
 | Performance at an imported volume                                                       | measured, with the method and the remaining bounds in [performance.md](./performance.md)                                                                                                                              |
@@ -50,10 +50,11 @@ Linked rule ([0090](./decisions/0090-a-reference-is-drawn-only-when-it-resolves.
 spacing holes ([0091](./decisions/0091-a-nudge-is-two-pixels.md)).
 
 What is left is not a queue but three lists below: **Replacing GitLab and a tracker like
-Plane, Linear or Kaneo**, which names the chosen gaps and the remaining differences;
+Plane, Linear or Kaneo**, which names the last chosen gap and the remaining differences;
 **Divergences**, which are decisions with a reason; and **Not planned**, which are features
 this product does not want. An item moves from any of them into a real queue only when the
-owner says so. The next task is not named: the chosen gaps are candidates, not promises.
+owner says so. The views are designed and waiting ([0097](./decisions/0097-a-view-is-a-projection-of-the-list.md));
+everything else in those lists is a candidate, not a promise.
 
 The two **design calls** recorded in [`design/QA.md`](./design/QA.md) have been decided: the
 console's right-hand facts rail stays as the mock draws it, and the filter strip now opens
@@ -87,7 +88,7 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | Git LFS                                                         | no, by decision                                                   |
 | Repositories, branches, tags, blame, diffs, source archives     | yes                                                               |
 | Issues, labels, milestones, assignees                           | yes                                                               |
-| Issue attachments                                               | no                                                                |
+| Issue attachments                                               | yes (0095)                                                        |
 | Pull requests, reviews, review requests                         | yes                                                               |
 | Closing keywords close on merge                                 | yes (0078)                                                        |
 | Squash merge                                                    | yes                                                               |
@@ -154,24 +155,23 @@ Not ready if the team depends on:
 ### Plane, Linear and Kaneo
 
 Ready today for the list-and-board core: issues with labels, milestones, assignees,
-comments, reactions and dependencies; a board of columns over issues and pulls, owned by a
-repository or an organisation
+comments, reactions, dependencies, a priority, a start date and a due date
+([0094](./decisions/0094-priority-and-dates-are-fields.md)), subtasks as normal issues with
+one direct parent ([0093](./decisions/0093-a-subtask-is-a-normal-issue.md)) and attachments
+([0095](./decisions/0095-an-attachment-is-stored-like-a-release-asset.md)); a board of
+columns over issues and pulls, owned by a repository or an organisation
 ([0085](./decisions/0085-a-board-is-a-strip-of-columns.md),
-[0088](./decisions/0088-an-organisation-may-own-a-board.md)); search qualifiers, a personal
-dashboard, Atom feeds, webhooks and optional email; audit, repository-level access and SSO.
+[0088](./decisions/0088-an-organisation-may-own-a-board.md)); live updates on the issue
+console ([0096](./decisions/0096-a-change-feed-is-a-store-watermark.md)); search qualifiers,
+a personal dashboard, Atom feeds, webhooks and optional email; audit, repository-level
+access and SSO.
 
-The chosen gaps, taken from this class and not promises:
-
-- **Live updates.** Another writer's change appears without a reload.
-- **Calendar, Gantt and backlog views.** The console has a list and a board; these add a
-  timeline, a calendar and a backlog of work not yet placed.
-- **Attachments.** A file on an issue or a comment, stored like the other uploads
-  ([0024](./decisions/0024-file-storage.md)).
-- **Subtasks as normal issues.** A child is a normal issue in the same repository with a
-  parent reference; it is not an issue type, a second number sequence or a separate record
-  ([0093](./decisions/0093-a-subtask-is-a-normal-issue.md)).
-- **Priority and due dates.** A priority field and a due date on the issue; the Gantt view
-  also needs a start date.
+One gap is decided and waiting to be built: **four views of the same list — Board, Backlog,
+Issues and Gantt — in one switcher over the existing filters**
+([0097](./decisions/0097-a-view-is-a-projection-of-the-list.md)). A view is a URL
+(`?view=board|backlog|issues|gantt`, `issues` the default), so it is shareable and composes
+with labels, assignees and milestones. A calendar is not one of the four: the Gantt is the
+tracker's single time axis.
 
 Not in the chosen subset (differences, not promises):
 

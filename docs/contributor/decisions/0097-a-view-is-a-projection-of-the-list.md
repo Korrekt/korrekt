@@ -43,7 +43,7 @@ Gantt.**
   A view is therefore shareable and bookmarkable, and it composes with labels, assignees
   and milestones because it is the same query, not a second one.
 - **The fields are the only addition.** `start_on` and `due_on` are nullable dates on the
-  issue record, and `priority` is one of `urgent`, `high`, `normal`, `low` or absent — a
+  issue record, and `priority` is one of `urgent`, `high`, `medium`, `low` or absent — a
   closed vocabulary, not a custom field. A migration adds them; the record kind, the
   number sequence and every other list are unchanged, on
   [0093](./0093-a-subtask-is-a-normal-issue.md)'s reasoning that fields and views may grow
@@ -61,7 +61,7 @@ Gantt.**
   never adds or removes a column, because "Done" is a column whether or not anything in it
   matches.
 - **Backlog** — the issues with no milestone and no `start_on`, in one line each, with
-  priority and due date visible. The order is priority (urgent, high, normal, low, unset
+  priority and due date visible. The order is priority (urgent, high, medium, low, unset
   last), then due date (soonest first, unset last), then newest number. It is a reading of
   the fields, not a stored rank: a rank would be a second schedule, and the one thing a
   backlog must not do is disagree with the issue. A due date alone does not take an issue

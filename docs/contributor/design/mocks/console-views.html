@@ -20,7 +20,7 @@
       - `due_on` and `start_on`, dates (not timestamps), both nullable, on the issue
         record. A `start_on` without a `due_on` is refused, and a `start_on` after the
         `due_on` is refused: a start with no end is not a span.
-      - `priority`: one of urgent | high | normal | low, nullable. A closed vocabulary,
+      - `priority`: one of urgent | high | medium | low, nullable. A closed vocabulary,
         not a custom field: this is the only ordering a backlog has.
       - milestone membership, state and assignee: already on the issue; the rail's
         filters are the API's existing `milestone`, `state` and `assignee` parameters.
@@ -84,7 +84,7 @@
               >3</span
             ></a
           ><a class="rail-link" href="#backlog"
-            ><span class="dot" style="background: var(--faint)"></span>Normal<span class="n"
+            ><span class="dot" style="background: var(--faint)"></span>Medium<span class="n"
               >3</span
             ></a
           ><a class="rail-link" href="#backlog"
@@ -174,7 +174,7 @@
                 >3</span
               ></a
             ><a class="rail-link" href="#backlog"
-              ><span class="dot" style="background: var(--faint)"></span>Normal<span class="n"
+              ><span class="dot" style="background: var(--faint)"></span>Medium<span class="n"
                 >3</span
               ></a
             ><a class="rail-link" href="#backlog"
@@ -369,7 +369,7 @@
                   href="#"
                   title="#24 Device flow prints the verification URL, not only the code"
                   >Device flow prints the verification URL, not only the code</a
-                ><span class="pill pill--plain">Normal</span><span class="vrow__due">No date</span
+                ><span class="pill pill--plain">Medium</span><span class="vrow__due">No date</span
                 ><button
                   class="btn btn--sm"
                   type="button"
@@ -932,10 +932,10 @@
             <span class="muted">Priority, in the backlog's order</span>
             <span class="pill pill--fail">Urgent</span>
             <span class="pill pill--warn">High</span>
-            <span class="pill pill--plain">Normal</span>
+            <span class="pill pill--plain">Medium</span>
             <span class="pill pill--plain">Low</span>
             <span class="muted"
-              >Only Urgent and High carry colour: normal work is not a warning.</span
+              >Only Urgent and High carry colour: ordinary work is not a warning.</span
             >
           </div>
           <p class="muted">

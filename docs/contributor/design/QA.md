@@ -72,6 +72,15 @@ Do these after the pages; they are the same console and repository you have alre
 | [10 — The console at 375](qa/10-width-375-console.md)             | ~5 min  | The bar, row titles, footer, scope pill, 320 too |
 | [11 — Facts, tables and rails](qa/11-width-facts-tables-rails.md) | ~5 min  | Facts order, disclosures, table scroll           |
 
+## The views
+
+Card 12 is for the four-view switcher in [0097](../decisions/0097-a-view-is-a-projection-of-the-list.md),
+after it is built; until then the mock is the only place to run it.
+
+| Card                                                    | Sitting | What it covers                                          |
+| ------------------------------------------------------- | ------- | ------------------------------------------------------- |
+| [12 — Board, backlog, issues and Gantt](qa/12-views.md) | ~10 min | The switcher, the same records in four shapes, the rail |
+
 ## When something is wrong
 
 Note the address, the theme and the width, and what you saw. If the mock disagrees with the

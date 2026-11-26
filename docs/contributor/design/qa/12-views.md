@@ -30,7 +30,7 @@ the class names are the audit's job.
 
 - [ ] **Backlog.** Only issues with no milestone and no start date. Each row shows its
       position, state, number, title, priority word and due date (or `No date`). The order
-      is urgent, high, normal, low, then soonest due, then newest. `Place in milestone` is
+      is urgent, high, medium, low, then soonest due, then newest. `Place in milestone` is
       the only control, and it is one issue at a time.
       Wrong if: an issue in a milestone appears; a due date alone takes an issue out of the
       backlog; the rows are ordered by number; a priority has a colour beyond Urgent and
