@@ -32,6 +32,7 @@ export function RepoProtectionSettings(props: {
                     </span>
                     {rule.block_force ? <span>· no force-push</span> : null}
                     {rule.block_delete ? <span>· no delete</span> : null}
+                    {rule.require_thread_resolution ? <span>· every thread resolved</span> : null}
                     {(rule.approval_rules ?? []).length > 0 ? (
                       <span>
                         ·{" "}
@@ -101,6 +102,15 @@ export function RepoProtectionSettings(props: {
           <label class="check-row">
             <input type="checkbox" name="dismiss_stale" value="1" checked />{" "}
             <span>Dismiss stale approvals</span>
+          </label>
+          {/* 0102: a conversation fact, not a review count: no approval answers this, so
+              the sentence says who can — whoever resolves the thread. */}
+          <label class="check-row">
+            <input type="checkbox" name="require_thread_resolution" value="1" />{" "}
+            <span>
+              Require every review thread resolved — the pull cannot merge while a line conversation
+              is still open, whoever started it
+            </span>
           </label>
           <fieldset class="field field--group">
             <legend class="field__label">Team approvals</legend>

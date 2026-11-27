@@ -96,6 +96,7 @@ export function registerRepoSettingsSection(web: Hono, rt: WebRuntime): void {
           block_delete: boolean;
           required_approvals: number;
           dismiss_stale: boolean;
+          require_thread_resolution: boolean;
           approval_rules?: Array<{ teams: string[]; min_approvals: number }>;
         }>
       >(c, `/repos/${key}/protections`)) ?? [];

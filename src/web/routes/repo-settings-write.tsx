@@ -57,6 +57,9 @@ export function registerRepoSettingsWrite(web: Hono, rt: WebRuntime): void {
           allow_force_pushes: { enabled: form.block_force !== "1" },
           allow_deletions: { enabled: form.block_delete !== "1" },
           allow_direct_push: form.allow_direct_push === "1",
+          // 0102: "Require conversation resolution" is the pull's own flag, not a review
+          // count; an unticked box says the branch does not ask for it.
+          require_thread_resolution: form.require_thread_resolution === "1",
         }),
       },
     );

@@ -10,7 +10,13 @@ import { contextResults, unsatisfiedChecks } from "../../../policy/checks";
 import type { PullRecord, RepoStore } from "../../../store/types";
 import { type ApiDeps } from "../helpers";
 
-import { holdMessage, protectionFor } from "./rules";
+import {
+  holdMessage,
+  protectionFor,
+  pullThreads,
+  threadRequirement,
+  threadsMessage,
+} from "./rules";
 import { branchSha } from "./shared";
 
 /**
@@ -19,7 +25,8 @@ import { branchSha } from "./shared";
  * `state` is REST's coarse vocabulary (`clean`, `blocked`, `dirty`, `unknown`); GraphQL needs
  * GitHub's finer one, and the two fields must not be derived twice. The reason is the same
  * evaluation, named — it changes no REST response, because every route reads only
- * `mergeable`, `state`, `message` and `requirements`.
+ * `mergeable`, `state`, `message` and `requirements`. The order is the order the gate
+ * refuses in, which is the order a blocked merge's sentences appear (0102).
  */
 export type MergeabilityReason =
   | "clean"
@@ -30,6 +37,7 @@ export type MergeabilityReason =
   | "behind"
   | "hold"
   | "approvals"
+  | "threads"
   | "checks-failing"
   | "checks-pending";
 
@@ -101,6 +109,11 @@ export async function mergeability(
 
   const rule = await protectionFor(repo, `refs/heads/${pull.baseRef}`);
 
+  // 0102: where the branch requires resolved threads, the conversation is one more
+  // requirement. It is read with the approvals so the pane lists it on every answer, and
+  // refused below so the sentence a blocked merge shows still names the review first.
+  const conversations = await pullThreads(repo, pull, rule);
+
   // The per-path rule set (0034) is the model when the deployment has one. The
   // legacy branch rule remains the answer for an installation that has not
   // turned approval rules on, so no repository loses its gate on upgrade.
@@ -124,6 +137,12 @@ export async function mergeability(
     requirements = evaluation.requirements;
     required = (rule?.requiredApprovals ?? 0) > 0 || (rule?.approvalRules ?? []).length > 0;
     approvalRefused = evaluation.satisfied ? undefined : new MergeRefused(405, evaluation.message);
+  }
+
+  // 0102: listed with the approvals so the pane draws it like one. It does not make
+  // reviews required — `required` is the approvals' answer alone.
+  if (conversations) {
+    requirements.push(threadRequirement(conversations));
   }
 
   const approved = approvedReviewers({
@@ -173,6 +192,21 @@ export async function mergeability(
       message: approvalRefused.message,
       requirements,
       reviewDecision: "REVIEW_REQUIRED",
+    };
+  }
+
+  // 0102: a branch may require that every conversation is closed. It sits after the
+  // approvals refusal and before the checks refusal because an unmet approval is the older
+  // promise and the sentence a blocked merge has always shown; a check can be passing while
+  // somebody's question is still open, and then this is the only true refusal left.
+  if (conversations && conversations.unresolved.length > 0) {
+    return {
+      mergeable: false,
+      state: "blocked",
+      reason: "threads",
+      message: threadsMessage(conversations.unresolved),
+      requirements,
+      reviewDecision,
     };
   }
 

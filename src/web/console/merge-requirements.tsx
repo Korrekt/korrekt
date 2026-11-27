@@ -1,3 +1,4 @@
+import { THREADS_REQUIREMENT } from "../../policy/merge";
 import { Icon, type IconName } from "../icons";
 import type { RequirementRow } from "../pages";
 
@@ -15,6 +16,22 @@ function approverWords(
       return `the ${name ?? approver.subject} team`;
     })
     .join(", ");
+}
+
+/**
+ * What the requirement counts, in its own noun: approvals everywhere but the conversation
+ * requirement (0102), which counts threads and has no approval to give.
+ */
+function counted(requirement: RequirementRow): string {
+  if (requirement.key === THREADS_REQUIREMENT) {
+    if (requirement.need === 0) return "no review threads";
+    return `${requirement.have} of ${requirement.need} thread${
+      requirement.need === 1 ? "" : "s"
+    } resolved`;
+  }
+  return `${requirement.have} of ${requirement.need} ${
+    requirement.need === 1 ? "approval" : "approvals"
+  }`;
 }
 
 function requirementMarkGlyph(satisfied: boolean): IconName {
@@ -58,8 +75,7 @@ export function MergeRequirements(props: {
               {!requirement.satisfied ? <span class="pill">Unmet</span> : null}
             </div>
             <div class="muted">
-              {requirement.have} of {requirement.need}{" "}
-              {requirement.need === 1 ? "approval" : "approvals"}
+              {counted(requirement)}
               {(requirement.satisfiedBy ?? []).length > 0
                 ? ` · ${(requirement.satisfiedBy ?? []).map((login) => `@${login}`).join(", ")}`
                 : ""}

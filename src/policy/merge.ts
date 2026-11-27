@@ -25,6 +25,14 @@ export interface ApprovalVerdict {
 }
 
 /**
+ * The requirement a branch may state about the conversation (0102).
+ *
+ * It is listed with the approval requirements and is not one, so the one word lets the
+ * merge pane count conversations where it counts approvals.
+ */
+export const THREADS_REQUIREMENT = "threads";
+
+/**
  * The one refusal shape for an unmet approval requirement. The merge box, the
  * REST merge endpoint, GraphQL's `mergeStateStatus` and the merge queue all ask
  * the same evaluator, so they must answer with the same status and sentence.

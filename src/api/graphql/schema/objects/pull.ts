@@ -172,6 +172,7 @@ export async function mergeState(
     status.reason === "clean" ||
     status.reason === "hold" ||
     status.reason === "approvals" ||
+    status.reason === "threads" ||
     status.reason === "checks-failing" ||
     status.reason === "checks-pending";
   const mergeable = upToDate ? ("MERGEABLE" as const) : ("UNKNOWN" as const);

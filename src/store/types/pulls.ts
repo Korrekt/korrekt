@@ -158,6 +158,14 @@ export interface ProtectionRecord extends Versioned {
    * all blocks: "nobody reported it" is not the same as "it passed".
    */
   requiredStatusChecks?: string[];
+  /**
+   * Every review thread on the pull must be resolved before it merges (0102).
+   *
+   * Absent means off, so a rule stored before this field existed keeps its behaviour and
+   * needs no migration. A rule that sets it is answering a question about the conversation,
+   * not about reviews: no review can satisfy it.
+   */
+  requireThreadResolution?: boolean;
 }
 
 export interface MergeQueueRecord extends Versioned {

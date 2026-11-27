@@ -77,7 +77,9 @@ function ruleJson(
     allow_force_pushes: { enabled: rule ? !rule.blockForce : false },
     allow_deletions: { enabled: rule ? !rule.blockDelete : false },
     block_creations: { enabled: false },
-    required_conversation_resolution: { enabled: false },
+    // 0102: GitHub's name for "Require conversation resolution" answers the same fact as
+    // the Korrekt spelling the settings form posts.
+    required_conversation_resolution: { enabled: rule?.requireThreadResolution ?? false },
     lock_branch: { enabled: false },
     allow_fork_syncing: { enabled: false },
     // A Korrekt extension: whether an ordinary writer may push directly.
@@ -170,6 +172,12 @@ function applyBody(
         : (existing?.requiredApprovals ?? 0),
     approvalRules: parseApprovalRules(reviews?.approval_rules, existing?.approvalRules),
     requiredStatusChecks: parseRequiredChecks(body, existing?.requiredStatusChecks),
+    // Absent means off (0102), so a rule written before this flag existed needs no
+    // migration and a form that does not send it leaves the stored answer alone.
+    requireThreadResolution:
+      typeof body.require_thread_resolution === "boolean"
+        ? body.require_thread_resolution
+        : (existing?.requireThreadResolution ?? false),
     dismissStale:
       reviews && typeof reviews.dismiss_stale_reviews === "boolean"
         ? reviews.dismiss_stale_reviews
@@ -199,6 +207,7 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
           min_approvals: approval.minApprovals,
         })),
         required_status_checks: rule.requiredStatusChecks ?? [],
+        require_thread_resolution: rule.requireThreadResolution ?? false,
       })),
     );
   });
@@ -255,6 +264,7 @@ export function registerProtectionRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
         block_force: rule.blockForce,
         block_delete: rule.blockDelete,
         approval_rules: (rule.approvalRules ?? []).length,
+        require_thread_resolution: rule.requireThreadResolution ?? false,
       },
     });
     const projection = await projectionFor(deps, loaded.key);

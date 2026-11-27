@@ -7,9 +7,12 @@ import {
   loadTeamLookup,
   normalizePath,
   pullChangedPaths,
+  type RequirementState,
 } from "../../../policy/approval-rules";
 import { evaluateApprovals } from "../../../policy/approvals";
+import { THREADS_REQUIREMENT } from "../../../policy/merge";
 import { loadRepo, sendJson, type ApiEnv } from "../helpers";
+import { pullThreads, threadRequirement } from "../pulls/rules";
 import {
   findPull,
   legacyRequirement,
@@ -47,12 +50,16 @@ export function registerPullRequirementRoutes(api: Hono<ApiEnv>, deps: ApprovalR
         reviews: await repo.reviews.list(),
         team: (id) => deps.store.teams.get(id),
       });
+      const requirements: Array<RequirementState | ReturnType<typeof legacyRequirement>> =
+        legacy.requirements.map(legacyRequirement);
+      const conversations = await pullThreads(repo, pull, rule);
+      if (conversations) requirements.push(threadRequirement(conversations));
       return sendJson(c, {
         configured: false,
         satisfied: legacy.satisfied,
         message: legacy.message,
         floor: rule?.requiredApprovals ?? 0,
-        requirements: legacy.requirements.map(legacyRequirement),
+        requirements,
         changed_paths: [],
       });
     }
@@ -64,6 +71,7 @@ export function registerPullRequirementRoutes(api: Hono<ApiEnv>, deps: ApprovalR
       truncated: true,
     }));
     const satisfactions = await store.listSatisfactions(loaded.key, number);
+    const rule = await protectionFor(repo, `refs/heads/${pull.baseRef}`);
 
     const evaluation = evaluateApprovalRules({
       rules,
@@ -71,10 +79,27 @@ export function registerPullRequirementRoutes(api: Hono<ApiEnv>, deps: ApprovalR
       truncated: changed.truncated,
       satisfactions,
       headSha: pull.headSha,
-      dismissStale: (await protectionFor(repo, `refs/heads/${pull.baseRef}`))?.dismissStale ?? true,
+      dismissStale: rule?.dismissStale ?? true,
       team,
       viewer,
     });
+
+    // 0102: the conversation is a requirement of the merge, not of the reviews, so it is
+    // listed beside them and never offered as a capacity a review can choose.
+    const requirements = evaluation.requirements.map((requirement) => ({
+      ...requirement,
+      capacity: requirement.key,
+      viewer_can_approve_as:
+        requirement.kind === "floor" ? true : isEligibleFor(requirement, viewer, team),
+    }));
+    const conversations = await pullThreads(repo, pull, rule);
+    if (conversations) {
+      requirements.push({
+        ...threadRequirement(conversations),
+        capacity: THREADS_REQUIREMENT,
+        viewer_can_approve_as: false,
+      });
+    }
 
     return sendJson(c, {
       configured: true,
@@ -83,12 +108,7 @@ export function registerPullRequirementRoutes(api: Hono<ApiEnv>, deps: ApprovalR
       floor: evaluation.floor,
       head_sha: pull.headSha,
       changed_paths: changed.paths.map(normalizePath).sort(),
-      requirements: evaluation.requirements.map((requirement) => ({
-        ...requirement,
-        capacity: requirement.key,
-        viewer_can_approve_as:
-          requirement.kind === "floor" ? true : isEligibleFor(requirement, viewer, team),
-      })),
+      requirements,
     });
   });
 }

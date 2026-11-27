@@ -24,6 +24,13 @@
       Wrong if: replies read as separate comments at the top level; a reply repeats the
       anchor; the resolve control sits on a reply instead of the thread; a reader sees the
       control at all.
+- [ ] **A branch that requires resolved threads.** Under Settings, Branches, tick _Require
+      every review thread resolved_ and save. The pull console's Requirements list carries
+      _All review threads resolved_ — `0 of 1 thread resolved` while a thread is open — and
+      the Merge fact says `1 review thread is unresolved: src/hooks/reasons.ts:9`. Resolve
+      it: the row is met and the merge box turns green.
+      Wrong if: the row counts approvals; the sentence does not name an anchor; resolving a
+      thread leaves the refusal; a pull with no threads shows an unmet row.
 
 - [ ] **Both consoles, at a glance.** The state counts in the tabs and in the rail agree,
       and the footer says how many of the list are shown.
