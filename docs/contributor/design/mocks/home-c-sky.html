@@ -1,0 +1,1152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — the sky — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* PROPOSAL — the sky. The home page is a night field: one region per repository,
+         one star per event. A constellation is not a chart axis and not a list; it is a
+         place you learn. Dense means busy, faint means old, and a name sits under each
+         region so the sky is read like a map, not like a table. */
+      .sky {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 252px;
+        min-height: calc(100vh - var(--header-h));
+        background: var(--paper);
+      }
+
+      /* PROPOSAL — the field is the header's black, continued, and it declares dusk for
+         itself: a night sky cannot borrow the paper theme's ink or it vanishes in light.
+         Stars, names and the hover card all read the dusk palette in both themes, the way
+         the masthead stays black in both. */
+      .sky__field {
+        position: relative;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        min-width: 0;
+        padding: var(--s4) var(--s5) var(--s3);
+        color: var(--ink);
+        background:
+          radial-gradient(58% 46% at 18% 26%, rgb(255 255 255 / 5%), transparent 70%),
+          radial-gradient(50% 44% at 64% 62%, rgb(255 255 255 / 4%), transparent 72%),
+          radial-gradient(40% 36% at 90% 20%, rgb(255 255 255 / 3%), transparent 74%),
+          var(--header-bg);
+        overflow: hidden;
+      }
+
+      /* PROPOSAL — in light the field is a black panel on paper; a hairline of the header's
+         own line gives it an edge instead of leaving it floating as a hole. */
+      :root[data-theme="light"] .sky__field {
+        border-top: 1px solid var(--header-line);
+        border-bottom: 1px solid var(--header-line);
+      }
+
+      /* PROPOSAL — one head row: the instrument's name, the size of the night, and the
+         window selector, which is four quiet links with exactly one current. */
+      .sky__head {
+        display: flex;
+        align-items: baseline;
+        gap: var(--s3);
+        flex-wrap: wrap;
+        padding-bottom: var(--s3);
+        border-bottom: 1px solid rgb(255 255 255 / 10%);
+      }
+      /* PROPOSAL — the icon is an instrument mark, not a heading decoration; it holds the
+         line's baseline with the words. */
+      .sky__head h1 {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s2);
+        font-size: 17px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+        color: var(--ink);
+      }
+      /* PROPOSAL — the mark is an instrument glyph; it never carries meaning of its own. */
+      .sky__mark {
+        display: inline-flex;
+        color: var(--muted);
+      }
+      /* PROPOSAL — the window is part of the name of the view, so it is quieter than the
+         name but quieter than nothing. */
+      .sky__last {
+        color: var(--muted);
+        font-weight: 500;
+      }
+      /* PROPOSAL — the tally is the only sentence in the head: how big the night is. */
+      .sky__tally {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      /* PROPOSAL — the selector is links because a window is a place you can go back to;
+         the current one is marked, never disabled. */
+      .sky__windows {
+        display: flex;
+        align-items: baseline;
+        gap: var(--s2);
+        margin-left: auto;
+        font-size: 12.5px;
+      }
+      /* PROPOSAL — one row of four windows as plain links; the row never grows a control. */
+      .sky__win {
+        color: var(--muted);
+        padding: var(--s1) 0;
+      }
+      /* PROPOSAL — hover raises a window to ink; the current one alone is underlined in the
+         primary, so the row has one yellow mark. */
+      .sky__win:hover {
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .sky__win[aria-current="page"] {
+        color: var(--ink);
+        text-decoration: underline;
+        text-decoration-color: var(--primary);
+        text-decoration-thickness: 2px;
+        text-underline-offset: 4px;
+      }
+      /* PROPOSAL — the separator belongs to the row, not to a link; it never glows. */
+      .sky__sep {
+        color: var(--faint);
+      }
+
+      /* PROPOSAL — the map is the whole remaining height. Every cluster is placed in
+         percentages of it, so the sky keeps its shape when the window changes and the
+         seed always draws into the same region. */
+      .sky__map {
+        position: relative;
+        min-height: 0;
+        margin: var(--s3) 0;
+      }
+      /* PROPOSAL — a cluster is a hit area and a label; its stars are added by the script
+         inside the starfield, which reserves the bottom strip for the name. */
+      .sky__cluster {
+        position: absolute;
+        transition: opacity var(--motion) ease;
+      }
+      /* PROPOSAL — the haze marks a repository's part of the sky. It is neutral on purpose:
+         colour is the star's job and only ever names a kind, so the haze says "region",
+         never "state". */
+      .sky__cluster::before {
+        content: "";
+        position: absolute;
+        inset: -12% -8%;
+        border-radius: 50%;
+        background: radial-gradient(closest-side, rgb(255 255 255 / 5%), transparent 72%);
+        pointer-events: none;
+      }
+      /* PROPOSAL — the name sits under its stars, always visible: it is the key to the
+         region, and it is the filter for the repository. */
+      .sky__name {
+        position: absolute;
+        left: 50%;
+        bottom: 0;
+        transform: translateX(-50%);
+        display: inline-flex;
+        align-items: baseline;
+        gap: var(--s2);
+        padding: var(--s1) var(--s2);
+        font: 500 12px/1.3 var(--mono);
+        color: var(--ink-2);
+        white-space: nowrap;
+        text-decoration: none;
+        border-bottom: 1px solid transparent;
+      }
+      /* PROPOSAL — hover and focus mark the name with a hairline, the way a place on a map
+         gains a rule; the sky behind it does not move. */
+      .sky__name:hover {
+        color: var(--ink);
+        border-bottom-color: var(--line-strong);
+        text-decoration: none;
+      }
+      .sky__name:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+        color: var(--ink);
+      }
+      /* PROPOSAL — the count is the region's size, not a badge: small and muted, so it
+         never competes with the stars it counts. */
+      .sky__n {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      /* PROPOSAL — the starfield is the cluster minus the name's strip, so a star can never
+         land on the label that explains it. */
+      .sky__starfield {
+        position: absolute;
+        inset: 0 0 26px;
+      }
+
+      /* PROPOSAL — a star is an event. Size and brightness are its age, and its colour is
+         only its kind. Nothing in the field is red: a failing check is not an event. */
+      .star {
+        position: absolute;
+        border-radius: 50%;
+        background: currentColor;
+        transform: translate(-50%, -50%);
+        text-decoration: none;
+      }
+      /* PROPOSAL — the visible star is a pinhead; the target around it is widened without
+         drawing anything, because a 3px click target is not a target. */
+      .star::before {
+        content: "";
+        position: absolute;
+        inset: -9px;
+        border-radius: 50%;
+      }
+      /* PROPOSAL — the four kinds, and only the four kinds: issue, pull request, comment,
+         push. There is no fifth colour, so there is no fifth meaning. */
+      .star--issue {
+        color: var(--open);
+      }
+      .star--pull {
+        color: var(--merged);
+      }
+      .star--comment {
+        color: var(--info);
+      }
+      .star--push {
+        color: var(--muted);
+      }
+      /* PROPOSAL — yours wears a ring in the primary, never a colour of its own: the star
+         still says what it is and who it belongs to. */
+      .star--mine {
+        box-shadow: 0 0 0 1.5px var(--primary);
+      }
+      /* PROPOSAL — the last half hour glows in its own kind colour, so "just now" is light,
+         not a second palette. */
+      .star--hot {
+        box-shadow: 0 0 9px 1px color-mix(in srgb, currentColor 55%, transparent);
+      }
+      /* PROPOSAL — a star that is both yours and hot keeps the ring and gains the glow;
+         neither mark cancels the other. */
+      .star--hot.star--mine {
+        box-shadow:
+          0 0 0 1.5px var(--primary),
+          0 0 10px 1px color-mix(in srgb, currentColor 45%, transparent);
+      }
+      /* PROPOSAL — hover and focus outline the star in ink; no colour changes, because
+         colour is the kind. */
+      .star:hover {
+        outline: 2px solid var(--ink-2);
+        outline-offset: 2px;
+      }
+      /* PROPOSAL — keyboard focus is the primary ring, the same mark as "yours": focus is
+         not a state colour either. */
+      .star:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 3px;
+      }
+
+      /* PROPOSAL — hovering a constellation leaves the rest of the sky dimmed, so one
+         repository can be read while the others stay as context. */
+      .sky__map:has(.sky__cluster:hover) .sky__cluster:not(:hover) {
+        opacity: 0.16;
+      }
+      /* PROPOSAL — the hovered cluster comes forward so its card is never painted under a
+         neighbour. */
+      .sky__cluster:hover {
+        z-index: 4;
+      }
+
+      /* PROPOSAL — the label card arrives on hover or keyboard focus, above the field, and
+         never takes a click: the stars under it stay clickable. */
+      .sky__card {
+        position: absolute;
+        z-index: 6;
+        width: 208px;
+        padding: var(--s3);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--r-sm);
+        background: var(--surface-2);
+        box-shadow: var(--shadow);
+        pointer-events: none;
+        opacity: 0;
+        visibility: hidden;
+        transition:
+          opacity var(--motion) ease,
+          visibility var(--motion) ease;
+      }
+      /* PROPOSAL — the card is the constellation's own legend: hovering shows it, and so
+         does tabbing into one of its stars. */
+      .sky__cluster:hover .sky__card,
+      .sky__cluster:focus-within .sky__card {
+        opacity: 1;
+        visibility: visible;
+      }
+      /* PROPOSAL — a card is placed in the void nearest its cluster, so it never covers the
+         stars it is describing. */
+      .sky__cluster[data-card="below"] .sky__card {
+        top: calc(100% + var(--s2));
+        left: 0;
+      }
+      .sky__cluster[data-card="above"] .sky__card {
+        bottom: calc(100% + var(--s2));
+        left: 0;
+      }
+      .sky__cluster[data-card="right"] .sky__card {
+        left: calc(100% + var(--s2));
+        top: 0;
+      }
+      .sky__cluster[data-card="left"] .sky__card {
+        right: calc(100% + var(--s2));
+        top: 0;
+      }
+      /* PROPOSAL — the card repeats the repository, the counts and the last activity; it
+         never repeats health, because health is another surface. */
+      .sky__card-name {
+        font: 650 12.5px/1.4 var(--mono);
+        color: var(--ink);
+      }
+      /* PROPOSAL — counts in words: events and yours first, then the kinds. */
+      .sky__card-counts {
+        margin-top: var(--s1);
+        font-size: 12px;
+        color: var(--ink-2);
+      }
+      /* PROPOSAL — the kinds are counted, not coloured, so the card cannot be read as
+         part of the field. */
+      .sky__card-kinds {
+        margin-top: var(--s0);
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      /* PROPOSAL — last activity closes the card, separated by the same hairline the
+         health panel uses for a change of grammar. */
+      .sky__card-when {
+        margin-top: var(--s2);
+        padding-top: var(--s2);
+        border-top: 1px solid var(--line);
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      /* PROPOSAL — the grammar is written once, under the field: four kinds, the ring, and
+         the one sentence that says what brightness means. */
+      .sky__legend {
+        display: flex;
+        align-items: center;
+        gap: var(--s4);
+        flex-wrap: wrap;
+        padding-top: var(--s3);
+        border-top: 1px solid rgb(255 255 255 / 10%);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      /* PROPOSAL — each legend entry is a dot and a word on one baseline. */
+      .sky__legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s2);
+      }
+      /* PROPOSAL — the legend's dots are the same four colours as the stars, at a size an
+         eye can read. */
+      .sky__dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+      }
+      .sky__dot--issue {
+        background: var(--open);
+      }
+      .sky__dot--pull {
+        background: var(--merged);
+      }
+      .sky__dot--comment {
+        background: var(--info);
+      }
+      .sky__dot--push {
+        background: var(--muted);
+      }
+      /* PROPOSAL — the legend draws the ring the way the stars wear it: a hollow circle in
+         the primary, no fill. */
+      .sky__ring {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        border: 2px solid var(--primary);
+      }
+      /* PROPOSAL — the age rule is a sentence at the far end of the legend, not another
+         swatch: brightness has no colour to show. */
+      .sky__age {
+        margin-left: auto;
+        color: var(--faint);
+      }
+
+      /* PROPOSAL — health is a separate surface: its own column, its own heading, its own
+         grammar. Rows, words and ribbons — never a star — so a failing check cannot be
+         mistaken for activity, and activity cannot hide a failing check. */
+      .sky__health {
+        display: flex;
+        flex-direction: column;
+        gap: var(--s3);
+        padding: var(--s4) var(--s3) var(--s5);
+        border-left: 1px solid var(--line-strong);
+        background: var(--surface-2);
+      }
+      /* PROPOSAL — the heading is a label on a panel, not a page title: small, spaced and
+         uppercase, the way a meter is labelled. */
+      .sky__health h2 {
+        display: flex;
+        align-items: center;
+        gap: var(--s2);
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-2);
+      }
+      /* PROPOSAL — the failing count is a word on the panel; red appears here and nowhere
+         in the field. */
+      .sky__health-bad {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s1);
+        margin-left: auto;
+        font-size: 11px;
+        font-weight: 650;
+        letter-spacing: 0;
+        text-transform: none;
+        color: var(--fail);
+      }
+      /* PROPOSAL — the failing count's dot is health's own red mark; it lives only here. */
+      .sky__health-bad .sky__dot {
+        width: 6px;
+        height: 6px;
+        background: var(--fail);
+      }
+      /* PROPOSAL — one row per repository: the name, the verdict in words, the ribbon. */
+      .sky-h__name {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--s2);
+        font: 500 11.5px/1.4 var(--mono);
+        color: var(--ink-2);
+      }
+      /* PROPOSAL — a path truncates before a verdict does: the word is the point of the
+         row. */
+      .sky-h__path {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      /* PROPOSAL — the verdict is a word in the body face against the mono path, so a
+         failing repository reads as a sentence. */
+      .sky-h__word {
+        font-family: var(--font);
+        font-size: 11px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      /* PROPOSAL — red belongs to the verdict alone, and only inside the health panel. */
+      .sky-h--bad .sky-h__word {
+        color: var(--fail);
+        font-weight: 600;
+      }
+      /* PROPOSAL — the ribbon is a day in cells: green passed, red failed, grey nothing ran.
+         Grey is drawn from the line colour so it survives both themes. */
+      .sky-h__ribbon {
+        display: flex;
+        gap: 1px;
+        height: 8px;
+        margin-top: var(--s1);
+      }
+      /* PROPOSAL — a cell is one hour; grey is "nothing ran", never "old" and never
+         "quiet", which is why it is drawn from the line colour and not from the field. */
+      .sky-h__ribbon i {
+        flex: 1;
+        border-radius: 1px;
+        background: color-mix(in srgb, var(--line-strong) 45%, transparent);
+      }
+      /* PROPOSAL — the three ribbon states are health's whole vocabulary: passed, failed,
+         did not run. No fourth. */
+      .sky-h__ribbon .ok {
+        background: var(--open);
+      }
+      .sky-h__ribbon .bad {
+        background: var(--fail);
+      }
+      .sky-h__ribbon .warn {
+        background: var(--warn);
+      }
+      /* PROPOSAL — the panel ends by naming the boundary once: checks only, and a way out
+         to the runs. */
+      .sky__health-note {
+        margin-top: auto;
+        padding-top: var(--s3);
+        border-top: 1px solid var(--line);
+        font-size: 11.5px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+
+      /* PROPOSAL — below a laptop the health column cannot sit beside the sky; it moves
+         under it and keeps its heading, its ribbons and its own ground. */
+      @media (max-width: 1080px) {
+        .sky {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .sky__health {
+          border-left: 0;
+          border-top: 1px solid var(--line-strong);
+        }
+      }
+
+      /* PROPOSAL — the sky is still a sky without motion; dimming and the card need no
+         transition to be understood. */
+      @media (prefers-reduced-motion: reduce) {
+        .sky__cluster,
+        .sky__card {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <!-- Proposal C — the sky.
+       Each repository is its own constellation in its own part of a night field. A star is
+       an event: its size and brightness are its age, its colour is only its kind, and a
+       ring in the primary means "yours". The field holds no red and no failure at all — a
+       failing check is not an event — so health is a separate column at the edge, with its
+       own heading, its own ground and its own grammar of ribbons and words.
+       Positions come from a seeded stream, never from Math.random: the sky must look the
+       same when it re-renders, or a star moving would mean something it does not mean. -->
+  <body data-ctx="home" data-active="home">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <div class="sky">
+      <main class="sky__field" data-theme="dusk" aria-labelledby="sky-title">
+        <div class="sky__head">
+          <h1 id="sky-title">
+            <span class="sky__mark" data-icon="activity" data-icon-size="16"></span>
+            The sky <span class="sky__last">· last 24 h</span>
+          </h1>
+          <p class="sky__tally" data-tally>7 repositories · 109 events · 9 yours</p>
+          <nav class="sky__windows" aria-label="How far back to look">
+            <a class="sky__win" href="?window=8h">8 h</a>
+            <span class="sky__sep" aria-hidden="true">·</span>
+            <a class="sky__win" href="?window=24h" aria-current="page">24 h</a>
+            <span class="sky__sep" aria-hidden="true">·</span>
+            <a class="sky__win" href="?window=48h">48 h</a>
+            <span class="sky__sep" aria-hidden="true">·</span>
+            <a class="sky__win" href="?window=7d">7 d</a>
+          </nav>
+        </div>
+
+        <div class="sky__map">
+          <!-- PROPOSAL — placements are percentages of the map, chosen so the busy
+               constellations have room and the quiet ones are visibly alone. -->
+          <div
+            class="sky__cluster"
+            data-card="below"
+            style="left: 4%; top: 9%; width: 30%; height: 40%"
+          >
+            <div class="sky__starfield" data-repo="linux/config/global"></div>
+            <a
+              class="sky__name"
+              href="?repo=linux%2Fconfig%2Fglobal"
+              title="Filter the sky to linux/config/global"
+              >linux/config/global <span class="sky__n" data-count>41</span></a
+            >
+            <div class="sky__card" aria-hidden="true"></div>
+          </div>
+
+          <div
+            class="sky__cluster"
+            data-card="right"
+            style="left: 35%; top: 5%; width: 25%; height: 34%"
+          >
+            <div class="sky__starfield" data-repo="linux/infra/cloud"></div>
+            <a
+              class="sky__name"
+              href="?repo=linux%2Finfra%2Fcloud"
+              title="Filter the sky to linux/infra/cloud"
+              >linux/infra/cloud <span class="sky__n" data-count>26</span></a
+            >
+            <div class="sky__card" aria-hidden="true"></div>
+          </div>
+
+          <div
+            class="sky__cluster"
+            data-card="above"
+            style="left: 33%; top: 52%; width: 28%; height: 40%"
+          >
+            <div class="sky__starfield" data-repo="support/inbox"></div>
+            <a
+              class="sky__name"
+              href="?repo=support%2Finbox"
+              title="Filter the sky to support/inbox"
+              >support/inbox <span class="sky__n" data-count>19</span></a
+            >
+            <div class="sky__card" aria-hidden="true"></div>
+          </div>
+
+          <div
+            class="sky__cluster"
+            data-card="right"
+            style="left: 59%; top: 34%; width: 21%; height: 30%"
+          >
+            <div class="sky__starfield" data-repo="linux/pillar/global"></div>
+            <a
+              class="sky__name"
+              href="?repo=linux%2Fpillar%2Fglobal"
+              title="Filter the sky to linux/pillar/global"
+              >linux/pillar/global <span class="sky__n" data-count>12</span></a
+            >
+            <div class="sky__card" aria-hidden="true"></div>
+          </div>
+
+          <div
+            class="sky__cluster"
+            data-card="left"
+            style="left: 61%; top: 72%; width: 18%; height: 22%"
+          >
+            <div class="sky__starfield" data-repo="linux/tools/salt-lint"></div>
+            <a
+              class="sky__name"
+              href="?repo=linux%2Ftools%2Fsalt-lint"
+              title="Filter the sky to linux/tools/salt-lint"
+              >linux/tools/salt-lint <span class="sky__n" data-count>6</span></a
+            >
+            <div class="sky__card" aria-hidden="true"></div>
+          </div>
+
+          <div
+            class="sky__cluster"
+            data-card="above"
+            style="left: 7%; top: 60%; width: 18%; height: 26%"
+          >
+            <div class="sky__starfield" data-repo="linux/infra/nginx"></div>
+            <a
+              class="sky__name"
+              href="?repo=linux%2Finfra%2Fnginx"
+              title="Filter the sky to linux/infra/nginx"
+              >linux/infra/nginx <span class="sky__n" data-count>3</span></a
+            >
+            <div class="sky__card" aria-hidden="true"></div>
+          </div>
+
+          <div
+            class="sky__cluster"
+            data-card="left"
+            style="left: 81%; top: 8%; width: 17%; height: 21%"
+          >
+            <div class="sky__starfield" data-repo="docs/handbook"></div>
+            <a
+              class="sky__name"
+              href="?repo=docs%2Fhandbook"
+              title="Filter the sky to docs/handbook"
+              >docs/handbook <span class="sky__n" data-count>2</span></a
+            >
+            <div class="sky__card" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <div class="sky__legend">
+          <span><i class="sky__dot sky__dot--issue" aria-hidden="true"></i>issue</span>
+          <span><i class="sky__dot sky__dot--pull" aria-hidden="true"></i>pull request</span>
+          <span><i class="sky__dot sky__dot--comment" aria-hidden="true"></i>comment</span>
+          <span><i class="sky__dot sky__dot--push" aria-hidden="true"></i>push</span>
+          <span><i class="sky__ring" aria-hidden="true"></i>yours</span>
+          <span class="sky__age">bigger and brighter = more recent</span>
+        </div>
+      </main>
+
+      <aside class="sky__health" aria-labelledby="health-title">
+        <h2 id="health-title">
+          <span data-icon="check" data-icon-size="13"></span>
+          Health · 24 h
+          <span class="sky__health-bad"><i class="sky__dot" aria-hidden="true"></i>2 failing</span>
+        </h2>
+
+        <div class="sky-h">
+          <p class="sky-h__name">
+            <span class="sky-h__path">docs/handbook</span
+            ><span class="sky-h__word">nothing ran</span>
+          </p>
+          <div class="sky-h__ribbon">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+
+        <div class="sky-h sky-h--bad">
+          <p class="sky-h__name">
+            <span class="sky-h__path">linux/config/global</span
+            ><span class="sky-h__word">failing 1 h</span>
+          </p>
+          <div class="sky-h__ribbon">
+            <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i>
+            <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="bad"></i><i class="bad"></i><i class="bad"></i>
+          </div>
+        </div>
+
+        <div class="sky-h">
+          <p class="sky-h__name">
+            <span class="sky-h__path">linux/infra/cloud</span
+            ><span class="sky-h__word">passing</span>
+          </p>
+          <div class="sky-h__ribbon">
+            <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="warn"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i>
+            <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i>
+          </div>
+        </div>
+
+        <div class="sky-h sky-h--bad">
+          <p class="sky-h__name">
+            <span class="sky-h__path">linux/infra/nginx</span
+            ><span class="sky-h__word">failing 3 h</span>
+          </p>
+          <div class="sky-h__ribbon">
+            <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="warn"></i><i class="warn"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i>
+            <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="bad"></i><i class="bad"></i><i class="bad"></i>
+          </div>
+        </div>
+
+        <div class="sky-h">
+          <p class="sky-h__name">
+            <span class="sky-h__path">linux/pillar/global</span
+            ><span class="sky-h__word">passing</span>
+          </p>
+          <div class="sky-h__ribbon">
+            <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i>
+            <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i>
+          </div>
+        </div>
+
+        <div class="sky-h">
+          <p class="sky-h__name">
+            <span class="sky-h__path">linux/tools/salt-lint</span
+            ><span class="sky-h__word">passing</span>
+          </p>
+          <div class="sky-h__ribbon">
+            <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i>
+            <i class="ok"></i><i class="ok"></i><i class="warn"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i>
+          </div>
+        </div>
+
+        <div class="sky-h">
+          <p class="sky-h__name">
+            <span class="sky-h__path">support/inbox</span
+            ><span class="sky-h__word">nothing ran</span>
+          </p>
+          <div class="sky-h__ribbon">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+
+        <p class="sky__health-note">
+          Checks only: green is a day that passed, red a day that did not, grey nothing ran.
+          <a href="#">Open the failing runs</a>
+        </p>
+      </aside>
+    </div>
+
+    <script>
+      /* The sky is drawn from a seeded stream so it never shuffles between renders: a star
+         that moved must mean something happened, not that the page reloaded. */
+      (function () {
+        "use strict";
+
+        var TAU = Math.PI * 2;
+        var WINDOW = 24;
+        var FIELDS = "[data-repo]";
+        var BAG = [
+          "issue",
+          "comment",
+          "pull",
+          "issue",
+          "push",
+          "comment",
+          "issue",
+          "pull",
+          "comment",
+        ];
+        var KIND_WORD = { issue: "Issue", pull: "Pull request", comment: "Comment", push: "Push" };
+        var PEOPLE = ["anner", "bjorn", "greta", "chris", "sefaxalma"];
+
+        function hash(text) {
+          var h = 2166136261;
+          for (var i = 0; i < text.length; i += 1) {
+            h ^= text.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+          }
+          return h >>> 0;
+        }
+
+        /* mulberry32, the same stream framework.js uses for its avatars, so a seed looks
+           like the same sky in both places. */
+        function stream(seed) {
+          var a = seed;
+          return function () {
+            a = (a + 0x6d2b79f5) | 0;
+            var t = Math.imul(a ^ (a >>> 15), 1 | a);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+          };
+        }
+
+        function esc(text) {
+          return String(text).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+        }
+
+        function whenOf(hours) {
+          if (hours < 1 / 60) return "just now";
+          if (hours < 1) return Math.max(1, Math.round(hours * 60)) + " min ago";
+          return Math.round(hours) + " h ago";
+        }
+
+        function plural(n, one, many) {
+          return n + " " + (n === 1 ? one : many);
+        }
+
+        function shaOf(text) {
+          return ("0000000" + hash(text).toString(16)).slice(-7);
+        }
+
+        var REPOS = [
+          {
+            name: "linux/config/global",
+            count: 41,
+            mine: 4,
+            heat: 1.15,
+            floor: 0,
+            fresh: 0.008,
+            titles: {
+              issue: [
+                "Rotate the VPN gateway certificates",
+                "sudoers file is rewritten on every highstate",
+                "Highstate fails on the pillar render",
+                "NTP drift on the office router",
+                "Pin salt to 3007.2 across the fleet",
+              ],
+              pull: [
+                "certificates: add the January gateway pair",
+                "highstate: stop rewriting /etc/sudoers",
+                "pillar: keep the mail relay out of top.sls",
+                "apt: hold the kernel on the file servers",
+              ],
+              comment: [
+                "Re: Rotate the VPN gateway certificates",
+                "Re: sudoers file is rewritten on every highstate",
+                "Re: Highstate fails on the pillar render",
+              ],
+              push: [
+                "highstate: guard the sudoers block",
+                "pillar: split the mail relay",
+                "cherry-pick 4c1a9e2 to production",
+              ],
+            },
+          },
+          {
+            name: "linux/infra/cloud",
+            count: 26,
+            mine: 2,
+            heat: 1.1,
+            floor: 0,
+            fresh: 0.03,
+            titles: {
+              issue: [
+                "Open egress for the backup bucket",
+                "Terraform state lock left by greta",
+                "Right-size the staging cluster",
+                "Rotate the deploy role's access key",
+              ],
+              pull: [
+                "cloud: egress rule for the backup bucket",
+                "staging: two nodes instead of four",
+                "iam: scope the deploy role to one bucket",
+              ],
+              comment: [
+                "Re: Open egress for the backup bucket",
+                "Re: Terraform state lock left by greta",
+                "Re: Rotate the deploy role's access key",
+              ],
+              push: [
+                "cloud: apply the egress rule",
+                "staging: drop two nodes",
+                "iam: tighten the deploy policy",
+              ],
+            },
+          },
+          {
+            name: "support/inbox",
+            count: 19,
+            mine: 1,
+            heat: 1.2,
+            floor: 0.05,
+            fresh: 0.02,
+            titles: {
+              issue: [
+                "Henrik cannot sign in on desk-041",
+                "Laptop reimage for the design team",
+                "VPN drops every 30 minutes in the Oslo office",
+                "Printer queue on floor 3 is stuck",
+                "New starter needs a second monitor",
+              ],
+              pull: ["handbook: desk-041 sign-in steps", "scripts: rotate the reimage key"],
+              comment: [
+                "Re: Henrik cannot sign in on desk-041",
+                "Re: VPN drops every 30 minutes in the Oslo office",
+                "Re: Printer queue on floor 3 is stuck",
+              ],
+              push: ["handbook: add the desk-041 steps"],
+            },
+          },
+          {
+            name: "linux/pillar/global",
+            count: 12,
+            mine: 1,
+            heat: 1,
+            floor: 0.1,
+            fresh: 0.2,
+            titles: {
+              issue: [
+                "Move the mail relay settings out of pillar/top.sls",
+                "Service definitions for the new file servers",
+                "Timezone is wrong on the backup host",
+              ],
+              pull: [
+                "pillar: one file per service",
+                "pillar: file servers",
+                "pillar: Europe/Oslo on backup-01",
+              ],
+              comment: [
+                "Re: Move the mail relay settings out of pillar/top.sls",
+                "Re: Service definitions for the new file servers",
+              ],
+              push: ["pillar: add the file server map", "pillar: fix the backup timezone"],
+            },
+          },
+          {
+            name: "linux/tools/salt-lint",
+            count: 6,
+            mine: 1,
+            heat: 0.9,
+            floor: 0.25,
+            fresh: 0.4,
+            titles: {
+              issue: ["Lint rule 207 fires on multi-line YAML", "Drop Python 3.8 from CI"],
+              pull: ["rules: 207 should accept folded scalars", "ci: Python 3.11 only"],
+              comment: ["Re: Lint rule 207 fires on multi-line YAML"],
+              push: ["rules: accept folded scalars"],
+            },
+          },
+          {
+            name: "linux/infra/nginx",
+            count: 3,
+            mine: 0,
+            heat: 0.7,
+            floor: 0.45,
+            fresh: 12,
+            titles: {
+              issue: ["TLS cipher list for the mail gateway", "worker_processes on edge-02"],
+              pull: ["nginx: drop TLS 1.0 on the gateway"],
+              comment: ["Re: TLS cipher list for the mail gateway"],
+              push: ["nginx: reload edge-02"],
+            },
+          },
+          {
+            name: "docs/handbook",
+            count: 2,
+            mine: 0,
+            heat: 0.6,
+            floor: 0.55,
+            fresh: 18,
+            titles: {
+              issue: ["On-call rotation for December"],
+              pull: ["handbook: the certificate runbook"],
+              comment: ["Re: On-call rotation for December"],
+              push: ["handbook: link the runbook"],
+            },
+          },
+        ];
+
+        var byName = {};
+        REPOS.forEach(function (repo, index) {
+          repo.index = index;
+          repo.offset = hash(repo.name) % BAG.length;
+          byName[repo.name] = repo;
+        });
+
+        function mineSet(repo) {
+          var picks = {};
+          if (!repo.mine) return picks;
+          var pick = stream(hash(repo.name + ":mine"));
+          var span = Math.max(1, Math.round(repo.count * 0.6));
+          while (Object.keys(picks).length < repo.mine) {
+            picks[Math.floor(pick() * span)] = true;
+          }
+          return picks;
+        }
+
+        /* A rejection-sampled position: the cluster is an ellipse around its centre, so a
+           constellation is dense in the middle and thins out, like a real one. */
+        function place(random, placed) {
+          var x = 50;
+          var y = 52;
+          for (var attempt = 0; attempt < 60; attempt += 1) {
+            var angle = random() * TAU;
+            var radius = Math.pow(random(), 0.62);
+            x = 50 + Math.cos(angle) * radius * 46;
+            y = 52 + Math.sin(angle) * radius * 42;
+            if (x < 4 || x > 96 || y < 4 || y > 96) continue;
+            var clear = true;
+            for (var j = 0; j < placed.length; j += 1) {
+              var dx = (x - placed[j][0]) * 1.75;
+              var dy = y - placed[j][1];
+              if (dx * dx + dy * dy < 14) {
+                clear = false;
+                break;
+              }
+            }
+            if (clear) return [x, y];
+          }
+          return [x, y];
+        }
+
+        function build(repo, field, cluster) {
+          var random = stream(hash(repo.name) ^ 0x9e3779b9);
+          var picks = mineSet(repo);
+          var placed = [];
+          var counts = { issue: 0, pull: 0, comment: 0, push: 0 };
+          var newest = WINDOW;
+          var markup = "";
+
+          for (var i = 0; i < repo.count; i += 1) {
+            var point = place(random, placed);
+            placed.push(point);
+
+            var kind = BAG[(i + repo.offset) % BAG.length];
+            counts[kind] += 1;
+
+            var t = random();
+            var age = WINDOW * (repo.floor + (1 - repo.floor) * Math.pow(t, repo.heat));
+            if (i === 0) age = repo.fresh;
+            if (age < newest) newest = age;
+
+            var fresh = 1 - age / WINDOW;
+            /* An old event is a pinprick, not a pixel that is not there: the floor is the
+               faintest a star may get, so "nothing happened" still reads as "nothing". */
+            var size = (2.5 + 6.5 * fresh).toFixed(1);
+            var opacity = (0.26 + 0.74 * Math.pow(fresh, 1.35)).toFixed(2);
+            var pool = repo.titles[kind];
+            var title = pool[Math.floor(random() * pool.length)];
+            var who = PEOPLE[Math.floor(random() * PEOPLE.length)];
+            var when = whenOf(age);
+            var label = KIND_WORD[kind] + " · " + title + " — " + who + ", " + when;
+            var record = 100 + repo.index * 50 + i;
+            var href =
+              kind === "pull"
+                ? "?pull=" + record
+                : kind === "comment"
+                  ? "?comment=" + record
+                  : kind === "push"
+                    ? "?commit=" + shaOf(repo.name + i)
+                    : "?issue=" + record;
+            var cls = "star star--" + kind;
+            if (picks[i]) cls += " star--mine";
+            if (age < 0.5) cls += " star--hot";
+
+            markup +=
+              '<a class="' +
+              cls +
+              '" href="' +
+              href +
+              '" style="left:' +
+              point[0].toFixed(2) +
+              "%;top:" +
+              point[1].toFixed(2) +
+              "%;width:" +
+              size +
+              "px;height:" +
+              size +
+              "px;opacity:" +
+              opacity +
+              '" title="' +
+              esc(label) +
+              '" aria-label="' +
+              esc(label) +
+              '"></a>';
+          }
+
+          field.innerHTML = markup;
+
+          var count = cluster.querySelector("[data-count]");
+          if (count) count.textContent = String(repo.count);
+
+          var card = cluster.querySelector(".sky__card");
+          if (card) {
+            card.innerHTML =
+              '<p class="sky__card-name">' +
+              esc(repo.name) +
+              "</p>" +
+              '<p class="sky__card-counts">' +
+              repo.count +
+              " events · " +
+              repo.mine +
+              " yours</p>" +
+              '<p class="sky__card-kinds">' +
+              plural(counts.issue, "issue", "issues") +
+              " · " +
+              plural(counts.pull, "pull request", "pull requests") +
+              " · " +
+              plural(counts.comment, "comment", "comments") +
+              " · " +
+              plural(counts.push, "push", "pushes") +
+              "</p>" +
+              '<p class="sky__card-when">last activity ' +
+              whenOf(newest) +
+              "</p>";
+          }
+
+          return { count: repo.count, mine: repo.mine };
+        }
+
+        var total = 0;
+        var mineTotal = 0;
+        var fields = document.querySelectorAll(FIELDS);
+        for (var i = 0; i < fields.length; i += 1) {
+          var repo = byName[fields[i].getAttribute("data-repo")];
+          if (!repo) continue;
+          var out = build(repo, fields[i], fields[i].closest(".sky__cluster"));
+          total += out.count;
+          mineTotal += out.mine;
+        }
+
+        var tally = document.querySelector("[data-tally]");
+        if (tally) {
+          tally.textContent =
+            REPOS.length + " repositories · " + total + " events · " + mineTotal + " yours";
+        }
+      })();
+    </script>
+  </body>
+</html>

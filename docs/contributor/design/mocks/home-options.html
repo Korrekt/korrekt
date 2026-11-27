@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — four options — Korrekt</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        background: #0b0f14;
+        color: #e8edf2;
+        font:
+          13px/1.55 ui-sans-serif,
+          system-ui,
+          sans-serif;
+      }
+      header {
+        max-width: 960px;
+        margin: 0 auto 14px;
+      }
+      h1 {
+        margin: 0 0 3px;
+        font-size: 16px;
+        letter-spacing: -0.01em;
+      }
+      p.lede {
+        margin: 0;
+        color: #9fb0c0;
+        font-size: 11.5px;
+      }
+      /* A contact sheet that fits one screen: the page is the deliverable and each mock is
+         openable at full size, so this only has to say which is which. */
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        max-width: 960px;
+        margin: 0 auto;
+      }
+      .option h2 {
+        font-size: 13px;
+      }
+      .option p {
+        font-size: 11.5px;
+        margin-bottom: 5px;
+      }
+      .option {
+        margin: 0;
+      }
+      .option h2 {
+        margin: 0 0 2px;
+        font-size: 15px;
+      }
+      .option p {
+        margin: 0 0 8px;
+        color: #9fb0c0;
+      }
+      .option img {
+        display: block;
+        width: 100%;
+        border: 1px solid #223040;
+        border-radius: 6px;
+      }
+      .note {
+        max-width: 960px;
+        margin: 0 auto;
+        color: #7d8fa0;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Home — four options</h1>
+      <p class="lede">
+        One page, four answers. Every option: balls for events, kind by colour, yours by a ring, a
+        window you choose (8 h · 24 h · 48 h · 7 d), everything clickable, and health kept off the
+        event surface entirely.
+      </p>
+    </header>
+
+    <div class="grid">
+      <section class="option">
+        <h2>A · The seismograph</h2>
+        <p>Time runs right to left, now pinned at the edge, events arriving as they land.</p>
+        <img src="options/A-seismograph.png" alt="A: the seismograph" />
+      </section>
+
+      <section class="option">
+        <h2>B · The polar radar</h2>
+        <p>Centre is now, radius is age, each repository owns a sector. A literal radar.</p>
+        <img src="options/B-polar.png" alt="B: the polar radar" />
+      </section>
+
+      <section class="option">
+        <h2>C · The sky</h2>
+        <p>A dark field where each repository is a constellation and every star is an event.</p>
+        <img src="options/C-sky.png" alt="C: the sky" />
+      </section>
+
+      <section class="option">
+        <h2>D · The falls</h2>
+        <p>Time runs down the page, newest under the eye, one column per repository.</p>
+        <img src="options/D-falls.png" alt="D: the falls" />
+      </section>
+    </div>
+
+    <p class="note">
+      Health is a separate surface in all four: ribbons and sentences, never a ball, never a colour
+      that also means "something happened".
+    </p>
+  </body>
+</html>

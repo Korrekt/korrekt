@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — the sweep — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* PROPOSAL — the sweep. Balls on a time axis, nothing else on the axis. Health is a
+         separate surface with its own heading, its own colours and its own row height, so
+         "something failed" never reads as "something happened". */
+      .sweep {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 268px;
+        gap: 0;
+        min-height: calc(100vh - 113px);
+      }
+      .sweep__main {
+        padding: var(--s4) var(--s4) var(--s6);
+        min-width: 0;
+      }
+      .sweep__head {
+        display: flex;
+        align-items: baseline;
+        gap: var(--s3);
+        margin-bottom: var(--s4);
+      }
+      .sweep__head h1 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 650;
+      }
+      .sweep__live {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s2);
+        font-size: 12px;
+        color: var(--open);
+      }
+      .sweep__live i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--open);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--open) 30%, transparent);
+      }
+      .sweep__range {
+        margin-left: auto;
+        display: flex;
+        gap: var(--s2);
+      }
+      .sweep__axis {
+        display: grid;
+        grid-template-columns: 156px minmax(0, 1fr);
+        gap: var(--s3);
+        margin-bottom: var(--s2);
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .sweep__hours {
+        display: flex;
+        justify-content: space-between;
+        font-family: var(--mono);
+      }
+      .lane3 {
+        display: grid;
+        grid-template-columns: 156px minmax(0, 1fr);
+        gap: var(--s3);
+        align-items: center;
+        border-top: 1px solid var(--line);
+        min-height: 44px;
+      }
+      .lane3__name {
+        display: flex;
+        align-items: baseline;
+        gap: var(--s2);
+        min-width: 0;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--ink-2);
+      }
+      .lane3__name span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .lane3__n {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .lane3__track {
+        position: relative;
+        height: 44px;
+      }
+      /* The hours are drawn, not written: a hairline each, so the eye can count without a
+         ruler above every row. */
+      .lane3__track::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image: repeating-linear-gradient(
+          to right,
+          var(--line) 0 1px,
+          transparent 1px 20%
+        );
+        opacity: 0.5;
+      }
+      .lane3__track::after {
+        content: "";
+        position: absolute;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: var(--primary);
+      }
+      .ball {
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+      }
+      .ball--issue {
+        background: var(--open);
+      }
+      .ball--pr {
+        background: var(--merged);
+      }
+      .ball--comment {
+        background: var(--info);
+      }
+      .ball--mine {
+        box-shadow: 0 0 0 2px var(--primary);
+      }
+      /* Age is opacity: what just happened is bright, an hour ago is quiet. */
+      .age-1 {
+        opacity: 0.35;
+      }
+      .age-2 {
+        opacity: 0.6;
+      }
+      .age-3 {
+        opacity: 0.85;
+      }
+      .sweep__legend {
+        display: flex;
+        gap: var(--s4);
+        margin-top: var(--s4);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .sweep__legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s2);
+      }
+      .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+      /* Health. Its own column, its own heading, its own grammar: a ribbon per repository,
+         no balls, no counts of events. */
+      .sweep__health {
+        border-left: 1px solid var(--line);
+        background: var(--surface);
+        padding: var(--s4) var(--s3);
+      }
+      .sweep__health h2 {
+        margin: 0 0 var(--s3);
+        font-size: 11.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        font-weight: 700;
+      }
+      .health-row {
+        margin-bottom: var(--s3);
+      }
+      .health-row__name {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11.5px;
+        color: var(--ink-2);
+        font-family: var(--mono);
+        margin-bottom: var(--s1);
+      }
+      .health-row__name em {
+        font-style: normal;
+        color: var(--muted);
+      }
+      .ribbon {
+        display: flex;
+        gap: 1px;
+        height: 10px;
+      }
+      .ribbon i {
+        flex: 1;
+        border-radius: 1px;
+        background: var(--surface-2);
+      }
+      .ribbon .ok {
+        background: var(--open);
+      }
+      .ribbon .bad {
+        background: var(--fail);
+      }
+      .ribbon .warn {
+        background: var(--warn);
+      }
+      .sweep__health .muted {
+        font-size: 11.5px;
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <!-- Proposal J — the sweep.
+       The radar, cleaned up: the axis carries event balls and nothing else — an issue, a
+       pull request, a comment, ringed when it is yours, dimmer the older it is. Health is
+       not on that axis at all. It has its own column, its own heading and its own grammar
+       (a ribbon per repository, green where the last day passed, red where it did not), so
+       a failure is never mistaken for activity and the event field stays readable. -->
+  <body data-ctx="home" data-active="home">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <div class="sweep">
+      <main class="sweep__main">
+        <div class="sweep__head">
+          <h1>Now</h1>
+          <span class="sweep__live"><i></i>streaming</span>
+          <span class="muted small">8 repositories · 61 events · 3 want you</span>
+          <span class="sweep__range">
+            <span class="pill" aria-current="page">30 min</span>
+            <span class="pill">6 h</span>
+            <span class="pill">24 h</span>
+            <span class="pill">Only mine</span>
+          </span>
+        </div>
+
+        <div class="sweep__axis">
+          <span></span>
+          <div class="sweep__hours">
+            <span>19:20</span><span>19:25</span><span>19:30</span><span>19:35</span
+            ><span>19:40</span><span>19:45</span><span>now</span>
+          </div>
+        </div>
+
+        <div class="lane3">
+          <span class="lane3__name"
+            ><span>config/global</span><span class="lane3__n">11</span></span
+          >
+          <div class="lane3__track">
+            <span class="ball ball--issue age-1" style="left: 4%; top: 42%"></span>
+            <span class="ball ball--comment age-1" style="left: 11%; top: 66%"></span>
+            <span class="ball ball--issue age-2" style="left: 22%; top: 34%"></span>
+            <span class="ball ball--pr age-2" style="left: 31%; top: 74%"></span>
+            <span class="ball ball--comment age-2" style="left: 44%; top: 44%"></span>
+            <span class="ball ball--issue ball--mine age-3" style="left: 58%; top: 62%"></span>
+            <span class="ball ball--pr age-3" style="left: 69%; top: 32%"></span>
+            <span class="ball ball--comment age-3" style="left: 78%; top: 66%"></span>
+            <span class="ball ball--issue age-3" style="left: 88%; top: 40%"></span>
+            <span class="ball ball--comment ball--mine age-3" style="left: 96%; top: 58%"></span>
+          </div>
+        </div>
+
+        <div class="lane3">
+          <span class="lane3__name"><span>infra/cloud</span><span class="lane3__n">8</span></span>
+          <div class="lane3__track">
+            <span class="ball ball--pr age-1" style="left: 6%; top: 48%"></span>
+            <span class="ball ball--pr age-1" style="left: 13%; top: 70%"></span>
+            <span class="ball ball--comment age-2" style="left: 27%; top: 34%"></span>
+            <span class="ball ball--pr ball--mine age-3" style="left: 46%; top: 62%"></span>
+            <span class="ball ball--comment age-3" style="left: 61%; top: 42%"></span>
+            <span class="ball ball--pr age-3" style="left: 74%; top: 68%"></span>
+            <span class="ball ball--pr ball--mine age-3" style="left: 90%; top: 46%"></span>
+          </div>
+        </div>
+
+        <div class="lane3">
+          <span class="lane3__name"><span>support/inbox</span><span class="lane3__n">6</span></span>
+          <div class="lane3__track">
+            <span class="ball ball--issue age-1" style="left: 9%; top: 40%"></span>
+            <span class="ball ball--issue age-2" style="left: 33%; top: 64%"></span>
+            <span class="ball ball--comment ball--mine age-3" style="left: 64%; top: 36%"></span>
+            <span class="ball ball--issue age-3" style="left: 86%; top: 60%"></span>
+          </div>
+        </div>
+
+        <div class="lane3">
+          <span class="lane3__name"><span>pillar/global</span><span class="lane3__n">4</span></span>
+          <div class="lane3__track">
+            <span class="ball ball--issue age-2" style="left: 19%; top: 54%"></span>
+            <span class="ball ball--comment age-3" style="left: 48%; top: 34%"></span>
+            <span class="ball ball--issue age-3" style="left: 71%; top: 62%"></span>
+            <span class="ball ball--pr age-3" style="left: 89%; top: 42%"></span>
+          </div>
+        </div>
+
+        <div class="lane3">
+          <span class="lane3__name"
+            ><span>tools/salt-lint</span><span class="lane3__n">3</span></span
+          >
+          <div class="lane3__track">
+            <span class="ball ball--pr age-2" style="left: 36%; top: 50%"></span>
+            <span class="ball ball--comment age-3" style="left: 62%; top: 34%"></span>
+            <span class="ball ball--pr age-3" style="left: 84%; top: 64%"></span>
+          </div>
+        </div>
+
+        <div class="lane3">
+          <span class="lane3__name"><span>docs/handbook</span><span class="lane3__n">1</span></span>
+          <div class="lane3__track">
+            <span class="ball ball--comment age-3" style="left: 82%; top: 48%"></span>
+          </div>
+        </div>
+
+        <div class="sweep__legend">
+          <span><i class="dot" style="background: var(--open)"></i>issue</span>
+          <span><i class="dot" style="background: var(--merged)"></i>pull request</span>
+          <span><i class="dot" style="background: var(--info)"></i>comment</span>
+          <span
+            ><i
+              class="dot"
+              style="background: var(--open); box-shadow: 0 0 0 2px var(--primary)"
+            ></i
+            >yours</span
+          >
+          <span>dimmer = older</span>
+        </div>
+      </main>
+
+      <aside class="sweep__health">
+        <h2>Health · 24 h</h2>
+
+        <div class="health-row">
+          <p class="health-row__name"><span>config/global</span><em>failing 1 h</em></p>
+          <div class="ribbon">
+            <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="bad"></i><i class="bad"></i
+            ><i class="bad"></i><i class="bad"></i>
+          </div>
+        </div>
+
+        <div class="health-row">
+          <p class="health-row__name"><span>infra/cloud</span><em>passing</em></p>
+          <div class="ribbon">
+            <i class="ok"></i><i class="ok"></i><i class="warn"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i>
+          </div>
+        </div>
+
+        <div class="health-row">
+          <p class="health-row__name"><span>support/inbox</span><em>no checks</em></p>
+          <div class="ribbon">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+            ><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+
+        <div class="health-row">
+          <p class="health-row__name"><span>pillar/global</span><em>passing</em></p>
+          <div class="ribbon">
+            <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="warn"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i>
+          </div>
+        </div>
+
+        <div class="health-row">
+          <p class="health-row__name"><span>tools/salt-lint</span><em>passing</em></p>
+          <div class="ribbon">
+            <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i>
+          </div>
+        </div>
+
+        <p class="muted">
+          Health is a ribbon, not a count: green is a day that passed, red a day that did not, grey
+          nothing ran. It never appears on the event axis.
+        </p>
+      </aside>
+    </div>
+  </body>
+</html>

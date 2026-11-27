@@ -1,0 +1,1844 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — the polar radar — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* PROPOSAL — page frame: the instrument on the left, the surfaces that are not
+         activity on the right. Nothing else is on the page. */
+      .polar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 300px;
+        grid-template-rows: minmax(0, 1fr);
+        gap: var(--s5);
+        height: calc(100vh - 113px);
+        padding: var(--s4) var(--s6) var(--s3);
+      }
+      /* PROPOSAL — the instrument column stacks head, stage and reading. */
+      .polar__main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      /* PROPOSAL — one head row: the word now, the live state, the counts, the range. */
+      .polar__head {
+        display: flex;
+        align-items: center;
+        gap: var(--s3);
+        margin-bottom: var(--s2);
+      }
+      /* PROPOSAL — the title is a word, not a sentence. */
+      .polar__head h1 {
+        font-size: 17px;
+        font-weight: 650;
+      }
+      /* PROPOSAL — the live mark is green because the instrument is subscribed, not
+         because anything succeeded. */
+      .polar__live {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s2);
+        font-size: 12px;
+        color: var(--open);
+      }
+      /* PROPOSAL — the live dot with a soft halo, the sweep mock's grammar. */
+      .polar__live i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--open);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--open) 26%, transparent);
+      }
+      /* PROPOSAL — the counts are a readout: tabular and quiet. */
+      .polar__meta {
+        font-size: 13px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      /* PROPOSAL — the range is the framework's segmented control, pushed right. */
+      .polar__range {
+        margin-left: auto;
+      }
+      /* PROPOSAL — the stage letterboxes the drawing by height; the SVG keeps its ratio. */
+      .polar__stage {
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+      /* PROPOSAL — the SVG fills the stage and never exceeds it. */
+      .polar__svg {
+        width: 100%;
+        height: 100%;
+      }
+
+      /* PROPOSAL — the disc is surface, not paper: the instrument is a surface. */
+      .polar__disc {
+        fill: var(--surface);
+        stroke: var(--line-strong);
+        stroke-width: 1;
+      }
+      /* PROPOSAL — hour rings are hairlines; nothing is filled between them. */
+      .polar__ring {
+        fill: none;
+        stroke: var(--line);
+        stroke-width: 1;
+      }
+      /* PROPOSAL — hour labels carry a surface halo, so a blip can pass under them. */
+      .polar__ringlabel {
+        font: 500 10px/1 var(--mono);
+        fill: var(--faint);
+        letter-spacing: 0.02em;
+        paint-order: stroke;
+        stroke: var(--surface);
+        stroke-width: 3px;
+      }
+      /* PROPOSAL — rim ticks make the rim an instrument scale, not a border. */
+      .polar__tick {
+        stroke: var(--line-strong);
+        stroke-width: 1;
+        opacity: 0.4;
+      }
+      /* PROPOSAL — every ninth tick is longer and stronger, as on a dial. */
+      .polar__tick--major {
+        opacity: 0.7;
+      }
+      /* PROPOSAL — sector boundaries are hairlines from the hub to the rim. */
+      .sector__edge {
+        stroke: var(--line);
+        stroke-width: 1;
+      }
+      /* PROPOSAL — the wedge is the sector's hover target: transparent, but hit-tested. */
+      .sector__hit path {
+        fill: transparent;
+        pointer-events: all;
+      }
+      /* PROPOSAL — hover paints the wedge in a neutral wash; no kind colour moves. */
+      .sector__wedge {
+        fill: var(--surface-3);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--motion) ease;
+      }
+      /* PROPOSAL — a sector lights when its wedge or its rim label is hovered or focused. */
+      .sector:hover .sector__wedge,
+      .sector:focus-within .sector__wedge {
+        opacity: 0.9;
+      }
+      /* PROPOSAL — rim labels are mono, so repository paths line up as paths. */
+      .sector__label {
+        font: 500 13px/1 var(--mono);
+        fill: var(--ink-2);
+      }
+      /* PROPOSAL — the group prefix is faint, so the rim reads repository first. */
+      .sector__group {
+        fill: var(--faint);
+      }
+      /* PROPOSAL — the count is a second voice on the same label, never a pill. */
+      .sector__count {
+        fill: var(--muted);
+      }
+      /* PROPOSAL — hover and focus move the rim label to ink and underline it. */
+      .sector__link:hover .sector__label,
+      .sector:focus-within .sector__label {
+        fill: var(--ink);
+        text-decoration: underline;
+      }
+      /* PROPOSAL — the group follows the label to muted on hover. */
+      .sector__link:hover .sector__group {
+        fill: var(--muted);
+      }
+      /* PROPOSAL — the count follows the label to ink on hover. */
+      .sector__link:hover .sector__count {
+        fill: var(--ink-2);
+      }
+      /* PROPOSAL — the sweep turns slowly; it is the only motion on the page. */
+      .polar__sweep {
+        transform-box: view-box;
+        transform-origin: 500px 352px;
+        animation: polar-sweep 36s linear infinite;
+      }
+      /* PROPOSAL — one linear rotation, so the leading edge never surges. */
+      @keyframes polar-sweep {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      /* PROPOSAL — the leading edge is a neutral hairline: not a kind, and never red. */
+      .polar__sweep-line {
+        stroke: var(--line-strong);
+        stroke-width: 1.2;
+        opacity: 0.7;
+      }
+      /* PROPOSAL — the trail fades from an ink wash to nothing across the wedge. */
+      .sweep-a {
+        stop-color: var(--ink);
+        stop-opacity: 0.075;
+      }
+      /* PROPOSAL — the far end of the trail is fully transparent. */
+      .sweep-b {
+        stop-color: var(--ink);
+        stop-opacity: 0;
+      }
+      /* PROPOSAL — reduced motion stops the sweep rather than spinning it fast. */
+      @media (prefers-reduced-motion: reduce) {
+        .polar__sweep {
+          animation: none;
+        }
+      }
+      /* PROPOSAL — the hub is a crosshair and a dot: the centre is now, and says nothing
+         else. */
+      .polar__cross {
+        stroke: var(--line-strong);
+        stroke-width: 1;
+        opacity: 0.55;
+      }
+      /* PROPOSAL — the hub dot is ink, the one non-kind mark in the field. */
+      .polar__hub {
+        fill: var(--ink);
+        opacity: 0.75;
+      }
+      /* PROPOSAL — a blip grows under the pointer, so the smallest dot stays a target. */
+      .blip circle {
+        transition: transform var(--motion) ease;
+      }
+      /* PROPOSAL — hover and focus scale the blip in place around its own centre. */
+      .blip:hover circle,
+      .blip:focus-visible circle {
+        transform: scale(1.8);
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+      /* PROPOSAL — focus adds a halo a fill colour cannot steal. */
+      .blip:focus-visible {
+        outline: none;
+        filter: drop-shadow(0 0 3px var(--focus));
+      }
+      /* PROPOSAL — issue is the open green. */
+      .blip--issue .blip__dot {
+        fill: var(--open);
+      }
+      /* PROPOSAL — a pull request is the merged magenta. */
+      .blip--pr .blip__dot {
+        fill: var(--merged);
+      }
+      /* PROPOSAL — a comment is info blue. */
+      .blip--comment .blip__dot {
+        fill: var(--info);
+      }
+      /* PROPOSAL — a push is muted ink: it happened, it asks nothing. */
+      .blip--push .blip__dot {
+        fill: var(--muted);
+      }
+      /* PROPOSAL — age is brightness: yesterday is 42%. */
+      .blip--old .blip__dot {
+        opacity: 0.5;
+      }
+      /* PROPOSAL — an event of the last day keeps two thirds of its brightness. */
+      .blip--mid .blip__dot {
+        opacity: 0.72;
+      }
+      /* PROPOSAL — the last six hours are nearly full. */
+      .blip--warm .blip__dot {
+        opacity: 0.85;
+      }
+      /* PROPOSAL — the last hour is full strength. */
+      .blip--hot .blip__dot {
+        opacity: 1;
+      }
+      /* PROPOSAL — yours is a ring outside the dot, never a colour: an SVG shape has no
+         box-shadow, so this is the same 2px ring drawn as a stroke of its own. */
+      .blip__ring {
+        fill: none;
+        stroke: var(--primary);
+        stroke-width: 2;
+      }
+      /* PROPOSAL — the health band has its own guides, with a clear gap from the 48 h
+         ring. */
+      .health-band__guide {
+        fill: none;
+        stroke: var(--line);
+        stroke-width: 1;
+      }
+      /* PROPOSAL — a hit circle larger than the dot, so a 10px blip is still a target
+         without making the dot itself fat. */
+      .blip__hit {
+        fill: transparent;
+        pointer-events: all;
+      }
+      /* PROPOSAL — the arc keeps an 8px face but a 26px invisible target, because a
+         health arc is clicked as often as it is read. */
+      .health-arc path.health-arc__hit {
+        fill: none;
+        stroke: transparent;
+        stroke-width: 26;
+        pointer-events: stroke;
+      }
+      /* PROPOSAL — an arc is a day of one repository, drawn thick so it can never be
+         mistaken for a 6px blip. */
+      .health-arc path {
+        fill: none;
+        stroke-width: 8;
+        transition: stroke-width var(--motion) ease;
+      }
+      /* PROPOSAL — passed is the open green in the health band only, and held back a
+         little: a healthy day should reassure without outshouting the blips. */
+      .health-arc--ok path {
+        stroke: var(--open);
+        opacity: 0.75;
+      }
+      /* PROPOSAL — failed is the fail red, in the health band only. */
+      .health-arc--bad path {
+        stroke: var(--fail);
+      }
+      /* PROPOSAL — nothing ran is grey: absence is not success. */
+      .health-arc--none path {
+        stroke: var(--line-strong);
+        opacity: 0.45;
+      }
+      /* PROPOSAL — hovering an arc thickens it; it never brightens into a warning. */
+      .health-arc:hover path {
+        stroke-width: 11;
+        opacity: 1;
+      }
+      /* PROPOSAL — the band names itself on the instrument, in caps, at the top gap. */
+      .health-band__label {
+        font: 700 9px/1 var(--font);
+        letter-spacing: 0.16em;
+        fill: var(--muted);
+        paint-order: stroke;
+        stroke: var(--paper);
+        stroke-width: 4px;
+      }
+      /* PROPOSAL — the reading under the instrument is one rule and one row. */
+      .polar__legend {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--s2) var(--s4);
+        margin-top: var(--s2);
+        padding-top: var(--s3);
+        border-top: 1px solid var(--line);
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      /* PROPOSAL — each legend entry is a dot and a word. */
+      .polar__legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s2);
+      }
+      /* PROPOSAL — the legend dot is the blip at full brightness. */
+      .lg {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        flex: none;
+      }
+      /* PROPOSAL — the yours swatch is the ring, drawn as the framework draws it. */
+      .lg--ring {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--open);
+        box-shadow: 0 0 0 2px var(--primary);
+      }
+      /* PROPOSAL — the scale note sits at the far end of the reading, in mono. */
+      .polar__scale {
+        margin-left: auto;
+        font-family: var(--mono);
+        font-size: 11.5px;
+      }
+      /* PROPOSAL — the rail is two cards, spaced by the framework's card rhythm. */
+      .polar__rail {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      /* PROPOSAL — the rail panels are readouts, so their bodies are one step denser
+         than a content card's and the rail still fits a 900px screen. */
+      .polar__panel .card__body {
+        padding: var(--s3);
+      }
+      /* PROPOSAL — a panel head carries its unit or its count on the right. */
+      .polar__panel .card__head {
+        justify-content: space-between;
+      }
+      /* PROPOSAL — a health row is name and status on one line, ribbon below. */
+      .health-row {
+        padding: var(--s1) 0;
+        border-top: 1px solid var(--line);
+      }
+      /* PROPOSAL — the first health row has no rule above it. */
+      .health-row:first-child {
+        padding-top: 0;
+        border-top: 0;
+      }
+      /* PROPOSAL — name left, status right, both sized to the ribbon's width. */
+      .health-row__name {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--s2);
+        margin-bottom: var(--s1);
+        font: 500 11.5px/1.4 var(--mono);
+        color: var(--ink-2);
+      }
+      /* PROPOSAL — the repository name in the health panel is a filter link. */
+      .health-row__name a {
+        color: inherit;
+      }
+      /* PROPOSAL — the status word is health's own grammar: red only when it failed. */
+      .health-row__name em {
+        font-style: normal;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      /* PROPOSAL — a failure is written in the fail colour, and only here. */
+      .health-row__name em.is-bad {
+        color: var(--fail);
+        font-weight: 600;
+      }
+      /* PROPOSAL — the ribbon is 24 cells, one per hour, oldest at the left. */
+      .ribbon {
+        display: flex;
+        gap: 1px;
+        height: 10px;
+      }
+      /* PROPOSAL — a cell is a flat block; nothing rounds, nothing overlaps. */
+      .ribbon i {
+        flex: 1;
+        border-radius: 1px;
+        background: var(--surface-2);
+      }
+      /* PROPOSAL — passed is green. */
+      .ribbon .ok {
+        background: var(--open);
+      }
+      /* PROPOSAL — failed is red. */
+      .ribbon .bad {
+        background: var(--fail);
+      }
+      /* PROPOSAL — nothing ran is a visible grey, not the surface's own tone. */
+      .ribbon .none {
+        background: var(--line);
+      }
+      /* PROPOSAL — the key under the rows ties the band on the instrument to this panel. */
+      .health-key {
+        margin-top: var(--s3);
+        padding-top: var(--s3);
+        border-top: 1px solid var(--line);
+        font-size: 11.5px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+      /* PROPOSAL — the key's three swatches sit in one row under its sentence. */
+      .health-key__row {
+        display: flex;
+        gap: var(--s3);
+        margin-top: var(--s1);
+      }
+      /* PROPOSAL — a swatch is a bar, the same thickness as a band segment. */
+      .health-key__row span {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s1);
+      }
+      /* PROPOSAL — the bar carries the band's three colours. */
+      .health-key__bar {
+        width: 14px;
+        height: 6px;
+        flex: none;
+      }
+      /* PROPOSAL — the wants-you list is rows, not cards inside a card. */
+      .want {
+        display: flex;
+        flex-direction: column;
+      }
+      /* PROPOSAL — a want row is an icon and two lines of text, all one link. */
+      .want__row {
+        display: grid;
+        grid-template-columns: 16px minmax(0, 1fr);
+        gap: var(--s1) var(--s3);
+        padding: var(--s3) 0;
+        border-top: 1px solid var(--line);
+        color: inherit;
+      }
+      /* PROPOSAL — the first want row has no rule above it. */
+      .want__row:first-child {
+        padding-top: 0;
+        border-top: 0;
+      }
+      /* PROPOSAL — hover underlines the title only, not the whole row. */
+      .want__row:hover {
+        text-decoration: none;
+      }
+      /* PROPOSAL — the title takes the underline on hover. */
+      .want__row:hover .want__title {
+        text-decoration: underline;
+      }
+      /* PROPOSAL — the kind icon takes the kind colour, so the row reads before the
+         title. */
+      .want__kind {
+        padding-top: 2px;
+      }
+      /* PROPOSAL — an issue is green in this panel too. */
+      .want__kind.is-issue {
+        color: var(--open);
+      }
+      /* PROPOSAL — a pull request is magenta. */
+      .want__kind.is-pr {
+        color: var(--merged);
+      }
+      /* PROPOSAL — a comment is blue. */
+      .want__kind.is-comment {
+        color: var(--info);
+      }
+      /* PROPOSAL — the title is the row's loudest line. */
+      .want__title {
+        display: block;
+        font-size: 13.5px;
+        font-weight: 600;
+        line-height: 1.35;
+        color: var(--ink);
+      }
+      /* PROPOSAL — the meta line names the repository and person left, the age and the
+         reason right, so a long path never wraps the row. */
+      .want__meta {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--s2);
+        margin-top: var(--s1);
+        font: 11.5px/1.4 var(--mono);
+        color: var(--muted);
+      }
+      /* PROPOSAL — the right end of the meta line never wraps mid-phrase. */
+      .want__meta span:last-child {
+        white-space: nowrap;
+      }
+      /* PROPOSAL — below 1180px two columns would shrink the instrument past reading,
+         so the rail moves under it and the page scrolls. */
+      @media (max-width: 1180px) {
+        .polar {
+          grid-template-columns: minmax(0, 1fr);
+          height: auto;
+        }
+        .polar__stage {
+          height: 560px;
+        }
+        .polar__rail {
+          flex-direction: row;
+          gap: var(--s4);
+        }
+      }
+    </style>
+  </head>
+  <!-- Proposal B — the polar radar, taken literally.
+       One instrument, not a list. The centre is now; the distance from it is the age of an
+       event, so the last hour sits in a hot core and yesterday sits at the rim. Each
+       repository owns a sector, each event is a blip, and the only thing that means "yours"
+       is a ring. Health is a separate concentric band with its own caption, its own colour
+       ladder (green passed, red failed, grey never ran) and its own panel: a failure is a
+       thick arc outside the field, never a dot inside it. -->
+  <body data-ctx="home" data-active="home">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <div class="polar">
+      <main class="polar__main">
+        <div class="polar__head">
+          <h1>Now</h1>
+          <span class="polar__live"><i></i>live</span>
+          <span class="polar__meta">7 repositories · 60 events · 3 want you</span>
+          <div class="seg polar__range" aria-label="Time range">
+            <a href="?range=8h">8 h</a>
+            <a href="?range=24h">24 h</a>
+            <a href="?range=48h" aria-current="page">48 h</a>
+            <a href="?range=7d">7 d</a>
+          </div>
+        </div>
+
+        <div class="polar__stage">
+          <svg
+            class="polar__svg"
+            viewBox="0 0 1000 712"
+            role="group"
+            aria-labelledby="polar-title polar-desc"
+            preserveAspectRatio="xMidYMid meet"
+          >
+            <title id="polar-title">Activity instrument, last 48 hours</title>
+            <desc id="polar-desc">
+              Seven repository sectors around a centre that is now. Distance from the centre is the
+              age of an event: rings at 1 hour, 6 hours, 24 hours and 48 hours. The outer band is
+              health, not activity.
+            </desc>
+            <defs>
+              <linearGradient
+                id="sweepFade"
+                gradientUnits="userSpaceOnUse"
+                x1="748.5"
+                y1="462.6"
+                x2="720.1"
+                y2="192.1"
+              >
+                <stop offset="0" class="sweep-a"></stop>
+                <stop offset="1" class="sweep-b"></stop>
+              </linearGradient>
+            </defs>
+
+            <circle class="polar__disc" cx="500" cy="352" r="272"></circle>
+
+            <!-- hour rings: sqrt(age) scale, so the last hour has room to be read -->
+            <circle class="polar__ring" cx="500" cy="352" r="39.3"></circle>
+            <circle class="polar__ring" cx="500" cy="352" r="96.2"></circle>
+            <circle class="polar__ring" cx="500" cy="352" r="192.3"></circle>
+
+            <!-- rim ticks: a minor each 5 degrees, a major each 45 -->
+            <line class="polar__tick polar__tick--major" x1="760" y1="352" x2="772" y2="352"></line>
+            <line class="polar__tick" x1="765" y1="375.2" x2="771" y2="375.7"></line>
+            <line class="polar__tick" x1="762" y1="398.2" x2="767.9" y2="399.2"></line>
+            <line class="polar__tick" x1="756.9" y1="420.8" x2="762.7" y2="422.4"></line>
+            <line class="polar__tick" x1="750" y1="443" x2="755.6" y2="445"></line>
+            <line class="polar__tick" x1="741.1" y1="464.4" x2="746.5" y2="467"></line>
+            <line class="polar__tick" x1="730.4" y1="485" x2="735.6" y2="488"></line>
+            <line class="polar__tick" x1="717.9" y1="504.6" x2="722.8" y2="508"></line>
+            <line class="polar__tick" x1="703.8" y1="523" x2="708.4" y2="526.8"></line>
+            <line
+              class="polar__tick polar__tick--major"
+              x1="683.8"
+              y1="535.8"
+              x2="692.3"
+              y2="544.3"
+            ></line>
+            <line class="polar__tick" x1="671" y1="555.8" x2="674.8" y2="560.4"></line>
+            <line class="polar__tick" x1="652.6" y1="569.9" x2="656" y2="574.8"></line>
+            <line class="polar__tick" x1="633" y1="582.4" x2="636" y2="587.6"></line>
+            <line class="polar__tick" x1="612.4" y1="593.1" x2="615" y2="598.5"></line>
+            <line class="polar__tick" x1="591" y1="602" x2="593" y2="607.6"></line>
+            <line class="polar__tick" x1="568.8" y1="608.9" x2="570.4" y2="614.7"></line>
+            <line class="polar__tick" x1="546.2" y1="614" x2="547.2" y2="619.9"></line>
+            <line class="polar__tick" x1="523.2" y1="617" x2="523.7" y2="623"></line>
+            <line class="polar__tick polar__tick--major" x1="500" y1="612" x2="500" y2="624"></line>
+            <line class="polar__tick" x1="476.8" y1="617" x2="476.3" y2="623"></line>
+            <line class="polar__tick" x1="453.8" y1="614" x2="452.8" y2="619.9"></line>
+            <line class="polar__tick" x1="431.2" y1="608.9" x2="429.6" y2="614.7"></line>
+            <line class="polar__tick" x1="409" y1="602" x2="407" y2="607.6"></line>
+            <line class="polar__tick" x1="387.6" y1="593.1" x2="385" y2="598.5"></line>
+            <line class="polar__tick" x1="367" y1="582.4" x2="364" y2="587.6"></line>
+            <line class="polar__tick" x1="347.4" y1="569.9" x2="344" y2="574.8"></line>
+            <line class="polar__tick" x1="329" y1="555.8" x2="325.2" y2="560.4"></line>
+            <line
+              class="polar__tick polar__tick--major"
+              x1="316.2"
+              y1="535.8"
+              x2="307.7"
+              y2="544.3"
+            ></line>
+            <line class="polar__tick" x1="296.2" y1="523" x2="291.6" y2="526.8"></line>
+            <line class="polar__tick" x1="282.1" y1="504.6" x2="277.2" y2="508"></line>
+            <line class="polar__tick" x1="269.6" y1="485" x2="264.4" y2="488"></line>
+            <line class="polar__tick" x1="258.9" y1="464.4" x2="253.5" y2="467"></line>
+            <line class="polar__tick" x1="250" y1="443" x2="244.4" y2="445"></line>
+            <line class="polar__tick" x1="243.1" y1="420.8" x2="237.3" y2="422.4"></line>
+            <line class="polar__tick" x1="238" y1="398.2" x2="232.1" y2="399.2"></line>
+            <line class="polar__tick" x1="235" y1="375.2" x2="229" y2="375.7"></line>
+            <line class="polar__tick polar__tick--major" x1="240" y1="352" x2="228" y2="352"></line>
+            <line class="polar__tick" x1="235" y1="328.8" x2="229" y2="328.3"></line>
+            <line class="polar__tick" x1="238" y1="305.8" x2="232.1" y2="304.8"></line>
+            <line class="polar__tick" x1="243.1" y1="283.2" x2="237.3" y2="281.6"></line>
+            <line class="polar__tick" x1="250" y1="261" x2="244.4" y2="259"></line>
+            <line class="polar__tick" x1="258.9" y1="239.6" x2="253.5" y2="237"></line>
+            <line class="polar__tick" x1="269.6" y1="219" x2="264.4" y2="216"></line>
+            <line class="polar__tick" x1="282.1" y1="199.4" x2="277.2" y2="196"></line>
+            <line class="polar__tick" x1="296.2" y1="181" x2="291.6" y2="177.2"></line>
+            <line
+              class="polar__tick polar__tick--major"
+              x1="316.2"
+              y1="168.2"
+              x2="307.7"
+              y2="159.7"
+            ></line>
+            <line class="polar__tick" x1="329" y1="148.2" x2="325.2" y2="143.6"></line>
+            <line class="polar__tick" x1="347.4" y1="134.1" x2="344" y2="129.2"></line>
+            <line class="polar__tick" x1="367" y1="121.6" x2="364" y2="116.4"></line>
+            <line class="polar__tick" x1="387.6" y1="110.9" x2="385" y2="105.5"></line>
+            <line class="polar__tick" x1="409" y1="102" x2="407" y2="96.4"></line>
+            <line class="polar__tick" x1="431.2" y1="95.1" x2="429.6" y2="89.3"></line>
+            <line class="polar__tick" x1="453.8" y1="90" x2="452.8" y2="84.1"></line>
+            <line class="polar__tick" x1="476.8" y1="87" x2="476.3" y2="81"></line>
+            <line class="polar__tick polar__tick--major" x1="500" y1="92" x2="500" y2="80"></line>
+            <line class="polar__tick" x1="523.2" y1="87" x2="523.7" y2="81"></line>
+            <line class="polar__tick" x1="546.2" y1="90" x2="547.2" y2="84.1"></line>
+            <line class="polar__tick" x1="568.8" y1="95.1" x2="570.4" y2="89.3"></line>
+            <line class="polar__tick" x1="591" y1="102" x2="593" y2="96.4"></line>
+            <line class="polar__tick" x1="612.4" y1="110.9" x2="615" y2="105.5"></line>
+            <line class="polar__tick" x1="633" y1="121.6" x2="636" y2="116.4"></line>
+            <line class="polar__tick" x1="652.6" y1="134.1" x2="656" y2="129.2"></line>
+            <line class="polar__tick" x1="671" y1="148.2" x2="674.8" y2="143.6"></line>
+            <line
+              class="polar__tick polar__tick--major"
+              x1="683.8"
+              y1="168.2"
+              x2="692.3"
+              y2="159.7"
+            ></line>
+            <line class="polar__tick" x1="703.8" y1="181" x2="708.4" y2="177.2"></line>
+            <line class="polar__tick" x1="717.9" y1="199.4" x2="722.8" y2="196"></line>
+            <line class="polar__tick" x1="730.4" y1="219" x2="735.6" y2="216"></line>
+            <line class="polar__tick" x1="741.1" y1="239.6" x2="746.5" y2="237"></line>
+            <line class="polar__tick" x1="750" y1="261" x2="755.6" y2="259"></line>
+            <line class="polar__tick" x1="756.9" y1="283.2" x2="762.7" y2="281.6"></line>
+            <line class="polar__tick" x1="762" y1="305.8" x2="767.9" y2="304.8"></line>
+            <line class="polar__tick" x1="765" y1="328.8" x2="771" y2="328.3"></line>
+
+            <!-- sector boundaries -->
+            <line class="sector__edge" x1="500" y1="330" x2="500" y2="80"></line>
+            <line class="sector__edge" x1="517.2" y1="338.3" x2="712.7" y2="182.4"></line>
+            <line class="sector__edge" x1="521.4" y1="356.9" x2="765.2" y2="412.5"></line>
+            <line class="sector__edge" x1="509.5" y1="371.8" x2="618" y2="597.1"></line>
+            <line class="sector__edge" x1="490.5" y1="371.8" x2="382" y2="597.1"></line>
+            <line class="sector__edge" x1="478.6" y1="356.9" x2="234.8" y2="412.5"></line>
+            <line class="sector__edge" x1="482.8" y1="338.3" x2="287.3" y2="182.4"></line>
+
+            <!-- sectors: the whole wedge filters, the rim label names it -->
+            <g class="sector" data-repo="linux/config/global">
+              <a
+                class="sector__hit"
+                href="?repo=linux/config/global"
+                aria-label="Filter to linux/config/global"
+                title="Filter to linux/config/global"
+              >
+                <path d="M 500 352 L 500 80 A 272 272 0 0 1 712.7 182.4 Z"></path>
+              </a>
+              <path
+                class="sector__wedge"
+                d="M 500 352 L 503.3 80 A 272 272 0 0 1 710.6 179.8 Z"
+              ></path>
+              <a
+                class="sector__link"
+                href="?repo=linux/config/global"
+                title="Filter to linux/config/global"
+              >
+                <text class="sector__label" x="645.7" y="65.9" text-anchor="start">
+                  <tspan class="sector__group">linux/</tspan
+                  ><tspan class="sector__name">config/global</tspan
+                  ><tspan class="sector__count" dx="7">17</tspan>
+                </text>
+              </a>
+            </g>
+            <g class="sector" data-repo="linux/pillar/global">
+              <a
+                class="sector__hit"
+                href="?repo=linux/pillar/global"
+                aria-label="Filter to linux/pillar/global"
+                title="Filter to linux/pillar/global"
+              >
+                <path d="M 500 352 L 712.7 182.4 A 272 272 0 0 1 765.2 412.5 Z"></path>
+              </a>
+              <path
+                class="sector__wedge"
+                d="M 500 352 L 714.7 185 A 272 272 0 0 1 765.9 409.3 Z"
+              ></path>
+              <a
+                class="sector__link"
+                href="?repo=linux/pillar/global"
+                title="Filter to linux/pillar/global"
+              >
+                <text class="sector__label" x="819.9" y="284.3" text-anchor="start">
+                  <tspan class="sector__group">linux/</tspan
+                  ><tspan class="sector__name">pillar/global</tspan
+                  ><tspan class="sector__count" dx="7">9</tspan>
+                </text>
+              </a>
+            </g>
+            <g class="sector" data-repo="linux/infra/cloud">
+              <a
+                class="sector__hit"
+                href="?repo=linux/infra/cloud"
+                aria-label="Filter to linux/infra/cloud"
+                title="Filter to linux/infra/cloud"
+              >
+                <path d="M 500 352 L 765.2 412.5 A 272 272 0 0 1 618 597.1 Z"></path>
+              </a>
+              <path
+                class="sector__wedge"
+                d="M 500 352 L 764.4 415.8 A 272 272 0 0 1 621 595.6 Z"
+              ></path>
+              <a
+                class="sector__link"
+                href="?repo=linux/infra/cloud"
+                title="Filter to linux/infra/cloud"
+              >
+                <text class="sector__label" x="757.7" y="556.8" text-anchor="start">
+                  <tspan class="sector__group">linux/</tspan
+                  ><tspan class="sector__name">infra/cloud</tspan
+                  ><tspan class="sector__count" dx="7">12</tspan>
+                </text>
+              </a>
+            </g>
+            <g class="sector" data-repo="linux/infra/nginx">
+              <a
+                class="sector__hit"
+                href="?repo=linux/infra/nginx"
+                aria-label="Filter to linux/infra/nginx"
+                title="Filter to linux/infra/nginx"
+              >
+                <path d="M 500 352 L 618 597.1 A 272 272 0 0 1 382 597.1 Z"></path>
+              </a>
+              <path
+                class="sector__wedge"
+                d="M 500 352 L 615 598.5 A 272 272 0 0 1 385 598.5 Z"
+              ></path>
+              <a
+                class="sector__link"
+                href="?repo=linux/infra/nginx"
+                title="Filter to linux/infra/nginx"
+              >
+                <text class="sector__label" x="500" y="678" text-anchor="middle">
+                  <tspan class="sector__group">linux/</tspan
+                  ><tspan class="sector__name">infra/nginx</tspan
+                  ><tspan class="sector__count" dx="7">6</tspan>
+                </text>
+              </a>
+            </g>
+            <g class="sector" data-repo="linux/tools/salt-lint">
+              <a
+                class="sector__hit"
+                href="?repo=linux/tools/salt-lint"
+                aria-label="Filter to linux/tools/salt-lint"
+                title="Filter to linux/tools/salt-lint"
+              >
+                <path d="M 500 352 L 382 597.1 A 272 272 0 0 1 234.8 412.5 Z"></path>
+              </a>
+              <path
+                class="sector__wedge"
+                d="M 500 352 L 379 595.6 A 272 272 0 0 1 235.6 415.8 Z"
+              ></path>
+              <a
+                class="sector__link"
+                href="?repo=linux/tools/salt-lint"
+                title="Filter to linux/tools/salt-lint"
+              >
+                <text class="sector__label" x="242.3" y="556.8" text-anchor="end">
+                  <tspan class="sector__group">linux/</tspan
+                  ><tspan class="sector__name">tools/salt-lint</tspan
+                  ><tspan class="sector__count" dx="7">5</tspan>
+                </text>
+              </a>
+            </g>
+            <g class="sector" data-repo="support/inbox">
+              <a
+                class="sector__hit"
+                href="?repo=support/inbox"
+                aria-label="Filter to support/inbox"
+                title="Filter to support/inbox"
+              >
+                <path d="M 500 352 L 234.8 412.5 A 272 272 0 0 1 287.3 182.4 Z"></path>
+              </a>
+              <path
+                class="sector__wedge"
+                d="M 500 352 L 234.1 409.3 A 272 272 0 0 1 285.3 185 Z"
+              ></path>
+              <a class="sector__link" href="?repo=support/inbox" title="Filter to support/inbox">
+                <text class="sector__label" x="180.1" y="284.3" text-anchor="end">
+                  <tspan class="sector__group">support/</tspan
+                  ><tspan class="sector__name">inbox</tspan
+                  ><tspan class="sector__count" dx="7">8</tspan>
+                </text>
+              </a>
+            </g>
+            <g class="sector" data-repo="docs/handbook">
+              <a
+                class="sector__hit"
+                href="?repo=docs/handbook"
+                aria-label="Filter to docs/handbook"
+                title="Filter to docs/handbook"
+              >
+                <path d="M 500 352 L 287.3 182.4 A 272 272 0 0 1 500 80 Z"></path>
+              </a>
+              <path
+                class="sector__wedge"
+                d="M 500 352 L 289.4 179.8 A 272 272 0 0 1 496.7 80 Z"
+              ></path>
+              <a class="sector__link" href="?repo=docs/handbook" title="Filter to docs/handbook">
+                <text class="sector__label" x="354.3" y="65.9" text-anchor="end">
+                  <tspan class="sector__group">docs/</tspan
+                  ><tspan class="sector__name">handbook</tspan
+                  ><tspan class="sector__count" dx="7">3</tspan>
+                </text>
+              </a>
+            </g>
+
+            <!-- the sweep: neutral on purpose, so it can never read as a kind -->
+            <g class="polar__sweep">
+              <path
+                d="M 500 352 L 748.5 462.6 A 272 272 0 0 0 720.1 192.1 Z"
+                fill="url(#sweepFade)"
+              ></path>
+              <line class="polar__sweep-line" x1="500" y1="352" x2="748.5" y2="462.6"></line>
+            </g>
+
+            <!-- now at the centre: a crosshair, no label competing with the blips -->
+            <line class="polar__cross" x1="491" y1="352" x2="509" y2="352"></line>
+            <line class="polar__cross" x1="500" y1="343" x2="500" y2="361"></line>
+            <circle class="polar__hub" cx="500" cy="352" r="2.5"></circle>
+
+            <!-- blips: kind is the colour, age is the opacity and the size, "yours" is a ring -->
+            <a
+              class="blip blip--comment blip--old"
+              href="console-issues.html#298"
+              aria-label="bjorn commented on: Someone renamed the shared calendar — support/inbox, 47 h ago"
+            >
+              <circle class="blip__hit" cx="258.9" cy="215.2" r="8.9"></circle>
+              <circle class="blip__dot" cx="258.9" cy="215.2" r="2.9"></circle>
+              <title>
+                bjorn commented on: Someone renamed the shared calendar — support/inbox, 47 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--old"
+              href="console-issues.html#176"
+              aria-label="bjorn commented on: IPv6 route disappears after a reboot — linux/config/global, 45 h ago"
+            >
+              <circle class="blip__hit" cx="542.5" cy="84" r="8.9"></circle>
+              <circle class="blip__dot" cx="542.5" cy="84" r="2.9"></circle>
+              <title>
+                bjorn commented on: IPv6 route disappears after a reboot — linux/config/global, 45 h
+                ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--old"
+              href="console-issues.html#47"
+              aria-label="chris commented on: Vault path for the eu-west secrets is wrong — linux/pillar/global, 44 h ago"
+            >
+              <circle class="blip__hit" cx="764" cy="303.2" r="8.9"></circle>
+              <circle class="blip__dot" cx="764" cy="303.2" r="2.9"></circle>
+              <title>
+                chris commented on: Vault path for the eu-west secrets is wrong —
+                linux/pillar/global, 44 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--old"
+              href="console-issues.html#27"
+              aria-label="bjorn commented on: Backups are written to the wrong region — linux/infra/cloud, 43 h ago"
+            >
+              <circle class="blip__hit" cx="651.2" cy="570.2" r="8.9"></circle>
+              <circle class="blip__dot" cx="651.2" cy="570.2" r="2.9"></circle>
+              <title>
+                bjorn commented on: Backups are written to the wrong region — linux/infra/cloud, 43
+                h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--old"
+              href="console-issues.html#49"
+              aria-label="greta commented on: TLS session tickets are not rotated — linux/infra/nginx, 41 h ago"
+            >
+              <circle class="blip__hit" cx="564.2" cy="603.3" r="8.9"></circle>
+              <circle class="blip__dot" cx="564.2" cy="603.3" r="2.9"></circle>
+              <title>
+                greta commented on: TLS session tickets are not rotated — linux/infra/nginx, 41 h
+                ago
+              </title>
+            </a>
+            <a
+              class="blip blip--push blip--old"
+              href="console-commit.html#0f5a7c3"
+              aria-label="greta pushed: release 0.9.4 — linux/tools/salt-lint, 39 h ago"
+            >
+              <circle class="blip__hit" cx="283.9" cy="483.9" r="8.9"></circle>
+              <circle class="blip__dot" cx="283.9" cy="483.9" r="2.9"></circle>
+              <title>greta pushed: release 0.9.4 — linux/tools/salt-lint, 39 h ago</title>
+            </a>
+            <a
+              class="blip blip--push blip--old"
+              href="console-commit.html#2c08b5e"
+              aria-label="greta pushed: schedules: move the highstate off the hour — linux/config/global, 38 h ago"
+            >
+              <circle class="blip__hit" cx="599" cy="122.4" r="8.9"></circle>
+              <circle class="blip__dot" cx="599" cy="122.4" r="2.9"></circle>
+              <title>
+                greta pushed: schedules: move the highstate off the hour — linux/config/global, 38 h
+                ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--old"
+              href="console-issues.html#27"
+              aria-label="anner opened issue: Backups are written to the wrong region — linux/infra/cloud, 36 h ago"
+            >
+              <circle class="blip__hit" cx="683.9" cy="511.7" r="8.9"></circle>
+              <circle class="blip__dot" cx="683.9" cy="511.7" r="2.9"></circle>
+              <title>
+                anner opened issue: Backups are written to the wrong region — linux/infra/cloud, 36
+                h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--old"
+              href="console-issues.html#47"
+              aria-label="anner opened issue: Vault path for the eu-west secrets is wrong — linux/pillar/global, 34 h ago"
+            >
+              <circle class="blip__hit" cx="706.1" cy="235.1" r="8.9"></circle>
+              <circle class="blip__dot" cx="706.1" cy="235.1" r="2.9"></circle>
+              <title>
+                anner opened issue: Vault path for the eu-west secrets is wrong —
+                linux/pillar/global, 34 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--push blip--old"
+              href="console-commit.html#4c1e2f9"
+              aria-label="anner pushed: handbook: fix the desk-041 wifi note — docs/handbook, 33 h ago"
+            >
+              <circle class="blip__hit" cx="425.7" cy="130.6" r="8.9"></circle>
+              <circle class="blip__dot" cx="425.7" cy="130.6" r="2.9"></circle>
+              <title>
+                anner pushed: handbook: fix the desk-041 wifi note — docs/handbook, 33 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--pr blip--old"
+              href="console-pull.html#71"
+              aria-label="anner opened pull request: Drop the deprecated ldap bind in the profile — linux/config/global, 31 h ago"
+            >
+              <circle class="blip__hit" cx="638.4" cy="172.6" r="8.9"></circle>
+              <circle class="blip__dot" cx="638.4" cy="172.6" r="2.9"></circle>
+              <title>
+                anner opened pull request: Drop the deprecated ldap bind in the profile —
+                linux/config/global, 31 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--old"
+              href="console-issues.html#298"
+              aria-label="sefaxalma opened issue: Someone renamed the shared calendar — support/inbox, 30 h ago"
+            >
+              <circle class="blip__hit" cx="277.5" cy="367" r="8.9"></circle>
+              <circle class="blip__dot" cx="277.5" cy="367" r="2.9"></circle>
+              <title>
+                sefaxalma opened issue: Someone renamed the shared calendar — support/inbox, 30 h
+                ago
+              </title>
+            </a>
+            <a
+              class="blip blip--push blip--old"
+              href="console-commit.html#1a9e6cc"
+              aria-label="bjorn pushed: cloud: tag every volume with its owner — linux/infra/cloud, 28 h ago"
+            >
+              <circle class="blip__hit" cx="700.2" cy="432.3" r="8.9"></circle>
+              <circle class="blip__dot" cx="700.2" cy="432.3" r="2.9"></circle>
+              <title>
+                bjorn pushed: cloud: tag every volume with its owner — linux/infra/cloud, 28 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--old"
+              href="console-issues.html#209"
+              aria-label="chris commented on: Package hold blocks the kernel upgrade — linux/config/global, 26 h ago"
+            >
+              <circle class="blip__hit" cx="541.1" cy="147.9" r="8.9"></circle>
+              <circle class="blip__dot" cx="541.1" cy="147.9" r="2.9"></circle>
+              <title>
+                chris commented on: Package hold blocks the kernel upgrade — linux/config/global, 26
+                h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--push blip--old"
+              href="console-commit.html#5d2ab90"
+              aria-label="bjorn pushed: top: move firewall above network — linux/pillar/global, 25 h ago"
+            >
+              <circle class="blip__hit" cx="704.2" cy="357.2" r="8.9"></circle>
+              <circle class="blip__dot" cx="704.2" cy="357.2" r="2.9"></circle>
+              <title>
+                bjorn pushed: top: move firewall above network — linux/pillar/global, 25 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--push blip--mid"
+              href="console-commit.html#6b2f8e1"
+              aria-label="anner pushed: nginx: drop TLS 1.1 from the listener — linux/infra/nginx, 23 h ago"
+            >
+              <circle class="blip__hit" cx="459.4" cy="544" r="9.4"></circle>
+              <circle class="blip__dot" cx="459.4" cy="544" r="3.4"></circle>
+              <title>
+                anner pushed: nginx: drop TLS 1.1 from the listener — linux/infra/nginx, 23 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--mid"
+              href="console-issues.html#9"
+              aria-label="bjorn opened issue: Rule 207 fires on a jinja include — linux/tools/salt-lint, 22 h ago"
+            >
+              <circle class="blip__hit" cx="390.6" cy="509.9" r="9.4"></circle>
+              <circle class="blip__dot" cx="390.6" cy="509.9" r="3.4"></circle>
+              <title>
+                bjorn opened issue: Rule 207 fires on a jinja include — linux/tools/salt-lint, 22 h
+                ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--mid"
+              href="console-issues.html#176"
+              aria-label="bjorn opened issue: IPv6 route disappears after a reboot — linux/config/global, 21 h ago"
+            >
+              <circle class="blip__hit" cx="581.5" cy="182.7" r="9.4"></circle>
+              <circle class="blip__dot" cx="581.5" cy="182.7" r="3.4"></circle>
+              <title>
+                bjorn opened issue: IPv6 route disappears after a reboot — linux/config/global, 21 h
+                ago
+              </title>
+            </a>
+            <a
+              class="blip blip--pr blip--mid"
+              href="console-pull.html#22"
+              aria-label="greta opened pull request: Raise the autoscaler ceiling to 40 — linux/infra/cloud, 20 h ago"
+            >
+              <circle class="blip__hit" cx="610.7" cy="498.4" r="9.4"></circle>
+              <circle class="blip__dot" cx="610.7" cy="498.4" r="3.4"></circle>
+              <title>
+                greta opened pull request: Raise the autoscaler ceiling to 40 — linux/infra/cloud,
+                20 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--mid"
+              href="console-issues.html#64"
+              aria-label="greta commented on: Pillar data is stale on the eu-west masters — linux/pillar/global, 19 h ago"
+            >
+              <circle class="blip__hit" cx="672.8" cy="304.9" r="9.4"></circle>
+              <circle class="blip__dot" cx="672.8" cy="304.9" r="3.4"></circle>
+              <title>
+                greta commented on: Pillar data is stale on the eu-west masters —
+                linux/pillar/global, 19 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--mid"
+              href="console-issues.html#309"
+              aria-label="greta commented on: Printer queue is empty after the reboot — support/inbox, 18 h ago"
+            >
+              <circle class="blip__hit" cx="338.6" cy="285.5" r="9.4"></circle>
+              <circle class="blip__dot" cx="338.6" cy="285.5" r="3.4"></circle>
+              <title>
+                greta commented on: Printer queue is empty after the reboot — support/inbox, 18 h
+                ago
+              </title>
+            </a>
+            <a
+              class="blip blip--push blip--mid"
+              href="console-commit.html#77aa312"
+              aria-label="anner pushed: pillar: pin the resolver search domain — linux/config/global, 17 h ago"
+            >
+              <circle class="blip__hit" cx="614.6" cy="226.6" r="9.4"></circle>
+              <circle class="blip__dot" cx="614.6" cy="226.6" r="3.4"></circle>
+              <title>
+                anner pushed: pillar: pin the resolver search domain — linux/config/global, 17 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--mid"
+              href="console-issues.html#38"
+              aria-label="sefaxalma commented on: Snapshot retention is 3 days, not 14 — linux/infra/cloud, 16 h ago"
+            >
+              <circle class="blip__hit" cx="633.2" cy="449.4" r="9.4"></circle>
+              <circle class="blip__dot" cx="633.2" cy="449.4" r="3.4"></circle>
+              <title>
+                sefaxalma commented on: Snapshot retention is 3 days, not 14 — linux/infra/cloud, 16
+                h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--mid"
+              href="console-issues.html#21"
+              aria-label="chris commented on: Document the on-call handover window — docs/handbook, 15 h ago"
+            >
+              <circle class="blip__hit" cx="392" cy="233.9" r="9.4"></circle>
+              <circle class="blip__dot" cx="392" cy="233.9" r="3.4"></circle>
+              <title>
+                chris commented on: Document the on-call handover window — docs/handbook, 15 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--mid"
+              href="console-issues.html#214"
+              aria-label="greta commented on: Rotate the VPN gateway certificates — linux/config/global, 14 h ago"
+            >
+              <circle class="blip__hit" cx="524.2" cy="199" r="9.4"></circle>
+              <circle class="blip__dot" cx="524.2" cy="199" r="3.4"></circle>
+              <title>
+                greta commented on: Rotate the VPN gateway certificates — linux/config/global, 14 h
+                ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--mid"
+              href="console-issues.html#61"
+              aria-label="chris opened issue: top.sls orders the firewall before the network — linux/pillar/global, 13 h ago"
+            >
+              <circle class="blip__hit" cx="649.2" cy="362.1" r="9.4"></circle>
+              <circle class="blip__dot" cx="649.2" cy="362.1" r="3.4"></circle>
+              <title>
+                chris opened issue: top.sls orders the firewall before the network —
+                linux/pillar/global, 13 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--mid"
+              href="console-issues.html#49"
+              aria-label="bjorn opened issue: TLS session tickets are not rotated — linux/infra/nginx, 12 h ago"
+            >
+              <circle class="blip__hit" cx="523.9" cy="494" r="9.4"></circle>
+              <circle class="blip__dot" cx="523.9" cy="494" r="3.4"></circle>
+              <title>
+                bjorn opened issue: TLS session tickets are not rotated — linux/infra/nginx, 12 h
+                ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--mid"
+              href="console-issues.html#305"
+              aria-label="chris opened issue: VPN drops every twenty minutes — support/inbox, 12 h ago"
+            >
+              <circle class="blip__hit" cx="356" cy="349.7" r="9.4"></circle>
+              <circle class="blip__dot" cx="356" cy="349.7" r="3.4"></circle>
+              <title>
+                chris opened issue: VPN drops every twenty minutes — support/inbox, 12 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--pr blip--mid"
+              href="console-pull.html#84"
+              aria-label="chris opened pull request: Widen the sudo grace period to 10 minutes — linux/config/global, 11 h ago"
+            >
+              <circle class="blip__hit" cx="554.7" cy="225.1" r="9.4"></circle>
+              <circle class="blip__dot" cx="554.7" cy="225.1" r="3.4"></circle>
+              <title>
+                chris opened pull request: Widen the sudo grace period to 10 minutes —
+                linux/config/global, 11 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--mid"
+              href="console-issues.html#38"
+              aria-label="chris opened issue: Snapshot retention is 3 days, not 14 — linux/infra/cloud, 10 h ago"
+            >
+              <circle class="blip__hit" cx="575.3" cy="460.6" r="9.4"></circle>
+              <circle class="blip__dot" cx="575.3" cy="460.6" r="3.4"></circle>
+              <title>
+                chris opened issue: Snapshot retention is 3 days, not 14 — linux/infra/cloud, 10 h
+                ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--mid"
+              href="console-issues.html#12"
+              aria-label="chris commented on: Teach salt-lint the state.call argument order — linux/tools/salt-lint, 10 h ago"
+            >
+              <circle class="blip__hit" cx="381.9" cy="411.2" r="9.4"></circle>
+              <circle class="blip__dot" cx="381.9" cy="411.2" r="3.4"></circle>
+              <title>
+                chris commented on: Teach salt-lint the state.call argument order —
+                linux/tools/salt-lint, 10 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--pr blip--mid"
+              href="console-pull.html#31"
+              aria-label="bjorn opened pull request: Split the resolver pillar by region — linux/pillar/global, 9 h ago"
+            >
+              <circle class="blip__hit" cx="614.2" cy="299.2" r="9.4"></circle>
+              <circle class="blip__dot" cx="614.2" cy="299.2" r="3.4"></circle>
+              <title>
+                bjorn opened pull request: Split the resolver pillar by region —
+                linux/pillar/global, 9 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--mid"
+              href="console-issues.html#198"
+              aria-label="anner commented on: highstate fails on desk-041 — linux/config/global, 8.2 h ago"
+            >
+              <circle class="blip__hit" cx="577.5" cy="259.8" r="9.4"></circle>
+              <circle class="blip__dot" cx="577.5" cy="259.8" r="3.4"></circle>
+              <title>
+                anner commented on: highstate fails on desk-041 — linux/config/global, 8.2 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--push blip--mid"
+              href="console-commit.html#c8d1a04"
+              aria-label="greta pushed: terraform: pin the provider to 5.42 — linux/infra/cloud, 7 h ago"
+            >
+              <circle class="blip__hit" cx="600" cy="402.1" r="9.4"></circle>
+              <circle class="blip__dot" cx="600" cy="402.1" r="3.4"></circle>
+              <title>
+                greta pushed: terraform: pin the provider to 5.42 — linux/infra/cloud, 7 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--mid"
+              href="console-issues.html#305"
+              aria-label="bjorn commented on: VPN drops every twenty minutes — support/inbox, 6.8 h ago"
+            >
+              <circle class="blip__hit" cx="399.8" cy="305.7" r="9.4"></circle>
+              <circle class="blip__dot" cx="399.8" cy="305.7" r="3.4"></circle>
+              <title>
+                bjorn commented on: VPN drops every twenty minutes — support/inbox, 6.8 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--mid"
+              href="console-issues.html#190"
+              aria-label="sefaxalma opened issue: Renderer drops the rack label on /minions — linux/config/global, 6.5 h ago"
+            >
+              <circle class="blip__hit" cx="516.9" cy="245.2" r="9.4"></circle>
+              <circle class="blip__dot" cx="516.9" cy="245.2" r="3.4"></circle>
+              <title>
+                sefaxalma opened issue: Renderer drops the rack label on /minions —
+                linux/config/global, 6.5 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--pr blip--warm"
+              href="console-pull.html#21"
+              aria-label="greta opened pull request: Document the on-call handover window — docs/handbook, 5.8 h ago"
+            >
+              <circle class="blip__hit" cx="455.5" cy="259.6" r="10.0"></circle>
+              <circle class="blip__dot" cx="455.5" cy="259.6" r="4"></circle>
+              <title>
+                greta opened pull request: Document the on-call handover window — docs/handbook, 5.8
+                h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--push blip--warm"
+              href="console-commit.html#9e1c44f"
+              aria-label="anner pushed: pillar: add the dns search domain for eu-west — linux/pillar/global, 5.5 h ago"
+            >
+              <circle class="blip__hit" cx="600.1" cy="350.4" r="10.0"></circle>
+              <circle class="blip__dot" cx="600.1" cy="350.4" r="4"></circle>
+              <title>
+                anner pushed: pillar: add the dns search domain for eu-west — linux/pillar/global,
+                5.5 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--warm"
+              href="console-issues.html#53"
+              aria-label="sefaxalma commented on: desk-041 gets a 502 from the wiki vhost — linux/infra/nginx, 5.2 h ago"
+            >
+              <circle class="blip__hit" cx="483.8" cy="448.2" r="10.0"></circle>
+              <circle class="blip__ring" cx="483.8" cy="448.2" r="5.2"></circle>
+              <circle class="blip__dot" cx="483.8" cy="448.2" r="4"></circle>
+              <title>
+                sefaxalma commented on: desk-041 gets a 502 from the wiki vhost — linux/infra/nginx,
+                5.2 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--push blip--warm"
+              href="console-commit.html#b41e7d0"
+              aria-label="bjorn pushed: nginx: reload after the cert sync — linux/config/global, 4.8 h ago"
+            >
+              <circle class="blip__hit" cx="537.2" cy="265.7" r="10.0"></circle>
+              <circle class="blip__dot" cx="537.2" cy="265.7" r="4"></circle>
+              <title>
+                bjorn pushed: nginx: reload after the cert sync — linux/config/global, 4.8 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--pr blip--warm"
+              href="console-pull.html#19"
+              aria-label="bjorn opened pull request: Grant the runner its own S3 prefix — linux/infra/cloud, 4.4 h ago"
+            >
+              <circle class="blip__hit" cx="565.7" cy="414" r="10.0"></circle>
+              <circle class="blip__dot" cx="565.7" cy="414" r="4"></circle>
+              <title>
+                bjorn opened pull request: Grant the runner its own S3 prefix — linux/infra/cloud,
+                4.4 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--pr blip--warm"
+              href="console-pull.html#14"
+              aria-label="greta opened pull request: CI: run salt-lint on the pillar tree — linux/tools/salt-lint, 4 h ago"
+            >
+              <circle class="blip__hit" cx="450.7" cy="423.1" r="10.0"></circle>
+              <circle class="blip__ring" cx="450.7" cy="423.1" r="5.2"></circle>
+              <circle class="blip__dot" cx="450.7" cy="423.1" r="4"></circle>
+              <title>
+                greta opened pull request: CI: run salt-lint on the pillar tree —
+                linux/tools/salt-lint, 4 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--warm"
+              href="console-issues.html#209"
+              aria-label="chris opened issue: Package hold blocks the kernel upgrade — linux/config/global, 3.6 h ago"
+            >
+              <circle class="blip__hit" cx="555.7" cy="291.1" r="10.0"></circle>
+              <circle class="blip__dot" cx="555.7" cy="291.1" r="4"></circle>
+              <title>
+                chris opened issue: Package hold blocks the kernel upgrade — linux/config/global,
+                3.6 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--warm"
+              href="console-issues.html#309"
+              aria-label="anner opened issue: Printer queue is empty after the reboot — support/inbox, 3.3 h ago"
+            >
+              <circle class="blip__hit" cx="420.7" cy="354" r="10.0"></circle>
+              <circle class="blip__dot" cx="420.7" cy="354" r="4"></circle>
+              <title>
+                anner opened issue: Printer queue is empty after the reboot — support/inbox, 3.3 h
+                ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--warm"
+              href="console-issues.html#42"
+              aria-label="greta opened issue: Terraform plan wants to replace the NAT gateway — linux/infra/cloud, 3.1 h ago"
+            >
+              <circle class="blip__hit" cx="571.6" cy="380.7" r="10.0"></circle>
+              <circle class="blip__dot" cx="571.6" cy="380.7" r="4"></circle>
+              <title>
+                greta opened issue: Terraform plan wants to replace the NAT gateway —
+                linux/infra/cloud, 3.1 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--warm"
+              href="console-issues.html#58"
+              aria-label="anner commented on: Resolver search domain lands twice — linux/pillar/global, 2.8 h ago"
+            >
+              <circle class="blip__hit" cx="568.1" cy="323.9" r="10.0"></circle>
+              <circle class="blip__dot" cx="568.1" cy="323.9" r="4"></circle>
+              <title>
+                anner commented on: Resolver search domain lands twice — linux/pillar/global, 2.8 h
+                ago
+              </title>
+            </a>
+            <a
+              class="blip blip--pr blip--warm"
+              href="console-pull.html#88"
+              aria-label="greta opened pull request: Pin salt to 3007.1 on the staging minions — linux/config/global, 2.3 h ago"
+            >
+              <circle class="blip__hit" cx="513.3" cy="285.8" r="10.0"></circle>
+              <circle class="blip__dot" cx="513.3" cy="285.8" r="4"></circle>
+              <title>
+                greta opened pull request: Pin salt to 3007.1 on the staging minions —
+                linux/config/global, 2.3 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--push blip--warm"
+              href="console-commit.html#d3f60b8"
+              aria-label="chris pushed: nginx: raise the header buffer to 16k — linux/infra/nginx, 2 h ago"
+            >
+              <circle class="blip__hit" cx="505.3" cy="415.3" r="10.0"></circle>
+              <circle class="blip__dot" cx="505.3" cy="415.3" r="4"></circle>
+              <title>
+                chris pushed: nginx: raise the header buffer to 16k — linux/infra/nginx, 2 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--warm"
+              href="console-issues.html#42"
+              aria-label="bjorn commented on: Terraform plan wants to replace the NAT gateway — linux/infra/cloud, 1.9 h ago"
+            >
+              <circle class="blip__hit" cx="535.4" cy="403.1" r="10.0"></circle>
+              <circle class="blip__dot" cx="535.4" cy="403.1" r="4"></circle>
+              <title>
+                bjorn commented on: Terraform plan wants to replace the NAT gateway —
+                linux/infra/cloud, 1.9 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--warm"
+              href="console-issues.html#312"
+              aria-label="sefaxalma commented on: Henrik cannot sign in on desk-041 — support/inbox, 1.7 h ago"
+            >
+              <circle class="blip__hit" cx="448.5" cy="322.8" r="10.0"></circle>
+              <circle class="blip__ring" cx="448.5" cy="322.8" r="5.2"></circle>
+              <circle class="blip__dot" cx="448.5" cy="322.8" r="4"></circle>
+              <title>
+                sefaxalma commented on: Henrik cannot sign in on desk-041 — support/inbox, 1.7 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--pr blip--warm"
+              href="console-pull.html#12"
+              aria-label="sefaxalma opened pull request: Teach salt-lint the state.call argument order — linux/tools/salt-lint, 1.6 h ago"
+            >
+              <circle class="blip__hit" cx="452.1" cy="384.1" r="10.0"></circle>
+              <circle class="blip__dot" cx="452.1" cy="384.1" r="4"></circle>
+              <title>
+                sefaxalma opened pull request: Teach salt-lint the state.call argument order —
+                linux/tools/salt-lint, 1.6 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--warm"
+              href="console-issues.html#198"
+              aria-label="greta commented on: highstate fails on desk-041 — linux/config/global, 1.4 h ago"
+            >
+              <circle class="blip__hit" cx="531.4" cy="307.5" r="10.0"></circle>
+              <circle class="blip__dot" cx="531.4" cy="307.5" r="4"></circle>
+              <title>
+                greta commented on: highstate fails on desk-041 — linux/config/global, 1.4 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--push blip--warm"
+              href="console-commit.html#e5b7702"
+              aria-label="chris pushed: cloud: bump the instance profile to c7g — linux/infra/cloud, 1.1 h ago"
+            >
+              <circle class="blip__hit" cx="538.4" cy="382.7" r="10.0"></circle>
+              <circle class="blip__dot" cx="538.4" cy="382.7" r="4"></circle>
+              <title>
+                chris pushed: cloud: bump the instance profile to c7g — linux/infra/cloud, 1.1 h ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--hot"
+              href="console-issues.html#64"
+              aria-label="greta opened issue: Pillar data is stale on the eu-west masters — linux/pillar/global, 54 min ago"
+            >
+              <circle class="blip__hit" cx="545.1" cy="355" r="10.6"></circle>
+              <circle class="blip__dot" cx="545.1" cy="355" r="4.6"></circle>
+              <title>
+                greta opened issue: Pillar data is stale on the eu-west masters —
+                linux/pillar/global, 54 min ago
+              </title>
+            </a>
+            <a
+              class="blip blip--comment blip--hot"
+              href="console-issues.html#201"
+              aria-label="bjorn commented on: sudoers file is rewritten on every highstate — linux/config/global, 42 min ago"
+            >
+              <circle class="blip__hit" cx="506.4" cy="311.7" r="10.6"></circle>
+              <circle class="blip__ring" cx="506.4" cy="311.7" r="5.8"></circle>
+              <circle class="blip__dot" cx="506.4" cy="311.7" r="4.6"></circle>
+              <title>
+                bjorn commented on: sudoers file is rewritten on every highstate —
+                linux/config/global, 42 min ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--hot"
+              href="console-issues.html#53"
+              aria-label="anner opened issue: desk-041 gets a 502 from the wiki vhost — linux/infra/nginx, 33 min ago"
+            >
+              <circle class="blip__hit" cx="489.3" cy="387.5" r="10.6"></circle>
+              <circle class="blip__dot" cx="489.3" cy="387.5" r="4.6"></circle>
+              <title>
+                anner opened issue: desk-041 gets a 502 from the wiki vhost — linux/infra/nginx, 33
+                min ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--hot"
+              href="console-issues.html#214"
+              aria-label="anner opened issue: Rotate the VPN gateway certificates — linux/config/global, 21 min ago"
+            >
+              <circle class="blip__hit" cx="521.1" cy="329" r="10.6"></circle>
+              <circle class="blip__ring" cx="521.1" cy="329" r="5.8"></circle>
+              <circle class="blip__dot" cx="521.1" cy="329" r="4.6"></circle>
+              <title>
+                anner opened issue: Rotate the VPN gateway certificates — linux/config/global, 21
+                min ago
+              </title>
+            </a>
+            <a
+              class="blip blip--issue blip--hot"
+              href="console-issues.html#312"
+              aria-label="bjorn opened issue: Henrik cannot sign in on desk-041 — support/inbox, 15 min ago"
+            >
+              <circle class="blip__hit" cx="472.4" cy="353.9" r="10.6"></circle>
+              <circle class="blip__dot" cx="472.4" cy="353.9" r="4.6"></circle>
+              <title>
+                bjorn opened issue: Henrik cannot sign in on desk-041 — support/inbox, 15 min ago
+              </title>
+            </a>
+            <a
+              class="blip blip--push blip--hot"
+              href="console-commit.html#ab30cd1"
+              aria-label="sefaxalma pushed: cloud: widen the 5432 rule to the reporting box — linux/infra/cloud, 9 min ago"
+            >
+              <circle class="blip__hit" cx="513.2" cy="371.1" r="10.6"></circle>
+              <circle class="blip__ring" cx="513.2" cy="371.1" r="5.8"></circle>
+              <circle class="blip__dot" cx="513.2" cy="371.1" r="4.6"></circle>
+              <title>
+                sefaxalma pushed: cloud: widen the 5432 rule to the reporting box —
+                linux/infra/cloud, 9 min ago
+              </title>
+            </a>
+            <a
+              class="blip blip--push blip--hot"
+              href="console-commit.html#a13f9c2"
+              aria-label="chris pushed: top.sls: firewall rules for rack 12 — linux/config/global, 3 min ago"
+            >
+              <circle class="blip__hit" cx="501.4" cy="343.3" r="10.6"></circle>
+              <circle class="blip__dot" cx="501.4" cy="343.3" r="4.6"></circle>
+              <title>
+                chris pushed: top.sls: firewall rules for rack 12 — linux/config/global, 3 min ago
+              </title>
+            </a>
+
+            <!-- hour labels ride the 9 o'clock spoke so the sweep never crosses them -->
+            <text class="polar__ringlabel" x="466.7" y="355.5">1 h</text>
+            <text class="polar__ringlabel" x="409.8" y="355.5">6 h</text>
+            <text class="polar__ringlabel" x="313.7" y="355.5">24 h</text>
+            <text class="polar__ringlabel" x="234" y="355.5">48 h</text>
+
+            <!-- health: a separate band, one arc per repository, never a blip -->
+            <circle class="health-band__guide" cx="500" cy="352" r="286"></circle>
+            <circle class="health-band__guide" cx="500" cy="352" r="298"></circle>
+            <a
+              class="health-arc health-arc--bad"
+              href="?repo=linux/config/global&amp;surface=health"
+              aria-label="linux/config/global: failed in the last hour"
+            >
+              <path class="health-arc__hit" d="M 509.2 60.1 A 292 292 0 0 1 722.5 162.9"></path>
+              <path d="M 509.2 60.1 A 292 292 0 0 1 722.5 162.9"></path>
+              <title>linux/config/global — failed in the last hour</title>
+            </a>
+            <a
+              class="health-arc health-arc--ok"
+              href="?repo=linux/pillar/global&amp;surface=health"
+              aria-label="linux/pillar/global: passed the last 24 hours"
+            >
+              <path class="health-arc__hit" d="M 733.9 177.2 A 292 292 0 0 1 786.6 408"></path>
+              <path d="M 733.9 177.2 A 292 292 0 0 1 786.6 408"></path>
+              <title>linux/pillar/global — passed the last 24 hours</title>
+            </a>
+            <a
+              class="health-arc health-arc--ok"
+              href="?repo=linux/infra/cloud&amp;surface=health"
+              aria-label="linux/infra/cloud: passed the last 24 hours"
+            >
+              <path class="health-arc__hit" d="M 782.5 425.9 A 292 292 0 0 1 634.9 611"></path>
+              <path d="M 782.5 425.9 A 292 292 0 0 1 634.9 611"></path>
+              <title>linux/infra/cloud — passed the last 24 hours</title>
+            </a>
+            <a
+              class="health-arc health-arc--ok"
+              href="?repo=linux/infra/nginx&amp;surface=health"
+              aria-label="linux/infra/nginx: passed the last 24 hours"
+            >
+              <path class="health-arc__hit" d="M 618.4 618.9 A 292 292 0 0 1 381.6 618.9"></path>
+              <path d="M 618.4 618.9 A 292 292 0 0 1 381.6 618.9"></path>
+              <title>linux/infra/nginx — passed the last 24 hours</title>
+            </a>
+            <a
+              class="health-arc health-arc--ok"
+              href="?repo=linux/tools/salt-lint&amp;surface=health"
+              aria-label="linux/tools/salt-lint: passed the last 24 hours"
+            >
+              <path class="health-arc__hit" d="M 365.1 611 A 292 292 0 0 1 217.5 425.9"></path>
+              <path d="M 365.1 611 A 292 292 0 0 1 217.5 425.9"></path>
+              <title>linux/tools/salt-lint — passed the last 24 hours</title>
+            </a>
+            <a
+              class="health-arc health-arc--none"
+              href="?repo=support/inbox&amp;surface=health"
+              aria-label="support/inbox: nothing ran"
+            >
+              <path class="health-arc__hit" d="M 213.4 408 A 292 292 0 0 1 266.1 177.2"></path>
+              <path d="M 213.4 408 A 292 292 0 0 1 266.1 177.2"></path>
+              <title>support/inbox — nothing ran</title>
+            </a>
+            <a
+              class="health-arc health-arc--none"
+              href="?repo=docs/handbook&amp;surface=health"
+              aria-label="docs/handbook: nothing ran"
+            >
+              <path class="health-arc__hit" d="M 277.5 162.9 A 292 292 0 0 1 490.8 60.1"></path>
+              <path d="M 277.5 162.9 A 292 292 0 0 1 490.8 60.1"></path>
+              <title>docs/handbook — nothing ran</title>
+            </a>
+            <text class="health-band__label" x="500" y="40" text-anchor="middle">
+              HEALTH · 24 H
+            </text>
+          </svg>
+        </div>
+
+        <div class="polar__legend">
+          <span><i class="lg" style="background: var(--open)"></i>issue</span>
+          <span><i class="lg" style="background: var(--merged)"></i>pull request</span>
+          <span><i class="lg" style="background: var(--info)"></i>comment</span>
+          <span><i class="lg" style="background: var(--muted)"></i>push</span>
+          <span><i class="lg--ring"></i>involves you</span>
+          <span class="polar__scale">centre = now · distance = age · √ scale</span>
+        </div>
+      </main>
+
+      <aside class="polar__rail">
+        <section class="card polar__panel" aria-labelledby="health-h">
+          <div class="card__head">
+            <h2 class="card__title" id="health-h">Health · 24 h</h2>
+            <span class="muted small">hourly</span>
+          </div>
+          <div class="card__body">
+            <div class="health-row">
+              <p class="health-row__name">
+                <a href="?repo=linux/config/global">linux/config/global</a
+                ><em class="is-bad">failed 1 h ago</em>
+              </p>
+              <div class="ribbon">
+                <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="bad"></i>
+              </div>
+            </div>
+            <div class="health-row">
+              <p class="health-row__name">
+                <a href="?repo=linux/pillar/global">linux/pillar/global</a><em>passing</em>
+              </p>
+              <div class="ribbon">
+                <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="bad"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i>
+              </div>
+            </div>
+            <div class="health-row">
+              <p class="health-row__name">
+                <a href="?repo=linux/infra/cloud">linux/infra/cloud</a><em>passing</em>
+              </p>
+              <div class="ribbon">
+                <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i>
+              </div>
+            </div>
+            <div class="health-row">
+              <p class="health-row__name">
+                <a href="?repo=linux/infra/nginx">linux/infra/nginx</a><em>passing</em>
+              </p>
+              <div class="ribbon">
+                <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i>
+              </div>
+            </div>
+            <div class="health-row">
+              <p class="health-row__name">
+                <a href="?repo=linux/tools/salt-lint">linux/tools/salt-lint</a><em>passing</em>
+              </p>
+              <div class="ribbon">
+                <i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+                ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i>
+              </div>
+            </div>
+            <div class="health-row">
+              <p class="health-row__name">
+                <a href="?repo=support/inbox">support/inbox</a><em>nothing ran</em>
+              </p>
+              <div class="ribbon">
+                <i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i
+                ><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i
+                ><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i
+                ><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i
+                ><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i
+                ><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i>
+              </div>
+            </div>
+            <div class="health-row">
+              <p class="health-row__name">
+                <a href="?repo=docs/handbook">docs/handbook</a><em>nothing ran</em>
+              </p>
+              <div class="ribbon">
+                <i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i
+                ><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i
+                ><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i
+                ><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i
+                ><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i
+                ><i class="none"></i><i class="none"></i><i class="none"></i><i class="none"></i>
+              </div>
+            </div>
+            <p class="health-key">
+              The band is this panel, compressed: one arc per repository.
+              <span class="health-key__row">
+                <span><i class="health-key__bar" style="background: var(--open)"></i>passed</span>
+                <span><i class="health-key__bar" style="background: var(--fail)"></i>failed</span>
+                <span
+                  ><i class="health-key__bar" style="background: var(--line-strong)"></i>nothing
+                  ran</span
+                >
+              </span>
+            </p>
+          </div>
+        </section>
+
+        <section class="card polar__panel" aria-labelledby="want-h">
+          <div class="card__head">
+            <h2 class="card__title" id="want-h">Wants you<span class="muted num"> 3</span></h2>
+            <a class="small" href="#">Queue</a>
+          </div>
+          <div class="card__body">
+            <ol class="want">
+              <li>
+                <a class="want__row" href="console-issues.html#214" title="review requested">
+                  <span class="want__kind is-issue" data-icon="issue" data-icon-size="16"></span>
+                  <span
+                    ><span class="want__title">Rotate the VPN gateway certificates</span
+                    ><span class="want__meta"
+                      ><span>config/global · anner</span><span>38 min</span></span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="want__row" href="console-issues.html#201" title="mentions you">
+                  <span
+                    class="want__kind is-comment"
+                    data-icon="comment"
+                    data-icon-size="16"
+                  ></span>
+                  <span
+                    ><span class="want__title">sudoers file is rewritten on every highstate</span
+                    ><span class="want__meta"
+                      ><span>config/global · bjorn</span><span>42 min</span></span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="want__row" href="console-pull.html#14" title="review requested">
+                  <span class="want__kind is-pr" data-icon="pull" data-icon-size="16"></span>
+                  <span
+                    ><span class="want__title">CI: run salt-lint on the pillar tree</span
+                    ><span class="want__meta"
+                      ><span>tools/salt-lint · greta</span><span>4 h</span></span
+                    ></span
+                  >
+                </a>
+              </li>
+            </ol>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </body>
+</html>

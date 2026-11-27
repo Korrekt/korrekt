@@ -1,0 +1,1011 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — the falls — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* PROPOSAL — the falls. Time runs down the page: the top edge is now, the bottom edge
+         is twenty-four hours ago, and each repository owns a column. A ball sits at its
+         own time height; colour says which kind of event it is and nothing else. */
+      .falls {
+        --gutter-w: 112px; /* the hour rail: wide enough for the longest label */
+        --head-h: 44px; /* the sticky repository header */
+        --track-h: 480px; /* twenty-four hours at twenty pixels each */
+        padding-top: var(--s4);
+        padding-bottom: var(--s6);
+      }
+      /* PROPOSAL — one bar: what this is, how fresh it is, and the window as four links,
+         because the useful window depends on the workplace and the reader knows theirs. */
+      .falls__bar {
+        display: flex;
+        align-items: center;
+        gap: var(--s3);
+      }
+      /* PROPOSAL — the page has one heading and it is the page's name. */
+      .falls__bar h1 {
+        font-size: 17px;
+        font-weight: 650;
+      }
+      /* PROPOSAL — the age of the data, in the face of a timestamp rather than a sentence. */
+      .falls__asof {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s1);
+        font-family: var(--mono);
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      /* PROPOSAL — the window selector is the framework's switch, pushed to the far end
+         where a range control belongs. */
+      .falls__window {
+        margin-left: auto;
+      }
+      /* PROPOSAL — the legend states the whole grammar once: kind by colour, a ring for
+         you, height for time. It is the only place the four colours appear side by side. */
+      .falls__legend {
+        display: flex;
+        align-items: center;
+        gap: var(--s4);
+        margin: var(--s3) 0 var(--s2);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      /* PROPOSAL — a legend entry is a dot and a word, never a swatch alone. */
+      .falls__legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s2);
+      }
+      /* PROPOSAL — the reading direction is said in words at the end of the legend, since
+         a vertical time axis is the one thing a newcomer will get wrong. */
+      .falls__legend-note {
+        margin-left: auto;
+        color: var(--faint);
+      }
+      /* PROPOSAL — the field is the grid: a rail of hour labels, then one column per
+         repository. Columns are equal, so a busy repository reads as a dense column. */
+      .field {
+        position: relative;
+      }
+      /* PROPOSAL — six columns is the working set of a team, not the instance; the window
+         selector is what changes the population, never the count of columns. */
+      .field__grid {
+        display: grid;
+        grid-template-columns: var(--gutter-w) repeat(6, minmax(0, 1fr));
+        align-items: start;
+      }
+      /* PROPOSAL — a column is a track with a name on it; hovering either half lights both,
+         because the name and its balls are one object, not a header and a chart. */
+      .col {
+        position: relative;
+        border-left: 1px solid var(--line);
+        background: var(--surface);
+      }
+      /* PROPOSAL — the last column closes the field on the right. */
+      .col:last-child {
+        border-right: 1px solid var(--line);
+      }
+      /* PROPOSAL — the hovered column is lifted by fill alone; no border, no colour. */
+      .col:hover,
+      .col:focus-within {
+        background: var(--surface-2);
+      }
+      /* PROPOSAL — the header sticks: scrolling back in time must not lose which column you
+         are reading. Its bottom rule is the "now" line, shared with the rail's corner. */
+      .col__head {
+        position: sticky;
+        top: 113px;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        gap: var(--s2);
+        height: var(--head-h);
+        padding: 0 var(--s2);
+        border-bottom: 1px solid var(--line-strong);
+        background: var(--surface);
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--ink-2);
+      }
+      /* PROPOSAL — the header's fill follows the column's, so a hovered column has no seam
+         under its own name. */
+      .col:hover .col__head,
+      .col:focus-within .col__head {
+        background: var(--surface-2);
+      }
+      /* PROPOSAL — the name is a link to that repository's issues; the underline belongs to
+         the hover state, not to every header at rest. */
+      .col__head:hover {
+        text-decoration: none;
+        color: var(--ink);
+      }
+      /* PROPOSAL — a long name yields with an ellipsis rather than wrapping the header. */
+      .col__name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      /* PROPOSAL — the count says how much of the fall belongs to this column. */
+      .col__n {
+        margin-left: auto;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      /* PROPOSAL — the arrow is the promise that the header is a door. */
+      .col__go {
+        color: var(--faint);
+      }
+      /* PROPOSAL — the track draws twenty-four hairlines and nothing else: the hour is the
+         only rule in the field, so a ball's height can be read without a ruler per column. */
+      .col__track {
+        position: relative;
+        height: var(--track-h);
+        background-image: linear-gradient(
+          to bottom,
+          color-mix(in srgb, var(--line) 62%, transparent) 0 1px,
+          transparent 1px
+        );
+        background-size: 100% calc(var(--track-h) / 24);
+        border-bottom: 1px solid var(--line);
+      }
+      /* PROPOSAL — a ball is one event: ten pixels, at its time height, clickable in full. */
+      .ball {
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+        transition: transform var(--motion);
+      }
+      /* PROPOSAL — the one motion in the field: the ball under the pointer grows, so a dense
+         column can still be picked apart without a tooltip first. */
+      .ball:hover,
+      .ball:focus-visible {
+        transform: translate(-50%, -50%) scale(1.45);
+      }
+      /* PROPOSAL — four kinds, four colours, and no fifth: issue, pull request, comment,
+         push. A failure is not on this list and can never be a ball. */
+      .ball--issue {
+        background: var(--open);
+      }
+      /* PROPOSAL — a pull request is the merge colour, open or not; state lives on its page. */
+      .ball--pr {
+        background: var(--merged);
+      }
+      /* PROPOSAL — a comment is the conversation colour. */
+      .ball--comment {
+        background: var(--info);
+      }
+      /* PROPOSAL — a push is grey: it is the background radiation of a repository and should
+         read as such beside a question. */
+      .ball--push {
+        background: var(--muted);
+      }
+      /* PROPOSAL — "involves you" is a ring outside the ball, never a different fill, so the
+         kind stays readable. In the light theme the ring carries a grey hairline, because
+         the brand yellow sits at about 1.2:1 against paper and would vanish on its own. */
+      .ball--mine,
+      .dot--mine {
+        box-shadow: 0 0 0 2px var(--primary);
+      }
+      [data-theme="light"] .ball--mine,
+      [data-theme="light"] .dot--mine {
+        box-shadow:
+          0 0 0 2px var(--primary),
+          0 0 0 3px var(--line-strong);
+      }
+      /* PROPOSAL — age is opacity and nothing else: the top of the fall is at full strength,
+         and yesterday is a ghost you can still read. */
+      .age-0 {
+        opacity: 1;
+      }
+      .age-1 {
+        opacity: 0.76;
+      }
+      .age-2 {
+        opacity: 0.54;
+      }
+      .age-3 {
+        opacity: 0.38;
+      }
+      /* PROPOSAL — the rail: its corner names the axis and points down it. */
+      .gutter__corner {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: var(--s2);
+        height: var(--head-h);
+        padding: 0 var(--s3) var(--s2);
+        border-bottom: 1px solid var(--line-strong);
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--faint);
+      }
+      /* PROPOSAL — the axis name is an arrow and a word, not a sentence. */
+      .gutter__name {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s1);
+      }
+      /* PROPOSAL — the labels hang off the same percentages as the balls, so an hour label
+         and the hour line beside it are one line, never two. */
+      .gutter__ruler {
+        position: relative;
+        height: var(--track-h);
+      }
+      /* PROPOSAL — an hour is a link that means "everything from here down"; hovering it
+         commits to the ink colour it will become. */
+      .tick {
+        position: absolute;
+        right: var(--s3);
+        transform: translateY(-50%);
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      /* PROPOSAL — "now" hangs below the top rule rather than straddling it. */
+      /* PROPOSAL — "now" belongs to the corner, not to the ruler: the newest hour has no room
+         of its own, so it sits on the line the header row already draws and keeps the label
+         face instead of the axis face. */
+      .tick--now {
+        position: static;
+        transform: none;
+        font-weight: 400;
+        letter-spacing: 0;
+        text-transform: none;
+        color: var(--ink-2);
+      }
+      /* PROPOSAL — "24 h ago" sits above the bottom rule rather than below the field. */
+      .tick--end {
+        top: 100%;
+        padding-bottom: var(--s1);
+        transform: translateY(-100%);
+      }
+      /* PROPOSAL — hover and keyboard focus agree, so the link is not only a mouse target. */
+      .tick:hover,
+      .tick:focus-visible {
+        color: var(--ink);
+        text-decoration: underline;
+      }
+      /* PROPOSAL — hovering an hour fogs everything newer than it, showing what "from here"
+         would leave before it is clicked. The fog starts at the first column, so the label
+         being hovered stays crisp, and it stops under the sticky headers. */
+      .washbox {
+        position: absolute;
+        top: var(--head-h);
+        left: var(--gutter-w);
+        right: 0;
+        height: var(--track-h);
+        z-index: 2;
+        pointer-events: none;
+      }
+      /* PROPOSAL — a fog is paper at most, with a hairline at its edge: it never borrows a
+         state colour, so "excluded" cannot be mistaken for "failed". */
+      .wash {
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: var(--h);
+        border-bottom: 1px solid var(--line-strong);
+        background: color-mix(in srgb, var(--paper) 72%, transparent);
+        opacity: 0;
+        transition: opacity var(--motion);
+      }
+      /* PROPOSAL — the fog is wired to the labels it belongs to, one pair per hour, and the
+         keyboard gets the same preview as the pointer. */
+      .field:has(.tick--h1:hover) .wash--h1,
+      .field:has(.tick--h1:focus-visible) .wash--h1,
+      .field:has(.tick--h3:hover) .wash--h3,
+      .field:has(.tick--h3:focus-visible) .wash--h3,
+      .field:has(.tick--h6:hover) .wash--h6,
+      .field:has(.tick--h6:focus-visible) .wash--h6,
+      .field:has(.tick--h12:hover) .wash--h12,
+      .field:has(.tick--h12:focus-visible) .wash--h12,
+      .field:has(.tick--h24:hover) .wash--h24,
+      .field:has(.tick--h24:focus-visible) .wash--h24 {
+        opacity: 1;
+      }
+      /* PROPOSAL — health is a band, not a layer: aligned under the columns it describes,
+         with its own heading, its own fill and its own grammar of rectangles. Nothing in it
+         is an event, and no ball above it is a failure. */
+      .health {
+        display: grid;
+        grid-template-columns: var(--gutter-w) repeat(6, minmax(0, 1fr));
+        margin-top: var(--s4);
+        border-top: 1px solid var(--line-strong);
+        border-bottom: 1px solid var(--line);
+        background: var(--surface-2);
+      }
+      /* PROPOSAL — the band's heading lives in the rail, where the field's axis lives, so the
+         two read as a legend for the columns rather than as two pages. */
+      .health__axis {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: var(--s0);
+        padding: var(--s3);
+        font-size: 12px;
+        font-weight: 650;
+        color: var(--ink-2);
+      }
+      /* PROPOSAL — "not events" is part of the heading: the band's grammar is stated where
+         its colour is first met. */
+      .health__axis span {
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--faint);
+      }
+      /* PROPOSAL — one cell per repository, directly under its own column. */
+      .health__cell {
+        padding: var(--s3) var(--s2);
+        border-left: 1px solid var(--line);
+        color: var(--muted);
+      }
+      /* PROPOSAL — the last cell closes the band on the right. */
+      .health__cell:last-child {
+        border-right: 1px solid var(--line);
+      }
+      /* PROPOSAL — a health cell is still a door: it opens the repository's checks. */
+      .health__cell:hover {
+        background: var(--surface-3);
+        text-decoration: none;
+      }
+      /* PROPOSAL — one ribbon per repository: twenty-four hours, one cell each. */
+      .ribbon {
+        display: flex;
+        gap: 2px;
+        height: 6px;
+      }
+      /* PROPOSAL — grey is "nothing ran", which is a fact and not a failure; it is the
+         default so a repository with no checks cannot look healthy by accident. */
+      .ribbon i {
+        flex: 1;
+        border-radius: 1px;
+        background: color-mix(in srgb, var(--line-strong) 32%, var(--surface-2));
+      }
+      /* PROPOSAL — green is an hour whose checks passed. */
+      .ribbon .ok {
+        background: var(--open);
+      }
+      /* PROPOSAL — red is an hour whose checks did not pass; it exists only inside this band. */
+      .ribbon .bad {
+        background: var(--fail);
+      }
+      /* PROPOSAL — the ribbon never speaks alone: every repository gets a phrase, because a
+         colour that has to be remembered is not a status. */
+      .health__word {
+        display: block;
+        margin-top: var(--s2);
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      /* PROPOSAL — a failure says so in red words, in the health band, at the size of a word. */
+      .health__word--bad {
+        color: var(--fail);
+        font-weight: 650;
+      }
+      /* PROPOSAL — "nothing ran" is drawn as absence: faint, never a state colour. */
+      .health__word--none {
+        color: var(--faint);
+      }
+      /* PROPOSAL — the caption says the rule once, where the eye leaves the page. */
+      .falls__foot {
+        margin-top: var(--s2);
+        font-size: 12px;
+        color: var(--faint);
+      }
+    </style>
+  </head>
+  <!-- Proposal K — the falls.
+       The radar laid time across the page; this turns it on its side, because a person
+       reads a screen top-down and the newest thing should be under the eye first. The top
+       edge is now and the bottom edge is a day ago; each repository is a column; an event
+       is a ball at its own height. Colour is kind only — issue, pull request, comment,
+       push — and a ring is the only mark that means "this one involves you". Health is not
+       drawn here at all: it is the band beneath, with its own heading, its own fill and
+       its own words, so a failing check can never be read as a busy day. -->
+  <body data-ctx="home" data-active="home">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="falls wrap">
+      <div class="falls__bar">
+        <h1>Home</h1>
+        <span class="falls__asof"
+          ><span data-icon="clock" data-icon-size="14"></span>as of 19:24</span
+        >
+        <span class="muted small">6 repositories · 49 events · 6 involve you</span>
+        <span class="seg falls__window" role="group" aria-label="Window">
+          <a href="#" title="The last eight hours">8 h</a>
+          <a href="#" aria-current="page">24 h</a>
+          <a href="#" title="The last two days">48 h</a>
+          <a href="#" title="The last seven days">7 d</a>
+        </span>
+      </div>
+
+      <p class="falls__legend">
+        <span><i class="dot" style="background: var(--open)"></i>issue</span>
+        <span><i class="dot" style="background: var(--merged)"></i>pull request</span>
+        <span><i class="dot" style="background: var(--info)"></i>comment</span>
+        <span><i class="dot" style="background: var(--muted)"></i>push</span>
+        <span><i class="dot dot--mine" style="background: var(--info)"></i>involves you</span>
+        <span class="falls__legend-note">newest at the top — read down for earlier</span>
+      </p>
+
+      <section class="field" aria-label="Events of the last 24 hours, newest at the top">
+        <div class="field__grid">
+          <div class="gutter">
+            <div class="gutter__corner">
+              <span class="gutter__name"
+                ><span data-icon="arrow-down" data-icon-size="12"></span>time</span
+              >
+              <a class="tick tick--now" href="#" title="Everything, from now on">now</a>
+            </div>
+            <div class="gutter__ruler">
+              <a
+                class="tick tick--h1"
+                href="#"
+                style="top: 4.17%"
+                title="Only what happened from one hour ago onwards"
+                >1 h ago</a
+              >
+              <a
+                class="tick tick--h3"
+                href="#"
+                style="top: 12.5%"
+                title="Only what happened from three hours ago onwards"
+                >3 h ago</a
+              >
+              <a
+                class="tick tick--h6"
+                href="#"
+                style="top: 25%"
+                title="Only what happened from six hours ago onwards"
+                >6 h ago</a
+              >
+              <a
+                class="tick tick--h12"
+                href="#"
+                style="top: 50%"
+                title="Only what happened from twelve hours ago onwards"
+                >12 h ago</a
+              >
+              <a class="tick tick--end tick--h24" href="#" style="top: 100%" title="The whole day"
+                >24 h ago</a
+              >
+            </div>
+          </div>
+          <div class="col">
+            <a
+              class="col__head"
+              href="console-issues.html"
+              title="Open the issues of linux/config/global"
+            >
+              <span class="col__name">linux/config/global</span>
+              <span class="col__n">15</span>
+              <span class="col__go" data-icon="arrow-right" data-icon-size="13"></span>
+            </a>
+            <div class="col__track">
+              <a
+                class="ball ball--issue age-0"
+                href="#"
+                style="top: 1.25%; left: 24%"
+                title="Issue: sudoers file is rewritten on every highstate. Opened by greta, 20 min ago."
+                aria-label="Issue: sudoers file is rewritten on every highstate. Opened by greta, 20 min ago."
+              ></a>
+              <a
+                class="ball ball--comment age-0"
+                href="#"
+                style="top: 2.5%; left: 76%"
+                title="Comment on: sudoers file is rewritten on every highstate. Replied by anner, 35 min ago."
+                aria-label="Comment on: sudoers file is rewritten on every highstate. Replied by anner, 35 min ago."
+              ></a>
+              <a
+                class="ball ball--push age-0"
+                href="#"
+                style="top: 4.58%; left: 50%"
+                title="Push: 5 commits to main. Pushed by bjorn, 1 h 5 min ago."
+                aria-label="Push: 5 commits to main. Pushed by bjorn, 1 h 5 min ago."
+              ></a>
+              <a
+                class="ball ball--issue ball--mine age-0"
+                href="#"
+                style="top: 6.67%; left: 37%"
+                title="Issue: Rotate the VPN gateway certificates. Opened by sefaxalma, 1 h 35 min ago."
+                aria-label="Issue: Rotate the VPN gateway certificates. Opened by sefaxalma, 1 h 35 min ago."
+              ></a>
+              <a
+                class="ball ball--comment age-0"
+                href="#"
+                style="top: 9.17%; left: 63%"
+                title="Comment on: sudoers file is rewritten on every highstate. Replied by chris, 2 h 10 min ago."
+                aria-label="Comment on: sudoers file is rewritten on every highstate. Replied by chris, 2 h 10 min ago."
+              ></a>
+              <a
+                class="ball ball--pr age-1"
+                href="#"
+                style="top: 12.92%; left: 24%"
+                title="Pull request: Pin nginx 1.26 in the global pillar. Opened by bjorn, 3 h 5 min ago."
+                aria-label="Pull request: Pin nginx 1.26 in the global pillar. Opened by bjorn, 3 h 5 min ago."
+              ></a>
+              <a
+                class="ball ball--comment age-1"
+                href="#"
+                style="top: 16.67%; left: 50%"
+                title="Comment on: Pin nginx 1.26 in the global pillar. Replied by greta, 4 h ago."
+                aria-label="Comment on: Pin nginx 1.26 in the global pillar. Replied by greta, 4 h ago."
+              ></a>
+              <a
+                class="ball ball--issue age-1"
+                href="#"
+                style="top: 21.67%; left: 76%"
+                title="Issue: Time sync drifts on the Hetzner nodes. Opened by chris, 5 h 10 min ago."
+                aria-label="Issue: Time sync drifts on the Hetzner nodes. Opened by chris, 5 h 10 min ago."
+              ></a>
+              <a
+                class="ball ball--push age-1"
+                href="#"
+                style="top: 26.67%; left: 24%"
+                title="Push: 3 commits to main. Pushed by anner, 6 h 25 min ago."
+                aria-label="Push: 3 commits to main. Pushed by anner, 6 h 25 min ago."
+              ></a>
+              <a
+                class="ball ball--pr age-2"
+                href="#"
+                style="top: 33.75%; left: 63%"
+                title="Pull request: Drop the legacy ldap.conf include. Opened by greta, 8 h 5 min ago."
+                aria-label="Pull request: Drop the legacy ldap.conf include. Opened by greta, 8 h 5 min ago."
+              ></a>
+              <a
+                class="ball ball--comment age-2"
+                href="#"
+                style="top: 40%; left: 24%"
+                title="Comment on: Drop the legacy ldap.conf include. Replied by bjorn, 9 h 35 min ago."
+                aria-label="Comment on: Drop the legacy ldap.conf include. Replied by bjorn, 9 h 35 min ago."
+              ></a>
+              <a
+                class="ball ball--issue age-2"
+                href="#"
+                style="top: 46.67%; left: 76%"
+                title="Issue: SSH host keys were not rotated after the rebuild. Opened by anner, 11 h 10 min ago."
+                aria-label="Issue: SSH host keys were not rotated after the rebuild. Opened by anner, 11 h 10 min ago."
+              ></a>
+              <a
+                class="ball ball--comment ball--mine age-2"
+                href="#"
+                style="top: 56.25%; left: 37%"
+                title="Comment on: SSH host keys were not rotated after the rebuild. Replied by sefaxalma, 13 h 30 min ago."
+                aria-label="Comment on: SSH host keys were not rotated after the rebuild. Replied by sefaxalma, 13 h 30 min ago."
+              ></a>
+              <a
+                class="ball ball--push age-3"
+                href="#"
+                style="top: 72.5%; left: 76%"
+                title="Push: 1 commit to main. Pushed by chris, 17 h 25 min ago."
+                aria-label="Push: 1 commit to main. Pushed by chris, 17 h 25 min ago."
+              ></a>
+              <a
+                class="ball ball--pr age-3"
+                href="#"
+                style="top: 88.33%; left: 24%"
+                title="Pull request: Retire the buster repository. Opened by anner, 21 h 10 min ago."
+                aria-label="Pull request: Retire the buster repository. Opened by anner, 21 h 10 min ago."
+              ></a>
+            </div>
+          </div>
+          <div class="col">
+            <a
+              class="col__head"
+              href="console-issues.html"
+              title="Open the issues of linux/pillar/global"
+            >
+              <span class="col__name">linux/pillar/global</span>
+              <span class="col__n">8</span>
+              <span class="col__go" data-icon="arrow-right" data-icon-size="13"></span>
+            </a>
+            <div class="col__track">
+              <a
+                class="ball ball--issue age-0"
+                href="#"
+                style="top: 3.75%; left: 24%"
+                title="Issue: Postgres major version is pinned in three places. Opened by bjorn, 55 min ago."
+                aria-label="Issue: Postgres major version is pinned in three places. Opened by bjorn, 55 min ago."
+              ></a>
+              <a
+                class="ball ball--pr age-0"
+                href="#"
+                style="top: 8.33%; left: 76%"
+                title="Pull request: Move the fleet list to map.jinja. Opened by anner, 2 h ago."
+                aria-label="Pull request: Move the fleet list to map.jinja. Opened by anner, 2 h ago."
+              ></a>
+              <a
+                class="ball ball--comment age-1"
+                href="#"
+                style="top: 14.17%; left: 50%"
+                title="Comment on: Move the fleet list to map.jinja. Replied by greta, 3 h 25 min ago."
+                aria-label="Comment on: Move the fleet list to map.jinja. Replied by greta, 3 h 25 min ago."
+              ></a>
+              <a
+                class="ball ball--issue age-1"
+                href="#"
+                style="top: 25.42%; left: 24%"
+                title="Issue: Salt master returns 500 on pillar refresh. Opened by chris, 6 h 5 min ago."
+                aria-label="Issue: Salt master returns 500 on pillar refresh. Opened by chris, 6 h 5 min ago."
+              ></a>
+              <a
+                class="ball ball--comment age-1"
+                href="#"
+                style="top: 30.42%; left: 76%"
+                title="Comment on: Salt master returns 500 on pillar refresh. Replied by bjorn, 7 h 20 min ago."
+                aria-label="Comment on: Salt master returns 500 on pillar refresh. Replied by bjorn, 7 h 20 min ago."
+              ></a>
+              <a
+                class="ball ball--pr ball--mine age-2"
+                href="#"
+                style="top: 43.33%; left: 37%"
+                title="Pull request: Add the mail relay pillar. Opened by sefaxalma, 10 h 25 min ago."
+                aria-label="Pull request: Add the mail relay pillar. Opened by sefaxalma, 10 h 25 min ago."
+              ></a>
+              <a
+                class="ball ball--push age-3"
+                href="#"
+                style="top: 61.67%; left: 76%"
+                title="Push: 2 commits to main. Pushed by anner, 14 h 50 min ago."
+                aria-label="Push: 2 commits to main. Pushed by anner, 14 h 50 min ago."
+              ></a>
+              <a
+                class="ball ball--issue age-3"
+                href="#"
+                style="top: 81.67%; left: 24%"
+                title="Issue: Pillar caching hides deleted keys. Opened by greta, 19 h 35 min ago."
+                aria-label="Issue: Pillar caching hides deleted keys. Opened by greta, 19 h 35 min ago."
+              ></a>
+            </div>
+          </div>
+          <div class="col">
+            <a
+              class="col__head"
+              href="console-issues.html"
+              title="Open the issues of linux/infra/cloud"
+            >
+              <span class="col__name">linux/infra/cloud</span>
+              <span class="col__n">11</span>
+              <span class="col__go" data-icon="arrow-right" data-icon-size="13"></span>
+            </a>
+            <div class="col__track">
+              <a
+                class="ball ball--pr age-0"
+                href="#"
+                style="top: 2.5%; left: 24%"
+                title="Pull request: Open egress for the runner pool. Opened by chris, 35 min ago."
+                aria-label="Pull request: Open egress for the runner pool. Opened by chris, 35 min ago."
+              ></a>
+              <a
+                class="ball ball--comment age-0"
+                href="#"
+                style="top: 5.42%; left: 76%"
+                title="Comment on: Open egress for the runner pool. Replied by anner, 1 h 20 min ago."
+                aria-label="Comment on: Open egress for the runner pool. Replied by anner, 1 h 20 min ago."
+              ></a>
+              <a
+                class="ball ball--pr age-0"
+                href="#"
+                style="top: 10%; left: 50%"
+                title="Pull request: Split the network module. Opened by bjorn, 2 h 25 min ago."
+                aria-label="Pull request: Split the network module. Opened by bjorn, 2 h 25 min ago."
+              ></a>
+              <a
+                class="ball ball--issue age-1"
+                href="#"
+                style="top: 15.83%; left: 24%"
+                title="Issue: Snapshot retention is 7 days, not 30. Opened by greta, 3 h 50 min ago."
+                aria-label="Issue: Snapshot retention is 7 days, not 30. Opened by greta, 3 h 50 min ago."
+              ></a>
+              <a
+                class="ball ball--push age-1"
+                href="#"
+                style="top: 19.17%; left: 76%"
+                title="Push: 4 commits to main. Pushed by chris, 4 h 35 min ago."
+                aria-label="Push: 4 commits to main. Pushed by chris, 4 h 35 min ago."
+              ></a>
+              <a
+                class="ball ball--pr ball--mine age-1"
+                href="#"
+                style="top: 24.58%; left: 50%"
+                title="Pull request: Upgrade the CNI on the Frankfurt cluster. Opened by sefaxalma, 5 h 55 min ago."
+                aria-label="Pull request: Upgrade the CNI on the Frankfurt cluster. Opened by sefaxalma, 5 h 55 min ago."
+              ></a>
+              <a
+                class="ball ball--comment age-1"
+                href="#"
+                style="top: 29.58%; left: 24%"
+                title="Comment on: Upgrade the CNI on the Frankfurt cluster. Replied by anner, 7 h 5 min ago."
+                aria-label="Comment on: Upgrade the CNI on the Frankfurt cluster. Replied by anner, 7 h 5 min ago."
+              ></a>
+              <a
+                class="ball ball--issue age-2"
+                href="#"
+                style="top: 38.33%; left: 76%"
+                title="Issue: Load balancer health checks flap at 20:00. Opened by bjorn, 9 h 10 min ago."
+                aria-label="Issue: Load balancer health checks flap at 20:00. Opened by bjorn, 9 h 10 min ago."
+              ></a>
+              <a
+                class="ball ball--pr age-2"
+                href="#"
+                style="top: 52.5%; left: 24%"
+                title="Pull request: Right-size the build nodes. Opened by greta, 12 h 35 min ago."
+                aria-label="Pull request: Right-size the build nodes. Opened by greta, 12 h 35 min ago."
+              ></a>
+              <a
+                class="ball ball--comment age-3"
+                href="#"
+                style="top: 67.5%; left: 76%"
+                title="Comment on: Right-size the build nodes. Replied by chris, 16 h 10 min ago."
+                aria-label="Comment on: Right-size the build nodes. Replied by chris, 16 h 10 min ago."
+              ></a>
+              <a
+                class="ball ball--push age-3"
+                href="#"
+                style="top: 93.33%; left: 24%"
+                title="Push: 1 commit to main. Pushed by anner, 22 h 25 min ago."
+                aria-label="Push: 1 commit to main. Pushed by anner, 22 h 25 min ago."
+              ></a>
+            </div>
+          </div>
+          <div class="col">
+            <a
+              class="col__head"
+              href="console-issues.html"
+              title="Open the issues of linux/infra/nginx"
+            >
+              <span class="col__name">linux/infra/nginx</span>
+              <span class="col__n">3</span>
+              <span class="col__go" data-icon="arrow-right" data-icon-size="13"></span>
+            </a>
+            <div class="col__track">
+              <a
+                class="ball ball--issue age-0"
+                href="#"
+                style="top: 11.67%; left: 24%"
+                title="Issue: gzip is off on the docs vhost. Opened by chris, 2 h 50 min ago."
+                aria-label="Issue: gzip is off on the docs vhost. Opened by chris, 2 h 50 min ago."
+              ></a>
+              <a
+                class="ball ball--comment age-2"
+                href="#"
+                style="top: 37.08%; left: 76%"
+                title="Comment on: gzip is off on the docs vhost. Replied by greta, 8 h 55 min ago."
+                aria-label="Comment on: gzip is off on the docs vhost. Replied by greta, 8 h 55 min ago."
+              ></a>
+              <a
+                class="ball ball--pr age-3"
+                href="#"
+                style="top: 63.75%; left: 24%"
+                title="Pull request: Reload nginx when a certificate renews. Opened by anner, 15 h 20 min ago."
+                aria-label="Pull request: Reload nginx when a certificate renews. Opened by anner, 15 h 20 min ago."
+              ></a>
+            </div>
+          </div>
+          <div class="col">
+            <a
+              class="col__head"
+              href="console-issues.html"
+              title="Open the issues of linux/tools/salt-lint"
+            >
+              <span class="col__name">linux/tools/salt-lint</span>
+              <span class="col__n">2</span>
+              <span class="col__go" data-icon="arrow-right" data-icon-size="13"></span>
+            </a>
+            <div class="col__track">
+              <a
+                class="ball ball--pr ball--mine age-1"
+                href="#"
+                style="top: 18.33%; left: 24%"
+                title="Pull request: Rule 207: warn on duplicate state ids. Opened by sefaxalma, 4 h 25 min ago."
+                aria-label="Pull request: Rule 207: warn on duplicate state ids. Opened by sefaxalma, 4 h 25 min ago."
+              ></a>
+              <a
+                class="ball ball--comment age-3"
+                href="#"
+                style="top: 75.42%; left: 76%"
+                title="Comment on: Rule 207: warn on duplicate state ids. Replied by bjorn, 18 h 5 min ago."
+                aria-label="Comment on: Rule 207: warn on duplicate state ids. Replied by bjorn, 18 h 5 min ago."
+              ></a>
+            </div>
+          </div>
+          <div class="col">
+            <a
+              class="col__head"
+              href="console-issues.html"
+              title="Open the issues of support/inbox"
+            >
+              <span class="col__name">support/inbox</span>
+              <span class="col__n">10</span>
+              <span class="col__go" data-icon="arrow-right" data-icon-size="13"></span>
+            </a>
+            <div class="col__track">
+              <a
+                class="ball ball--issue age-0"
+                href="#"
+                style="top: 1.2%; left: 24%"
+                title="Issue: Henrik cannot sign in on desk-041. Opened by greta, 10 min ago."
+                aria-label="Issue: Henrik cannot sign in on desk-041. Opened by greta, 10 min ago."
+              ></a>
+              <a
+                class="ball ball--comment age-0"
+                href="#"
+                style="top: 2.92%; left: 76%"
+                title="Comment on: Henrik cannot sign in on desk-041. Replied by anner, 40 min ago."
+                aria-label="Comment on: Henrik cannot sign in on desk-041. Replied by anner, 40 min ago."
+              ></a>
+              <a
+                class="ball ball--issue age-0"
+                href="#"
+                style="top: 7.92%; left: 50%"
+                title="Issue: The printer queue is empty after the weekend. Opened by chris, 1 h 55 min ago."
+                aria-label="Issue: The printer queue is empty after the weekend. Opened by chris, 1 h 55 min ago."
+              ></a>
+              <a
+                class="ball ball--comment age-0"
+                href="#"
+                style="top: 12.08%; left: 24%"
+                title="Comment on: The printer queue is empty after the weekend. Replied by greta, 2 h 55 min ago."
+                aria-label="Comment on: The printer queue is empty after the weekend. Replied by greta, 2 h 55 min ago."
+              ></a>
+              <a
+                class="ball ball--issue age-1"
+                href="#"
+                style="top: 17.5%; left: 76%"
+                title="Issue: The shared drive is read-only for the finance group. Opened by anner, 4 h 10 min ago."
+                aria-label="Issue: The shared drive is read-only for the finance group. Opened by anner, 4 h 10 min ago."
+              ></a>
+              <a
+                class="ball ball--comment ball--mine age-1"
+                href="#"
+                style="top: 22.92%; left: 50%"
+                title="Comment on: The shared drive is read-only for the finance group. Replied by sefaxalma, 5 h 30 min ago."
+                aria-label="Comment on: The shared drive is read-only for the finance group. Replied by sefaxalma, 5 h 30 min ago."
+              ></a>
+              <a
+                class="ball ball--issue age-1"
+                href="#"
+                style="top: 32.5%; left: 24%"
+                title="Issue: Laptop encryption key escrow failed. Opened by chris, 7 h 50 min ago."
+                aria-label="Issue: Laptop encryption key escrow failed. Opened by chris, 7 h 50 min ago."
+              ></a>
+              <a
+                class="ball ball--issue age-2"
+                href="#"
+                style="top: 48.75%; left: 76%"
+                title="Issue: The mail alias for the on-call rota is stale. Opened by bjorn, 11 h 40 min ago."
+                aria-label="Issue: The mail alias for the on-call rota is stale. Opened by bjorn, 11 h 40 min ago."
+              ></a>
+              <a
+                class="ball ball--comment age-3"
+                href="#"
+                style="top: 58.75%; left: 24%"
+                title="Comment on: The mail alias for the on-call rota is stale. Replied by greta, 14 h 5 min ago."
+                aria-label="Comment on: The mail alias for the on-call rota is stale. Replied by greta, 14 h 5 min ago."
+              ></a>
+              <a
+                class="ball ball--issue age-3"
+                href="#"
+                style="top: 84.58%; left: 76%"
+                title="Issue: The badge reader at the east door is offline. Opened by anner, 20 h 20 min ago."
+                aria-label="Issue: The badge reader at the east door is offline. Opened by anner, 20 h 20 min ago."
+              ></a>
+            </div>
+          </div>
+        </div>
+        <div class="washbox" aria-hidden="true">
+          <i class="wash wash--h1" style="--h: 4.17%"></i>
+          <i class="wash wash--h3" style="--h: 12.5%"></i>
+          <i class="wash wash--h6" style="--h: 25%"></i>
+          <i class="wash wash--h12" style="--h: 50%"></i>
+          <i class="wash wash--h24" style="--h: 100%"></i>
+        </div>
+      </section>
+
+      <section class="health" aria-label="Health of the last 24 hours. Not events.">
+        <p class="health__axis">Health · 24 h<span>not events</span></p>
+        <a
+          class="health__cell"
+          href="#"
+          title="linux/config/global: Twenty-two hours passed, the last two did not; the run at 17:20 is the one that broke"
+        >
+          <span class="ribbon" aria-hidden="true"
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="bad"></i><i class="bad"></i
+          ></span>
+          <span class="health__word health__word--bad">failed 2 h ago</span>
+        </a>
+        <a
+          class="health__cell"
+          href="#"
+          title="linux/pillar/global: One failure eight hours ago, clean since"
+        >
+          <span class="ribbon" aria-hidden="true"
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="bad"></i><i class="bad"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+          ></span>
+          <span class="health__word health__word--bad">failed 8 h ago</span>
+        </a>
+        <a
+          class="health__cell"
+          href="#"
+          title="linux/infra/cloud: Every hourly run in the window passed"
+        >
+          <span class="ribbon" aria-hidden="true"
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+          ></span>
+          <span class="health__word">passed 24 h</span>
+        </a>
+        <a
+          class="health__cell"
+          href="#"
+          title="linux/infra/nginx: No check has run against this repository"
+        >
+          <span class="ribbon" aria-hidden="true"
+            ><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+            ><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+          ></span>
+          <span class="health__word health__word--none">nothing ran</span>
+        </a>
+        <a
+          class="health__cell"
+          href="#"
+          title="linux/tools/salt-lint: Every hourly run in the window passed"
+        >
+          <span class="ribbon" aria-hidden="true"
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+            ><i class="ok"></i><i class="ok"></i><i class="ok"></i><i class="ok"></i
+          ></span>
+          <span class="health__word">passed 24 h</span>
+        </a>
+        <a
+          class="health__cell"
+          href="#"
+          title="support/inbox: This repository has no checks configured"
+        >
+          <span class="ribbon" aria-hidden="true"
+            ><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+            ><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+          ></span>
+          <span class="health__word health__word--none">no checks</span>
+        </a>
+      </section>
+
+      <p class="falls__foot">
+        Health is a ribbon and a sentence: green is an hour whose checks passed, red an hour they
+        did not, grey an hour where nothing ran. No ball in the fall above is ever a failure.
+      </p>
+    </main>
+  </body>
+</html>

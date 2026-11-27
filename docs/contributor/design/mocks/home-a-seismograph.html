@@ -1,0 +1,1924 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — the seismograph — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* PROPOSAL — the seismograph. One clock, one lane per repository, one ball per record.
+         Colour says which kind of record, opacity says how long ago, a ring says it is
+         yours. Health is a different surface with different marks: nothing that failed is
+         drawn on this axis, ever. */
+
+      /* PROPOSAL — two surfaces, one page grid: the stream takes the width, health is a
+         fixed column behind a rule. They cannot overlap, so they cannot be confused. */
+      .seismo {
+        --lane: 196px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 288px;
+        padding-top: var(--s4);
+        padding-bottom: var(--s7);
+      }
+
+      /* PROPOSAL — the stream keeps its width; the gap to the rule is all it gives up. */
+      .seismo__main {
+        min-width: 0;
+        padding-right: var(--s5);
+      }
+
+      /* PROPOSAL — the intro is two rows: heading and clock on one baseline with the window
+         at the far right, then one sentence that explains which way time runs. */
+      .seismo__intro {
+        display: grid;
+        gap: var(--s2);
+      }
+      .seismo__head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--s4);
+        flex-wrap: wrap;
+      }
+      .seismo__title {
+        display: flex;
+        align-items: baseline;
+        gap: var(--s3);
+      }
+      .seismo__title h1 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+      }
+      .seismo__live {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s2);
+        font: 500 12px var(--mono);
+        color: var(--muted);
+      }
+      /* PROPOSAL — the live dot borrows the seam's yellow rather than a state colour: it
+         says the clock is running, which is the one thing the axis cannot say itself. */
+      .seismo__live i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--primary);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent);
+        animation: seismo-seam 3.6s ease-in-out infinite;
+      }
+      .seismo__lede {
+        max-width: 84ch;
+        font-size: 14px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+      .seismo__tools {
+        display: flex;
+        align-items: center;
+        gap: var(--s4);
+        flex-wrap: wrap;
+      }
+      .seismo__tools b {
+        font-family: var(--mono);
+        font-weight: 500;
+        color: var(--ink);
+      }
+      .seismo__want {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s1);
+        font-weight: 550;
+      }
+      .seismo__win {
+        display: flex;
+        gap: var(--s2);
+      }
+      /* PROPOSAL — the window is four links; the current one is inked, the framework's mark
+         for "you are here", so a time window never looks like a state. */
+      .seismo__win a[aria-current="page"] {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: var(--paper);
+      }
+      .seismo__win a:hover {
+        background: var(--surface-3);
+        text-decoration: none;
+      }
+      .seismo__win a[aria-current="page"]:hover {
+        background: var(--ink);
+      }
+
+      /* PROPOSAL — the ruler above the field is the shared clock. Labels sit at the hour
+         boundaries rather than spread evenly, so a ball can be read against the time it
+         happened. */
+      .seismo__axis {
+        display: grid;
+        grid-template-columns: var(--lane) minmax(0, 1fr);
+        gap: var(--s3);
+        margin-top: var(--s5);
+        padding-bottom: var(--s1);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .seismo__axis-word {
+        font: 500 11px var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .seismo__hours {
+        position: relative;
+        height: 15px;
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+      .seismo__hours span {
+        position: absolute;
+        transform: translateX(-50%);
+        white-space: nowrap;
+      }
+      .seismo__hours span:first-child {
+        transform: none;
+      }
+      /* PROPOSAL — "now" is the seam, so the word carries the same yellow dot as the line
+         below it: word and rule are one mark. */
+      .seismo__hours b {
+        position: absolute;
+        right: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s1);
+        font-weight: 600;
+        color: var(--ink-2);
+      }
+      .seismo__hours b::before {
+        content: "";
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--primary);
+      }
+
+      /* PROPOSAL — the lane field. The hour lines are drawn inside each lane, on the same
+         clock as the labels, so the whole field is one piece of graph paper. */
+      .seismo__track {
+        --hour-shift: 2.9167%;
+        position: relative;
+        height: 52px;
+        background-image: linear-gradient(
+          to right,
+          color-mix(in srgb, var(--line) 85%, transparent) 0 1px,
+          transparent 1px
+        );
+        background-size: 16.6667% 100%;
+        background-position: var(--hour-shift) 0;
+      }
+      /* PROPOSAL — the wire: one per lane, the axis a ball rides on. Records that land on the
+         same minute stack above and below it instead of hiding each other. */
+      .seismo__track::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 1px;
+        background: var(--line-strong);
+        opacity: 0.45;
+      }
+      /* PROPOSAL — the left edge is a fade, not a wall: the oldest records dissolve into
+         the page, which is what "24 hours ago" looks like. */
+      .seismo__track::before {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: var(--s7);
+        background: linear-gradient(to right, var(--row-bg), transparent);
+        z-index: 4;
+        pointer-events: none;
+      }
+
+      /* PROPOSAL — a lane is one row of the clock: a link, a count, a field. The 1px rule
+         between lanes is the only horizontal line on the page. */
+      .seismo__lane {
+        --row-bg: var(--paper);
+        position: relative;
+        display: grid;
+        grid-template-columns: var(--lane) minmax(0, 1fr);
+        gap: var(--s3);
+        align-items: center;
+        min-height: 52px;
+        border-top: 1px solid var(--line);
+      }
+      .seismo__lane:last-child {
+        border-bottom: 1px solid var(--line);
+      }
+      /* PROPOSAL — the hover state is a band, not a tooltip: the row tints, its name
+         underlines, and an ink rule marks where the lane starts. */
+      .seismo__lane::before {
+        content: "";
+        position: absolute;
+        inset: 0 calc(-1 * var(--s2));
+        background: var(--surface-2);
+        opacity: 0;
+        transition: opacity var(--motion);
+      }
+      .seismo__lane::after {
+        content: "";
+        position: absolute;
+        left: calc(-1 * var(--s2));
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: var(--ink);
+        opacity: 0;
+        transition: opacity var(--motion);
+      }
+      .seismo__lane:hover,
+      .seismo__lane:focus-within {
+        --row-bg: var(--surface-2);
+      }
+      .seismo__lane:hover::before,
+      .seismo__lane:focus-within::before,
+      .seismo__lane:hover::after,
+      .seismo__lane:focus-within::after {
+        opacity: 1;
+      }
+      /* PROPOSAL — the name is a link to the repository's issues; the group prefix is quiet
+         so the repository is the word the eye lands on. */
+      .seismo__ident {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--s2);
+        min-width: 0;
+        position: relative;
+        z-index: 1;
+      }
+      .seismo__repo {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font: 500 12px var(--mono);
+        color: var(--ink);
+      }
+      .seismo__repo span {
+        color: var(--faint);
+      }
+      .seismo__lane:hover .seismo__repo,
+      .seismo__lane:focus-within .seismo__repo {
+        text-decoration: underline;
+      }
+      .seismo__n {
+        flex: none;
+        font: 500 11px var(--mono);
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* PROPOSAL — the seam: one yellow line at the right edge of every lane at once, so
+         "now" is a single edge and not seven. It is the only moving thing on the page. */
+      .seismo__lanes {
+        position: relative;
+      }
+      .seismo__lanes::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 3px;
+        border-left: 1px solid var(--line-strong);
+        background: var(--primary);
+        box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 40%, transparent);
+        pointer-events: none;
+        z-index: 2;
+        animation: seismo-seam 3.6s ease-in-out infinite;
+      }
+      /* PROPOSAL — the cut preview: the part of the stream a click on the ruler would drop.
+         It starts after the name column, washes the plot toward the page colour, and ends
+         on a dashed edge, so the preview reads as "these records would go". */
+      .seismo__shade {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: calc(var(--lane) + var(--s3));
+        width: calc((100% - var(--lane) - var(--s3)) * var(--cut, 0));
+        background: color-mix(in srgb, var(--paper) 62%, transparent);
+        border-right: 1px dashed var(--line-strong);
+        opacity: 0;
+        transition: opacity var(--motion);
+        pointer-events: none;
+        z-index: 5;
+      }
+      .seismo__lanes.is-cut .seismo__shade {
+        opacity: 1;
+      }
+
+      /* PROPOSAL — the ball. Size is fixed, colour is the kind, opacity is the age; there
+         is no fourth channel, because a fourth channel is where a chart starts. */
+      .seismo__ball {
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+        z-index: 3;
+      }
+      /* PROPOSAL — a 10px mark needs a larger target: a transparent 26px disc around it, so
+         a dense lane stays clickable without making the marks bigger. */
+      .seismo__ball::before {
+        content: "";
+        position: absolute;
+        inset: -8px;
+        border-radius: 50%;
+      }
+      .seismo__ball--issue {
+        background: var(--open);
+      }
+      .seismo__ball--pr {
+        background: var(--merged);
+      }
+      .seismo__ball--comment {
+        background: var(--info);
+      }
+      .seismo__ball--commit {
+        background: var(--muted);
+      }
+      /* PROPOSAL — "yours" is a ring, never a colour. On paper the yellow ring needs an ink
+         hairline outside it to exist at all; dusk keeps the ring bare. */
+      .seismo__ball--mine,
+      .seismo__key--mine {
+        box-shadow:
+          0 0 0 2px var(--primary),
+          0 0 0 3px color-mix(in srgb, var(--ink) 55%, transparent);
+      }
+      [data-theme="dusk"] .seismo__ball--mine,
+      [data-theme="dusk"] .seismo__key--mine {
+        box-shadow: 0 0 0 2px var(--primary);
+      }
+      /* PROPOSAL — three fades, newest full. Opacity repeats what position already says, so
+         a lane can be read vertically as well as horizontally. */
+      .seismo__ball.is-age-1 {
+        opacity: 0.38;
+      }
+      .seismo__ball.is-age-2 {
+        opacity: 0.62;
+      }
+      .seismo__ball.is-age-3 {
+        opacity: 0.84;
+      }
+      /* PROPOSAL — the stack slots; a record above or below the wire is still on the wire's
+         minute, which is why the offset is small. */
+      .seismo__ball.is-on-wire {
+        top: 50%;
+      }
+      .seismo__ball.is-up-1 {
+        top: calc(50% - 10px);
+      }
+      .seismo__ball.is-down-1 {
+        top: calc(50% + 10px);
+      }
+      .seismo__ball.is-up-2 {
+        top: calc(50% - 20px);
+      }
+      .seismo__ball.is-down-2 {
+        top: calc(50% + 20px);
+      }
+      /* PROPOSAL — hovering a lane reveals it: every ball back to full, so the row reads as
+         one story instead of a scatter. */
+      .seismo__lane:hover .seismo__ball,
+      .seismo__lane:focus-within .seismo__ball {
+        opacity: 1;
+      }
+      .seismo__ball:focus-visible {
+        outline-offset: 3px;
+      }
+
+      /* PROPOSAL — the scrub strip is a ruler under the axis: one link per clock hour, so a
+         click anywhere cuts the stream at that moment. It is 30px tall because it is a
+         scale rather than a button, but each slot is still a wide target. */
+      .seismo__scrub {
+        display: grid;
+        grid-template-columns: var(--lane) minmax(0, 1fr);
+        gap: var(--s3);
+        align-items: start;
+        margin-top: var(--s2);
+      }
+      .seismo__scrub-word {
+        font: 500 11px var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+        padding-top: var(--s1);
+      }
+      .seismo__ruler {
+        display: flex;
+        height: 30px;
+        border-top: 1px solid var(--line-strong);
+      }
+      .seismo__ruler a {
+        position: relative;
+        flex-basis: 0;
+        flex-shrink: 1;
+        transition: background var(--motion);
+      }
+      .seismo__ruler a::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1px;
+        height: 4px;
+        background: var(--line);
+      }
+      .seismo__ruler a.is-major::after {
+        height: 9px;
+        background: var(--line-strong);
+      }
+      .seismo__ruler a:hover {
+        background: var(--surface-2);
+        text-decoration: none;
+      }
+      .seismo__ruler a:hover::after {
+        width: 2px;
+        height: 100%;
+        background: var(--ink);
+      }
+      /* PROPOSAL — the ruler ends where the seam does, with the same yellow mark. */
+      .seismo__ruler a:last-child::before {
+        content: "";
+        position: absolute;
+        right: 0;
+        top: 0;
+        width: 2px;
+        height: 100%;
+        background: var(--primary);
+      }
+
+      /* PROPOSAL — the three records that just crossed the seam, named; the axis carries the
+         count and this line carries the words. */
+      .seismo__news {
+        display: grid;
+        grid-template-columns: var(--lane) minmax(0, 1fr);
+        gap: var(--s2) var(--s3);
+        margin-top: var(--s4);
+      }
+      .seismo__foot-label {
+        font: 500 11px var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+        padding-top: var(--s0);
+      }
+      .seismo__news p {
+        display: grid;
+        gap: var(--s1);
+        min-width: 0;
+      }
+      .seismo__news a {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .seismo__news a:first-child {
+        color: var(--ink-2);
+      }
+      .seismo__news a b {
+        font-weight: 550;
+        color: var(--ink);
+      }
+      .seismo__news a .seismo__at {
+        font: 500 11px var(--mono);
+        color: var(--faint);
+      }
+      .seismo__news a .seismo__where {
+        font: 500 11px var(--mono);
+        color: var(--faint);
+      }
+
+      /* PROPOSAL — the key names each mark once and states the rule that must not be
+         inferred from the picture: a check is never drawn on this axis. */
+      .seismo__legend {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--s2) var(--s4);
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .seismo__legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s2);
+      }
+      /* PROPOSAL — the sentence that must survive any redesign of this page: a check is not
+         an event, so the key ends by saying where checks are instead. */
+      .seismo__legend-note {
+        font-size: 12.5px;
+        color: var(--faint);
+      }
+
+      /* PROPOSAL — health is a column with its own rule, heading and marks: a ribbon per
+         repository, one segment per hour. It shares the names and nothing else. */
+      .seismo__health {
+        border-left: 1px solid var(--line);
+        padding: var(--s1) 0 var(--s4) var(--s5);
+      }
+      .seismo__health-title {
+        margin: 0 0 var(--s2);
+        font-size: 11.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        font-weight: 700;
+      }
+      .seismo__health-lede {
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+      .seismo__health-sum {
+        margin-top: var(--s3);
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+      .seismo__health-sum b {
+        font-family: var(--mono);
+        color: var(--fail);
+      }
+      .seismo__health-sum span {
+        font-family: var(--mono);
+        color: var(--ink);
+      }
+      .seismo__health-row {
+        margin-top: var(--s4);
+      }
+      .seismo__health-name {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--s2);
+        margin-bottom: var(--s1);
+        font: 500 12px var(--mono);
+      }
+      .seismo__health-name a {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--ink-2);
+      }
+      .seismo__health-name em {
+        flex: none;
+        font: 600 12px var(--font);
+        font-style: normal;
+        color: var(--fail);
+      }
+      .seismo__health-name em.is-quiet {
+        color: var(--muted);
+        font-weight: 500;
+      }
+      .seismo__ribbon {
+        display: flex;
+        gap: 1px;
+        height: 10px;
+      }
+      .seismo__ribbon i {
+        flex: 1;
+        border-radius: 1px;
+        background: var(--surface-3);
+      }
+      .seismo__ribbon .is-pass {
+        background: var(--open);
+      }
+      .seismo__ribbon .is-fail {
+        background: var(--fail);
+      }
+      .seismo__ribbon .is-warn {
+        background: var(--warn);
+      }
+      .seismo__health-meta {
+        margin-top: var(--s1);
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--muted);
+      }
+      .seismo__health-key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--s1) var(--s2);
+        margin-top: var(--s5);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .seismo__seg {
+        width: 10px;
+        height: 10px;
+        border-radius: 1px;
+        background: var(--surface-3);
+      }
+      .seismo__seg.is-pass {
+        background: var(--open);
+      }
+      .seismo__seg.is-fail {
+        background: var(--fail);
+      }
+      .seismo__health-foot {
+        margin-top: var(--s3);
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--faint);
+      }
+
+      /* PROPOSAL — the seam breathes. Motion is the one thing a still page cannot say about
+         a live edge; the framework already disables it under prefers-reduced-motion. */
+      @keyframes seismo-seam {
+        0%,
+        100% {
+          opacity: 0.55;
+        }
+        50% {
+          opacity: 1;
+        }
+      }
+
+      /* PROPOSAL — below 1180px health drops beneath the stream behind a rule of its own;
+         the two surfaces stay separate, just stacked. */
+      @media (max-width: 1180px) {
+        .seismo {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .seismo__main {
+          padding-right: 0;
+        }
+        .seismo__health {
+          border-left: 0;
+          border-top: 1px solid var(--line);
+          margin-top: var(--s5);
+          padding: var(--s4) 0 0;
+        }
+      }
+    </style>
+  </head>
+  <!-- Proposal K — the seismograph.
+       The home page as one live clock. Seven repositories are seven lanes; every issue,
+       pull request, comment and push is a ball riding its lane's wire. Newest at the seam,
+       older records drift left and fade in three steps, and a ring means "this one is
+       yours" without changing the colour that says what it is.
+
+       The right window is not universal, so the window is a control: 8 h, 24 h, 48 h, 7 d.
+       Under the axis a ruler cuts the stream at any hour you click.
+
+       What this page refuses: a failure drawn on the same axis as an event. Checks live in
+       the column on the right, as a ribbon per repository with its own heading, its own
+       colours and its own row height. A red mark there can never be read as "something
+       happened", and a busy lane can never be read as "something is broken". -->
+  <body data-ctx="home" data-active="home">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <div class="seismo wrap">
+      <main class="seismo__main">
+        <div class="seismo__intro">
+          <div class="seismo__head">
+            <div class="seismo__title">
+              <h1>Activity</h1>
+              <span class="seismo__live"><i aria-hidden="true"></i>live · 19:25</span>
+            </div>
+            <div class="seismo__tools">
+              <span class="muted small"
+                ><b>84</b> events · <b>15</b> yours ·
+                <a class="seismo__want" href="#"
+                  ><span data-icon="bell" data-icon-size="14"></span>5 want you</a
+                ></span
+              >
+              <nav class="seismo__win" aria-label="Time window">
+                <a class="pill" href="#">8 h</a>
+                <a class="pill" href="#" aria-current="page">24 h</a>
+                <a class="pill" href="#">48 h</a>
+                <a class="pill" href="#">7 d</a>
+              </nav>
+            </div>
+          </div>
+          <p class="seismo__lede">
+            Every issue, pull request, comment and push in the seven repositories you can read. The
+            newest record sits at the seam; older ones drift left and fade. A ball opens its record.
+          </p>
+        </div>
+
+        <div class="seismo__axis">
+          <span class="seismo__axis-word">repository</span>
+          <div class="seismo__hours">
+            <span style="left: 2.43%">20:00</span>
+            <span style="left: 19.1%">00:00</span>
+            <span style="left: 35.76%">04:00</span>
+            <span style="left: 52.43%">08:00</span>
+            <span style="left: 69.1%">12:00</span>
+            <span style="left: 85.76%">16:00</span>
+            <b>now</b>
+          </div>
+        </div>
+
+        <div class="seismo__lanes">
+          <span class="seismo__shade" aria-hidden="true"></span>
+          <div class="seismo__lane">
+            <span class="seismo__ident">
+              <a class="seismo__repo" href="#" title="linux/config/global: 27 events, 6 yours"
+                ><span>linux/</span>config/global</a
+              >
+              <span class="seismo__n" aria-hidden="true">27</span>
+            </span>
+            <div class="seismo__track">
+              <a
+                class="seismo__ball seismo__ball--comment is-age-1 is-on-wire"
+                href="#"
+                style="left: 8.19%"
+                aria-label="comment: anner left a comment on the mail relay pillar is stale. linux/config/global, 21:23."
+                title="anner left a comment on the mail relay pillar is stale — 21:23"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-age-1 is-up-1"
+                href="#"
+                style="left: 16.81%"
+                aria-label="pull request: chris merged highstate: fail on a missing pillar key. linux/config/global, 23:27."
+                title="chris merged highstate: fail on a missing pillar key — 23:27"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--commit is-age-2 is-on-wire"
+                href="#"
+                style="left: 27.15%"
+                aria-label="commit: anner pushed global: retire the 2019 host list. linux/config/global, 01:56."
+                title="anner pushed global: retire the 2019 host list — 01:56"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-2 is-up-1 seismo__ball--mine"
+                href="#"
+                style="left: 34.24%"
+                aria-label="issue: sefaxalma opened the mail relay pillar is stale. linux/config/global, 03:38. Yours."
+                title="sefaxalma opened the mail relay pillar is stale — 03:38"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-age-2 is-on-wire"
+                href="#"
+                style="left: 40.21%"
+                aria-label="pull request: bjorn opened manage the resolv.conf drop-in. linux/config/global, 05:04."
+                title="bjorn opened manage the resolv.conf drop-in — 05:04"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-age-2 is-up-1"
+                href="#"
+                style="left: 45.42%"
+                aria-label="comment: greta left a comment on package hold is lost after a reboot. linux/config/global, 06:19."
+                title="greta left a comment on package hold is lost after a reboot — 06:19"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-3 is-down-1"
+                href="#"
+                style="left: 50.56%"
+                aria-label="issue: chris opened package hold is lost after a reboot. linux/config/global, 07:33."
+                title="chris opened package hold is lost after a reboot — 07:33"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-age-3 is-on-wire seismo__ball--mine"
+                href="#"
+                style="left: 54.31%"
+                aria-label="pull request: sefaxalma opened nftables: allow the colo jump host. linux/config/global, 08:27. Yours."
+                title="sefaxalma opened nftables: allow the colo jump host — 08:27"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-age-3 is-up-1"
+                href="#"
+                style="left: 58.61%"
+                aria-label="comment: bjorn left a comment on timezone drift on the build agents. linux/config/global, 09:29."
+                title="bjorn left a comment on timezone drift on the build agents — 09:29"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-3 is-down-1"
+                href="#"
+                style="left: 62.5%"
+                aria-label="issue: anner opened locale is not set on the k8s nodes. linux/config/global, 10:25."
+                title="anner opened locale is not set on the k8s nodes — 10:25"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--commit is-age-3 is-on-wire"
+                href="#"
+                style="left: 65.49%"
+                aria-label="commit: greta pushed global: add the audit log rotate job. linux/config/global, 11:08."
+                title="greta pushed global: add the audit log rotate job — 11:08"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-age-3 is-up-2"
+                href="#"
+                style="left: 68.61%"
+                aria-label="pull request: chris opened mtls for the salt api. linux/config/global, 11:53."
+                title="chris opened mtls for the salt api — 11:53"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-age-3 is-up-1 seismo__ball--mine"
+                href="#"
+                style="left: 71.25%"
+                aria-label="comment: sefaxalma left a comment on nftables: close 22 on the public interface. linux/config/global, 12:31. Yours."
+                title="sefaxalma left a comment on nftables: close 22 on the public interface — 12:31"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-3 is-down-1"
+                href="#"
+                style="left: 73.75%"
+                aria-label="issue: bjorn opened /etc/hosts is not managed in eu-west. linux/config/global, 13:07."
+                title="bjorn opened /etc/hosts is not managed in eu-west — 13:07"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-down-2"
+                href="#"
+                style="left: 76.46%"
+                aria-label="pull request: anner opened bump salt to 3007.1 on the masters. linux/config/global, 13:46."
+                title="anner opened bump salt to 3007.1 on the masters — 13:46"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-on-wire"
+                href="#"
+                style="left: 79.1%"
+                aria-label="comment: chris left a comment on cron.d collects a new copy of the same job each deploy. linux/config/global, 14:24."
+                title="chris left a comment on cron.d collects a new copy of the same job each deploy — 14:24"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-up-2"
+                href="#"
+                style="left: 81.39%"
+                aria-label="issue: greta opened ntp is not enabled on the new nodes. linux/config/global, 14:57."
+                title="greta opened ntp is not enabled on the new nodes — 14:57"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-up-1 seismo__ball--mine"
+                href="#"
+                style="left: 83.89%"
+                aria-label="pull request: sefaxalma opened rotate the VPN gateway certificates. linux/config/global, 15:33. Yours."
+                title="sefaxalma opened rotate the VPN gateway certificates — 15:33"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--commit is-down-1"
+                href="#"
+                style="left: 85.9%"
+                aria-label="commit: bjorn pushed pillar: remove the retired mail relay. linux/config/global, 16:02."
+                title="bjorn pushed pillar: remove the retired mail relay — 16:02"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-down-2"
+                href="#"
+                style="left: 88.12%"
+                aria-label="comment: anner left a comment on sudoers file is rewritten on every highstate. linux/config/global, 16:34."
+                title="anner left a comment on sudoers file is rewritten on every highstate — 16:34"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-on-wire seismo__ball--mine"
+                href="#"
+                style="left: 89.86%"
+                aria-label="issue: sefaxalma opened timezone drift on the build agents. linux/config/global, 16:59. Yours."
+                title="sefaxalma opened timezone drift on the build agents — 16:59"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-up-1"
+                href="#"
+                style="left: 92.22%"
+                aria-label="pull request: greta opened nftables: close 22 on the public interface. linux/config/global, 17:33."
+                title="greta opened nftables: close 22 on the public interface — 17:33"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-up-2"
+                href="#"
+                style="left: 93.96%"
+                aria-label="comment: bjorn left a comment on sshd port deprecation for eu-west. linux/config/global, 17:58."
+                title="bjorn left a comment on sshd port deprecation for eu-west — 17:58"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-up-2"
+                href="#"
+                style="left: 95.97%"
+                aria-label="issue: chris opened cron.d collects a new copy of the same job each deploy. linux/config/global, 18:27."
+                title="chris opened cron.d collects a new copy of the same job each deploy — 18:27"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--commit is-down-1 seismo__ball--mine"
+                href="#"
+                style="left: 97.71%"
+                aria-label="commit: sefaxalma pushed highstate: drop the legacy pillar include. linux/config/global, 18:52. Yours."
+                title="sefaxalma pushed highstate: drop the legacy pillar include — 18:52"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-on-wire"
+                href="#"
+                style="left: 98.68%"
+                aria-label="comment: greta left a comment on sudoers file is rewritten on every highstate. linux/config/global, 19:06."
+                title="greta left a comment on sudoers file is rewritten on every highstate — 19:06"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-up-1"
+                href="#"
+                style="left: 99%"
+                aria-label="pull request: anner opened sudoers: keep the include directory in place. linux/config/global, 19:18."
+                title="anner opened sudoers: keep the include directory in place — 19:18"
+              ></a>
+            </div>
+          </div>
+          <div class="seismo__lane">
+            <span class="seismo__ident">
+              <a class="seismo__repo" href="#" title="linux/infra/cloud: 16 events, 3 yours"
+                ><span>linux/</span>infra/cloud</a
+              >
+              <span class="seismo__n" aria-hidden="true">16</span>
+            </span>
+            <div class="seismo__track">
+              <a
+                class="seismo__ball seismo__ball--pr is-age-1 is-on-wire"
+                href="#"
+                style="left: 3.47%"
+                aria-label="pull request: bjorn merged pool: retire the 2019 node group. linux/infra/cloud, 20:15."
+                title="bjorn merged pool: retire the 2019 node group — 20:15"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-1 is-on-wire"
+                href="#"
+                style="left: 16.32%"
+                aria-label="issue: anner opened cloud-init runs before the network is up. linux/infra/cloud, 23:20."
+                title="anner opened cloud-init runs before the network is up — 23:20"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-age-2 is-up-1"
+                href="#"
+                style="left: 26.11%"
+                aria-label="comment: greta left a comment on the load balancer health check flaps every 30 minutes. linux/infra/cloud, 01:41."
+                title="greta left a comment on the load balancer health check flaps every 30 minutes — 01:41"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-age-2 is-on-wire"
+                href="#"
+                style="left: 35.49%"
+                aria-label="pull request: bjorn opened decommission the old jump host. linux/infra/cloud, 03:56."
+                title="bjorn opened decommission the old jump host — 03:56"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-2 is-up-1 seismo__ball--mine"
+                href="#"
+                style="left: 43.61%"
+                aria-label="issue: sefaxalma opened the shared VPC in eu-north has no owner. linux/infra/cloud, 05:53. Yours."
+                title="sefaxalma opened the shared VPC in eu-north has no owner — 05:53"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--commit is-age-3 is-on-wire"
+                href="#"
+                style="left: 51.39%"
+                aria-label="commit: chris pushed iam: scope the deploy role to one bucket. linux/infra/cloud, 07:45."
+                title="chris pushed iam: scope the deploy role to one bucket — 07:45"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-age-3 is-up-1"
+                href="#"
+                style="left: 58.06%"
+                aria-label="pull request: greta opened turn on deletion protection for the prod volumes. linux/infra/cloud, 09:21."
+                title="greta opened turn on deletion protection for the prod volumes — 09:21"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-age-3 is-on-wire"
+                href="#"
+                style="left: 64.44%"
+                aria-label="comment: anner left a comment on the snapshot copy to the DR region is late. linux/infra/cloud, 10:53."
+                title="anner left a comment on the snapshot copy to the DR region is late — 10:53"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-3 is-up-1"
+                href="#"
+                style="left: 70.14%"
+                aria-label="issue: chris opened backups are running outside the window. linux/infra/cloud, 12:15."
+                title="chris opened backups are running outside the window — 12:15"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-down-1 seismo__ball--mine"
+                href="#"
+                style="left: 75.35%"
+                aria-label="pull request: sefaxalma opened autoscale the worker pool to 60 nodes. linux/infra/cloud, 13:30. Yours."
+                title="sefaxalma opened autoscale the worker pool to 60 nodes — 13:30"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-on-wire"
+                href="#"
+                style="left: 79.93%"
+                aria-label="comment: bjorn left a comment on reserve the new CIDR before the peering. linux/infra/cloud, 14:36."
+                title="bjorn left a comment on reserve the new CIDR before the peering — 14:36"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-up-1"
+                href="#"
+                style="left: 85.14%"
+                aria-label="issue: greta opened the load balancer health check flaps every 30 minutes. linux/infra/cloud, 15:51."
+                title="greta opened the load balancer health check flaps every 30 minutes — 15:51"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-down-1"
+                href="#"
+                style="left: 88.89%"
+                aria-label="pull request: anner opened move the bastion to the private subnet. linux/infra/cloud, 16:45."
+                title="anner opened move the bastion to the private subnet — 16:45"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--commit is-on-wire seismo__ball--mine"
+                href="#"
+                style="left: 93.33%"
+                aria-label="commit: sefaxalma pushed terraform: add the snapshot policy. linux/infra/cloud, 17:49. Yours."
+                title="sefaxalma pushed terraform: add the snapshot policy — 17:49"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-up-1"
+                href="#"
+                style="left: 97.15%"
+                aria-label="comment: chris left a comment on the staging cluster cannot pull from the registry. linux/infra/cloud, 18:44."
+                title="chris left a comment on the staging cluster cannot pull from the registry — 18:44"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-up-2"
+                href="#"
+                style="left: 99%"
+                aria-label="pull request: bjorn opened open the egress path for the new registry mirror. linux/infra/cloud, 19:13."
+                title="bjorn opened open the egress path for the new registry mirror — 19:13"
+              ></a>
+            </div>
+          </div>
+          <div class="seismo__lane">
+            <span class="seismo__ident">
+              <a class="seismo__repo" href="#" title="linux/pillar/global: 12 events, 1 yours"
+                ><span>linux/</span>pillar/global</a
+              >
+              <span class="seismo__n" aria-hidden="true">12</span>
+            </span>
+            <div class="seismo__track">
+              <a
+                class="seismo__ball seismo__ball--issue is-age-1 is-on-wire"
+                href="#"
+                style="left: 7.08%"
+                aria-label="issue: bjorn opened the file client cache is never refreshed. linux/pillar/global, 21:07."
+                title="bjorn opened the file client cache is never refreshed — 21:07"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-age-1 is-on-wire"
+                href="#"
+                style="left: 18.26%"
+                aria-label="pull request: chris merged pillar: cap the file at 300 lines. linux/pillar/global, 23:48."
+                title="chris merged pillar: cap the file at 300 lines — 23:48"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-age-2 is-on-wire"
+                href="#"
+                style="left: 29.51%"
+                aria-label="comment: anner left a comment on remove the unused proxy pillar. linux/pillar/global, 02:30."
+                title="anner left a comment on remove the unused proxy pillar — 02:30"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-2 is-up-1"
+                href="#"
+                style="left: 38.26%"
+                aria-label="issue: chris opened secret rotation is not reflected in the pillar. linux/pillar/global, 04:36."
+                title="chris opened secret rotation is not reflected in the pillar — 04:36"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--commit is-age-2 is-on-wire"
+                href="#"
+                style="left: 48.47%"
+                aria-label="commit: greta pushed pillar: namespace the deploy keys. linux/pillar/global, 07:03."
+                title="greta pushed pillar: namespace the deploy keys — 07:03"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-age-3 is-up-1"
+                href="#"
+                style="left: 57.57%"
+                aria-label="pull request: bjorn opened remove the unused proxy pillar. linux/pillar/global, 09:14."
+                title="bjorn opened remove the unused proxy pillar — 09:14"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-age-3 is-on-wire"
+                href="#"
+                style="left: 66.25%"
+                aria-label="comment: greta left a comment on the pillar top file lists a deleted environment. linux/pillar/global, 11:19."
+                title="greta left a comment on the pillar top file lists a deleted environment — 11:19"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-3 is-up-1 seismo__ball--mine"
+                href="#"
+                style="left: 73.61%"
+                aria-label="issue: sefaxalma opened the pillar top file lists a deleted environment. linux/pillar/global, 13:05. Yours."
+                title="sefaxalma opened the pillar top file lists a deleted environment — 13:05"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--commit is-on-wire"
+                href="#"
+                style="left: 81.88%"
+                aria-label="commit: anner pushed pillar: add the new certificate fingerprints. linux/pillar/global, 15:04."
+                title="anner pushed pillar: add the new certificate fingerprints — 15:04"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-up-1"
+                href="#"
+                style="left: 87.85%"
+                aria-label="pull request: chris opened split the pillar file before it grows again. linux/pillar/global, 16:30."
+                title="chris opened split the pillar file before it grows again — 16:30"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-on-wire"
+                href="#"
+                style="left: 93.89%"
+                aria-label="comment: bjorn left a comment on pillar data for the mail relay is stale. linux/pillar/global, 17:57."
+                title="bjorn left a comment on pillar data for the mail relay is stale — 17:57"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-down-1"
+                href="#"
+                style="left: 98.26%"
+                aria-label="issue: greta opened pillar data for the mail relay is stale. linux/pillar/global, 19:00."
+                title="greta opened pillar data for the mail relay is stale — 19:00"
+              ></a>
+            </div>
+          </div>
+          <div class="seismo__lane">
+            <span class="seismo__ident">
+              <a class="seismo__repo" href="#" title="support/inbox: 10 events, 1 yours"
+                ><span>support/</span>inbox</a
+              >
+              <span class="seismo__n" aria-hidden="true">10</span>
+            </span>
+            <div class="seismo__track">
+              <a
+                class="seismo__ball seismo__ball--issue is-age-1 is-on-wire"
+                href="#"
+                style="left: 12.78%"
+                aria-label="issue: chris opened no badge access to the lab on weekends. support/inbox, 22:29."
+                title="chris opened no badge access to the lab on weekends — 22:29"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-2 is-on-wire"
+                href="#"
+                style="left: 28.33%"
+                aria-label="issue: sefaxalma opened the shared drive is read-only after the migration. support/inbox, 02:13."
+                title="sefaxalma opened the shared drive is read-only after the migration — 02:13"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-age-2 is-on-wire"
+                href="#"
+                style="left: 41.32%"
+                aria-label="comment: greta left a comment on printer on floor 3 has no driver. support/inbox, 05:20."
+                title="greta left a comment on printer on floor 3 has no driver — 05:20"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-3 is-up-1"
+                href="#"
+                style="left: 52.22%"
+                aria-label="issue: anner opened email from the monitoring relay is delayed. support/inbox, 07:57."
+                title="anner opened email from the monitoring relay is delayed — 07:57"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-age-3 is-on-wire"
+                href="#"
+                style="left: 63.89%"
+                aria-label="comment: bjorn left a comment on new starter needs access to the billing repo. support/inbox, 10:45."
+                title="bjorn left a comment on new starter needs access to the billing repo — 10:45"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-3 is-up-1"
+                href="#"
+                style="left: 74.17%"
+                aria-label="issue: chris opened new starter needs access to the billing repo. support/inbox, 13:13."
+                title="chris opened new starter needs access to the billing repo — 13:13"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-on-wire seismo__ball--mine"
+                href="#"
+                style="left: 82.85%"
+                aria-label="comment: sefaxalma left a comment on VPN drops every 15 minutes for the Oslo office. support/inbox, 15:18. Yours."
+                title="sefaxalma left a comment on VPN drops every 15 minutes for the Oslo office — 15:18"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-up-1"
+                href="#"
+                style="left: 89.24%"
+                aria-label="issue: greta opened VPN drops every 15 minutes for the Oslo office. support/inbox, 16:50."
+                title="greta opened VPN drops every 15 minutes for the Oslo office — 16:50"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-on-wire"
+                href="#"
+                style="left: 95.56%"
+                aria-label="comment: anner left a comment on Henrik cannot sign in on desk-041. support/inbox, 18:21."
+                title="anner left a comment on Henrik cannot sign in on desk-041 — 18:21"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-down-1"
+                href="#"
+                style="left: 98.96%"
+                aria-label="issue: bjorn opened Henrik cannot sign in on desk-041. support/inbox, 19:10."
+                title="bjorn opened Henrik cannot sign in on desk-041 — 19:10"
+              ></a>
+            </div>
+          </div>
+          <div class="seismo__lane">
+            <span class="seismo__ident">
+              <a class="seismo__repo" href="#" title="linux/infra/nginx: 8 events, 2 yours"
+                ><span>linux/</span>infra/nginx</a
+              >
+              <span class="seismo__n" aria-hidden="true">8</span>
+            </span>
+            <div class="seismo__track">
+              <a
+                class="seismo__ball seismo__ball--comment is-age-1 is-on-wire"
+                href="#"
+                style="left: 19.44%"
+                aria-label="comment: anner left a comment on access logs are missing the request id. linux/infra/nginx, 00:05."
+                title="anner left a comment on access logs are missing the request id — 00:05"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-age-2 is-on-wire"
+                href="#"
+                style="left: 33.33%"
+                aria-label="pull request: greta opened redirect http to https on the legacy vhost. linux/infra/nginx, 03:25."
+                title="greta opened redirect http to https on the legacy vhost — 03:25"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-2 is-on-wire seismo__ball--mine"
+                href="#"
+                style="left: 48.75%"
+                aria-label="issue: sefaxalma opened access logs are missing the request id. linux/infra/nginx, 07:07. Yours."
+                title="sefaxalma opened access logs are missing the request id — 07:07"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--commit is-age-3 is-on-wire"
+                href="#"
+                style="left: 61.11%"
+                aria-label="commit: chris pushed nginx: add the new upstream pool. linux/infra/nginx, 10:05."
+                title="chris pushed nginx: add the new upstream pool — 10:05"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-age-3 is-up-1"
+                href="#"
+                style="left: 72.08%"
+                aria-label="comment: bjorn left a comment on the 502s came from the upstream timeout. linux/infra/nginx, 12:43."
+                title="bjorn left a comment on the 502s came from the upstream timeout — 12:43"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-on-wire"
+                href="#"
+                style="left: 82.78%"
+                aria-label="issue: greta opened the 502s came from the upstream timeout. linux/infra/nginx, 15:17."
+                title="greta opened the 502s came from the upstream timeout — 15:17"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-up-1 seismo__ball--mine"
+                href="#"
+                style="left: 90.76%"
+                aria-label="pull request: sefaxalma opened raise the client body limit for uploads. linux/infra/nginx, 17:12. Yours."
+                title="sefaxalma opened raise the client body limit for uploads — 17:12"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-on-wire"
+                href="#"
+                style="left: 96.81%"
+                aria-label="issue: anner opened the TLS certificate for status.internal expires in 9 days. linux/infra/nginx, 18:39."
+                title="anner opened the TLS certificate for status.internal expires in 9 days — 18:39"
+              ></a>
+            </div>
+          </div>
+          <div class="seismo__lane">
+            <span class="seismo__ident">
+              <a class="seismo__repo" href="#" title="linux/tools/salt-lint: 7 events, 1 yours"
+                ><span>linux/</span>tools/salt-lint</a
+              >
+              <span class="seismo__n" aria-hidden="true">7</span>
+            </span>
+            <div class="seismo__track">
+              <a
+                class="seismo__ball seismo__ball--commit is-age-1 is-on-wire"
+                href="#"
+                style="left: 23.26%"
+                aria-label="commit: chris pushed pin the parser to the 3.1 line. linux/tools/salt-lint, 01:00."
+                title="chris pushed pin the parser to the 3.1 line — 01:00"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-2 is-on-wire"
+                href="#"
+                style="left: 37.36%"
+                aria-label="issue: greta opened exit code is 0 when a file cannot be parsed. linux/tools/salt-lint, 04:23."
+                title="greta opened exit code is 0 when a file cannot be parsed — 04:23"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-age-3 is-on-wire"
+                href="#"
+                style="left: 51.04%"
+                aria-label="comment: anner left a comment on exit code is 0 when a file cannot be parsed. linux/tools/salt-lint, 07:40."
+                title="anner left a comment on exit code is 0 when a file cannot be parsed — 07:40"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-age-3 is-on-wire seismo__ball--mine"
+                href="#"
+                style="left: 63.89%"
+                aria-label="pull request: sefaxalma opened release 0.9.4. linux/tools/salt-lint, 10:45. Yours."
+                title="sefaxalma opened release 0.9.4 — 10:45"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-on-wire"
+                href="#"
+                style="left: 75.69%"
+                aria-label="issue: bjorn opened the linter crashes on jinja inside a loop. linux/tools/salt-lint, 13:35."
+                title="bjorn opened the linter crashes on jinja inside a loop — 13:35"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-up-1"
+                href="#"
+                style="left: 85.56%"
+                aria-label="comment: greta left a comment on add a rule for duplicate state ids. linux/tools/salt-lint, 15:57."
+                title="greta left a comment on add a rule for duplicate state ids — 15:57"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-on-wire"
+                href="#"
+                style="left: 95.07%"
+                aria-label="pull request: chris opened add a rule for duplicate state ids. linux/tools/salt-lint, 18:14."
+                title="chris opened add a rule for duplicate state ids — 18:14"
+              ></a>
+            </div>
+          </div>
+          <div class="seismo__lane">
+            <span class="seismo__ident">
+              <a class="seismo__repo" href="#" title="docs/handbook: 4 events, 1 yours"
+                ><span>docs/</span>handbook</a
+              >
+              <span class="seismo__n" aria-hidden="true">4</span>
+            </span>
+            <div class="seismo__track">
+              <a
+                class="seismo__ball seismo__ball--comment is-age-1 is-on-wire"
+                href="#"
+                style="left: 23.61%"
+                aria-label="comment: chris left a comment on document the certificate rotation runbook. docs/handbook, 01:05."
+                title="chris left a comment on document the certificate rotation runbook — 01:05"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--pr is-age-2 is-on-wire"
+                href="#"
+                style="left: 45.83%"
+                aria-label="pull request: bjorn opened document the certificate rotation runbook. docs/handbook, 06:25."
+                title="bjorn opened document the certificate rotation runbook — 06:25"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--issue is-age-3 is-on-wire seismo__ball--mine"
+                href="#"
+                style="left: 67.36%"
+                aria-label="issue: sefaxalma opened the SSH guide still says port 22. docs/handbook, 11:35. Yours."
+                title="sefaxalma opened the SSH guide still says port 22 — 11:35"
+              ></a>
+              <a
+                class="seismo__ball seismo__ball--comment is-on-wire"
+                href="#"
+                style="left: 86.81%"
+                aria-label="comment: greta left a comment on the SSH guide still says port 22. docs/handbook, 16:15."
+                title="greta left a comment on the SSH guide still says port 22 — 16:15"
+              ></a>
+            </div>
+          </div>
+        </div>
+
+        <div class="seismo__scrub">
+          <span class="seismo__scrub-word">read from</span>
+          <div class="seismo__ruler" role="group" aria-label="Read from a moment">
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 35"
+              data-at="0.00"
+              aria-label="Read from the start of the window, 24 hours ago"
+              title="Read from the start of the window, 24 hours ago"
+            ></a>
+            <a
+              class="seismo__tick is-major"
+              href="#"
+              style="flex-grow: 60"
+              data-at="2.43"
+              aria-label="Read from 20:00"
+              title="Read from 20:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="6.60"
+              aria-label="Read from 21:00"
+              title="Read from 21:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="10.76"
+              aria-label="Read from 22:00"
+              title="Read from 22:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="14.93"
+              aria-label="Read from 23:00"
+              title="Read from 23:00"
+            ></a>
+            <a
+              class="seismo__tick is-major"
+              href="#"
+              style="flex-grow: 60"
+              data-at="19.10"
+              aria-label="Read from 00:00"
+              title="Read from 00:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="23.26"
+              aria-label="Read from 01:00"
+              title="Read from 01:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="27.43"
+              aria-label="Read from 02:00"
+              title="Read from 02:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="31.60"
+              aria-label="Read from 03:00"
+              title="Read from 03:00"
+            ></a>
+            <a
+              class="seismo__tick is-major"
+              href="#"
+              style="flex-grow: 60"
+              data-at="35.76"
+              aria-label="Read from 04:00"
+              title="Read from 04:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="39.93"
+              aria-label="Read from 05:00"
+              title="Read from 05:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="44.10"
+              aria-label="Read from 06:00"
+              title="Read from 06:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="48.26"
+              aria-label="Read from 07:00"
+              title="Read from 07:00"
+            ></a>
+            <a
+              class="seismo__tick is-major"
+              href="#"
+              style="flex-grow: 60"
+              data-at="52.43"
+              aria-label="Read from 08:00"
+              title="Read from 08:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="56.60"
+              aria-label="Read from 09:00"
+              title="Read from 09:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="60.76"
+              aria-label="Read from 10:00"
+              title="Read from 10:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="64.93"
+              aria-label="Read from 11:00"
+              title="Read from 11:00"
+            ></a>
+            <a
+              class="seismo__tick is-major"
+              href="#"
+              style="flex-grow: 60"
+              data-at="69.10"
+              aria-label="Read from 12:00"
+              title="Read from 12:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="73.26"
+              aria-label="Read from 13:00"
+              title="Read from 13:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="77.43"
+              aria-label="Read from 14:00"
+              title="Read from 14:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="81.60"
+              aria-label="Read from 15:00"
+              title="Read from 15:00"
+            ></a>
+            <a
+              class="seismo__tick is-major"
+              href="#"
+              style="flex-grow: 60"
+              data-at="85.76"
+              aria-label="Read from 16:00"
+              title="Read from 16:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="89.93"
+              aria-label="Read from 17:00"
+              title="Read from 17:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 60"
+              data-at="94.10"
+              aria-label="Read from 18:00"
+              title="Read from 18:00"
+            ></a>
+            <a
+              class="seismo__tick"
+              href="#"
+              style="flex-grow: 25"
+              data-at="98.26"
+              aria-label="Read from 19:00"
+              title="Read from 19:00"
+            ></a>
+          </div>
+        </div>
+
+        <div class="seismo__news">
+          <span class="seismo__foot-label">across the seam</span>
+          <p>
+            <a href="#"
+              ><span class="seismo__at">19:18</span> anner opened
+              <b>sudoers: keep the include directory in place</b>
+              <span class="seismo__where">linux/config/global</span></a
+            >
+            <a href="#"
+              ><span class="seismo__at">19:13</span> bjorn opened
+              <b>open the egress path for the new registry mirror</b>
+              <span class="seismo__where">linux/infra/cloud</span></a
+            >
+            <a href="#"
+              ><span class="seismo__at">19:10</span> bjorn opened
+              <b>Henrik cannot sign in on desk-041</b>
+              <span class="seismo__where">support/inbox</span></a
+            >
+          </p>
+        </div>
+
+        <div class="seismo__news">
+          <span class="seismo__foot-label">kind</span>
+          <p>
+            <span class="seismo__legend">
+              <span><i class="dot" style="background: var(--open)"></i>issue</span>
+              <span><i class="dot" style="background: var(--merged)"></i>pull request</span>
+              <span><i class="dot" style="background: var(--info)"></i>comment</span>
+              <span><i class="dot" style="background: var(--muted)"></i>commit</span>
+              <span
+                ><i class="dot seismo__key--mine" style="background: var(--open)"></i>yours: ringed,
+                never recoloured</span
+              >
+              <span>three fades, newest full</span>
+            </span>
+            <span class="seismo__legend-note"
+              >No check result is drawn on this axis.
+              <a href="#health">Health is the column on the right →</a></span
+            >
+          </p>
+        </div>
+      </main>
+
+      <aside class="seismo__health" id="health" aria-labelledby="seismo-health-title">
+        <h2 class="seismo__health-title" id="seismo-health-title">Health</h2>
+        <p class="seismo__health-lede">
+          Checks only. One ribbon per repository, one segment per hour, oldest left. Nothing in this
+          column is drawn on the axis.
+        </p>
+        <p class="seismo__health-sum">
+          <b>1</b> failing · <span>4</span> passing · <span>2</span> never ran
+        </p>
+        <div class="seismo__health-row">
+          <p class="seismo__health-name">
+            <a href="#">linux/config/global</a><em class="">failing</em>
+          </p>
+          <div
+            class="seismo__ribbon"
+            role="img"
+            aria-label="linux/config/global: 21 passed, 3 failed"
+          >
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-fail"></i>
+            <i class="is-fail"></i>
+            <i class="is-fail"></i>
+          </div>
+          <p class="seismo__health-meta">
+            3 failed since 18:12, all the same highstate · <a href="#">open the run</a>
+          </p>
+        </div>
+        <div class="seismo__health-row">
+          <p class="seismo__health-name">
+            <a href="#">linux/infra/nginx</a><em class="">1 failed</em>
+          </p>
+          <div
+            class="seismo__ribbon"
+            role="img"
+            aria-label="linux/infra/nginx: 23 passed, 1 failed"
+          >
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-fail"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+          </div>
+          <p class="seismo__health-meta">1 failed at 10:25, clean since</p>
+        </div>
+        <div class="seismo__health-row">
+          <p class="seismo__health-name">
+            <a href="#">linux/infra/cloud</a><em class="">1 warning</em>
+          </p>
+          <div
+            class="seismo__ribbon"
+            role="img"
+            aria-label="linux/infra/cloud: 23 passed, 1 warned"
+          >
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-warn"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+          </div>
+          <p class="seismo__health-meta">1 warning at 16:25</p>
+        </div>
+        <div class="seismo__health-row">
+          <p class="seismo__health-name">
+            <a href="#">linux/pillar/global</a><em class="">passing</em>
+          </p>
+          <div class="seismo__ribbon" role="img" aria-label="linux/pillar/global: 24 passed">
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+          </div>
+          <p class="seismo__health-meta">last run 19:02</p>
+        </div>
+        <div class="seismo__health-row">
+          <p class="seismo__health-name">
+            <a href="#">linux/tools/salt-lint</a><em class="">passing</em>
+          </p>
+          <div
+            class="seismo__ribbon"
+            role="img"
+            aria-label="linux/tools/salt-lint: 23 passed, 1 warned"
+          >
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-warn"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+            <i class="is-pass"></i>
+          </div>
+          <p class="seismo__health-meta">1 warning at 08:25</p>
+        </div>
+        <div class="seismo__health-row">
+          <p class="seismo__health-name">
+            <a href="#">support/inbox</a><em class="is-quiet">no checks</em>
+          </p>
+          <div class="seismo__ribbon" role="img" aria-label="support/inbox: nothing ran">
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+          </div>
+          <p class="seismo__health-meta">no checks configured</p>
+        </div>
+        <div class="seismo__health-row">
+          <p class="seismo__health-name">
+            <a href="#">docs/handbook</a><em class="is-quiet">no checks</em>
+          </p>
+          <div class="seismo__ribbon" role="img" aria-label="docs/handbook: nothing ran">
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+            <i class="is-none"></i>
+          </div>
+          <p class="seismo__health-meta">no checks configured</p>
+        </div>
+        <p class="seismo__health-key">
+          <i class="seismo__seg is-pass"></i>passed <i class="seismo__seg is-fail"></i>failed
+          <i class="seismo__seg is-none"></i>nothing ran
+        </p>
+        <p class="seismo__health-foot">
+          Seven names, two orders: the lanes sort by volume, this column by trouble.
+        </p>
+      </aside>
+    </div>
+
+    <script>
+      (function () {
+        var lanes = document.querySelector(".seismo__lanes");
+        var ruler = document.querySelector(".seismo__ruler");
+        if (!lanes || !ruler) return;
+        function preview(tick) {
+          if (!tick) return;
+          lanes.style.setProperty(
+            "--cut",
+            (parseFloat(tick.getAttribute("data-at")) / 100).toFixed(4),
+          );
+          lanes.classList.add("is-cut");
+        }
+        function clear() {
+          lanes.classList.remove("is-cut");
+        }
+        ruler.addEventListener("mouseover", function (event) {
+          preview(event.target.closest(".seismo__tick"));
+        });
+        ruler.addEventListener("focusin", function (event) {
+          preview(event.target.closest(".seismo__tick"));
+        });
+        ruler.addEventListener("mouseleave", clear);
+        ruler.addEventListener("focusout", clear);
+      })();
+    </script>
+  </body>
+</html>
