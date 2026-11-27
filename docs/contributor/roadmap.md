@@ -131,9 +131,14 @@ that are hard stops for a given team.
 ### GitLab
 
 Ready today for a team that uses GitLab as HTTPS Git, merge requests, issues and a light CI:
-branches, tags, blame, diffs and archives; reviews, required approvals, a merge queue and
-squash merge; labels, milestones, assignees, comments, reactions and dependencies; checks
-and statuses gating a merge through Korrekt's own runner; webhooks, notifications and
+branches, tags, blame, diffs and archives; reviews with threads that resolve, reply and name
+a range, and a branch that may require them closed; a proposed edit applied as one commit
+([0100](./decisions/0100-a-review-thread-is-a-conversation.md),
+[0101](./decisions/0101-a-comment-may-name-a-range.md),
+[0102](./decisions/0102-a-protection-may-require-resolved-threads.md),
+[0103](./decisions/0103-a-suggestion-is-read-then-applied.md)); required approvals, a merge
+queue and squash merge; labels, milestones, assignees, comments, reactions and dependencies;
+checks and statuses gating a merge through Korrekt's own runner; webhooks, notifications and
 release assets.
 
 Not ready if the team depends on:
@@ -145,11 +150,6 @@ Not ready if the team depends on:
   takes `.korrekt/ci.yml` — and there is no container or package registry, Pages, wiki,
   snippets, environments/deployments, security scanning, compliance or analytics. Scoped
   boards, iterations and burnup/burndown are not here either: a board is a strip of columns.
-- **Suggested changes that apply themselves.** A thread resolves and a reply joins it
-  ([0100](./decisions/0100-a-review-thread-is-a-conversation.md)), a comment may name a range
-  ([0101](./decisions/0101-a-comment-may-name-a-range.md)) and a branch may require the
-  threads resolved ([0102](./decisions/0102-a-protection-may-require-resolved-threads.md));
-  an edit a comment proposes is read, not applied.
 - **Custom roles, LDAP or SAML.** Roles are fixed by decision; SSO is OIDC only
   ([Not planned](#not-planned)).
 
