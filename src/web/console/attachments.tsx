@@ -1,6 +1,6 @@
 import { Avatar } from "../pages";
 
-/** A file on an issue, as the API lists it (0095). */
+/** A file on an issue or a comment, as the API lists it (0095, 0099). */
 export interface AttachmentRow {
   id: number;
   name: string;
@@ -11,7 +11,7 @@ export interface AttachmentRow {
 }
 
 /** `312 KiB`, not `319488`: the same shape the admin pages use for a stored size. */
-function sizeLabel(bytes: number): string {
+export function sizeLabel(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const units = ["KiB", "MiB", "GiB", "TiB"];
   let value = bytes / 1024;
@@ -86,5 +86,45 @@ export function AttachmentFacts(props: {
         </dd>
       </div>
     </dl>
+  );
+}
+
+/** One file on a comment, as its row in the conversation draws it (0099). */
+export interface ThreadFile {
+  id: number;
+  name: string;
+  size: number;
+  download: string;
+  /** The removal, for a writer; a reader gets a download and no control. */
+  remove?: { action: string; next: string };
+}
+
+/**
+ * The files a comment carries, under its words.
+ *
+ * A comment's files sit in the conversation rather than in the record's Files block,
+ * because that is where the sentence that needs them is (0099). One line each: the name, how
+ * big it is, and the control beside the file it removes.
+ */
+export function ThreadFiles(props: { files: ThreadFile[] }) {
+  return (
+    <div class="cluster" style="gap: var(--s2); flex-wrap: wrap; padding-top: var(--s2)">
+      {props.files.map((file) => (
+        <span class="cluster" style="gap: var(--s2)">
+          <a class="mono" href={file.download}>
+            {file.name}
+          </a>
+          <span class="muted">{sizeLabel(file.size)}</span>
+          {file.remove ? (
+            <form method="post" action={file.remove.action}>
+              <input type="hidden" name="next" value={file.remove.next} />
+              <button class="btn btn--sm btn--quiet" type="submit">
+                Remove
+              </button>
+            </form>
+          ) : null}
+        </span>
+      ))}
+    </div>
   );
 }

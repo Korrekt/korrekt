@@ -221,4 +221,65 @@ describe("the record pane's order", () => {
     expect(at("It broke.")).toBeLessThan(at('class="con__facts"'));
     expect(at('class="con__facts"')).toBeLessThan(at("A reply in the thread."));
   });
+
+  test("a comment's file is drawn under its words, and a writer may remove it (0099)", async () => {
+    const { web, signedIn } = fixture({
+      comments: [
+        {
+          id: 9,
+          body: "The trace is attached.",
+          created_at: "2023-11-14T22:13:20.000Z",
+          user: { login: "anner" },
+          attachments: [{ id: 77, name: "trace.log", size: 2048 }],
+        },
+      ],
+    });
+    const cookie = await signedIn();
+    const page = await (
+      await web.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+
+    const at = (needle: string) => page.indexOf(needle);
+    expect(at("The trace is attached.")).toBeGreaterThan(-1);
+    expect(at("The trace is attached.")).toBeLessThan(at("trace.log"));
+    expect(page).toContain("/acme/widgets/issues/comments/9/attachments/77");
+    expect(page).toContain("/acme/widgets/issues/comments/9/attachments/77/delete");
+    // The reply that carries it: multipart, and an input for the file.
+    expect(page).toContain('enctype="multipart/form-data"');
+    expect(page).toContain('name="file"');
+  });
+
+  test("the reply's files are uploaded to the comment it just posted (0099)", async () => {
+    const posts: string[] = [];
+    const files: string[] = [];
+    const { web, signedIn } = fixture({ commentPosts: posts, commentFiles: files });
+    const cookie = await signedIn();
+
+    const form = new FormData();
+    form.set("body", "With the trace attached");
+    form.set("next", "/acme/widgets/issues?selected=1");
+    form.append("file", new File(["bytes"], "trace.log", { type: "text/plain" }));
+    const posted = await web.request("/acme/widgets/issues/1/comments", {
+      method: "POST",
+      headers: { cookie },
+      body: form,
+    });
+
+    expect(posted.status).toBe(303);
+    expect(posts).toEqual(["With the trace attached"]);
+    expect(files).toEqual(["trace.log"]);
+  });
+
+  test("a refused comment shows the reason instead of pretending it was posted (0099)", async () => {
+    const { web, signedIn } = fixture({ commentPostFailure: 422 });
+    const cookie = await signedIn();
+
+    const response = await web.request("/acme/widgets/issues/1/comments", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ body: "", next: "/acme/widgets/issues" }).toString(),
+    });
+    expect(response.status).toBe(422);
+    expect(await response.text()).toContain("body is required.");
+  });
 });

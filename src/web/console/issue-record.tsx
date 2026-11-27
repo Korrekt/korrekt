@@ -42,11 +42,30 @@ export function IssueRecord(props: {
     verb: "opened",
     body: selected.body?.trim() ? selected.body : "_No description provided._",
   };
+  // A comment's files are drawn under its words, and only a writer may remove one (0099).
   const replies: ThreadItem[] = (props.comments ?? []).map((comment) => ({
     login: comment.user?.login ?? "unknown",
     when: comment.created_at,
     body: comment.body,
     ...(comment.reactions ? { reactions: comment.reactions } : {}),
+    ...(comment.attachments && comment.attachments.length > 0
+      ? {
+          files: comment.attachments.map((file) => ({
+            id: file.id,
+            name: file.name,
+            size: file.size,
+            download: `${base}/issues/comments/${comment.id}/attachments/${file.id}`,
+            ...(props.canWrite
+              ? {
+                  remove: {
+                    action: `${base}/issues/comments/${comment.id}/attachments/${file.id}/delete`,
+                    next: props.href,
+                  },
+                }
+              : {}),
+          })),
+        }
+      : {}),
   }));
   // A strip with nothing to add and nothing to show is a blank row, not a control.
   const showReactions = Boolean(props.viewer) || (reactions?.total_count ?? 0) > 0;
@@ -146,6 +165,7 @@ export function IssueRecord(props: {
           id={`issue-${selected.number}-comment`}
           label="Comment"
           placeholder="Leave a comment"
+          files
         />
       ) : (
         <p class="con__reply-note" style="padding: 0 var(--s3) var(--s3)">

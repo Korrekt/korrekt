@@ -98,9 +98,12 @@ export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
     let comments: ThreadComment[] = [];
     let commentsFailure: { message?: string } | undefined;
     if (selected) {
-      const answer = await apiAnswer<
-        Array<{ id: number; body: string; created_at: string; user?: { login: string } | null }>
-      >(c, `/repos/${key}/issues/${selected.number}/comments?per_page=100`);
+      // The comment document carries its own files (0099), so the conversation costs one
+      // read whether or not anything is attached to it.
+      const answer = await apiAnswer<ThreadComment[]>(
+        c,
+        `/repos/${key}/issues/${selected.number}/comments?per_page=100`,
+      );
       if (answer.ok) comments = answer.data;
       else if (answer.status >= 500) commentsFailure = { message: answer.message };
     }

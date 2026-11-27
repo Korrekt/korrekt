@@ -21,7 +21,7 @@ saved file shows up in the tab you already have open
 | Check runs, statuses, merge gate                                                        | implemented; one gate shared by REST, GraphQL and the queue                                                                                                                                                           |
 | Approvals: floor, fallback, stacking path rules, "Approving as", a request-changes hold | implemented                                                                                                                                                                                                           |
 | rqlite store, migrations, snapshots, strong reads                                       | implemented                                                                                                                                                                                                           |
-| Uploads: avatars, release assets, run artifacts, issue attachments                      | implemented; the bucket when one is configured, the data volume otherwise (0024), and an attachment's ledger is a list on the issue (0095)                                                                            |
+| Uploads: avatars, release assets, run artifacts, files on an issue or a comment         | implemented; the bucket when one is configured, the data volume otherwise (0024), and the ledger is a list on the record that owns it (0095, 0099)                                                                    |
 | Search                                                                                  | FTS5 for repositories, issues and pulls: a trigram candidate index (0070); qualifier-only queries still scan                                                                                                          |
 | Personal dashboard                                                                      | implemented: assigned, review-requested and mentioned work, issues and pulls, with the same search parser                                                                                                             |
 | Performance at an imported volume                                                       | measured, with the method and the remaining bounds in [performance.md](./performance.md)                                                                                                                              |
@@ -87,7 +87,7 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | Git LFS                                                         | no, by decision                                                   |
 | Repositories, branches, tags, blame, diffs, source archives     | yes                                                               |
 | Issues, labels, milestones, assignees                           | yes                                                               |
-| Issue attachments                                               | yes (0095)                                                        |
+| Files on an issue or a comment                                  | yes (0095, 0099)                                                  |
 | Pull requests, reviews, review requests                         | yes                                                               |
 | Closing keywords close on merge                                 | yes (0078)                                                        |
 | Squash merge                                                    | yes                                                               |
@@ -156,8 +156,9 @@ Not ready if the team depends on:
 Ready today for the list-and-board core: issues with labels, milestones, assignees,
 comments, reactions, dependencies, a priority, a start date and a due date
 ([0094](./decisions/0094-priority-and-dates-are-fields.md)), subtasks as normal issues with
-one direct parent ([0093](./decisions/0093-a-subtask-is-a-normal-issue.md)) and attachments
-([0095](./decisions/0095-an-attachment-is-stored-like-a-release-asset.md)); a board of
+one direct parent ([0093](./decisions/0093-a-subtask-is-a-normal-issue.md)) and files on an
+issue or a comment ([0095](./decisions/0095-an-attachment-is-stored-like-a-release-asset.md),
+[0099](./decisions/0099-a-comment-carries-its-files.md)); a board of
 columns over issues and pulls, owned by a repository or an organisation
 ([0085](./decisions/0085-a-board-is-a-strip-of-columns.md),
 [0088](./decisions/0088-an-organisation-may-own-a-board.md)); live updates on the issue and pull

@@ -20,7 +20,7 @@ export type {
 export type { Visibility } from "./visibility";
 export { VISIBILITIES, VISIBILITY_LABELS, isVisibility, visibilityOf } from "./visibility";
 export type { RepositoryMeta } from "./repository";
-export type { IssueAttachment } from "./attachments";
+export type { Attachment } from "./attachments";
 export type {
   CommentRecord,
   CounterRecord,

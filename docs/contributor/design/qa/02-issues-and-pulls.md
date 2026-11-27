@@ -30,6 +30,14 @@
       Wrong if: a tab sits on a page the server has moved past; a reload throws away a
       draft; one write reloads a tab twice.
 
+- [ ] **A file on a comment.** Reply with a file chosen in the reply's `Files` field. The
+      comment appears with the file under its words, the name links to the bytes, and a
+      writer has `Remove` beside it. Empty the text and attach a file: the page says the
+      body is required rather than posting a comment with nothing to read.
+      Wrong if: the file lands in the record's `Files` block instead of the comment; a
+      failed upload loses the words; a long file name pushes the remove control out of the
+      pane.
+
 The demo data's branches all sit behind their base, so every open pull reads _behind the base
 branch_: the red sentence is what you can see out of the box, and the green one needs a branch
 that is genuinely ahead.

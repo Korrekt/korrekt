@@ -98,7 +98,26 @@ export interface FixtureOptions {
   /** Serve the blame ranges the record pane renders. */
   blame?: boolean;
   /** The selected record's conversation, which the pane now reads and answers in place. */
-  comments?: Array<{ id: number; body: string; created_at: string; user: { login: string } }>;
+  comments?: Array<{
+    id: number;
+    body: string;
+    created_at: string;
+    user: { login: string };
+    /** The files a comment carries (0099), drawn under its words. */
+    attachments?: Array<{
+      id: number;
+      name: string;
+      size: number;
+      content_type?: string;
+      created_at?: string;
+      uploader?: { login: string } | null;
+    }>;
+  }>;
+  /** The bodies the pane posted as comments, and the files it attached to them (0099). */
+  commentPosts?: string[];
+  commentFiles?: string[];
+  /** A status the comment POST answers with, for the refusal the pane must show. */
+  commentPostFailure?: number;
   /** The repository's label and assignee sets, which the pane's pickers submit whole. */
   labels?: Array<{ name: string; color: string }>;
   assignees?: Array<{ login: string }>;

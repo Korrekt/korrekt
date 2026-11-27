@@ -223,6 +223,19 @@ export function fixture(options: FixtureOptions = {}) {
       if (url.pathname === "/repos/acme/widgets/issues/1/comments" && request.method === "GET") {
         return jsonResponse(options.comments ?? []);
       }
+      if (url.pathname === "/repos/acme/widgets/issues/1/comments" && request.method === "POST") {
+        const body = (await request.json()) as { body?: string };
+        if (options.commentPostFailure) {
+          return jsonResponse({ message: "body is required." }, options.commentPostFailure);
+        }
+        options.commentPosts?.push(body.body ?? "");
+        return jsonResponse({ id: 9001, body: body.body }, 201);
+      }
+      // A reply's files name the comment the POST just made (0099).
+      if (url.pathname === "/repos/acme/widgets/issues/comments/9001/attachments") {
+        options.commentFiles?.push(url.searchParams.get("name") ?? "");
+        return jsonResponse({ id: 1, name: url.searchParams.get("name") ?? "" }, 201);
+      }
       if (url.pathname === "/repos/acme/widgets/issues/1/dependencies") {
         return jsonResponse(options.dependencies ?? { blocked_by: [], blocking: [] });
       }

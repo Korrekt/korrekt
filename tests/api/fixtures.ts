@@ -57,6 +57,48 @@ export const PNG_64 = Uint8Array.fromBase64(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
 );
 
+/**
+ * The smallest `ObjectStore` the routes use, with the bytes kept where a test can see them.
+ *
+ * The release-asset, issue-file and comment-file tests all need one: a bucket is a network
+ * service, and what they check is the ledger and the round trip, not the wire.
+ */
+export class MemoryObjects implements ObjectStore {
+  readonly items = new Map<string, Uint8Array>();
+
+  async put(key: string, body: Uint8Array | Blob): Promise<void> {
+    this.items.set(
+      key,
+      body instanceof Uint8Array ? body : new Uint8Array(await body.arrayBuffer()),
+    );
+  }
+
+  async putFile(key: string, path: string): Promise<void> {
+    this.items.set(key, new Uint8Array(await Bun.file(path).arrayBuffer()));
+  }
+
+  async get(key: string): Promise<{ body: ReadableStream<Uint8Array>; size?: number } | undefined> {
+    const bytes = this.items.get(key);
+    if (!bytes) return undefined;
+    return { body: new Response(bytes).body as ReadableStream<Uint8Array>, size: bytes.length };
+  }
+
+  async head(key: string): Promise<{ size: number } | undefined> {
+    const bytes = this.items.get(key);
+    return bytes ? { size: bytes.length } : undefined;
+  }
+
+  async delete(key: string): Promise<void> {
+    this.items.delete(key);
+  }
+
+  async deletePrefix(prefix: string): Promise<void> {
+    for (const key of [...this.items.keys()]) {
+      if (key.startsWith(prefix)) this.items.delete(key);
+    }
+  }
+}
+
 export async function fixture(
   options: Parameters<typeof fakeEnroute>[0] & { objects?: ObjectStore } = {},
 ) {

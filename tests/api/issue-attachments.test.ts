@@ -2,48 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { config } from "../../src/config";
 import { mintToken } from "../../src/enroute/hooks/token";
-import type { ObjectStore, StoredObject } from "../../src/store/objects";
 import type { IssueRecord } from "../../src/store/types";
-import { NOW, fixture, installCleanup, json, sessionCookie } from "./fixtures";
+import { MemoryObjects, NOW, fixture, installCleanup, json, sessionCookie } from "./fixtures";
 
 installCleanup();
-
-/** The smallest ObjectStore the routes use, with the bytes kept where a test can see them. */
-class MemoryObjects implements ObjectStore {
-  readonly items = new Map<string, Uint8Array>();
-
-  async put(key: string, body: Uint8Array | Blob): Promise<void> {
-    this.items.set(
-      key,
-      body instanceof Uint8Array ? body : new Uint8Array(await body.arrayBuffer()),
-    );
-  }
-
-  async putFile(key: string, path: string): Promise<void> {
-    this.items.set(key, new Uint8Array(await Bun.file(path).arrayBuffer()));
-  }
-
-  async get(key: string): Promise<StoredObject | undefined> {
-    const bytes = this.items.get(key);
-    if (!bytes) return undefined;
-    return { body: new Response(bytes).body as ReadableStream<Uint8Array>, size: bytes.length };
-  }
-
-  async head(key: string): Promise<{ size: number } | undefined> {
-    const bytes = this.items.get(key);
-    return bytes ? { size: bytes.length } : undefined;
-  }
-
-  async delete(key: string): Promise<void> {
-    this.items.delete(key);
-  }
-
-  async deletePrefix(prefix: string): Promise<void> {
-    for (const key of [...this.items.keys()]) {
-      if (key.startsWith(prefix)) this.items.delete(key);
-    }
-  }
-}
 
 interface AttachmentJson {
   id: number;

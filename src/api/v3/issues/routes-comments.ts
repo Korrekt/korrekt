@@ -16,6 +16,7 @@ import {
   type ApiEnv,
 } from "../helpers";
 import { commentJson, findComment } from "./comments";
+import { dropFiles } from "./files";
 import { numberParam, readJson } from "./shared";
 
 export function registerIssueCommentRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
@@ -61,6 +62,9 @@ export function registerIssueCommentRoutes(api: Hono<ApiEnv>, deps: ApiDeps): vo
     const comment = await findComment(repo, id);
     if (!comment) return c.json({ message: "Not Found" }, 404);
     await repo.comments.delete(comment.id, comment.version);
+    // The ledger went with the row, so the bytes it named go too: a deleted comment must
+    // not leave a file nothing can reach (0099).
+    await dropFiles(repo.objects, comment.attachments);
     return c.body(null, 204);
   });
 

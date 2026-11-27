@@ -1,6 +1,7 @@
 import { reactionsFor, summariseReactions } from "../../../store/reactions";
 import type { CommentRecord, RepoStore } from "../../../store/types";
 import { apiUrl, htmlUrl, iso, nodeId, numericId, userJson, type ApiDeps } from "../helpers";
+import { listJson } from "./comment-attachments";
 
 export async function commentJson(
   deps: ApiDeps,
@@ -24,6 +25,9 @@ export async function commentJson(
     updated_at: iso(comment.updatedAt),
     author_association: "MEMBER",
     body: comment.body,
+    // The comment's files, so the console reads them with the comment and not once more
+    // per file (0099).
+    attachments: await listJson(deps, key, comment),
     reactions: summariseReactions(
       await reactionsFor(repo, "comment", comment.subjectNumber, comment.id),
     ),

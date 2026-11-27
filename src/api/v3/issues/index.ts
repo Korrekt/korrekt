@@ -1,7 +1,8 @@
 import type { Hono } from "hono";
 
 import type { ApiDeps, ApiEnv } from "../helpers";
-import { registerIssueAttachmentRoutes } from "./attachments";
+import { registerAttachmentRoutes } from "./attachments";
+import { registerCommentAttachmentRoutes } from "./comment-attachments";
 import { registerAssigneeRoutes } from "./routes-assignees";
 import { registerIssueCommentRoutes } from "./routes-comments";
 import { registerIssueDetailRoutes } from "./routes-issue";
@@ -26,7 +27,9 @@ export function registerIssueRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   registerIssueListRoutes(api, deps);
   registerSubtaskRoutes(api, deps);
   registerIssueDetailRoutes(api, deps);
-  registerIssueAttachmentRoutes(api, deps);
+  registerAttachmentRoutes(api, deps);
+  // Comment files live under the same comment the record pane reads them from (0099).
+  registerCommentAttachmentRoutes(api, deps);
   registerIssueLockRoutes(api, deps);
   registerIssueCommentRoutes(api, deps);
   registerLabelRoutes(api, deps);

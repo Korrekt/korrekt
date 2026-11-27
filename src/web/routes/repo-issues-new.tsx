@@ -5,7 +5,7 @@ import { issueTemplates } from "../templates";
 import type { MilestoneJson } from "../runtime/types";
 
 export function registerRepoIssuesNew(web: Hono, rt: WebRuntime): void {
-  const { deps, apiCall, apiJson, viewer, backTo, issueRepo } = rt;
+  const { deps, apiCall, apiJson, viewer, backTo, fail, issueRepo } = rt;
   web.get("/:owner/:repo/issues/new", async (c) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
@@ -140,14 +140,53 @@ export function registerRepoIssuesNew(web: Hono, rt: WebRuntime): void {
   });
 
   web.post("/:owner/:repo/issues/:number/comments", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const number = c.req.param("number");
+    // Multipart, because the reply can carry files (0099). `parseBody` reads both shapes,
+    // so the same form still works with the file input left empty.
     const form = await c.req.parseBody();
-    await apiCall(c, `/repos/${key}/issues/${number}/comments`, {
+    const response = await apiCall(c, `/repos/${key}/issues/${number}/comments`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ body: String(form.body ?? "") }),
     });
+    // A refused comment is the reader's own text: say why, do not redirect as if it had
+    // been posted.
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return fail(c, response.status, error.message ?? "The comment was not posted.", {
+        title: "Issues",
+        viewer: { login: (await viewer(c)) ?? "" },
+      });
+    }
+
+    // The comment exists now, so its files can name it. An upload that fails leaves the
+    // words posted and says which file is missing, rather than losing both.
+    const created = (await response.json()) as { id: number };
+    const chosen = Array.isArray(form.file) ? form.file : [form.file];
+    for (const file of chosen) {
+      if (!(file instanceof File) || file.size === 0) continue;
+      const uploaded = await apiCall(
+        c,
+        `/repos/${key}/issues/comments/${created.id}/attachments?name=${encodeURIComponent(file.name)}`,
+        {
+          method: "POST",
+          headers: { "content-type": file.type || "application/octet-stream" },
+          body: file,
+        },
+      );
+      if (uploaded.ok) continue;
+      const error = (await uploaded.json().catch(() => ({}))) as { message?: string };
+      return fail(
+        c,
+        uploaded.status,
+        `The comment was posted, but ${file.name} was not attached: ${
+          error.message ?? "the upload failed"
+        }`,
+        { title: "Issues", viewer: { login: (await viewer(c)) ?? "" } },
+      );
+    }
     return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
   });
 }

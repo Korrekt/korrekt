@@ -35,6 +35,17 @@ export interface ObjectStore {
 
 export const avatarKey = (file: string) => `avatars/${file}`;
 
+/**
+ * A file on a comment (0099). The comment id is the owner, so the key needs no issue number
+ * and is the same whether the comment is on an issue or a pull.
+ */
+export const commentAttachmentKey = (
+  repoKey: string,
+  commentId: string,
+  id: string,
+  file: string,
+) => `${repoKey}/comments/${commentId}/attachments/${id}-${file}`;
+
 export const assetKey = (repoKey: string, releaseId: string, file: string) =>
   `${repoKey}/assets/${releaseId}/${file}`;
 

@@ -1,5 +1,5 @@
 import { ConflictError } from "../../../store/jsonl";
-import type { IssueRecord, PullRecord, RepoStore } from "../../../store/types";
+import type { CommentRecord, IssueRecord, PullRecord, RepoStore } from "../../../store/types";
 import { putWithAudit, type ApiContext, type ApiDeps, type MutationAudit } from "../helpers";
 
 export async function readJson(c: ApiContext): Promise<Record<string, unknown> | undefined> {
@@ -65,6 +65,45 @@ export async function mutateIssue(
   }
 
   throw new ConflictError(`issue ${number} kept changing`);
+}
+
+/**
+ * `mutateIssue` for a comment (0099), with the same compare-and-set retry and an audit
+ * entry inside the write when the caller passes one (0013).
+ */
+export async function mutateComment(
+  repo: RepoStore,
+  id: string,
+  change: (comment: CommentRecord) => CommentRecord,
+  audited?: {
+    c: ApiContext;
+    deps: ApiDeps;
+    audit: (next: CommentRecord) => MutationAudit;
+  },
+): Promise<CommentRecord | undefined> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await repo.comments.get(id);
+    if (!current) return undefined;
+
+    const next = { ...change(current), version: current.version + 1 };
+    try {
+      return audited
+        ? await putWithAudit(
+            audited.c,
+            audited.deps,
+            repo.comments,
+            next,
+            current.version,
+            audited.audit(next),
+          )
+        : await repo.comments.put(next, current.version);
+    } catch (error) {
+      if (error instanceof ConflictError) continue;
+      throw error;
+    }
+  }
+
+  throw new ConflictError(`comment ${id} kept changing`);
 }
 
 export async function findPullByNumber(

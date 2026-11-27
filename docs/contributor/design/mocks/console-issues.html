@@ -538,6 +538,16 @@
               <div class="con__comment-text prose">
                 <p>Confirmed on 0.4.1 with a re-signed body. <code>crypto.subtle</code> agrees.</p>
               </div>
+              <!-- 0099: a comment carries files the way an issue does — the same ledger on
+                   the record that owns it. The file sits under the sentence that needs it,
+                   not in the record's Files block, which is the issue's own uploads. -->
+              <div class="cluster" style="gap: var(--s2); flex-wrap: wrap; padding-top: var(--s2)">
+                <span class="cluster" style="gap: var(--s2)">
+                  <a class="mono" href="#">re-signed-body.txt</a>
+                  <span class="muted">2 KiB</span>
+                  <button class="btn btn--sm btn--quiet" type="button">Remove</button>
+                </span>
+              </div>
             </div>
           </article>
         </div>
@@ -552,6 +562,15 @@
             </div>
             <textarea class="md-editor__input" rows="3" placeholder="Leave a comment"></textarea>
           </div>
+          <!-- 0099: a reply may carry files. One submit creates the comment and then
+               attaches the chosen files to it; a file alone is not a comment. -->
+          <label class="field">
+            <span class="field__label">Files</span>
+            <input class="input" type="file" multiple aria-label="Files for this comment" />
+            <span class="field__hint">
+              Attached to the comment when you post it. A file alone is not a comment.
+            </span>
+          </label>
           <div class="form__actions">
             <button class="btn btn--primary btn--sm" type="submit">Comment</button>
           </div>

@@ -1,6 +1,6 @@
 /** Issues, their comments, dependencies and labels, and the shared number sequence. */
 
-import type { IssueAttachment } from "./attachments";
+import type { Attachment } from "./attachments";
 import type { Actor, Versioned } from "./core";
 
 /**
@@ -32,7 +32,7 @@ export interface IssueRecord extends Versioned {
   createdAt: number;
   updatedAt: number;
   closedAt?: number;
-  attachments?: IssueAttachment[];
+  attachments?: Attachment[];
 }
 
 /**
@@ -76,6 +76,11 @@ export interface CommentRecord extends Versioned {
   subjectNumber: number;
   author: Actor;
   body: string;
+  /**
+   * Files the comment carries (0099). The same ledger an issue has, on the record that owns
+   * it: a comment is a record too, and a list here needs no second write when it goes.
+   */
+  attachments?: Attachment[];
   createdAt: number;
   updatedAt: number;
 }

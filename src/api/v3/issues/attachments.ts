@@ -1,36 +1,19 @@
 import type { Hono } from "hono";
 import { unlinkSync } from "node:fs";
 
-import { config } from "../../../config";
-import { log } from "../../../lib/logger";
 import { attachmentKey } from "../../../store/objects";
-import type { IssueAttachment, IssueRecord } from "../../../store/types";
+import type { Attachment, IssueRecord } from "../../../store/types";
 import {
-  apiUrl,
-  htmlUrl,
-  iso,
   loadRepo,
-  nodeId,
   numericId,
   sendJson,
-  unprocessable,
-  userJson,
   type ApiContext,
   type ApiDeps,
   type ApiEnv,
   type LoadedRepo,
 } from "../helpers";
-import {
-  contentDisposition,
-  maxAssetMiB,
-  receiveToFile,
-  safeName,
-  uploadDir,
-} from "../releases/shared";
+import { dropFiles, fileJson, receiveAttachment, sendAttachment } from "./files";
 import { mutateIssue, numberParam } from "./shared";
-
-/** A filesystem name is arbitrary; the object key and the ledger are not (0095). */
-const MAX_ATTACHMENT_NAME = 200;
 
 /**
  * Files on an issue (0095).
@@ -40,26 +23,10 @@ const MAX_ATTACHMENT_NAME = 200;
  * its attachments are uploaded through a separate service — so the routes are named here
  * and the JSON follows the release asset's shape, which is the one clients already parse.
  */
-async function attachmentJson(
-  deps: ApiDeps,
-  key: string,
-  number: number,
-  attachment: IssueAttachment,
-) {
-  const id = numericId(attachment.id);
-  return {
-    id,
-    node_id: nodeId("IssueAttachment", attachment.id),
-    name: attachment.name,
-    size: attachment.size,
-    content_type: attachment.contentType,
-    url: apiUrl(deps, `/repos/${key}/issues/${number}/attachments/${id}`),
-    browser_download_url: htmlUrl(deps, `/${key}/issues/${number}/attachments/${id}`),
-    created_at: iso(attachment.createdAt),
-    // Awaited: a Promise here serialises as `{}`, which a client reads as a broken user.
-    uploader: attachment.uploader ? await userJson(deps, attachment.uploader) : null,
-  };
-}
+const fileUrls = (key: string, number: number, attachment: Attachment) => ({
+  api: `/repos/${key}/issues/${number}/attachments/${numericId(attachment.id)}`,
+  html: `/${key}/issues/${number}/attachments/${numericId(attachment.id)}`,
+});
 
 /** The issue the route names, or the refusal. */
 async function subject(c: ApiContext, deps: ApiDeps, access: "read" | "write") {
@@ -73,39 +40,19 @@ async function subject(c: ApiContext, deps: ApiDeps, access: "read" | "write") {
   return { loaded, number, repo, issue };
 }
 
-export function registerIssueAttachmentRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
+export function registerAttachmentRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   api.post("/repos/:owner/:repo/issues/:number/attachments", async (c) => {
     const found = await subject(c, deps, "write");
     if (found instanceof Response) return found;
     const { loaded, number, repo } = found;
 
-    const name = safeName(c.req.query("name") ?? "");
-    if (!name) return unprocessable(c, "The name query parameter is required.");
-    if (name.length > MAX_ATTACHMENT_NAME) {
-      return unprocessable(
-        c,
-        `An attachment name may be at most ${MAX_ATTACHMENT_NAME} characters.`,
-      );
-    }
-
-    // A declared length is not the length that arrives, so it is only a cheap early
-    // refusal; the size that matters is measured after the body has been streamed (0095).
-    const declared = Number(c.req.header("content-length") ?? "");
-    if (Number.isFinite(declared) && declared > config.maxAssetBytes) {
-      return unprocessable(c, `An attachment may be at most ${maxAssetMiB()} MiB.`);
-    }
-
-    const bytes = await receiveToFile(c.req.raw.body, uploadDir(deps));
+    const received = await receiveAttachment(c, deps);
+    if (!received.ok) return received.response;
+    const { name, contentType, bytes } = received;
     try {
-      if (bytes.size === 0) return unprocessable(c, "The attachment is empty.");
-      if (bytes.size > config.maxAssetBytes) {
-        return unprocessable(c, `An attachment may be at most ${maxAssetMiB()} MiB.`);
-      }
-
       const id = crypto.randomUUID();
       const key = attachmentKey(loaded.key, number, id, name);
-      const contentType = c.req.header("content-type") ?? "application/octet-stream";
-      const attachment: IssueAttachment = {
+      const attachment: Attachment = {
         id,
         name,
         size: bytes.size,
@@ -143,7 +90,11 @@ export function registerIssueAttachmentRoutes(api: Hono<ApiEnv>, deps: ApiDeps):
         await repo.objects.delete(key);
         return c.json({ message: "Not Found" }, 404);
       }
-      return sendJson(c, await attachmentJson(deps, loaded.key, number, attachment), 201);
+      return sendJson(
+        c,
+        await fileJson(deps, attachment, fileUrls(loaded.key, number, attachment)),
+        201,
+      );
     } finally {
       unlinkSync(bytes.path);
     }
@@ -157,7 +108,7 @@ export function registerIssueAttachmentRoutes(api: Hono<ApiEnv>, deps: ApiDeps):
       c,
       await Promise.all(
         (issue.attachments ?? []).map((attachment) =>
-          attachmentJson(deps, loaded.key, number, attachment),
+          fileJson(deps, attachment, fileUrls(loaded.key, number, attachment)),
         ),
       ),
     );
@@ -173,17 +124,10 @@ export function registerIssueAttachmentRoutes(api: Hono<ApiEnv>, deps: ApiDeps):
     );
     if (!attachment) return c.json({ message: "Not Found" }, 404);
 
-    // Streamed through the app, never presigned: a URL that outlives this answer would
-    // outlive the access that was checked to produce it (0024).
+    // Streamed through the app, never presigned (0024).
     const stored = await repo.objects.get(attachment.key);
     if (!stored) return c.json({ message: "Not Found" }, 404);
-    return new Response(stored.body, {
-      headers: {
-        "content-type": attachment.contentType,
-        "content-disposition": contentDisposition(attachment.name),
-        ...(stored.size !== undefined ? { "content-length": String(stored.size) } : {}),
-      },
-    });
+    return sendAttachment(attachment, stored);
   });
 
   api.delete("/repos/:owner/:repo/issues/:number/attachments/:id", async (c) => {
@@ -215,13 +159,7 @@ export function registerIssueAttachmentRoutes(api: Hono<ApiEnv>, deps: ApiDeps):
       },
     );
 
-    // The row went first: if this fails, the repository has bytes nothing names, which is
-    // a leak the log records. Deleting first would leave a row whose download is broken.
-    try {
-      await repo.objects.delete(attachment.key);
-    } catch (error) {
-      log.warn("an attachment object outlived its row", { key: attachment.key, error });
-    }
+    await dropFiles(repo.objects, [attachment]);
     return c.body(null, 204);
   });
 }

@@ -15,6 +15,7 @@ import {
   type ApiEnv,
 } from "../helpers";
 import { deadlineProblem, readDate, readPriority } from "./fields";
+import { dropFiles } from "./files";
 import { issueJson, pullIssueJson } from "./json";
 import { clearParentRows, resolveParent, writeParent } from "./parents";
 import { findIssueByKey, findPullByNumber, mutateIssue, numberParam, readJson } from "./shared";
@@ -241,12 +242,14 @@ export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
     await clearParentRows(c, deps, loaded.key, repo, number);
     await repo.issues.delete(issue.id, issue.version);
     // Comments belong to the issue; leaving them behind would make the projection grow
-    // without anything able to read them.
+    // without anything able to read them. Their files go with them (0099).
     for (const comment of (await repo.comments.list()).filter(
       (entry) => entry.subjectType === "issue" && entry.subjectNumber === number,
     )) {
       await repo.comments.delete(comment.id, comment.version);
+      await dropFiles(repo.objects, comment.attachments);
     }
+    await dropFiles(repo.objects, issue.attachments);
 
     await auditRequest(c, deps, {
       action: "issue.delete",
