@@ -3431,12 +3431,15 @@ span.reaction {
 }
 
 .diff {
+  /* The two gutter columns are one width; a thread drawn under a row insets itself to the
+     code column with the same value, so the two cannot drift apart. */
+  --diff-gutter-w: 48px;
   overflow: auto;
   font: 13px/1.6 var(--mono);
 }
 .diffline {
   display: grid;
-  grid-template-columns: 48px 48px minmax(0, 1fr);
+  grid-template-columns: var(--diff-gutter-w) var(--diff-gutter-w) minmax(0, 1fr);
 }
 .diffline > span:first-child,
 .diffline > span:nth-child(2) {
@@ -3466,6 +3469,41 @@ span.reaction {
   font: 600 13px var(--mono);
   color: var(--ink-2);
 }
+/* A review thread in the diff (0100): under the row it names, inset to the code column and
+   reading as prose, because the row above it is code and the thread is somebody talking
+   about it. */
+.diff-thread {
+  padding: var(--s2) var(--s3) var(--s3) calc(2 * var(--diff-gutter-w) + var(--s3));
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.diff-thread .con__comment {
+  padding: 0;
+  border-top: 0;
+  grid-template-columns: 20px minmax(0, 1fr);
+}
+/* Starting a thread from a file: one disclosure at the foot of the patch, so a file of two
+   hundred lines does not carry two hundred forms. */
+.diff-new-thread {
+  padding: var(--s2) var(--s3);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.diff-new-thread > summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.diff-new-thread > summary:hover {
+  color: var(--ink);
+}
+.diff-new-thread form {
+  margin-top: var(--s2);
+}
+
 .diffhead .cluster {
   margin-left: auto;
 }

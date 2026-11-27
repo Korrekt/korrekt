@@ -168,6 +168,41 @@
               <span></span><span>10</span
               ><code> log.warn("hook refused", { reason: "covered-components" });</code>
             </div>
+            <!-- 0100: a review thread sits under the row it names, inset to the code column.
+                 An anchor a reader has to go and find is half a comment; the row above is
+                 the anchor. The thread's own controls are the console pane's. -->
+            <div class="diff-thread">
+              <article class="con__comment">
+                <span class="avatar avatar--sm" data-user="greta"></span>
+                <div>
+                  <div class="con__comment-head">
+                    <b>greta</b>
+                    <span>3 hours ago</span>
+                    <span class="pill pill--open">Resolved</span>
+                    <form method="post" style="margin-left: auto">
+                      <button class="btn btn--sm btn--quiet" type="button">Reopen</button>
+                    </form>
+                  </div>
+                  <div class="con__comment-text prose">
+                    <p>
+                      The log line repeats the reason the return value already carries. Drop it and
+                      keep the range at 9–12.
+                    </p>
+                  </div>
+                  <div class="con__replies">
+                    <article class="con__comment con__comment--reply">
+                      <span class="avatar avatar--sm" data-user="bjorn"></span>
+                      <div>
+                        <div class="con__comment-head"><b>bjorn</b><span>2 hours ago</span></div>
+                        <div class="con__comment-text prose">
+                          <p>Dropped in 4f2a1c9.</p>
+                        </div>
+                      </div>
+                    </article>
+                  </div>
+                </div>
+              </article>
+            </div>
             <div class="diffline">
               <span>11</span><span>11</span
               ><code> if (input.alg !== ALGORITHM) return "algorithm";</code>
@@ -193,6 +228,31 @@
               ><code> return checkSignature(input) ? null : "signature";</code>
             </div>
           </div>
+          <details class="diff-new-thread">
+            <summary>Comment on a line</summary>
+            <form method="post">
+              <div class="cluster">
+                <label class="field field--narrow">
+                  <span class="field__label">Line</span>
+                  <input class="input input--narrow" type="number" value="12" />
+                </label>
+                <label class="field field--narrow">
+                  <span class="field__label">Side</span>
+                  <select class="select select--narrow">
+                    <option>new</option>
+                    <option>old</option>
+                  </select>
+                </label>
+              </div>
+              <label class="field">
+                <span class="field__label">Comment</span>
+                <textarea class="input" rows="3"></textarea>
+              </label>
+              <div class="form__actions">
+                <button class="btn btn--sm btn--primary" type="button">Comment</button>
+              </div>
+            </form>
+          </details>
         </div>
       </section>
 

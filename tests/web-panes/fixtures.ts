@@ -118,6 +118,28 @@ export interface FixtureOptions {
   commentFiles?: string[];
   /** A status the comment POST answers with, for the refusal the pane must show. */
   commentPostFailure?: number;
+  /** The pull's line comments, which the files page draws under their rows (0100). */
+  reviewComments?: Array<{
+    id: number;
+    body: string;
+    path: string;
+    line?: number;
+    side?: string;
+    start_line?: number;
+    in_reply_to_id?: number;
+    resolved?: boolean;
+    resolved_by?: { login: string } | null;
+    created_at: string;
+    user?: { login: string } | null;
+  }>;
+  /** The changed files the pull's pages read. */
+  files?: Array<{
+    filename: string;
+    status: string;
+    additions: number;
+    deletions: number;
+    patch?: string;
+  }>;
   /** The repository's label and assignee sets, which the pane's pickers submit whole. */
   labels?: Array<{ name: string; color: string }>;
   assignees?: Array<{ login: string }>;

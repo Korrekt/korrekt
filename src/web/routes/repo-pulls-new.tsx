@@ -1,6 +1,8 @@
 import type { Hono } from "hono";
 import type { WebRuntime } from "../runtime/chain";
 import { NewPullPage, PullFilesPage } from "../pages";
+import type { ReviewCommentJson } from "../console";
+import { inlineThreads } from "../runtime/inline-threads";
 import { pullRequestBody } from "../templates";
 import type { RepoJson } from "../runtime/types";
 
@@ -86,8 +88,32 @@ export function registerRepoPullsNew(web: Hono, rt: WebRuntime): void {
       }>
     >(c, `/repos/${key}/pulls/${number}/files`);
 
+    // The review threads cost one read here and are drawn under the lines they name (0100):
+    // an anchor a reader cannot see is half a comment.
+    const comments = await apiJson<ReviewCommentJson[]>(
+      c,
+      `/repos/${key}/pulls/${number}/comments`,
+    );
+    const canWrite = repo.permissions?.push === true;
+    const next = rt.selfUrl(c);
+    const threads = inlineThreads(comments ?? [], {
+      base: `/${key}`,
+      number: Number(number),
+      next,
+      canWrite,
+    });
+
     return c.render(
-      <PullFilesPage repo={repo} pull={pull} files={answer ?? []} refused={answer === undefined} />,
+      <PullFilesPage
+        repo={repo}
+        pull={pull}
+        files={answer ?? []}
+        refused={answer === undefined}
+        threads={threads}
+        {...(canWrite
+          ? { newThread: { action: `/${key}/pull/${number}/comments/new`, next } }
+          : {})}
+      />,
       {
         title: `Files in #${number}`,
         viewer: login ? { login } : null,
@@ -134,5 +160,36 @@ export function registerRepoPullsNew(web: Hono, rt: WebRuntime): void {
       );
     }
     return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
+  });
+
+  /**
+   * A thread started from the diff (0100, 0101).
+   *
+   * The form names the file, the line and the side it was drawn under; the API stores the
+   * anchor the reviewer supplied, exactly as the console's review form does.
+   */
+  web.post("/:owner/:repo/pull/:number/comments/new", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/repos/${key}/pulls/${number}/comments`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        path: String(form.path ?? ""),
+        line: Number(form.line),
+        side: form.side === "LEFT" ? "LEFT" : "RIGHT",
+        body: String(form.body ?? ""),
+      }),
+    });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return fail(c, response.status, error.message ?? "That comment was not posted.", {
+        title: "Files in the pull request",
+        viewer: null,
+      });
+    }
+    return c.redirect(backTo(c, `/${key}/pull/${number}/files`, form.next), 303);
   });
 }

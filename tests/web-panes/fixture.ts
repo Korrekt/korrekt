@@ -166,7 +166,7 @@ export function fixture(options: FixtureOptions = {}) {
           return jsonResponse(options.pullReviews ?? []);
         }
         if (url.pathname === `/repos/acme/widgets/pulls/${number}/comments`) {
-          return jsonResponse([]);
+          return jsonResponse(options.reviewComments ?? []);
         }
         if (url.pathname === `/repos/acme/widgets/pulls/${number}/merge`) {
           return jsonResponse({
@@ -219,6 +219,9 @@ export function fixture(options: FixtureOptions = {}) {
       }
       if (url.pathname === "/repos/acme/widgets/issues/1/subtasks") {
         return jsonResponse(options.subtasks ?? []);
+      }
+      if (url.pathname === "/repos/acme/widgets/pulls/1/files") {
+        return jsonResponse(options.files ?? []);
       }
       if (url.pathname === "/repos/acme/widgets/issues/1/comments" && request.method === "GET") {
         return jsonResponse(options.comments ?? []);

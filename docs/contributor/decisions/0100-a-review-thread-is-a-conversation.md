@@ -45,6 +45,27 @@ Three shapes were possible:
   merge is a branch-protection choice, recorded separately
   ([0102](./0102-a-protection-may-require-resolved-threads.md)).
 
+## Drawn at its anchor
+
+A thread is drawn twice, in the two places a reviewer reads it, and both are the same data:
+
+- **In the record pane's conversation**, as one act: anchor, root, replies, resolution. This
+  is where the pull is read and answered.
+- **In the diff**, under the row the anchor names — `/pull/{n}/files`. A comment that only
+  appears in a list is a remark that happens to mention `src/hooks/reasons.ts:9-12`; the
+  reader has to go and find the line. Under the row, the anchor is the row above it.
+  A thread on the old side sits with the deletion, because the comment saw the removed code;
+  a range is filed under its last line, which is GitHub's rule too.
+
+The two renderings are separate components (`thread.tsx` in the console,
+`pages/diff-threads.tsx` for the diff) only because the console imports `pages` and a page
+that imported the console would close the cycle. They use the same classes, so the two
+cannot read as two different threads.
+
+A writer may also start a thread from the diff: one disclosure at the foot of each file
+names the line and the side, instead of a control on every one of two hundred rows. That is
+the same `POST …/pulls/{n}/comments` the API already answers.
+
 ## Consequences
 
 - The console draws one act per thread: the anchor, the root's words, its replies one step

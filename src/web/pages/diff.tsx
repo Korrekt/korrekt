@@ -1,4 +1,5 @@
 import { Icon } from "../icons";
+import { DiffThread, threadsAt, type InlineThread } from "./diff-threads";
 
 export type DiffLineKind = "context" | "add" | "del" | "hunk" | "meta";
 
@@ -138,8 +139,15 @@ export function parseUnifiedDiff(text: string): DiffFile[] {
   return files;
 }
 
-/** The hunk and line rows of one file: one `.diffline` per line of the patch. */
-export function DiffLines(props: { lines: DiffLine[] }) {
+/**
+ * The hunk and line rows of one file: one `.diffline` per line of the patch.
+ *
+ * A review thread is drawn under the row it names (0100). The row is the anchor's side and
+ * number, so a thread on a removed line sits with the removal — under the addition it would
+ * point at code the comment never saw.
+ */
+export function DiffLines(props: { lines: DiffLine[]; threads?: InlineThread[] }) {
+  const threads = props.threads ?? [];
   return (
     <div class="diff">
       {props.lines.map((line) => {
@@ -156,12 +164,23 @@ export function DiffLines(props: { lines: DiffLine[] }) {
         }
         // A header line is not code; muting it keeps the tint meaning "this line changed".
         const neutral = line.kind === "meta" ? "muted" : undefined;
+        // A row carries one number on each side; a thread names a side, and a range ends
+        // on its last line (0101). Both rows are asked, and the anchor decides.
+        const here = [
+          ...threadsAt(threads, { line: line.newNumber, side: "RIGHT" }),
+          ...threadsAt(threads, { line: line.oldNumber, side: "LEFT" }),
+        ];
         return (
-          <div class={`diffline${tone}`}>
-            <span>{line.oldNumber ?? ""}</span>
-            <span>{line.newNumber ?? ""}</span>
-            <code class={neutral}>{line.content}</code>
-          </div>
+          <>
+            <div class={`diffline${tone}`}>
+              <span>{line.oldNumber ?? ""}</span>
+              <span>{line.newNumber ?? ""}</span>
+              <code class={neutral}>{line.content}</code>
+            </div>
+            {here.map((thread) => (
+              <DiffThread thread={thread} />
+            ))}
+          </>
         );
       })}
     </div>
@@ -178,6 +197,10 @@ export function DiffFileView(props: {
   status?: string;
   /** What to say when there is nothing to draw — a binary file, or a patch left out. */
   empty?: string;
+  /** The review threads anchored to this file's lines (0100). */
+  threads?: InlineThread[];
+  /** A form for starting a thread, for a writer; absent for everybody else. */
+  newThread?: { action: string; path: string; next: string };
 }) {
   return (
     <section>
@@ -194,10 +217,41 @@ export function DiffFileView(props: {
         </span>
       </div>
       {props.lines.length > 0 ? (
-        <DiffLines lines={props.lines} />
+        <DiffLines lines={props.lines} threads={props.threads} />
       ) : (
         <p class="notice muted">{props.empty ?? "No text change in this file."}</p>
       )}
+      {props.newThread ? (
+        <details class="diff-new-thread">
+          <summary>Comment on a line</summary>
+          <form method="post" action={props.newThread.action}>
+            <input type="hidden" name="path" value={props.newThread.path} />
+            <input type="hidden" name="next" value={props.newThread.next} />
+            <div class="cluster">
+              <label class="field field--narrow">
+                <span class="field__label">Line</span>
+                <input class="input input--narrow" type="number" name="line" min="1" required />
+              </label>
+              <label class="field field--narrow">
+                <span class="field__label">Side</span>
+                <select class="select select--narrow" name="side">
+                  <option value="RIGHT">new</option>
+                  <option value="LEFT">old</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              <span class="field__label">Comment</span>
+              <textarea class="input" name="body" rows={3} required></textarea>
+            </label>
+            <div class="form__actions">
+              <button class="btn btn--sm btn--primary" type="submit">
+                Comment
+              </button>
+            </div>
+          </form>
+        </details>
+      ) : null}
     </section>
   );
 }

@@ -63,6 +63,7 @@ export { ProposalSettingsPage } from "./proposal-settings";
 export { SecurityPage, SiteFooter, StatusPage, TermsPage } from "./public";
 export type { RequirementRow } from "./pulls";
 export { MergeQueuePage, NewPullPage, PullFilesPage } from "./pulls";
+export { DiffThread, threadsAt, type InlineThread } from "./diff-threads";
 export type { RefRow } from "./refs";
 export { DeleteRefPage, NewRefPage, RefsPage, refPath } from "./refs";
 export type { ReleaseSummary } from "./releases";

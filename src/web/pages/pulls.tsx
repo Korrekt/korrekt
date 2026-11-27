@@ -1,6 +1,7 @@
 import { Icon } from "../icons";
 import { MarkdownEditor } from "../markdown-editor";
 import { DiffFileView, parseUnifiedDiff } from "./diff";
+import type { InlineThread } from "./diff-threads";
 import { Empty } from "./markdown";
 import { FormPage, PageHeader } from "./page-layout";
 import { RelativeTime } from "./time";
@@ -104,6 +105,10 @@ export function PullFilesPage(props: {
   }>;
   /** The API refused the read, which is not the same as a diff with no files in it. */
   refused?: boolean;
+  /** The pull's review threads, drawn under the lines they name (0100). */
+  threads?: InlineThread[];
+  /** Where a writer may start a thread; absent for everybody else. */
+  newThread?: { action: string; next: string };
 }) {
   const base = `/${props.repo.full_name}`;
   const additions = props.files.reduce((sum, file) => sum + file.additions, 0);
@@ -141,6 +146,10 @@ export function PullFilesPage(props: {
                 additions={file.additions}
                 deletions={file.deletions}
                 lines={parsed[0]?.lines ?? []}
+                threads={props.threads}
+                {...(props.newThread
+                  ? { newThread: { ...props.newThread, path: file.filename } }
+                  : {})}
                 // The API omits `patch` for binary and oversized files; an empty box would
                 // read as "no change" rather than "nothing to show here".
                 empty="No text diff: this file is binary, or its patch is too large to show."
