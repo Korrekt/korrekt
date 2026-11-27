@@ -23,6 +23,13 @@
       Wrong if: the two counts disagree; `Load more` is missing when there are more rows; the
       foot puts a count beside the selected record, which can be a record the list excludes.
 
+- [ ] **Another writer's change.** Open the issues console in two tabs and close an issue in
+      one. The other tab reloads itself once. With text typed in its reply box, it raises the
+      "out of date" row and keeps the text; the button reloads. The pull console and a board
+      carry the same feed (0098), so a stale tab of either says so too.
+      Wrong if: a tab sits on a page the server has moved past; a reload throws away a
+      draft; one write reloads a tab twice.
+
 The demo data's branches all sit behind their base, so every open pull reads _behind the base
 branch_: the red sentence is what you can see out of the box, and the green one needs a branch
 that is genuinely ahead.
