@@ -1,3 +1,4 @@
+import { LiveNotice, LiveScript, liveAttributes, type ConsoleLive } from "../live-region";
 import { PageHeader } from "./page-layout";
 import type { RepoSummary } from "./visibility";
 
@@ -35,11 +36,13 @@ export function ProjectBoardPage(props: {
   project: BoardProject;
   columns: BoardColumn[];
   canWrite?: boolean;
+  /** The repository revision this page was drawn from, for the change feed (0098). */
+  live?: ConsoleLive;
 }) {
   const base = `/${props.repo.full_name}`;
   const project = props.project;
   return (
-    <>
+    <div {...liveAttributes(props.live)}>
       <PageHeader
         title={project.name}
         description={project.body || "A board of issues and pull requests."}
@@ -51,6 +54,7 @@ export function ProjectBoardPage(props: {
           </div>
         }
       />
+      {props.live ? <LiveNotice /> : null}
       {project.state !== "open" ? (
         <p class="notice notice--warn" role="status">
           This board is closed. Its cards are kept; reopen it from the API to move them.
@@ -122,6 +126,7 @@ export function ProjectBoardPage(props: {
           </section>
         ))}
       </div>
-    </>
+      {props.live ? <LiveScript /> : null}
+    </div>
   );
 }

@@ -34,6 +34,7 @@ import { registerGroupsHooks } from "./routes/groups-hooks";
 import { registerGroupsAudit } from "./routes/groups-audit";
 import { registerProfiles } from "./routes/profiles";
 import { registerRepoIssues } from "./routes/repo-issues";
+import { registerRepoLive } from "./live";
 import { registerRepoIssuesNew } from "./routes/repo-issues-new";
 import { registerRepoIssueActions } from "./routes/repo-issue-actions";
 import { registerRepoIssueAttachments } from "./routes/repo-issue-attachments";
@@ -99,6 +100,7 @@ export function createWeb(deps: WebDeps): Hono {
   registerGroupsAudit(web, rt);
   registerProfiles(web, rt);
   registerRepoIssues(web, rt);
+  registerRepoLive(web, rt);
   registerRepoIssuesNew(web, rt);
   registerRepoIssueActions(web, rt);
   registerRepoIssueAttachments(web, rt);

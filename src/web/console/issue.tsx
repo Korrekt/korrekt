@@ -105,7 +105,7 @@ export function IssueConsolePage(props: {
       reading={props.reading === true}
       backHref={listHref}
       backLabel="Back to issues"
-      live={props.watermark ? { href: `${base}/issues/live`, at: props.watermark } : undefined}
+      live={props.watermark ? { href: `${base}/live`, at: props.watermark } : undefined}
       rail={
         <IssueRail
           base={base}

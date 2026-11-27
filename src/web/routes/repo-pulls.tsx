@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import type { WebRuntime } from "../runtime/chain";
+import { repositoryWatermark } from "../live";
 import { pullGate } from "./repo-pulls-detail";
 import { PullConsolePage } from "../console";
 import type { DependencyRow, PullRow, ThreadItem } from "../console";
@@ -231,6 +232,7 @@ export function registerRepoPulls(web: Hono, rt: WebRuntime): void {
         canDismiss={gate.canWrite}
         links={linked.links}
         linksFailure={linked.failure}
+        watermark={await repositoryWatermark(rt, key)}
       />,
       { title: "Pull requests", viewer: login ? { login } : null, console: true },
     );

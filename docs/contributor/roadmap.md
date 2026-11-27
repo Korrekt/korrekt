@@ -160,8 +160,9 @@ one direct parent ([0093](./decisions/0093-a-subtask-is-a-normal-issue.md)) and 
 ([0095](./decisions/0095-an-attachment-is-stored-like-a-release-asset.md)); a board of
 columns over issues and pulls, owned by a repository or an organisation
 ([0085](./decisions/0085-a-board-is-a-strip-of-columns.md),
-[0088](./decisions/0088-an-organisation-may-own-a-board.md)); live updates on the issue
-console ([0096](./decisions/0096-a-change-feed-is-a-store-watermark.md)); search qualifiers,
+[0088](./decisions/0088-an-organisation-may-own-a-board.md)); live updates on the issue and pull
+consoles and a board ([0096](./decisions/0096-a-change-feed-is-a-store-watermark.md),
+[0098](./decisions/0098-the-feed-is-the-repositorys.md)); search qualifiers,
 a personal dashboard, Atom feeds, webhooks and optional email; audit, repository-level
 access and SSO.
 

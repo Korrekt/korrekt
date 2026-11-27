@@ -175,6 +175,13 @@ export interface Store {
    * store tests use, which is what keeps those tests from needing a schema migration.
    */
   readonly leases?: LeaseQueue;
+  /**
+   * One repository's change revision for the console's feed (0096, 0098): how many records
+   * of the kinds a console shows the repository holds, and the newest write among them.
+   * One query on a store with a records table; the JSONL double walks its projection,
+   * which is already in memory. Absent means the page draws no feed.
+   */
+  repositoryRevision?(scope: string): Promise<{ total: number; latest?: number }>;
   /** Directory for uploaded avatars, created on demand. */
   avatarDir(): string;
   /** Where uploaded bytes live (0024): Korrekt's bucket, or the data volume. */

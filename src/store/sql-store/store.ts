@@ -132,6 +132,26 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
   const repos = new Map<string, SqlRepoStore>();
   const repo = createSqlRepoFactory({ driver, now, dataDir, objects, repos });
 
+  /**
+   * The record kinds a console draws. A write to one of these is a change a reader can see;
+   * a star, a label rename or a protection rule is not, and must not reload a page (0098).
+   */
+  const consoleKinds = ["issues", "pulls", "comments", "reviews", "reviewComments", "projectCards"];
+  /**
+   * One repository's revision: a count for the inserts and deletes a timestamp cannot show,
+   * a newest write for the edits it can. One query, because the feed asks on an interval.
+   */
+  async function repositoryRevision(scope: string) {
+    const [row] = await driver.query<{ total: number; latest: number | null }>(
+      `SELECT COUNT(*) AS total, MAX(updated_at) AS latest
+         FROM records
+        WHERE scope = ? AND kind IN (${consoleKinds.map(() => "?").join(", ")})`,
+      [scope, ...consoleKinds],
+      "weak",
+    );
+    return { total: row?.total ?? 0, ...(row?.latest ? { latest: row.latest } : {}) };
+  }
+
   return {
     objects,
     repositories,
@@ -156,6 +176,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
     groupWebhookDeliveries,
     tokens,
     usage,
+    repositoryRevision,
     leases,
     schemaVersion: () => schemaVersion(driver),
     async search(input) {

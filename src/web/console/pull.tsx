@@ -90,6 +90,11 @@ export function PullConsolePage(props: {
   links?: LinkedRecord[];
   /** The references read answered 5xx; the pull itself still renders. */
   linksFailure?: PaneFailure;
+  /**
+   * The repository revision this page was drawn from, so the shell can tell a reader their
+   * page is stale without a second read (0096, 0098). Absent when it could not be read.
+   */
+  watermark?: string;
 }) {
   const base = `/${props.repo.full_name}`;
   const counts = props.counts;
@@ -105,6 +110,7 @@ export function PullConsolePage(props: {
       reading={props.reading === true}
       backHref={listHref}
       backLabel="Back to pull requests"
+      live={props.watermark ? { href: `${base}/live`, at: props.watermark } : undefined}
       rail={
         <PullRail
           base={base}

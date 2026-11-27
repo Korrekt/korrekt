@@ -136,6 +136,37 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
 
   const repo = createRepoFactory({ dataDir, objects, repos, bucketOptions });
 
+  /**
+   * The JSONL double's revision (0098): the same kinds a console draws, walked in memory.
+   * The SQL store answers this in one query because a poll must not scan a table; this
+   * store is the test and hook-only shape, where the projection is already in memory and
+   * the walk is the answer.
+   */
+  async function repositoryRevision(scope: string) {
+    const bucket = repo(scope);
+    let total = 0;
+    let latest: number | undefined;
+    // A review is written once and never edited, so it carries only `submittedAt`; a
+    // review comment carries `createdAt`. The records table's `updated_at` is that same
+    // moment, which is why the SQL store needs no special case (0098).
+    const count = async (
+      rows: Promise<Array<{ updatedAt?: number; createdAt?: number; submittedAt?: number }>>,
+    ) => {
+      for (const row of await rows) {
+        total += 1;
+        const at = row.updatedAt ?? row.submittedAt ?? row.createdAt;
+        if (at !== undefined && (latest === undefined || at > latest)) latest = at;
+      }
+    };
+    await count(bucket.issues.list());
+    await count(bucket.pulls.list());
+    await count(bucket.comments.list());
+    await count(bucket.reviews.list());
+    await count(bucket.reviewComments.list());
+    await count(bucket.projectCards.list());
+    return { total, ...(latest !== undefined ? { latest } : {}) };
+  }
+
   const store: Store = {
     objects,
     repositories,
@@ -159,6 +190,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     groupWebhooks,
     groupWebhookDeliveries,
     repo,
+    repositoryRevision,
 
     avatarDir() {
       const dir = join(dataDir, "avatars");

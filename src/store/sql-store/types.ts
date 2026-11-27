@@ -177,6 +177,8 @@ export interface SqlStore {
   readonly tokens: TokenRegistry;
   /** API budgets (0069), in the store so every replica spends the same counter. */
   readonly usage: ApiUsageStore;
+  /** One repository's change revision, from one query (0096, 0098). */
+  repositoryRevision(scope: string): Promise<{ total: number; latest?: number }>;
   /** Append-only; there is no update path and `delete` throws. */
   appendAudit(record: AuditRecord): Promise<AuditRecord>;
   /**

@@ -1,7 +1,6 @@
 import { streamSSE } from "hono/streaming";
 import type { Hono } from "hono";
 
-import type { Collection, IssueRecord } from "../store/types";
 import type { WebRuntime } from "./runtime/chain";
 import type { WebContext } from "./runtime/types";
 
@@ -57,53 +56,32 @@ export interface LiveFeed {
   sleep?: (ms: number) => Promise<void>;
 }
 
-/** The newest issue by `updatedAt`, asked of the store as one row. */
-export async function newestIssue(
-  issues: Collection<IssueRecord>,
-): Promise<IssueRecord | undefined> {
-  if (issues.listPage) {
-    const rows = await issues.listPage({
-      limit: 1,
-      offset: 0,
-      filter: {},
-      order: { field: "updatedAt", direction: "desc" },
-    });
-    return rows[0];
-  }
-  // The JSONL double keeps a projection and has no paged read. It is the development and
-  // test store, where the whole list is the answer to the same question.
-  const rows = await issues.list();
-  return rows.reduce<IssueRecord | undefined>(
-    (latest, row) => (latest === undefined || row.updatedAt > latest.updatedAt ? row : latest),
-    undefined,
-  );
-}
-
 /**
- * The issue console's watermark: how many issues the repository holds and the newest
- * revision among them.
+ * The repository's revision: how many records a console shows the repository holds, and
+ * the newest write among them (0096, 0098).
  *
  * Both halves earn their place. A record edited, closed, labelled or commented on moves the
- * timestamp (a comment moves its issue's `updatedAt` too); a delete cannot move it, which
- * is what the count is for. A reaction or a dependency edge moves neither, and 0096 states
- * that limit rather than hiding it.
+ * timestamp; a comment, a review or a card is a row of its own, and an insert or delete
+ * cannot move a maximum, which is what the count is for. One query over the console's kinds,
+ * not a request to the API: every API call is charged to the reader's rate budget (0069),
+ * and a five-second poll would spend a public reader's hour in minutes. A revision is not
+ * content — access was answered once, when the stream opened — so the feed reads the count
+ * and the newest row, and no budget is touched.
  *
- * Two queries on the store, not a request to the API. The API is the honest way to read
- * *content*, but every API call is charged to the reader's rate budget (0069), and a public
- * repository's reader has sixty an hour: a five-second poll would spend that in five
- * minutes and then break the very page the feed exists to keep current. A revision is not
- * content — the caller's access was answered once, when the stream opened — so this reads
- * the count and one row, and no budget is touched.
+ * The same revision answers the issue console, the pull console and a board: they draw the
+ * same records, so a change any of them would show is a change all of them should hear.
  */
-export async function issueWatermark(rt: WebRuntime, key: string): Promise<string | undefined> {
+export async function repositoryWatermark(
+  rt: WebRuntime,
+  key: string,
+): Promise<string | undefined> {
   try {
-    const issues = rt.deps.deps.store.repo(key).issues;
-    const [total, newest] = await Promise.all([
-      issues.count ? issues.count({}) : issues.size(),
-      newestIssue(issues),
-    ]);
-    const at = newest ? new Date(newest.updatedAt * 1000).toISOString() : "";
-    return `${total}:${at}`;
+    // The JSONL double serves no console and has no revision to give; the feed is then
+    // absent rather than reading every record on an interval.
+    const revision = await rt.deps.deps.store.repositoryRevision?.(key);
+    if (!revision) return undefined;
+    const at = revision.latest ? new Date(revision.latest * 1000).toISOString() : "";
+    return `${revision.total}:${at}`;
   } catch {
     // A store that cannot answer is a feed with nothing to say. The page is unaffected.
     return undefined;
@@ -172,22 +150,23 @@ export function liveFeedRoute(feed: LiveFeed) {
 }
 
 /**
- * The issue console's feed, mounted by the page that draws it. The route lives under the
- * console's own address so it is offered exactly where the console is. The access answer
- * is the API's — one request per connection, not one per poll.
+ * The repository's feed (0096, 0098). One route, mounted once, because the revision is the
+ * repository's: the issue console, the pull console and a board all open the same stream
+ * and compare the same fact. The access answer is the API's — one request per connection,
+ * not one per poll.
  */
-export function registerIssueLive(web: Hono, rt: WebRuntime): void {
+export function registerRepoLive(web: Hono, rt: WebRuntime): void {
   const keyOf = (c: WebContext) => `${c.req.param("owner")}/${c.req.param("repo")}`;
 
   web.get(
-    "/:owner/:repo/issues/live",
+    "/:owner/:repo/live",
     liveFeedRoute({
       access: async (c) => {
         const answer = await rt.apiAnswer(c, `/repos/${keyOf(c)}`);
         if (answer.ok) return "ok";
         return answer.status >= 500 ? "unavailable" : "missing";
       },
-      read: (c) => issueWatermark(rt, keyOf(c)),
+      read: (c) => repositoryWatermark(rt, keyOf(c)),
       now: () => rt.deps.now(),
     }),
   );

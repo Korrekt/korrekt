@@ -1,4 +1,5 @@
 import type { Hono } from "hono";
+import { repositoryWatermark } from "../live";
 import type { WebRuntime } from "../runtime/chain";
 import { MergeQueuePage, ProjectBoardPage, ProjectsPage } from "../pages";
 import type { RepoJson } from "../runtime/types";
@@ -57,12 +58,14 @@ export function registerRepoProjects(web: Hono, rt: WebRuntime): void {
       }>;
     }>(c, `/repos/${key}/projects/${c.req.param("project_id")}/board`);
     if (!board) return c.notFound();
+    const watermark = await repositoryWatermark(rt, key);
     return c.render(
       <ProjectBoardPage
         repo={repo}
         project={board.project}
         columns={board.columns}
         canWrite={repo.permissions?.push === true}
+        {...(watermark ? { live: { href: `/${key}/live`, at: watermark } } : {})}
       />,
       { title: board.project.name, viewer: login ? { login } : null },
     );
