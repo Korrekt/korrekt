@@ -1,6 +1,7 @@
 # 0083 — Templates are the repository's own files at GitHub's paths
 
-- **Status:** Accepted
+- **Status:** Accepted; the "one directory" clause is superseded by
+  [0104](./0104-gitlab-template-paths.md)
 - **Date:** 2026-11-25
 
 ## Context

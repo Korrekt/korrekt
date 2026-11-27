@@ -3,12 +3,13 @@ import { resolveRef } from "../api/v3/helpers";
 import type { ApiDeps } from "../api/v3/helpers";
 
 /**
- * Issue and pull request templates from the repository (0083).
+ * Issue and pull request templates from the repository (0083, 0104).
  *
- * GitHub's paths, because this forge presents as GHES and the people migrating carry
- * `.github/ISSUE_TEMPLATE` with them. A template is the file's body after its front
- * matter; `name`, `about`, `title` and `labels` are read, and everything else is the
- * author's to copy.
+ * GitHub's paths first, because this forge presents as GHES and the people migrating carry
+ * `.github/ISSUE_TEMPLATE` with them; GitLab's paths are read only when GitHub's are absent
+ * (0104), so a repository that has both keeps the layout it was written for. A template is
+ * the file's body after its front matter; `name`, `about`, `title` and `labels` are read,
+ * and everything else is the author's to copy.
  *
  * Reading is best effort: a repository with no templates, an unreadable tree or a store
  * that does not answer all mean "no templates", never a failed form. A form that refuses
@@ -81,20 +82,31 @@ export async function issueTemplates(deps: ApiDeps, key: string): Promise<IssueT
     const blobs = await listTreeBlobs(deps.enroute, key, resolved.sha, { maxEntries: 20_000 });
     if (!blobs) return [];
 
-    const files = [...blobs.keys()]
-      .filter(
-        (path) =>
-          path.startsWith(".github/ISSUE_TEMPLATE/") &&
-          (path.endsWith(".md") || path.endsWith(".markdown")),
-      )
-      .sort();
+    // GitHub's directory wins outright; GitLab's is read only when there is nothing at
+    // GitHub's, so one repository never shows two half-pickers (0104).
+    const github = [...blobs.keys()].filter(
+      (path) =>
+        path.startsWith(".github/ISSUE_TEMPLATE/") &&
+        (path.endsWith(".md") || path.endsWith(".markdown")),
+    );
+    const directory = github.length > 0 ? ".github/ISSUE_TEMPLATE/" : ".gitlab/issue_templates/";
+    const files =
+      github.length > 0
+        ? github.sort()
+        : [...blobs.keys()]
+            .filter(
+              (path) =>
+                path.startsWith(directory) && (path.endsWith(".md") || path.endsWith(".markdown")),
+            )
+            .sort();
+
     const templates: IssueTemplate[] = [];
     for (const path of files) {
       const raw = await readTemplate(deps, key, resolved.sha, blobs, path);
       if (raw === undefined) continue;
       // A template with no front matter is still a template: GitHub shows its file name.
       const { fields, body } = parseFrontMatter(raw);
-      const file = path.slice(".github/ISSUE_TEMPLATE/".length);
+      const file = path.slice(directory.length);
       templates.push({
         file,
         name: fields.name || file.replace(/\.(md|markdown)$/, ""),
@@ -119,9 +131,20 @@ export async function pullRequestBody(deps: ApiDeps, key: string): Promise<strin
     if (!resolved) return undefined;
     const blobs = await listTreeBlobs(deps.enroute, key, resolved.sha, { maxEntries: 20_000 });
     if (!blobs) return undefined;
-    const path = [...blobs.keys()].find((candidate) =>
-      /^\.github\/pull_request_template\.(md|markdown)$/i.test(candidate),
-    );
+    const path =
+      [...blobs.keys()].find((candidate) =>
+        /^\.github\/pull_request_template\.(md|markdown)$/i.test(candidate),
+      ) ??
+      // GitLab keeps one or more merge request templates in a directory and picks the
+      // default from project settings Korrekt has no field for; with several, the first in
+      // name order is the one that fills the form, which is GitLab's own fallback (0104).
+      [...blobs.keys()]
+        .filter(
+          (candidate) =>
+            candidate.startsWith(".gitlab/merge_request_templates/") &&
+            /\.(md|markdown)$/i.test(candidate),
+        )
+        .sort()[0];
     if (!path) return undefined;
     const raw = await readTemplate(deps, key, resolved.sha, blobs, path);
     return raw === undefined ? undefined : parseFrontMatter(raw).body;

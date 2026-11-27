@@ -145,8 +145,8 @@ Not ready if the team depends on:
   takes `.korrekt/ci.yml` — and there is no container or package registry, Pages, wiki,
   snippets, environments/deployments, security scanning, compliance or analytics. Scoped
   boards, iterations and burnup/burndown are not here either: a board is a strip of columns.
-- **GitLab-style issue/MR templates.** Templates are the `.github/` paths
-  ([0083](./decisions/0083-templates-are-files.md)).
+- **Nothing for templates any more.** GitLab's template directories are read when the
+  `.github/` paths are absent ([0104](./decisions/0104-gitlab-template-paths.md)).
 - **Suggested changes that apply themselves.** A thread resolves and a reply joins it
   ([0100](./decisions/0100-a-review-thread-is-a-conversation.md)), and a comment may name a
   range ([0101](./decisions/0101-a-comment-may-name-a-range.md)); a proposed edit is read, not

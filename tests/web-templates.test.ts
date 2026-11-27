@@ -232,4 +232,56 @@ describe("issue templates (0083)", () => {
     expect(page).toContain("## What");
     expect(page).toContain("## Why");
   });
+
+  test("GitLab's paths are read when GitHub's are absent (0104)", async () => {
+    const { web, cookie } = await fixture({
+      files: {
+        ".gitlab/issue_templates/Bug.md": "**What happened?**\n",
+        ".gitlab/issue_templates/Feature.md": "**What should it do?**\n",
+        ".gitlab/merge_request_templates/Default.md": "## MR what\n\n## MR why\n",
+      },
+    });
+
+    const page = await (
+      await web.request("/acme/widgets/issues/new", { headers: { cookie } })
+    ).text();
+    expect(page).toContain("Template");
+    expect(page).toContain(">Bug<");
+    expect(page).toContain(">Feature<");
+
+    const chosen = await (
+      await web.request("/acme/widgets/issues/new?template=Bug.md", { headers: { cookie } })
+    ).text();
+    expect(chosen).toContain("**What happened?**");
+
+    const pull = await (
+      await web.request("/acme/widgets/pulls/new", { headers: { cookie } })
+    ).text();
+    expect(pull).toContain("## MR what");
+    expect(pull).toContain("## MR why");
+  });
+
+  test("GitHub's paths win when a repository carries both (0104)", async () => {
+    const { web, cookie } = await fixture({
+      files: {
+        ".github/ISSUE_TEMPLATE/bug.md": BUG,
+        ".gitlab/issue_templates/Bug.md": "**GitLab bug**\n",
+        ".github/PULL_REQUEST_TEMPLATE.md": "## from GitHub\n",
+        ".gitlab/merge_request_templates/Default.md": "## from GitLab\n",
+      },
+    });
+
+    const page = await (
+      await web.request("/acme/widgets/issues/new", { headers: { cookie } })
+    ).text();
+    // One picker, from one directory: a repository shows the layout it was written for.
+    expect(page).toContain("Bug report");
+    expect(page).not.toContain("**GitLab bug**");
+
+    const pull = await (
+      await web.request("/acme/widgets/pulls/new", { headers: { cookie } })
+    ).text();
+    expect(pull).toContain("## from GitHub");
+    expect(pull).not.toContain("## from GitLab");
+  });
 });
