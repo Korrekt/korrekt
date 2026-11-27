@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 
+import { notifyMentions } from "../../../policy/mentions";
 import { notify } from "../../../policy/notifications";
 import { issuePayload } from "../../../webhooks/payloads";
 import { filterInSql } from "../../../store/sql-collection";
@@ -147,6 +148,16 @@ export function registerIssueListRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void 
       subjectType: "issue",
       subjectNumber: number,
       reason: "assign",
+      title,
+      url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
+    });
+    // A mention in the body is a claim somebody should read it (0105).
+    await notifyMentions(deps, {
+      text: issue.body,
+      actor: actor.login,
+      repo: loaded.key,
+      subjectType: "issue",
+      subjectNumber: number,
       title,
       url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
     });

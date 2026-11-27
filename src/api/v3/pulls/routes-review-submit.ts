@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 
+import { notifyMentions } from "../../../policy/mentions";
 import { notify } from "../../../policy/notifications";
 import { pullPayload, reviewPayload } from "../../../webhooks/payloads";
 import { approvalStoreFor } from "../../../policy/approval-rules";
@@ -110,11 +111,13 @@ export function registerReviewSubmitRoutes(api: Hono<ApiEnv>, deps: ApiDeps): vo
       );
     }
 
+    const commentBodies: string[] = [];
     if (Array.isArray(body.comments)) {
       for (const comment of body.comments) {
         if (typeof comment !== "object" || comment === null) continue;
         const record = comment as Record<string, unknown>;
         if (typeof record.body !== "string" || typeof record.path !== "string") continue;
+        commentBodies.push(record.body);
         const reviewComment: ReviewCommentRecord = {
           id: crypto.randomUUID(),
           version: 1,
@@ -147,6 +150,23 @@ export function registerReviewSubmitRoutes(api: Hono<ApiEnv>, deps: ApiDeps): vo
       title: pull.title,
       url: htmlUrl(deps, `/${loaded.key}/pull/${number}`),
     });
+
+    // The review's words and each inline comment name people the same way a comment does
+    // (0105). One notification per person, because the subjects are one review.
+    const reviewText = [String(body.body ?? ""), ...commentBodies]
+      .filter((text) => text.trim() !== "")
+      .join("\n\n");
+    if (reviewText.trim() !== "") {
+      await notifyMentions(deps, {
+        text: reviewText,
+        actor: actor.login,
+        repo: loaded.key,
+        subjectType: "pull",
+        subjectNumber: number,
+        title: pull.title,
+        url: htmlUrl(deps, `/${loaded.key}/pulls?selected=${number}`),
+      });
+    }
 
     deps.webhooks?.emit({
       repo: loaded.key,

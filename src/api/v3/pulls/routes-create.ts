@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 
+import { notifyMentions } from "../../../policy/mentions";
 import { notify } from "../../../policy/notifications";
 import { pullPayload } from "../../../webhooks/payloads";
 import { createPullRequestTrigger } from "../../../ci/trigger";
@@ -174,6 +175,15 @@ export function registerPullCreateRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       subjectType: "pull",
       subjectNumber: number,
       reason: "review_requested",
+      title,
+      url: htmlUrl(deps, `/${loaded.key}/pull/${number}`),
+    });
+    await notifyMentions(deps, {
+      text: pull.body,
+      actor: actor.login,
+      repo: loaded.key,
+      subjectType: "pull",
+      subjectNumber: number,
       title,
       url: htmlUrl(deps, `/${loaded.key}/pull/${number}`),
     });

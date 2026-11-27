@@ -99,7 +99,7 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | CI: pipeline runner                                             | yes, own format                                                                                      |
 | GitHub Actions                                                  | no, by decision                                                                                      |
 | Releases and assets                                             | yes                                                                                                  |
-| Notifications                                                   | in-app, email opt-in; a mention is searchable but does not notify                                    |
+| Notifications                                                   | in-app, email opt-in; assignments, review requests, state changes and mentions (0105)                |
 | Reactions on issues, pulls and comments                         | yes (0081)                                                                                           |
 | Atom feeds (repository, person, timeline)                       | yes (0084)                                                                                           |
 | Issue dependencies (blocked by / blocking)                      | yes (0082)                                                                                           |
@@ -138,8 +138,8 @@ a range, and a branch that may require them closed; a proposed edit applied as o
 [0102](./decisions/0102-a-protection-may-require-resolved-threads.md),
 [0103](./decisions/0103-a-suggestion-is-read-then-applied.md)); required approvals, a merge
 queue and squash merge; labels, milestones, assignees, comments, reactions and dependencies;
-checks and statuses gating a merge through Korrekt's own runner; webhooks, notifications and
-release assets.
+checks and statuses gating a merge through Korrekt's own runner; webhooks, notifications that
+name a person ([0105](./decisions/0105-a-mention-notifies.md)) and release assets.
 
 Not ready if the team depends on:
 

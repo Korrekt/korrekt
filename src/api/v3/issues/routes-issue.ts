@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 
+import { notifyMentions } from "../../../policy/mentions";
 import { notify } from "../../../policy/notifications";
 import { issuePayload } from "../../../webhooks/payloads";
 import {
@@ -212,6 +213,19 @@ export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
         subjectType: "issue",
         subjectNumber: number,
         reason: "state_change",
+        title: updated.title,
+        url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
+      });
+    }
+    // Only the words the edit changed: re-notifying a mention on every status change would
+    // make the notification a copy of the issue (0105).
+    if (typeof body.body === "string" && body.body !== previous?.body) {
+      await notifyMentions(deps, {
+        text: body.body,
+        actor: actor.login,
+        repo: loaded.key,
+        subjectType: "issue",
+        subjectNumber: number,
         title: updated.title,
         url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
       });

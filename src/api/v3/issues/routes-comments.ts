@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 
+import { notifyMentions } from "../../../policy/mentions";
 import { notify } from "../../../policy/notifications";
 import { commentPayload, issuePayload } from "../../../webhooks/payloads";
 import type { CommentRecord } from "../../../store/types";
@@ -132,6 +133,15 @@ export function registerIssueCommentRoutes(api: Hono<ApiEnv>, deps: ApiDeps): vo
       subjectType: "issue",
       subjectNumber: number,
       reason: "comment",
+      title: issue.title,
+      url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
+    });
+    await notifyMentions(deps, {
+      text: comment.body,
+      actor: actor.login,
+      repo: loaded.key,
+      subjectType: "issue",
+      subjectNumber: number,
       title: issue.title,
       url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
     });

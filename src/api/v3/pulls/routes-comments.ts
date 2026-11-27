@@ -1,9 +1,11 @@
 import type { Hono } from "hono";
 
+import { notifyMentions } from "../../../policy/mentions";
 import { ConflictError } from "../../../store/jsonl";
 import type { ReviewCommentRecord, RepoStore } from "../../../store/types";
 import {
   actorFromClaims,
+  htmlUrl,
   loadRepo,
   numericId,
   putWithAudit,
@@ -139,6 +141,15 @@ export function registerPullCommentRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
       createdAt: deps.now(),
     };
     await repo.reviewComments.put(comment, 0);
+    await notifyMentions(deps, {
+      text: comment.body,
+      actor: actor.login,
+      repo: loaded.key,
+      subjectType: "pull",
+      subjectNumber: number,
+      title: pull.title,
+      url: htmlUrl(deps, `/${loaded.key}/pull/${number}`),
+    });
     return sendJson(c, await reviewCommentJson(deps, loaded.key, comment), 201);
   });
 
