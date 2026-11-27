@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — command — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* PROPOSAL — a home that is one input. The framework has every part (the search
+         field's look, the list rows, the kbd chips); what it does not have is a page
+         whose only layout is a centred column with air around it. */
+      .cmdhome {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: var(--s8) var(--s4) var(--s6);
+      }
+      .cmdhome__ask {
+        display: flex;
+        align-items: center;
+        gap: var(--s3);
+        padding: var(--s3) var(--s4);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--r-md);
+        background: var(--surface);
+      }
+      .cmdhome__ask input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        background: none;
+        color: var(--ink);
+        font: inherit;
+        font-size: 17px;
+        outline: none;
+      }
+      .cmdhome__ask input::placeholder {
+        color: var(--faint);
+      }
+      .cmdhome__label {
+        margin: var(--s5) 0 var(--s2);
+        font-size: 11.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .cmdhome__keys {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--s2) var(--s4);
+        margin-top: var(--s5);
+        padding-top: var(--s4);
+        border-top: 1px solid var(--line);
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .cmdhome__keys span {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s2);
+      }
+    </style>
+  </head>
+  <!-- Proposal B — the command line.
+       No dashboard: one input that reaches everything, five rows of what you touched
+       last, and the keys. "Quickest access" taken literally — the page has no other
+       concept, so there is nothing to learn and nothing to click twice. -->
+  <body data-ctx="home" data-active="home">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="cmdhome">
+      <div class="cmdhome__ask">
+        <span data-icon="search" data-icon-size="20"></span>
+        <input
+          type="search"
+          aria-label="Jump to anything"
+          placeholder="Jump to a repository, issue, pull request, person or setting"
+        />
+        <kbd>Ctrl K</kbd>
+      </div>
+
+      <p class="cmdhome__label">Where you were</p>
+      <ul class="list">
+        <li class="list__row">
+          <span class="state state--open state__icon" data-icon="open" data-icon-size="22"></span>
+          <div class="list__main">
+            <div class="list__title">
+              <a href="#">sudoers file is rewritten on every highstate</a>
+            </div>
+            <div class="list__meta">config/global · #214 · you commented 2 hours ago</div>
+          </div>
+          <div class="list__end"><span class="pill pill--open">Open</span></div>
+        </li>
+        <li class="list__row">
+          <span class="state state--open state__icon" data-icon="pull" data-icon-size="22"></span>
+          <div class="list__main">
+            <div class="list__title">
+              <a href="#">Rotate the VPN gateway certificates</a>
+            </div>
+            <div class="list__meta">infra/cloud · #57 · your review was requested 5 hours ago</div>
+          </div>
+          <div class="list__end"><span class="pill pill--warn">Review</span></div>
+        </li>
+        <li class="list__row">
+          <span class="state state--open state__icon" data-icon="open" data-icon-size="22"></span>
+          <div class="list__main">
+            <div class="list__title">
+              <a href="#">Henrik cannot sign in on desk-041</a>
+            </div>
+            <div class="list__meta">support/inbox · #88 · greta mentioned you 3 hours ago</div>
+          </div>
+          <div class="list__end"><span class="pill">Mention</span></div>
+        </li>
+        <li class="list__row">
+          <span class="state state--open state__icon" data-icon="repo" data-icon-size="22"></span>
+          <div class="list__main">
+            <div class="list__title"><a href="#">pillar/global</a></div>
+            <div class="list__meta">repository · you pushed to main 1 day ago</div>
+          </div>
+        </li>
+        <li class="list__row">
+          <span class="state state--open state__icon" data-icon="shut" data-icon-size="22"></span>
+          <div class="list__main">
+            <div class="list__title"><a href="#">sshd port deprecation for eu-west</a></div>
+            <div class="list__meta">pillar/global · #199 · you closed it yesterday</div>
+          </div>
+          <div class="list__end"><span class="pill pill--shut">Closed</span></div>
+        </li>
+      </ul>
+
+      <div class="cmdhome__keys">
+        <span><kbd>/</kbd> search</span>
+        <span><kbd>g</kbd> <kbd>i</kbd> issues</span>
+        <span><kbd>g</kbd> <kbd>p</kbd> pull requests</span>
+        <span><kbd>g</kbd> <kbd>r</kbd> repositories</span>
+        <span><kbd>c</kbd> create</span>
+        <span><kbd>?</kbd> every key</span>
+      </div>
+    </main>
+  </body>
+</html>

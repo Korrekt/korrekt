@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — since you left — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* PROPOSAL — a home that is a delta. The framework's list row, state glyph and
+         pills do the work; the page adds a headline that counts, and day rules. */
+      .delta {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: var(--s6) var(--s4) var(--s8);
+      }
+      .delta__head {
+        display: flex;
+        align-items: baseline;
+        gap: var(--s3);
+        flex-wrap: wrap;
+        margin-bottom: var(--s2);
+      }
+      .delta__since {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 650;
+        color: var(--ink);
+      }
+      .delta__sum {
+        margin: 0 0 var(--s5);
+        font-size: 14px;
+        color: var(--ink-2);
+      }
+      .delta__sum b {
+        font-family: var(--mono);
+        color: var(--ink);
+      }
+      .delta__day {
+        display: flex;
+        align-items: center;
+        gap: var(--s3);
+        margin: var(--s5) 0 var(--s2);
+        font-size: 11.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .delta__day::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: var(--line);
+      }
+      .delta__what {
+        font-size: 13px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .delta__unread {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--primary);
+        flex: none;
+      }
+      .delta__row--read {
+        opacity: 0.55;
+      }
+    </style>
+  </head>
+  <!-- Proposal D — the delta.
+       Home is not a place you visit, it is "what happened while I was away". Everything
+       you have already seen is gone, so the page starts empty every morning and fills as
+       work lands. No counts you cannot act on, no filters to set: yesterday is not here. -->
+  <body data-ctx="home" data-active="home">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="delta">
+      <div class="delta__head">
+        <h1 class="delta__since">Since yesterday at 18:12</h1>
+        <button class="btn btn--sm btn--quiet" style="margin-left: auto">Mark all seen</button>
+      </div>
+      <p class="delta__sum">
+        <b>9</b> things changed across <b>4</b> repositories · <b>2</b> want you · <b>1</b> check
+        failed
+      </p>
+
+      <p class="delta__day">Today</p>
+      <ul class="list">
+        <li class="list__row">
+          <span class="delta__unread" aria-label="Unread"></span>
+          <span
+            class="state state--open state__icon"
+            data-icon="comment"
+            data-icon-size="22"
+          ></span>
+          <div class="list__main">
+            <div class="list__title">
+              <a href="#">Henrik cannot sign in on desk-041</a>
+            </div>
+            <div class="list__meta">support/inbox · #88</div>
+          </div>
+          <div class="list__end delta__what">greta mentioned you · 3h</div>
+        </li>
+        <li class="list__row">
+          <span class="delta__unread" aria-label="Unread"></span>
+          <span class="state state--warn state__icon" data-icon="x" data-icon-size="22"></span>
+          <div class="list__main">
+            <div class="list__title"><a href="#">Rotate the VPN gateway certificates</a></div>
+            <div class="list__meta">infra/cloud · #57 · your review was requested</div>
+          </div>
+          <div class="list__end delta__what">check <b>build</b> failed · 5h</div>
+        </li>
+        <li class="list__row">
+          <span class="delta__unread" aria-label="Unread"></span>
+          <span
+            class="state state--open state__icon"
+            data-icon="comment"
+            data-icon-size="22"
+          ></span>
+          <div class="list__main">
+            <div class="list__title">
+              <a href="#">sudoers file is rewritten on every highstate</a>
+            </div>
+            <div class="list__meta">config/global · #214 · you are assigned</div>
+          </div>
+          <div class="list__end delta__what">bjorn commented · 2h</div>
+        </li>
+        <li class="list__row">
+          <span
+            class="state state--merged state__icon"
+            data-icon="merge"
+            data-icon-size="22"
+          ></span>
+          <div class="list__main">
+            <div class="list__title"><a href="#">Drop the deprecated eu-west mirror</a></div>
+            <div class="list__meta">infra/cloud · #54</div>
+          </div>
+          <div class="list__end delta__what">merged by anner · 1h</div>
+        </li>
+      </ul>
+
+      <p class="delta__day">Yesterday</p>
+      <ul class="list">
+        <li class="list__row">
+          <span class="delta__unread" aria-label="Unread"></span>
+          <span class="state state--open state__icon" data-icon="open" data-icon-size="22"></span>
+          <div class="list__main">
+            <div class="list__title">
+              <a href="#">New rule for cmd.run without args</a>
+            </div>
+            <div class="list__meta">tools/salt-lint · #41 · you are assigned</div>
+          </div>
+          <div class="list__end delta__what">opened by greta · 22h</div>
+        </li>
+        <li class="list__row delta__row--read">
+          <span class="state state--shut state__icon" data-icon="shut" data-icon-size="22"></span>
+          <div class="list__main">
+            <div class="list__title"><a href="#">sshd port deprecation for eu-west</a></div>
+            <div class="list__meta">pillar/global · #199</div>
+          </div>
+          <div class="list__end delta__what">you closed it · 26h</div>
+        </li>
+        <li class="list__row delta__row--read">
+          <span class="state state--open state__icon" data-icon="push" data-icon-size="22"></span>
+          <div class="list__main">
+            <div class="list__title"><a href="#">3 commits to main</a></div>
+            <div class="list__meta">config/global · you pushed</div>
+          </div>
+          <div class="list__end delta__what">28h</div>
+        </li>
+      </ul>
+
+      <p class="delta__day">Older than yesterday is not here</p>
+      <p class="muted small">
+        Everything you have already seen stays in the <a href="#">issues console</a> and the
+        <a href="#">feeds</a>. Home forgets on purpose.
+      </p>
+    </main>
+  </body>
+</html>

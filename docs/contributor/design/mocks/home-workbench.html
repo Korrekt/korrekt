@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — workbench — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+  </head>
+  <!-- Proposal A — the workbench.
+       The console the repository already has, lifted to the instance: one list of every
+       issue you can read, the repository on the row, the record in the pane. Nothing is
+       a destination — welcome, counts, filters and rows are one page. What it refuses:
+       a separate "dashboard" page, tabs that remember state, saved boards. -->
+  <style>
+    /* PROPOSAL, not the framework: a cross-repository row. The framework's `.crow` is
+         state · number · title · labels · meta, and a repository cell added to it squeezes
+         the labels to nothing. This variant moves the repository into the number cell as
+         `repo#number` and gives it a width, so the labels stay. If the design is taken, it
+         lands in framework.css under this name and in the product's row component. */
+    .console--thread .crow--cross {
+      grid-template-columns: 22px 150px minmax(0, 1fr) auto;
+    }
+    .crow--cross .crow-repo {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .crow--cross .crow-repo b {
+      color: var(--ink-2);
+      font-weight: 500;
+    }
+    .crow--cross:hover .crow-repo {
+      color: var(--ink-2);
+    }
+  </style>
+  <body data-ctx="home" data-active="home">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <div class="console console--thread console--reading">
+      <input class="visually-hidden console-filters" type="checkbox" id="console-filters" />
+      <aside class="console-rail">
+        <div class="rail-section">
+          <p class="rail-title">Your work</p>
+          <a class="rail-link" href="#" aria-current="page"
+            ><span data-icon="user" data-icon-size="15"></span>Assigned<span class="n">6</span></a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="pull" data-icon-size="15"></span>Review requested<span class="n"
+              >2</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="comment" data-icon-size="15"></span>Mentions<span class="n"
+              >3</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="history" data-icon-size="15"></span>Opened by you<span class="n"
+              >14</span
+            ></a
+          >
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">State</p>
+          <a class="rail-link" href="#" aria-current="page"
+            ><span data-icon="open" data-icon-size="15"></span>Open<span class="n">31</span></a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="shut" data-icon-size="15"></span>Closed<span class="n">88</span></a
+          >
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">Topic</p>
+          <a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--info)"></span>salt<span class="n"
+              >18</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--open)"></span>terraform<span class="n"
+              >7</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--warn)"></span>support<span class="n"
+              >4</span
+            ></a
+          >
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">Repository</p>
+          <a class="rail-link" href="#"
+            ><span data-icon="book" data-icon-size="15"></span>config/global<span class="n"
+              >9</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="book" data-icon-size="15"></span>pillar/global<span class="n"
+              >6</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="book" data-icon-size="15"></span>infra/cloud<span class="n"
+              >5</span
+            ></a
+          >
+          <a class="rail-link" href="#"
+            ><span data-icon="book" data-icon-size="15"></span>support/inbox<span class="n"
+              >4</span
+            ></a
+          >
+        </div>
+        <div class="rail-section">
+          <p class="rail-title">Label</p>
+          <a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--fail)"></span>bug<span class="n">6</span></a
+          >
+          <a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--merged)"></span>enhancement<span class="n"
+              >4</span
+            ></a
+          >
+        </div>
+      </aside>
+
+      <section class="console-main">
+        <div class="console-bar">
+          <label class="filter-toggle" for="console-filters">
+            <span data-icon="list" data-icon-size="16"></span>
+            <span class="filter-toggle__closed">Filters</span>
+            <span class="filter-toggle__open">Hide filters</span>
+          </label>
+          <h1>Welcome back, sefaxalma<span class="muted num">31</span></h1>
+          <span class="muted console-bar__repo">everything you can read</span>
+          <div class="cluster">
+            <button class="btn btn--sm btn--primary">New issue</button>
+          </div>
+        </div>
+
+        <div class="console-tabs">
+          <a class="console-tab" href="#" aria-current="page"
+            ><span data-icon="user" data-icon-size="14"></span>Assigned 6</a
+          >
+          <a class="console-tab" href="#"
+            ><span data-icon="pull" data-icon-size="14"></span>Review 2</a
+          >
+          <a class="console-tab" href="#"
+            ><span data-icon="comment" data-icon-size="14"></span>Mentions 3</a
+          >
+          <a class="console-tab" href="#"
+            ><span data-icon="history" data-icon-size="14"></span>Everything 31</a
+          >
+        </div>
+
+        <div class="console-list">
+          <a class="crow crow--cross" href="#" aria-current="true">
+            <span class="state state--open state__icon" data-icon="open" data-icon-size="18"></span>
+            <span class="crow-repo"><b>config/global</b>#214</span>
+            <span class="crow-title">sudoers file is rewritten on every highstate</span>
+            <span class="crow-meta"
+              ><span data-icon="comment" data-icon-size="14"></span>4<span class="crow-byline">
+                · anner · 2h</span
+              ></span
+            >
+          </a>
+          <a class="crow crow--cross" href="#">
+            <span class="state state--open state__icon" data-icon="open" data-icon-size="18"></span>
+            <span class="crow-repo"><b>support/inbox</b>#88</span>
+            <span class="crow-title">Henrik cannot sign in on desk-041</span>
+            <span class="crow-meta"
+              ><span data-icon="comment" data-icon-size="14"></span>7<span class="crow-byline">
+                · greta · 3h</span
+              ></span
+            >
+          </a>
+          <a class="crow crow--cross" href="#">
+            <span class="state state--open state__icon" data-icon="pull" data-icon-size="18"></span>
+            <span class="crow-repo"><b>infra/cloud</b>#57</span>
+            <span class="crow-title">Rotate the VPN gateway certificates</span>
+            <span class="crow-meta"
+              ><span class="pill pill--warn">Review</span
+              ><span class="crow-byline"> · bjorn · 5h</span></span
+            >
+          </a>
+          <a class="crow crow--cross" href="#">
+            <span class="state state--open state__icon" data-icon="open" data-icon-size="18"></span>
+            <span class="crow-repo"><b>pillar/global</b>#199</span>
+            <span class="crow-title">sshd port deprecation for eu-west</span>
+            <span class="crow-meta"
+              ><span data-icon="comment" data-icon-size="14"></span>1<span class="crow-byline">
+                · chris · 1d</span
+              ></span
+            >
+          </a>
+          <a class="crow crow--cross" href="#">
+            <span class="state state--open state__icon" data-icon="open" data-icon-size="18"></span>
+            <span class="crow-repo"><b>tools/salt-lint</b>#41</span>
+            <span class="crow-title">New rule for cmd.run without args</span>
+            <span class="crow-meta"
+              ><span data-icon="comment" data-icon-size="14"></span>0<span class="crow-byline">
+                · anner · 2d</span
+              ></span
+            >
+          </a>
+          <a class="crow crow--cross" href="#">
+            <span class="state state--open state__icon" data-icon="open" data-icon-size="18"></span>
+            <span class="crow-repo"><b>config/global</b>#213</span>
+            <span class="crow-title">Minion highstate takes 90s on the db tier</span>
+            <span class="crow-meta"
+              ><span data-icon="comment" data-icon-size="14"></span>2<span class="crow-byline">
+                · anner · 3d</span
+              ></span
+            >
+          </a>
+          <a class="crow crow--cross" href="#">
+            <span class="state state--open state__icon" data-icon="open" data-icon-size="18"></span>
+            <span class="crow-repo"><b>support/inbox</b>#77</span>
+            <span class="crow-title">Laptop provisioning fails on TPM-less machines</span>
+            <span class="crow-meta"
+              ><span data-icon="comment" data-icon-size="14"></span>3<span class="crow-byline">
+                · greta · 4d</span
+              ></span
+            >
+          </a>
+        </div>
+      </section>
+
+      <aside class="console-side">
+        <div class="con__head">
+          <div class="cluster" style="gap: var(--s2)">
+            <span class="mono muted">#214</span>
+            <span class="pill pill--open">Open</span>
+            <a class="mono muted" href="#" style="margin-left: auto; font-size: 12.5px"
+              >config/global</a
+            >
+          </div>
+          <div class="con__title">
+            <p class="side-title">sudoers file is rewritten on every highstate</p>
+            <div class="con__acts">
+              <button class="btn btn--sm">Close issue</button>
+              <a class="btn btn--sm" href="#">Edit</a>
+            </div>
+          </div>
+          <div class="side-meta">
+            <span class="avatar avatar--sm" data-user="anner"></span>
+            <span>anner opened 2 days ago · 4 comments</span>
+          </div>
+        </div>
+
+        <div class="con__record-body">
+          <div class="con__thread">
+            <article class="con__comment">
+              <span class="avatar avatar--sm" data-user="anner"></span>
+              <div>
+                <div class="con__comment-head">
+                  <b>anner</b>
+                  <span>opened 2 days ago</span>
+                </div>
+                <div class="con__comment-text prose">
+                  <p>
+                    Every highstate rewrites <code>/etc/sudoers</code>, so the file's mtime moves
+                    and the audit agent flags it. It should be written once and left alone.
+                  </p>
+                </div>
+              </div>
+            </article>
+            <article class="con__comment">
+              <span class="avatar avatar--sm" data-user="bjorn"></span>
+              <div>
+                <div class="con__comment-head">
+                  <b>bjorn</b>
+                  <span>2 hours ago</span>
+                </div>
+                <div class="con__comment-text prose">
+                  <p>It is the template's trailing space. Sent #57 with the fix.</p>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <dl class="con__facts">
+          <div class="con__fact">
+            <dt>Labels</dt>
+            <dd class="cluster" style="gap: var(--s2)">
+              <span class="lbl lbl--bug">bug</span>
+            </dd>
+          </div>
+          <div class="con__fact">
+            <dt>Assignees</dt>
+            <dd class="cluster" style="gap: var(--s2)">
+              <span class="person"
+                ><span class="avatar" data-user="anner" style="width: 16px; height: 16px"></span
+                >anner</span
+              >
+            </dd>
+          </div>
+          <div class="con__fact">
+            <dt>Priority</dt>
+            <dd><b>high</b></dd>
+          </div>
+          <div class="con__fact">
+            <dt>Dates</dt>
+            <dd class="cluster" style="gap: var(--s2)">
+              <span class="muted">due</span>
+              <span class="num">2026-12-02</span>
+            </dd>
+          </div>
+          <div class="con__fact">
+            <dt>Linked</dt>
+            <dd class="cluster" style="gap: var(--s2); min-width: 0">
+              <a class="mono" href="#">infra/cloud#57</a>
+              <span class="pill pill--open">Open</span>
+              <span class="muted">Rotate the VPN gateway certificates</span>
+            </dd>
+          </div>
+        </dl>
+
+        <form class="con__reply">
+          <textarea class="input" rows="2" placeholder="Reply" aria-label="Reply"></textarea>
+          <div class="form__actions">
+            <button class="btn btn--primary btn--sm" type="button">Comment</button>
+          </div>
+        </form>
+      </aside>
+      <footer class="console-foot">
+        <span><b>#214</b> selected</span>
+        <span class="console-foot__extra">
+          <span class="sep">|</span>
+          <span>Showing <b class="num">7</b> of 31 open issues</span>
+          <span class="sep">|</span>
+          <span>11 repositories</span>
+        </span>
+        <div class="cluster">
+          <a class="more" href="#">Load more</a>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

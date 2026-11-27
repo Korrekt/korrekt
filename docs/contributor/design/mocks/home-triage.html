@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — triage — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* PROPOSAL — a home that is a queue of one. Everything here is the framework's
+         card, pill, button and list; the layout is new: one record given the page, the
+         rest of the queue beside it at a smaller size. */
+      .triage {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 300px;
+        gap: var(--s5);
+        align-items: start;
+        padding: var(--s5) var(--s4) var(--s8);
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+      .triage__progress {
+        display: flex;
+        align-items: center;
+        gap: var(--s3);
+        padding: 0 var(--s4);
+        min-height: 44px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .triage__count {
+        font-family: var(--mono);
+        color: var(--ink);
+      }
+      .triage__bar {
+        flex: 1;
+        height: 3px;
+        background: var(--line);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      .triage__bar > span {
+        display: block;
+        width: 25%;
+        height: 100%;
+        background: var(--primary);
+      }
+      .triage__card {
+        padding: var(--s5);
+      }
+      .triage__who {
+        display: flex;
+        align-items: baseline;
+        gap: var(--s3);
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .triage__title {
+        margin: var(--s3) 0 var(--s3);
+        font-size: 26px;
+        line-height: 1.24;
+        font-weight: 650;
+        color: var(--ink);
+      }
+      .triage__body {
+        font-size: 15px;
+        line-height: 1.65;
+        color: var(--ink-2);
+        max-width: 68ch;
+      }
+      .triage__acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--s2);
+        margin-top: var(--s5);
+        padding-top: var(--s4);
+        border-top: 1px solid var(--line);
+      }
+      .triage__acts .btn:first-child {
+        margin-right: auto;
+      }
+      .triage__next {
+        position: sticky;
+        top: var(--s4);
+      }
+      .triage__next .list__row {
+        padding: 0 var(--s2);
+      }
+      .triage__hint {
+        margin-top: var(--s4);
+        font-size: 12px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <!-- Proposal C — the queue.
+       Home asks one question: what is next? One record, big, with its words and the acts
+       you would take on it; the rest of the queue shrinks to a list on the right. Work it
+       down with keys and the page empties. This is what "not a dashboard" looks like. -->
+  <body data-ctx="home" data-active="home">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <div class="triage__progress">
+      <span class="cluster"
+        ><span data-icon="user" data-icon-size="15"></span> Assigned to you</span
+      >
+      <span class="triage__count">3 of 12</span>
+      <span class="triage__bar"><span></span></span>
+      <span>Review 2 · Mentions 3</span>
+    </div>
+
+    <main class="triage">
+      <section class="card triage__card">
+        <div class="triage__who">
+          <span class="mono">config/global#214</span>
+          <span class="pill pill--open">Open</span>
+          <span>anner opened 2 days ago · 4 comments</span>
+          <span class="cluster" style="margin-left: auto">
+            <span class="person"
+              ><span class="avatar" data-user="anner" style="width: 16px; height: 16px"></span
+              >anner</span
+            >
+            <b>high</b>
+            <span class="muted">due</span>
+            <span class="num">2026-12-02</span>
+          </span>
+        </div>
+
+        <h1 class="triage__title">sudoers file is rewritten on every highstate</h1>
+
+        <div class="triage__body prose">
+          <p>
+            Every highstate rewrites <code>/etc/sudoers</code>, so the file's mtime moves and the
+            audit agent flags it. It should be written once and left alone.
+          </p>
+          <p>
+            <b>bjorn, 2 hours ago:</b> it is the template's trailing space. Sent
+            <a href="#">infra/cloud#57</a> with the fix.
+          </p>
+        </div>
+
+        <div class="cluster" style="gap: var(--s2); margin-top: var(--s4)">
+          <span class="lbl lbl--bug">bug</span>
+          <span class="lbl lbl--docs">pillar</span>
+        </div>
+
+        <div class="triage__acts">
+          <button class="btn btn--primary">Comment &amp; next</button>
+          <button class="btn">Assign to me</button>
+          <button class="btn">Snooze</button>
+          <button class="btn">Close</button>
+          <button class="btn btn--quiet">Skip</button>
+        </div>
+      </section>
+
+      <aside class="card triage__next">
+        <div class="card__head">
+          <span class="card__title">Next in your queue <span class="pill">11</span></span>
+        </div>
+        <ul class="list">
+          <li class="list__row">
+            <span class="state state--open state__icon" data-icon="open" data-icon-size="20"></span>
+            <div class="list__main">
+              <div class="list__title"><a href="#">Henrik cannot sign in on desk-041</a></div>
+              <div class="list__meta">support/inbox · #88 · mention</div>
+            </div>
+          </li>
+          <li class="list__row">
+            <span class="state state--open state__icon" data-icon="pull" data-icon-size="20"></span>
+            <div class="list__main">
+              <div class="list__title"><a href="#">Rotate the VPN gateway certificates</a></div>
+              <div class="list__meta">infra/cloud · #57 · review</div>
+            </div>
+          </li>
+          <li class="list__row">
+            <span class="state state--open state__icon" data-icon="open" data-icon-size="20"></span>
+            <div class="list__main">
+              <div class="list__title"><a href="#">sshd port deprecation for eu-west</a></div>
+              <div class="list__meta">pillar/global · #199 · assigned</div>
+            </div>
+          </li>
+          <li class="list__row">
+            <span class="state state--open state__icon" data-icon="open" data-icon-size="20"></span>
+            <div class="list__main">
+              <div class="list__title"><a href="#">New rule for cmd.run without args</a></div>
+              <div class="list__meta">tools/salt-lint · #41 · assigned</div>
+            </div>
+          </li>
+        </ul>
+        <p class="triage__hint">
+          <kbd>j</kbd> next · <kbd>k</kbd> back · <kbd>c</kbd> comment · <kbd>x</kbd> close ·
+          <kbd>s</kbd> snooze
+        </p>
+      </aside>
+    </main>
+  </body>
+</html>

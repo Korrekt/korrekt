@@ -213,6 +213,21 @@
 
   /* ---- contexts: the second row is whatever belongs to where you are ---- */
   var CONTEXTS = {
+    /* The instance's own front page: five sections, no Admin. Admin is an account action,
+       so it lives in the account menu with Settings, not beside Repositories where a
+       visitor is told about a door they cannot open. */
+    home: {
+      kind: "instance",
+      glyph: "globe",
+      name: "All repositories",
+      tabs: [
+        { id: "home", label: "Home", icon: "home", href: "home-workbench.html" },
+        { id: "repos", label: "Repositories", icon: "book", href: "repo.html" },
+        { id: "issues", label: "Issues", icon: "issue", count: 31, href: "console-issues.html" },
+        { id: "pulls", label: "Pull requests", icon: "pull", count: 6, href: "console-pulls.html" },
+        { id: "groups", label: "Groups", icon: "people", href: "#" },
+      ],
+    },
     repo: {
       kind: "repository",
       glyph: "book",
