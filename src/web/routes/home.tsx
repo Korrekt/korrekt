@@ -3,9 +3,27 @@ import type { WebRuntime } from "../runtime/chain";
 import { HomePage } from "../pages";
 import type { RepoJson } from "../runtime/types";
 
+/**
+ * `/` is a redirect, not a page (0106).
+ *
+ * Where it lands is the person's own choice — `homeDestination` on their account, the home
+ * radar by default — because the right front page differs by workplace and guessing wrong
+ * costs a click every time somebody opens the site. A visitor who is not signed in has no
+ * setting to consult, so they get the public repository list, which needs no account.
+ */
 export function registerHome(web: Hono, rt: WebRuntime): void {
-  const { apiJson, viewer } = rt;
+  const { deps, apiJson, viewer } = rt;
+
   web.get("/", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/repositories", 303);
+
+    const account = await deps.deps.store.users.get(login);
+    const destination = account?.homeDestination ?? "home";
+    return c.redirect(destination === "home" ? "/home" : `/${destination}`, 303);
+  });
+
+  web.get("/repositories", async (c) => {
     const login = await viewer(c);
     // A visitor sees the public repositories; a signed-in person sees what they may read.
     const repos =

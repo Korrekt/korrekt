@@ -4531,3 +4531,206 @@ span.reaction {
     min-width: 0;
   }
 }
+
+/* ---- the home radar (0106) --------------------------------------------------------------
+   One axis, a lane per repository, a ball per record that appeared. Colour names the kind
+   and nothing else — issue, pull request, comment, review — and "yours" is a ring, so
+   identity is a shape and never competes with the palette. Health is not on this axis at
+   all: a failed check is a state the repository was in, not an event that happened, so it
+   is a ribbon in its own column with its own words. */
+.radar {
+  padding: var(--s4) var(--s4) var(--s6);
+}
+.radar__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+  flex-wrap: wrap;
+  margin-bottom: var(--s4);
+}
+.radar__head h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.radar__windows {
+  display: flex;
+  gap: var(--s2);
+  margin-left: auto;
+}
+.radar__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 272px;
+  gap: var(--s4);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .radar__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.radar__axis {
+  display: grid;
+  grid-template-columns: 156px minmax(0, 1fr);
+  gap: var(--s3);
+  margin-bottom: var(--s2);
+}
+.radar__ticks {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.radar__ticks a {
+  color: inherit;
+  text-decoration: none;
+}
+.radar__ticks a:hover {
+  color: var(--ink);
+}
+.radar__lane {
+  display: grid;
+  grid-template-columns: 156px minmax(0, 1fr);
+  gap: var(--s3);
+  align-items: center;
+  border-top: 1px solid var(--line);
+  min-height: 44px;
+}
+.radar__name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.radar__name:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.radar__name .num {
+  color: var(--muted);
+  font-size: 11px;
+}
+.radar__track {
+  position: relative;
+  height: 44px;
+}
+/* The present is one edge, not seven per-lane ends. */
+.radar__track::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--primary);
+}
+.ball {
+  position: absolute;
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  transition: transform var(--motion) ease;
+}
+.ball:hover {
+  transform: translate(-50%, -50%) scale(1.6);
+}
+.ball--issue {
+  background: var(--open);
+}
+.ball--pull {
+  background: var(--merged);
+}
+.ball--comment {
+  background: var(--info);
+}
+.ball--review {
+  background: var(--warn);
+}
+.ball--mine {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+.age-1 {
+  opacity: 0.35;
+}
+.age-2 {
+  opacity: 0.6;
+}
+.age-3 {
+  opacity: 0.92;
+}
+.radar__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin: var(--s4) 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.radar__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.radar__legend .ball {
+  position: static;
+  transform: none;
+}
+.radar__health {
+  border-left: 1px solid var(--line);
+  padding-left: var(--s3);
+  min-width: 0;
+}
+.radar__health h2 {
+  margin: 0 0 var(--s3);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.health {
+  margin-bottom: var(--s3);
+}
+.health__name {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+  margin-bottom: var(--s1);
+  font-size: 11.5px;
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.health__name em {
+  flex: none;
+  font-style: normal;
+  color: var(--muted);
+}
+.health__ribbon {
+  display: flex;
+  /* No gap: the slices are one continuous ribbon, and a hairline between them would read
+     as a break in the state. */
+  height: 10px;
+}
+.ribbon__slice {
+  flex: 1;
+  border-radius: 1px;
+  background: var(--surface-2);
+}
+.ribbon--ok {
+  background: var(--open);
+}
+.ribbon--bad {
+  background: var(--fail);
+}

@@ -143,7 +143,7 @@ describe("sign-in against a real provider", () => {
       ?.split(";")[0];
     expect(sessionCookie).toBeDefined();
 
-    const home = await app.request("/", { headers: { cookie: sessionCookie ?? "" } });
+    const home = await app.request("/repositories", { headers: { cookie: sessionCookie ?? "" } });
     expect(home.status).toBe(200);
     expect(await home.text()).toContain("octocat");
 

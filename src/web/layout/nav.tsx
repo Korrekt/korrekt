@@ -7,16 +7,20 @@ import type { LayoutProps } from "./types";
  * page cannot forget and a link cannot appear twice.
  */
 const SECTIONS: { href: string; label: string; icon: IconName; current: RegExp }[] = [
-  { href: "/", label: "Repositories", icon: "repo", current: /^\/$/ },
+  // Home first (0106): the radar is the front page, and the logo is not a navigation
+  // affordance anybody knows about. Notifications is not here because the bell in the
+  // masthead is the same page with an unread dot on it, and two doors to one room is how a
+  // navigation starts to feel like a maze. Admin is an account action, not a place.
+  { href: "/home", label: "Home", icon: "home", current: /^\/home(\/|$)/ },
+  {
+    href: "/repositories",
+    label: "Repositories",
+    icon: "repo",
+    current: /^\/repositories(\/|$)/,
+  },
   { href: "/issues", label: "Issues", icon: "issue", current: /^\/issues(\/|$)/ },
   { href: "/pulls", label: "Pull requests", icon: "pull", current: /^\/pulls(\/|$)/ },
   { href: "/groups", label: "Groups", icon: "group", current: /^\/groups(\/|$)/ },
-  {
-    href: "/notifications",
-    label: "Notifications",
-    icon: "bell",
-    current: /^\/notifications(\/|$)/,
-  },
 ];
 
 /**
@@ -57,16 +61,6 @@ export function HeaderNav(props: LayoutProps) {
                 <span>{section.label}</span>
               </a>
             ))}
-            {props.admin ? (
-              <a
-                class="tab"
-                href="/admin"
-                aria-current={props.current === "/admin" ? "page" : undefined}
-              >
-                <Icon name="shield" size={18} />
-                <span>Admin</span>
-              </a>
-            ) : null}
           </div>
         </nav>
       ) : null}

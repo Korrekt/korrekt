@@ -21,7 +21,7 @@ describe("REST tier 1", () => {
     // base — and refuses the token unless `X-OAuth-Scopes` lists both `repo` and
     // `read:org`. `read:org` is not decoration: `/user/orgs` and
     // `/orgs/:org/teams` are served, so a token really can read them.
-    const response = await app.request("/", {
+    const response = await app.request("/repositories", {
       headers: { host: "api.github.localhost", authorization: `Bearer ${token}` },
     });
     expect(response.status).toBe(200);

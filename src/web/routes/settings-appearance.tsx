@@ -1,4 +1,6 @@
 import type { Hono } from "hono";
+
+import { HOME_DESTINATIONS } from "../../store/types";
 import type { WebRuntime } from "../runtime/chain";
 import { AppearancePage } from "../pages";
 import { auditWeb } from "../runtime/audit-web";
@@ -40,10 +42,45 @@ export function registerSettingsAppearance(web: Hono, rt: WebRuntime): void {
           ? "dusk"
           : stored
         : "system";
-    return c.render(<AppearancePage theme={theme} saved={c.req.query("status") === "saved"} />, {
-      title: "Appearance",
-      viewer: { login },
-    });
+    const account = await deps.deps.store.users.get(login);
+    return c.render(
+      <AppearancePage
+        theme={theme}
+        saved={c.req.query("status") === "saved"}
+        destination={account?.homeDestination ?? "home"}
+      />,
+      { title: "Appearance", viewer: { login } },
+    );
+  });
+
+  /**
+   * Where `/` lands (0106). Stored on the account rather than in a cookie, because it is a
+   * preference about a person's work, not about the browser they happen to be using — the
+   * same reason the theme is a cookie and this is not.
+   */
+  web.post("/settings/home-destination", async (c) => {
+    const login = await viewer(c);
+    if (!login) return c.redirect("/login", 303);
+    const form = await c.req.parseBody();
+    const requested = String(form.destination ?? "");
+    if (!HOME_DESTINATIONS.includes(requested as never))
+      return c.text("That is not a place.\n", 422);
+
+    const account = await deps.deps.store.users.get(login);
+    if (account) {
+      await deps.deps.store.users.put(
+        { ...account, homeDestination: requested as (typeof HOME_DESTINATIONS)[number] },
+        account.version,
+      );
+      await auditWeb(c, deps, {
+        action: "profile.home",
+        claims: { sub: login, login },
+        scope: login,
+        target: login,
+        detail: { homeDestination: requested },
+      });
+    }
+    return c.redirect("/settings/appearance?status=saved", 303);
   });
 
   web.post("/settings/appearance", async (c) => {

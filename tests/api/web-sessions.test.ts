@@ -26,14 +26,14 @@ describe("web UI", () => {
   test("renders the signed-out home, signs in, and browses a repository", async () => {
     const { app, session } = await fixture();
 
-    const signedOut = await app.request("/");
+    const signedOut = await app.request("/repositories");
     expect(signedOut.status).toBe(200);
     expect(await signedOut.text()).toContain("Sign in");
 
     const cookie = await sessionCookie(app);
     expect(cookie).toContain("korrekt_session=");
 
-    const home = await app.request("/", { headers: { cookie } });
+    const home = await app.request("/repositories", { headers: { cookie } });
     expect(await home.text()).toContain("acme/widgets");
 
     const repo = await app.request("/acme/widgets", { headers: { cookie } });
@@ -74,7 +74,7 @@ describe("web UI", () => {
   test("does not sign in with a tampered session cookie", async () => {
     const { app } = await fixture();
     const cookie = "korrekt_session=v1.eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0.x.y.z";
-    const home = await app.request("/", { headers: { cookie } });
+    const home = await app.request("/repositories", { headers: { cookie } });
     expect(await home.text()).toContain("Sign in");
   });
 });

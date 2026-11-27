@@ -61,7 +61,7 @@ describe("oidc browser flow", () => {
       ?.split(";")[0];
     expect(sessionCookie).toBeDefined();
 
-    const home = await web.request("/", { headers: { cookie: sessionCookie ?? "" } });
+    const home = await web.request("/repositories", { headers: { cookie: sessionCookie ?? "" } });
     expect(home.status).toBe(200);
     const body = await home.text();
     expect(body).toContain("octocat");

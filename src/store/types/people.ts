@@ -106,6 +106,17 @@ export interface EmailAddress {
   addedAt: number;
 }
 
+/** The places `/` may land (0106): five, and each one is a page that exists. */
+export type HomeDestination = "home" | "repositories" | "issues" | "pulls" | "groups";
+
+export const HOME_DESTINATIONS: HomeDestination[] = [
+  "home",
+  "repositories",
+  "issues",
+  "pulls",
+  "groups",
+];
+
 export interface UserRecord extends Versioned {
   login: string;
   /** Set at first sign-in from the IdP; the address notifications will go to. */
@@ -113,6 +124,12 @@ export interface UserRecord extends Versioned {
   /** Additional addresses, each verified separately (D3's profile depth). */
   emails?: EmailAddress[];
   notificationPrefs?: NotificationPrefs;
+  /**
+   * Where `/` lands for this person (0106). Absent means the home radar, which is what an
+   * account that has never chosen gets — the same "absent is the old behaviour" rule the
+   * visibility ladder follows.
+   */
+  homeDestination?: HomeDestination;
   displayName?: string;
   bio?: string;
   location?: string;

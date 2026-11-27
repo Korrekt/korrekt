@@ -15,7 +15,7 @@ describe("the home repository list", () => {
       ],
     });
     const cookie = await signedIn();
-    const html = await (await web.request("/", { headers: { cookie } })).text();
+    const html = await (await web.request("/repositories", { headers: { cookie } })).text();
 
     // A description on its own line made the row as tall as its text: one card held
     // 50px, 75px and 99px rows, and nothing shared a baseline. Inline, the row is dense,

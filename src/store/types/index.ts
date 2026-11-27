@@ -60,6 +60,7 @@ export type {
   EmailAddress,
   FollowRecord,
   GpgKeyRecord,
+  HomeDestination,
   NotificationPrefs,
   NotificationReason,
   NotificationRecord,
@@ -70,7 +71,7 @@ export type {
   UserRecord,
   WatchRecord,
 } from "./people";
-export { REACTION_CONTENTS } from "./people";
+export { HOME_DESTINATIONS, REACTION_CONTENTS } from "./people";
 export type { ProjectCardRecord, ProjectColumn, ProjectRecord, ReactionRecord } from "./projects";
 export type {
   CollaboratorRecord,

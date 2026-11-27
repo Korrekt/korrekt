@@ -1,3 +1,4 @@
+import type { HomeDestination } from "../../store/types";
 import { Icon } from "../icons";
 import { Avatar } from "./labels";
 import { SETTINGS_NAV, SettingsCard, SettingsLayout, StatusMessage } from "./page-layout";
@@ -164,7 +165,25 @@ export function DeleteAccountPage(props: { login: string }) {
   );
 }
 
-export function AppearancePage(props: { theme: "system" | "light" | "dusk"; saved: boolean }) {
+/** The five places `/` may land, in the order a person is likely to want them. */
+const DESTINATIONS: Array<{ value: HomeDestination; label: string; detail: string }> = [
+  {
+    value: "home",
+    label: "Home",
+    detail: "the radar: what is happening across every repository you can read.",
+  },
+  { value: "repositories", label: "Repositories", detail: "the list of repositories." },
+  { value: "issues", label: "Issues", detail: "your issues, as the issues console." },
+  { value: "pulls", label: "Pull requests", detail: "the pull requests you are in." },
+  { value: "groups", label: "Groups", detail: "the groups you belong to." },
+];
+
+export function AppearancePage(props: {
+  theme: "system" | "light" | "dusk";
+  saved: boolean;
+  /** Where `/` lands for this account (0106). */
+  destination: HomeDestination;
+}) {
   const option = (value: "system" | "light" | "dusk", label: string, detail: string) => (
     <label class="check-row">
       <input type="radio" name="theme" value={value} checked={props.theme === value} />
@@ -182,6 +201,35 @@ export function AppearancePage(props: { theme: "system" | "light" | "dusk"; save
       items={SETTINGS_NAV}
     >
       {props.saved ? <StatusMessage>Appearance saved.</StatusMessage> : null}
+      {/* Where `/` lands is the one preference that changes how the product feels, so it
+          lives beside the theme rather than in a general page: both answer "what do I see
+          first", and neither is about the account's data. */}
+      <SettingsCard title="Where / lands">
+        <form method="post" action="/settings/home-destination" class="form">
+          <fieldset class="field field--group">
+            <legend class="visually-hidden">Where / lands</legend>
+            {DESTINATIONS.map((entry) => (
+              <label class="check-row">
+                <input
+                  type="radio"
+                  name="destination"
+                  value={entry.value}
+                  checked={props.destination === entry.value}
+                />
+                <span>
+                  <b>{entry.label}</b> — {entry.detail}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <div class="form__actions">
+            <button class="btn btn--primary" type="submit">
+              Save
+            </button>
+          </div>
+        </form>
+      </SettingsCard>
+
       <SettingsCard title="Theme">
         <form method="post" action="/settings/appearance" class="form">
           <fieldset class="field field--group">

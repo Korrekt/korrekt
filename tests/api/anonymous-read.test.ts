@@ -19,7 +19,7 @@ describe("anonymous read", () => {
     const readme = await app.request("/api/v3/repos/acme/widgets/contents/README.md");
     expect(readme.status).toBe(200);
 
-    const home = await app.request("/");
+    const home = await app.request("/repositories");
     const homeMarkup = await home.text();
     expect(homeMarkup).toContain("acme/widgets");
     expect(homeMarkup).toContain("Sign in");
@@ -44,7 +44,7 @@ describe("anonymous read", () => {
     expect(listing.status).toBe(200);
     expect(await json(listing)).toEqual([]);
 
-    const home = await app.request("/");
+    const home = await app.request("/repositories");
     expect(await home.text()).not.toContain("acme/widgets");
   });
 

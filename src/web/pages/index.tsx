@@ -68,6 +68,8 @@ export type { RefRow } from "./refs";
 export { DeleteRefPage, NewRefPage, RefsPage, refPath } from "./refs";
 export type { ReleaseSummary } from "./releases";
 export { NewReleasePage, ReleasesPage } from "./releases";
+export type { RadarProps } from "./radar";
+export { RadarHome } from "./radar";
 export { RepoPage } from "./repo";
 export type { CollaboratorRow } from "./repo-access";
 export { RepoSettingsAccessPage } from "./repo-access";

@@ -52,7 +52,7 @@ describe("a typed address", () => {
 describe("the footer", () => {
   test("links the six things a person looks for, and the destination pages answer", async () => {
     const { app } = await fixture();
-    const home = await (await app.request("/")).text();
+    const home = await (await app.request("/repositories")).text();
 
     expect(home).toContain('aria-label="Site"');
     for (const label of ["Terms", "Security", "Status", "Docs", "Contact"]) {
@@ -88,7 +88,7 @@ describe("header and creation entry points", () => {
   test("the header offers a menu of things to create, not one link", async () => {
     const { app } = await fixture();
     const cookie = await sessionCookie(app);
-    const markup = await (await app.request("/", { headers: { cookie } })).text();
+    const markup = await (await app.request("/repositories", { headers: { cookie } })).text();
 
     expect(markup).toContain('class="menu"');
     expect(markup).toContain('href="/new"');

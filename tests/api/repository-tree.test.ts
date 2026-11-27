@@ -194,7 +194,7 @@ describe("repository routes", () => {
 
   test("the stylesheet URL is the content hash, not a number", async () => {
     const { app } = await fixture();
-    const home = await (await app.request("/")).text();
+    const home = await (await app.request("/repositories")).text();
     const version = home.match(/app\.css\?v=([a-f0-9]{10})/)?.[1];
     expect(version).toBeTruthy();
     const css = await app.request(`/assets/app.css?v=${version}`);
@@ -209,13 +209,13 @@ describe("repository routes", () => {
     expect(icon.status).toBe(200);
     expect(icon.headers.get("content-type")).toBe("image/svg+xml");
     expect(await icon.text()).toContain("#ffe629");
-    const home = await (await app.request("/")).text();
+    const home = await (await app.request("/repositories")).text();
     expect(home).toContain('rel="icon" href="/assets/favicon.svg"');
   });
 
   test("every page carries the command palette", async () => {
     const { app } = await fixture();
-    const home = await app.request("/");
+    const home = await app.request("/repositories");
     const html = await home.text();
     expect(html).toContain('id="command-palette"');
     expect(html).toMatch(/class="[^"]*palette-open/);

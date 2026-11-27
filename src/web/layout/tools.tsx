@@ -115,6 +115,18 @@ export function HeaderTools(props: LayoutProps) {
                 Settings
               </a>
             </div>
+            {props.admin ? (
+              // Admin is an account action, not a place in the navigation (0106).
+              <div class="menu__group">
+                <a
+                  class="menu__item"
+                  href="/admin"
+                  aria-current={props.current === "/admin" ? "page" : undefined}
+                >
+                  Admin
+                </a>
+              </div>
+            ) : null}
             <div class="menu__group">
               <form method="post" action="/logout">
                 <button class="menu__item" type="submit">

@@ -85,12 +85,16 @@ describe("sliding session renewal", () => {
     // Just short of half is untouched; at half the next response rotates it.
     advance(4 * HOUR - 1);
     expect(session.shouldRenew(claims, NOW + 4 * HOUR - 1)).toBe(false);
-    const untouched = await web.request("/", { headers: { cookie: `korrekt_session=${token}` } });
+    const untouched = await web.request("/repositories", {
+      headers: { cookie: `korrekt_session=${token}` },
+    });
     expect(untouched.headers.getSetCookie?.() ?? []).toHaveLength(0);
     expect(await store.revocations.list()).toHaveLength(0);
 
     advance(1);
-    const response = await web.request("/", { headers: { cookie: `korrekt_session=${token}` } });
+    const response = await web.request("/repositories", {
+      headers: { cookie: `korrekt_session=${token}` },
+    });
     expect(response.status).toBe(200);
 
     const renewedCookie = (response.headers.getSetCookie?.() ?? []).find((cookie) =>
@@ -114,7 +118,9 @@ describe("sliding session renewal", () => {
     // The old copy is dead on the very next request, not when it would have expired.
     expect(await store.revocations.has(claims.jti)).toBe(true);
     expect(await session.verify(token, NOW + 4 * HOUR)).toBeUndefined();
-    const stale = await web.request("/", { headers: { cookie: `korrekt_session=${token}` } });
+    const stale = await web.request("/repositories", {
+      headers: { cookie: `korrekt_session=${token}` },
+    });
     expect(await stale.text()).toContain("Sign in");
 
     // "Sign out everywhere" still finds this browser: the new jti is the live record, and
@@ -131,7 +137,9 @@ describe("sliding session renewal", () => {
     advance(4 * HOUR - 1);
     expect(session.shouldRenew(claims, NOW + 4 * HOUR - 1)).toBe(false);
 
-    const response = await web.request("/", { headers: { cookie: `korrekt_session=${token}` } });
+    const response = await web.request("/repositories", {
+      headers: { cookie: `korrekt_session=${token}` },
+    });
     expect(response.status).toBe(200);
     expect(response.headers.getSetCookie?.() ?? []).toHaveLength(0);
     expect(await store.revocations.list()).toHaveLength(0);

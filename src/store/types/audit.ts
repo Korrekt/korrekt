@@ -16,6 +16,7 @@ export const AUDIT_ACTIONS = [
   "token.revoke",
   "profile.avatar",
   "profile.delete",
+  "profile.home",
   "email.add",
   "email.verify",
   "user.follow",

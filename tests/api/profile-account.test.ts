@@ -39,7 +39,7 @@ describe("profile and account depth", () => {
     expect(served.headers.get("cache-control")).toContain("immutable");
 
     // The header carries the same face, with the hash so a re-upload is a new URL.
-    const home = await (await app.request("/", { headers: { cookie } })).text();
+    const home = await (await app.request("/repositories", { headers: { cookie } })).text();
     expect(home).toContain("/avatars/octocat?v=");
 
     const svg = new FormData();

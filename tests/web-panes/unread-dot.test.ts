@@ -8,7 +8,7 @@ describe("the header's unread dot", () => {
     const { web, store, signedIn } = fixture();
     const cookie = await signedIn();
 
-    const quiet = await (await web.request("/", { headers: { cookie } })).text();
+    const quiet = await (await web.request("/repositories", { headers: { cookie } })).text();
     expect(quiet).toContain('href="/notifications"');
     expect(quiet).not.toContain("icon-btn__dot");
 
@@ -29,7 +29,7 @@ describe("the header's unread dot", () => {
       },
       0,
     );
-    const before = await (await web.request("/", { headers: { cookie } })).text();
+    const before = await (await web.request("/repositories", { headers: { cookie } })).text();
     expect(before).not.toContain("icon-btn__dot");
 
     await store.notifications.put(
@@ -48,7 +48,7 @@ describe("the header's unread dot", () => {
       },
       0,
     );
-    const loud = await (await web.request("/", { headers: { cookie } })).text();
+    const loud = await (await web.request("/repositories", { headers: { cookie } })).text();
     expect(loud).toContain('class="icon-btn__dot"');
     // The dot is a colour, so the link's name carries the fact too.
     expect(loud).toContain('aria-label="Notifications, unread"');
@@ -70,7 +70,7 @@ describe("the header's unread dot", () => {
       },
       1,
     );
-    const read = await (await web.request("/", { headers: { cookie } })).text();
+    const read = await (await web.request("/repositories", { headers: { cookie } })).text();
     expect(read).not.toContain("icon-btn__dot");
   });
 
@@ -98,7 +98,7 @@ describe("the header's unread dot", () => {
       throw new Error("the notification projection is unreadable");
     };
 
-    const response = await web.request("/");
+    const response = await web.request("/repositories");
     expect(response.status).toBe(200);
     expect(await response.text()).not.toContain("icon-btn__dot");
   });
@@ -110,7 +110,7 @@ describe("the header's unread dot", () => {
       throw new Error("the notification projection is unreadable");
     };
 
-    const response = await web.request("/", { headers: { cookie } });
+    const response = await web.request("/repositories", { headers: { cookie } });
     expect(response.status).toBe(200);
     expect(await response.text()).not.toContain("icon-btn__dot");
   });

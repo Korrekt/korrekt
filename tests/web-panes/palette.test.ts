@@ -42,7 +42,7 @@ describe("the palette and the pane offer what the page already holds", () => {
     expect(await failed.text()).not.toContain('data-palette-records="true"');
 
     // A page that never had records has no group either, so the heading is never empty.
-    const home = await web.request("/", { headers: { cookie } });
+    const home = await web.request("/repositories", { headers: { cookie } });
     expect(home.status).toBe(200);
     expect(await home.text()).not.toContain('data-palette-records="true"');
   });
