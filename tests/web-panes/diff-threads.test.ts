@@ -82,7 +82,7 @@ describe("the files page draws the pull's threads (0100)", () => {
   test("a thread anchored to a changed line appears under it, and a writer may start one", async () => {
     const { web, signedIn } = fixture({
       pull: { number: 1, title: "Change", state: "open" },
-      reviewComments: [
+      pullComments: [
         {
           id: 9,
           body: "This line is wrong.",

@@ -39,7 +39,10 @@ export function pullStub(
     }
     options.suggestionApplies?.push(suggestion[1] ?? "");
     const sha = "a".repeat(40);
-    return jsonResponse({ sha, html_url: `http://github.localhost/acme/widgets/commit/${sha}` }, 201);
+    return jsonResponse(
+      { sha, html_url: `http://github.localhost/acme/widgets/commit/${sha}` },
+      201,
+    );
   }
   if (url.pathname === `/repos/acme/widgets/pulls/${number}/merge`) {
     return jsonResponse({
