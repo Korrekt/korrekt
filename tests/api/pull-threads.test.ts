@@ -190,3 +190,47 @@ describe("a comment may name a range (0101)", () => {
     expect(((await json(open)) as { message: string }).message).toContain("end the range");
   });
 });
+
+describe("a comment tells the pull's people (0022)", () => {
+  /** Somebody other than the pull's author, so "told" is a fact about the actor. */
+  const dana = mintToken(
+    {
+      sub: "user-dana",
+      login: "dana",
+      groups: ["korrekt:acme:write"],
+      exp: NOW + 3600,
+      iat: NOW,
+      jti: "j-dana",
+    },
+    "test-secret",
+  );
+
+  test("a reviewer's comment reaches the author, and a reply reaches the thread", async () => {
+    const { request, base, store } = await withPull();
+    const root = await json<CommentJson>(
+      await request(base, {
+        method: "POST",
+        headers: { authorization: `Bearer ${dana}`, "content-type": "application/json" },
+        body: JSON.stringify({ path: "src/hooks/reasons.ts", line: 9, body: "Why here?" }),
+      }),
+    );
+
+    const told = (await store.notifications.list()).filter((row) => row.reason === "comment");
+    expect(told.map((row) => row.login)).toEqual(["octocat"]);
+
+    // A reply from the author is not told back to the author; it goes to the person whose
+    // comment opened the thread, which is the conversation working as a conversation.
+    await request(base, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        path: "src/hooks/reasons.ts",
+        line: 9,
+        body: "Because the reasons are ordered.",
+        in_reply_to: root.id,
+      }),
+    });
+    const replies = (await store.notifications.list()).filter((row) => row.reason === "comment");
+    expect(replies.map((row) => row.login)).toEqual(["octocat", "dana"]);
+  });
+});

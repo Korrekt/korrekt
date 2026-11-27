@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 
 import { notifyMentions } from "../../../policy/mentions";
+import { notify } from "../../../policy/notifications";
 import { ConflictError } from "../../../store/jsonl";
 import type { ReviewCommentRecord, RepoStore } from "../../../store/types";
 import {
@@ -141,6 +142,19 @@ export function registerPullCommentRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
       createdAt: deps.now(),
     };
     await repo.reviewComments.put(comment, 0);
+    // The pull's own people are told, as an issue's are: the author, whoever was asked to
+    // review, and — for a reply — the person whose comment opened the thread (0022). A
+    // reviewer who never hears back is a reviewer who stops reviewing.
+    await notify(deps, {
+      logins: [pull.author.login, ...(pull.requestedReviewers ?? []), parent?.author.login],
+      actor: actor.login,
+      repo: loaded.key,
+      subjectType: "pull",
+      subjectNumber: number,
+      reason: "comment",
+      title: pull.title,
+      url: htmlUrl(deps, `/${loaded.key}/pull/${number}`),
+    });
     await notifyMentions(deps, {
       text: comment.body,
       actor: actor.login,

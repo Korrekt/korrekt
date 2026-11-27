@@ -146,7 +146,9 @@ export function registerReviewSubmitRoutes(api: Hono<ApiEnv>, deps: ApiDeps): vo
       repo: loaded.key,
       subjectType: "pull",
       subjectNumber: number,
-      reason: "review_requested",
+      // A review that landed is a comment on the pull, not a request for one: the row used
+      // to read "requested your review on" to the person who just got reviewed (0022).
+      reason: "comment",
       title: pull.title,
       url: htmlUrl(deps, `/${loaded.key}/pull/${number}`),
     });
