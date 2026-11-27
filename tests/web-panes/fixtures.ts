@@ -193,6 +193,12 @@ export interface FixtureOptions {
   pulls?: Array<Record<string, unknown>>;
   pull?: Record<string, unknown>;
   pullReviews?: Array<Record<string, unknown>>;
+  /** The pull's line comments, which the thread draws — a suggestion among them (0103). */
+  pullComments?: Array<Record<string, unknown>>;
+  /** The comment ids whose suggestion the console applied, in order (0103). */
+  suggestionApplies?: string[];
+  /** A status the apply POST answers with, for the refusal the pane must show. */
+  suggestionApplyFailure?: number;
   /** A `/user/repos` answer that can name a repository the store does not hold. */
   userRepos?: Array<{
     full_name: string;

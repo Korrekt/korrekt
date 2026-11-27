@@ -1,3 +1,4 @@
+import { suggestionOf } from "../../policy/suggestions";
 import type { ThreadItem } from "./thread";
 
 /** A line comment as the API answers it (0100, 0101). */
@@ -34,7 +35,8 @@ export function anchorOf(comment: ReviewCommentJson): string {
  * resolution belongs to the row a reader resolves.
  *
  * Only a writer is offered the resolve and reply controls; a reader still sees the thread,
- * its resolution and its anchor.
+ * its resolution and its anchor. A comment carrying a ```suggestion block (0103) draws the
+ * proposal under its words, and a writer also gets the form that applies it as one commit.
  */
 export function commentThreads(
   comments: ReviewCommentJson[],
@@ -50,12 +52,37 @@ export function commentThreads(
     repliesOf.set(root, list);
   }
 
-  const item = (comment: ReviewCommentJson, nested: boolean): ThreadItem => ({
-    login: comment.user?.login ?? "unknown",
-    when: comment.created_at,
-    body: comment.body,
-    ...(nested ? {} : { path: anchorOf(comment) }),
-  });
+  const item = (comment: ReviewCommentJson, nested: boolean): ThreadItem => {
+    const proposal = suggestionOf({
+      body: comment.body,
+      ...(comment.line !== undefined ? { line: comment.line } : {}),
+      ...(comment.start_line !== undefined ? { startLine: comment.start_line } : {}),
+    });
+    return {
+      login: comment.user?.login ?? "unknown",
+      when: comment.created_at,
+      // The fence is the proposal, not prose: the words are drawn first and the block after
+      // it, or a reader sees the same lines twice (0103).
+      body: proposal ? proposal.body : comment.body,
+      ...(nested ? {} : { path: anchorOf(comment) }),
+      ...(proposal
+        ? {
+            suggestion: {
+              replacement: proposal.replacement,
+              ...(proposal.startLine !== undefined ? { startLine: proposal.startLine } : {}),
+              ...(options.canWrite
+                ? {
+                    apply: {
+                      action: `${options.base}/pull/${options.number}/comments/${comment.id}/apply-suggestion`,
+                      next: options.next,
+                    },
+                  }
+                : {}),
+            },
+          }
+        : {}),
+    } satisfies ThreadItem;
+  };
 
   return comments
     .filter((comment) => comment.in_reply_to_id === undefined || !ids.has(comment.in_reply_to_id))

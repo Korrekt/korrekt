@@ -32,6 +32,14 @@
       Wrong if: the row counts approvals; the sentence does not name an anchor; resolving a
       thread leaves the refusal; a pull with no threads shows an unmet row.
 
+- [ ] **A suggested change.** On a line of the pull's diff, comment with a ```suggestion block.
+      The proposal draws under the words inside the thread, numbered from the anchor, with
+      `Apply suggestion`; apply it and the file on the head branch holds the replacement as
+      one new commit. Sign in as a reader: the proposal is there and no control is.
+      Wrong if: the fence is printed as a code block instead of drawn as the proposal; the
+      proposal sits outside the thread or above the words; the apply control is offered to a
+      reader; a refused apply (a file that is gone, a range past the end) says nothing.
+
 - [ ] **Both consoles, at a glance.** The state counts in the tabs and in the rail agree,
       and the footer says how many of the list are shown.
       Wrong if: the two counts disagree; `Load more` is missing when there are more rows; the

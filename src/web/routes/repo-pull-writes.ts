@@ -156,4 +156,29 @@ export function registerRepoPullWrites(web: Hono, rt: WebRuntime): void {
     }
     return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
   });
+
+  /**
+   * Apply a suggested change (0103): one commit on the pull's head branch, written through
+   * the same contents path a browser edit uses. The console posts here so a refusal — a
+   * protected branch, a file that moved — comes back as the page's own sentence.
+   */
+  web.post("/:owner/:repo/pull/:number/comments/:comment/apply-suggestion", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    const response = await apiCall(
+      c,
+      `/repos/${key}/pulls/${number}/suggestions/${c.req.param("comment")}/apply`,
+      { method: "POST" },
+    );
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return fail(c, response.status, error.message ?? "That suggestion was not applied.", {
+        title: "Pull request",
+        viewer: null,
+      });
+    }
+    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
+  });
 }

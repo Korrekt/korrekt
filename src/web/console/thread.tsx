@@ -2,6 +2,7 @@ import { MarkdownEditor } from "../markdown-editor";
 import { Avatar, Markdown, RelativeTime } from "../pages";
 import { ThreadFiles, type ThreadFile as CommentFile } from "./attachments";
 import { REACTIONS, type ReactionSummaryJson } from "./reactions";
+import { SuggestionProposal, type ThreadSuggestion } from "./suggestion";
 
 /**
  * One act in a record's conversation: who, when, and what they said.
@@ -49,6 +50,11 @@ export interface ThreadItem {
   resolved?: { by?: string | null };
   /** The resolve/reopen form, offered to a writer and drawn beside the badge. */
   resolution?: { action: string; next: string; resolved: boolean };
+  /**
+   * A proposed edit under the comment's words (0103): the ```suggestion block as the lines
+   * it would put in the file, and — for a writer — the form that applies it as one commit.
+   */
+  suggestion?: ThreadSuggestion;
   /** The replies to this thread's first comment, in the order they were written. */
   replies?: ThreadItem[];
   /** Where a reply is posted, when this act is a thread that can be answered. */
@@ -119,6 +125,7 @@ export function RecordThread(props: { items: ThreadItem[]; empty?: string }) {
             <div class="con__comment-text prose">
               <Markdown source={item.body} />
             </div>
+            {item.suggestion ? <SuggestionProposal suggestion={item.suggestion} /> : null}
             {item.files && item.files.length > 0 ? <ThreadFiles files={item.files} /> : null}
             {item.replies && item.replies.length > 0 ? (
               <div class="con__replies">
@@ -135,6 +142,9 @@ export function RecordThread(props: { items: ThreadItem[]; empty?: string }) {
                       <div class="con__comment-text prose">
                         <Markdown source={reply.body} />
                       </div>
+                      {reply.suggestion ? (
+                        <SuggestionProposal suggestion={reply.suggestion} />
+                      ) : null}
                       {reply.files && reply.files.length > 0 ? (
                         <ThreadFiles files={reply.files} />
                       ) : null}

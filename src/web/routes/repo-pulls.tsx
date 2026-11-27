@@ -158,7 +158,13 @@ export function registerRepoPulls(web: Hono, rt: WebRuntime): void {
       else if (!comments.ok && comments.status >= 500)
         threadFailure = { message: comments.message };
       thread = thread
-        .filter((item) => item.body.trim().length > 0 || item.badge !== undefined)
+        .filter(
+          (item) =>
+            item.body.trim().length > 0 ||
+            item.badge !== undefined ||
+            // A comment that is only a proposal has words of its own only in the block.
+            item.suggestion !== undefined,
+        )
         .sort((left, right) => left.when.localeCompare(right.when));
     }
 

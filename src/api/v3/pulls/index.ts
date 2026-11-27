@@ -10,6 +10,7 @@ import { registerPullReadRoutes } from "./routes-pull";
 import { registerReviewDismissalRoutes } from "./routes-review-dismissal";
 import { registerReviewRequestRoutes } from "./routes-review-request";
 import { registerReviewSubmitRoutes } from "./routes-review-submit";
+import { registerPullSuggestionRoutes } from "./routes-suggestions";
 import { registerReviewListRoutes } from "./routes-reviews";
 
 export type { PullHead, PullHeadOutcome } from "./head";
@@ -39,4 +40,5 @@ export function registerPullRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
   registerReviewSubmitRoutes(api, deps);
   registerReviewDismissalRoutes(api, deps);
   registerPullCommentRoutes(api, deps);
+  registerPullSuggestionRoutes(api, deps);
 }

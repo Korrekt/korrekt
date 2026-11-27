@@ -26,6 +26,19 @@ export function fakeEnroute(
     refs?: Record<string, string>;
     /** Raw commit objects by id (0086): what a signature verification reads. */
     commitObjects?: Record<string, string>;
+    /**
+     * Text files per commit id, for a test that reads a file at a head (0103). Absent, the
+     * fake serves the one README tree it always has.
+     */
+    files?: Record<string, Record<string, string>>;
+    /**
+     * Make `CreateCommit` do what it says: apply the changes, move the branch and keep the
+     * tree, so a test can read back what a write wrote. Off by default — most tests only
+     * need the commit id.
+     */
+    writable?: boolean;
+    /** Filled by a writable fake with every commit written, for a test that reads it. */
+    writes?: Array<{ branch: string; message: string; commitId: string }>;
   } = {},
 ): EnrouteClient {
   const repositories = new Map<string, EnrouteRepository>();
@@ -45,6 +58,20 @@ export function fakeEnroute(
     ["refs/heads/main", COMMIT],
     ...Object.entries(options.refs ?? {}),
   ]);
+
+  /** A blob id from its text, so a file's content is addressable the way Git's is. */
+  const blobId = (text: string) => new Bun.CryptoHasher("sha1").update(text).digest("hex");
+  /** Path to blob per commit, for the tests that read a file at a head. */
+  const trees = new Map<string, Record<string, string>>();
+  for (const [commitId, paths] of Object.entries(options.files ?? {})) {
+    const entries: Record<string, string> = {};
+    for (const [path, text] of Object.entries(paths)) {
+      const id = blobId(text);
+      blobs.set(id, new TextEncoder().encode(text));
+      entries[path] = id;
+    }
+    trees.set(commitId, entries);
+  }
 
   const commit = {
     id: COMMIT,
@@ -113,6 +140,17 @@ export function fakeEnroute(
     // tree it was given, so a commit names everything and a subtree names only what is
     // under it. The console reads one level per directory; `?recursive=1` takes it whole.
     async listTree(_key: string, sha: string) {
+      const files = trees.get(sha);
+      if (files) {
+        return {
+          entries: Object.entries(files).map(([path, objectId]) => ({
+            path,
+            kind: "blob" as const,
+            objectId,
+          })),
+          truncated: false,
+        };
+      }
       if (sha === SUBTREE) {
         return {
           entries: [{ path: "index.ts", kind: "blob" as const, objectId: INDEX }],
@@ -157,8 +195,30 @@ export function fakeEnroute(
     async findMergeBases() {
       return { baseCommitIds: [COMMIT], exhausted: false };
     },
-    async createCommit() {
-      return { commitId: COMMIT, treeId: TREE };
+    async createCommit(input) {
+      if (!options.writable) return { commitId: COMMIT, treeId: TREE };
+      const branch = refs.get(input.branch);
+      const expected = input.expectedOldCommit?.commitId;
+      // The compare-and-set the write path relies on: a branch that moved under a write
+      // refuses it, the way Enroute does.
+      if (expected !== undefined && branch !== expected) {
+        throw new EnrouteError(9, "the branch is not at the expected commit");
+      }
+      const files = { ...(trees.get(branch ?? COMMIT) ?? {}) };
+      for (const change of input.changes) {
+        if ("put" in change) {
+          const id = blobId(change.put.content.toBase64());
+          blobs.set(id, change.put.content);
+          files[change.path] = id;
+        } else {
+          delete files[change.path];
+        }
+      }
+      const commitId = blobId(`${input.message}\n${JSON.stringify(files)}\n${branch ?? ""}`);
+      trees.set(commitId, files);
+      refs.set(input.branch, commitId);
+      options.writes?.push({ branch: input.branch, message: input.message, commitId });
+      return { commitId, treeId: blobId(JSON.stringify(files)) };
     },
     close() {},
   };

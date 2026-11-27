@@ -78,3 +78,48 @@ describe("the conversation's line comments become threads (0100)", () => {
     expect(items[0]?.path).toBe("src/hooks/reasons.ts:9");
   });
 });
+
+describe("a suggested change is drawn in the thread (0103)", () => {
+  const proposal = (lines: string) => `Both guards are one:\n\n\`\`\`suggestion\n${lines}\n\`\`\``;
+
+  test("a writer sees the proposal, numbered from the anchor, and the apply form", () => {
+    const items = commentThreads(
+      [comment({ id: 1, line: 9, start_line: 8, body: proposal("return;\nreturn;") })],
+      { ...options, canWrite: true },
+    );
+    // The fence is the proposal, not prose: the words are drawn first and the block after.
+    expect(items[0]?.body).toBe("Both guards are one:");
+    expect(items[0]?.suggestion?.replacement).toBe("return;\nreturn;");
+    expect(items[0]?.suggestion?.startLine).toBe(8);
+    expect(items[0]?.suggestion?.apply).toEqual({
+      action: "/acme/widgets/pull/7/comments/1/apply-suggestion",
+      next: options.next,
+    });
+  });
+
+  test("a reader sees the proposal and no control at all", () => {
+    const reader = commentThreads([comment({ id: 1, line: 9, body: proposal("return;") })], {
+      ...options,
+      canWrite: false,
+    })[0];
+    expect(reader?.suggestion?.replacement).toBe("return;");
+    expect(reader?.suggestion?.apply).toBeUndefined();
+  });
+
+  test("a suggestion in a reply is drawn under the reply, and a comment with no line has none", () => {
+    const [thread] = commentThreads(
+      [
+        comment({ id: 1, line: 9, body: "A thread." }),
+        comment({ id: 2, line: 9, in_reply_to_id: 1, body: proposal("return;") }),
+      ],
+      { ...options, canWrite: true },
+    );
+    expect(thread?.replies?.[0]?.suggestion?.apply?.action).toContain(
+      "/comments/2/apply-suggestion",
+    );
+
+    const [unlined] = commentThreads([comment({ id: 3, body: proposal("return;") })], options);
+    expect(unlined?.suggestion).toBeUndefined();
+    expect(unlined?.body).toContain("```suggestion");
+  });
+});

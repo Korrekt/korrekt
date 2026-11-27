@@ -19,6 +19,7 @@ import {
   jsonResponse,
 } from "./fixtures";
 import type { FixtureOptions } from "./fixtures";
+import { pullStub } from "./fixture-pulls";
 
 export function fixture(options: FixtureOptions = {}) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-web-panes-"));
@@ -157,37 +158,8 @@ export function fixture(options: FixtureOptions = {}) {
       if (options.blame && url.pathname === "/repos/acme/widgets/blame/main/src/index.ts") {
         return jsonResponse(BLAME_RANGES);
       }
-      if (options.pull) {
-        const number = (options.pull as { number: number }).number;
-        if (url.pathname === `/repos/acme/widgets/pulls/${number}`) {
-          return jsonResponse(options.pull);
-        }
-        if (url.pathname === `/repos/acme/widgets/pulls/${number}/reviews`) {
-          return jsonResponse(options.pullReviews ?? []);
-        }
-        if (url.pathname === `/repos/acme/widgets/pulls/${number}/comments`) {
-          return jsonResponse(options.reviewComments ?? []);
-        }
-        if (url.pathname === `/repos/acme/widgets/pulls/${number}/merge`) {
-          return jsonResponse({
-            mergeable: false,
-            mergeable_state: "blocked",
-            message: "Changes requested by @bjorn; merging waits for their approval or a dismissal",
-            requirements: [],
-            review_decision: "CHANGES_REQUESTED",
-          });
-        }
-        if (url.pathname === `/repos/acme/widgets/pulls/${number}/requirements`) {
-          return jsonResponse({
-            configured: false,
-            satisfied: true,
-            message: "Ready to merge",
-            floor: 0,
-            requirements: [],
-            changed_paths: [],
-          });
-        }
-      }
+      const pulled = pullStub(url, request, options);
+      if (pulled) return pulled;
       if (url.pathname === "/repos/acme/widgets/collaborators") {
         return jsonResponse(options.collaborators ?? []);
       }

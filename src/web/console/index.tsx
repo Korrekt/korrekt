@@ -20,5 +20,6 @@ export { PullConsolePage, type PullRow } from "./pull";
 export { ReactionStrip, type ReactionSummaryJson } from "./reactions";
 export { anchorOf, commentThreads, type ReviewCommentJson } from "./review-threads";
 export { ConsoleShell, type ConsoleShellProps, type PaletteRecord } from "./shell";
+export { SuggestionProposal, type ThreadSuggestion } from "./suggestion";
 export { RecordReply, RecordThread, type ThreadComment, type ThreadItem } from "./thread";
 export { pathHref, type TreeEntry, type TreeLevel } from "./tree";
