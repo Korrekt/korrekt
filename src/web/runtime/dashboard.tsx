@@ -1,3 +1,4 @@
+import { mentionsOf } from "../../policy/mentions";
 import type { Stage6 } from "./chain";
 import { matchesSearchQuery, parseSearchQuery } from "../../lib/search-query";
 import { DashboardPage } from "../pages";
@@ -64,9 +65,9 @@ export function dashboardRuntime(rt: Stage6) {
           texts.push(body);
           // Mentioning yourself does not put the issue on your own dashboard.
           if (author.toLowerCase() === login.toLowerCase()) return;
-          for (const match of body.matchAll(/@([a-z0-9][a-z0-9-]*)/gi)) {
-            if (match[1]) mentions.push(match[1]);
-          }
+          // The same rule that decides what notifies (0105), so a fence or an address does
+          // not put a record on a dashboard that would not have sent a notification.
+          mentions.push(...mentionsOf(body));
         };
 
         for (const comment of comments) {
