@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — the stack — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* PROPOSAL — the stack. A card, the one behind it, three ways out. The framework's
+         card, pill, button and state glyphs; the deck is new. */
+      .stackpage {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: var(--s5) var(--s4) var(--s8);
+      }
+      .stackhead {
+        display: flex;
+        align-items: center;
+        gap: var(--s2);
+        flex-wrap: wrap;
+        margin-bottom: var(--s5);
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .stackhead .pill[aria-current="page"] {
+        background: var(--primary-wash);
+        border-color: var(--select-rule);
+        color: var(--ink);
+      }
+      .stackhead__count {
+        margin-left: auto;
+        font-family: var(--mono);
+        color: var(--ink);
+      }
+      .deck {
+        position: relative;
+      }
+      .deck__under {
+        position: absolute;
+        inset: 0;
+        transform: translateY(10px) scale(0.985);
+        opacity: 0.5;
+      }
+      .deck__card {
+        position: relative;
+        padding: var(--s5);
+        background: var(--surface);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--r-md);
+        box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.9);
+      }
+      .deck__id {
+        display: flex;
+        align-items: baseline;
+        gap: var(--s3);
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .deck__title {
+        margin: var(--s3) 0;
+        font-size: 25px;
+        line-height: 1.24;
+        font-weight: 650;
+      }
+      .deck__excerpt {
+        font-size: 14.5px;
+        line-height: 1.6;
+        color: var(--ink-2);
+        max-width: 70ch;
+      }
+      /* The decision is the point of the card, so the diff is in it, not a click away. */
+      .deck__diff {
+        margin: var(--s4) 0 0;
+        padding: 0;
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        font-family: var(--mono);
+        font-size: 12.5px;
+        overflow: hidden;
+      }
+      .deck__diff div {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr);
+        gap: var(--s2);
+        padding: 2px var(--s3);
+        white-space: pre;
+      }
+      .deck__diff .add {
+        background: var(--add-wash, rgba(0, 230, 118, 0.12));
+        color: var(--open);
+      }
+      .deck__diff .del {
+        background: var(--del-wash, rgba(255, 23, 68, 0.12));
+        color: var(--fail);
+      }
+      .deck__diff .n {
+        color: var(--faint);
+        text-align: right;
+      }
+      .deck__acts {
+        display: flex;
+        gap: var(--s2);
+        margin-top: var(--s5);
+      }
+      .deck__acts .btn {
+        flex: 1;
+        justify-content: center;
+      }
+      .deck__hint {
+        margin-top: var(--s3);
+        text-align: center;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .deck__later {
+        margin-top: var(--s5);
+        display: flex;
+        gap: var(--s4);
+        justify-content: center;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .deck__later b {
+        font-family: var(--mono);
+        color: var(--ink);
+      }
+    </style>
+  </head>
+  <!-- Proposal E — the stack.
+       Home is a deck of decisions. One record at a time, with the thing you are deciding
+       about inside it (the diff, the failing check, the words), and three ways out:
+       left is no, right is yes, down is later. Scales because a person reviews at a
+       rhythm rather than reading a list: 200 pull requests is 200 cards, not a page of
+       rows to scroll and lose your place in. -->
+  <body data-ctx="home" data-active="home">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="stackpage">
+      <div class="stackhead">
+        <span class="pill" aria-current="page">Needs you <span class="num">214</span></span>
+        <span class="pill">Review <span class="num">39</span></span>
+        <span class="pill">Failing <span class="num">12</span></span>
+        <span class="pill">Mentions <span class="num">4</span></span>
+        <span class="stackhead__count">12 of 214 today</span>
+      </div>
+
+      <div class="deck">
+        <div class="deck__under card"></div>
+        <section class="deck__card">
+          <div class="deck__id">
+            <span class="mono">infra/cloud#57</span>
+            <span class="pill pill--open">Open</span>
+            <span>bjorn · 5 hours ago · your review was requested</span>
+            <span class="cluster" style="margin-left: auto">
+              <span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="16"
+              ></span>
+              <span>checks 2/3</span>
+            </span>
+          </div>
+          <h1 class="deck__title">Rotate the VPN gateway certificates</h1>
+          <p class="deck__excerpt">
+            The old pair expires on the 3rd. This replaces the mounted secret and adds the renewal
+            timer; the gateway reloads on a timer, so nothing restarts.
+          </p>
+
+          <div class="deck__diff">
+            <div><span class="n">41</span><span> cert_expiry_days: 90</span></div>
+            <div class="add"><span class="n">41</span><span>+ cert_expiry_days: 30</span></div>
+            <div class="del"><span class="n">42</span><span>- vpn.reload_on_push: true</span></div>
+            <div class="add"><span class="n">42</span><span>+ vpn.reload_timer: 5m</span></div>
+          </div>
+
+          <div class="deck__acts">
+            <button class="btn">Request changes</button>
+            <button class="btn btn--quiet">Later</button>
+            <button class="btn btn--primary">Approve</button>
+          </div>
+          <p class="deck__hint">
+            <kbd>←</kbd> request changes · <kbd>↓</kbd> later · <kbd>→</kbd> approve ·
+            <kbd>Enter</kbd> open the whole record
+          </p>
+        </section>
+      </div>
+
+      <div class="deck__later">
+        <span><b>39</b> pull requests to review</span>
+        <span><b>12</b> failing checks</span>
+        <span><b>163</b> notifications</span>
+        <span><b>6</b> mentions</span>
+      </div>
+    </main>
+  </body>
+</html>

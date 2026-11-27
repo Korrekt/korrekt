@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — the room — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* PROPOSAL — the room. A tile per repository, sized by open work and coloured by
+         state, with the day's noise collapsed into a few cluster rows above it. */
+      .room {
+        padding: var(--s4) var(--s4) var(--s8);
+      }
+      .room__cluster {
+        display: flex;
+        align-items: center;
+        gap: var(--s3);
+        padding: var(--s2) var(--s3);
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        margin-bottom: var(--s2);
+        font-size: 13px;
+        color: var(--ink-2);
+        background: var(--surface);
+      }
+      .room__cluster b {
+        font-family: var(--mono);
+        color: var(--ink);
+      }
+      .room__cluster .btn {
+        margin-left: auto;
+      }
+      .room__grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+        gap: var(--s3);
+        margin-top: var(--s4);
+      }
+      .tile {
+        position: relative;
+        padding: var(--s3);
+        border: 1px solid var(--line);
+        border-left: 3px solid var(--line-strong);
+        border-radius: var(--r-sm);
+        background: var(--surface);
+        min-height: 132px;
+        display: flex;
+        flex-direction: column;
+        gap: var(--s2);
+      }
+      .tile--hot {
+        border-left-color: var(--fail);
+      }
+      .tile--warm {
+        border-left-color: var(--warn);
+      }
+      .tile--calm {
+        border-left-color: var(--open);
+      }
+      .tile__name {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        color: var(--ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tile__spark {
+        display: flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 34px;
+        margin-top: auto;
+      }
+      .tile__spark span {
+        flex: 1;
+        background: var(--line-strong);
+        border-radius: 1px;
+      }
+      .tile__spark span.now {
+        background: var(--primary);
+      }
+      .tile__foot {
+        display: flex;
+        gap: var(--s3);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .tile__foot b {
+        font-family: var(--mono);
+        color: var(--ink);
+      }
+      .tile__flag {
+        position: absolute;
+        top: var(--s3);
+        right: var(--s3);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--fail);
+      }
+    </style>
+  </head>
+  <!-- Proposal F — the room.
+       Not a list of what you owe, a view of what is happening: one tile per repository,
+       its last 24 hours drawn as bars, a spine colour for state, and the noise of the day
+       collapsed into clusters — 47 dependabot pull requests are one row, not 47. Reading a
+       hundred repositories is a glance instead of a scroll. -->
+  <body data-ctx="home" data-active="home">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="room">
+      <div class="room__cluster">
+        <span data-icon="pull" data-icon-size="15"></span>
+        <span
+          ><b>47</b> pull requests from dependabot across <b>6</b> repositories, 41 passing</span
+        >
+        <button class="btn btn--sm">Batch close the passing ones</button>
+      </div>
+      <div class="room__cluster">
+        <span data-icon="x" data-icon-size="15"></span>
+        <span><b>12</b> failing checks, <b>3</b> on main</span>
+        <button class="btn btn--sm">Look at main</button>
+      </div>
+      <div class="room__cluster">
+        <span data-icon="comment" data-icon-size="15"></span>
+        <span><b>6</b> mentions waiting in <b>4</b> repositories</span>
+        <button class="btn btn--sm">Answer them</button>
+      </div>
+
+      <div class="room__grid">
+        <article class="tile tile--hot">
+          <span class="tile__flag">main red</span>
+          <span class="tile__name">config/global</span>
+          <div class="tile__spark">
+            <span style="height: 20%"></span><span style="height: 35%"></span
+            ><span style="height: 15%"></span><span style="height: 55%"></span
+            ><span style="height: 80%"></span><span style="height: 45%"></span
+            ><span style="height: 30%"></span><span style="height: 70%"></span
+            ><span style="height: 95%"></span><span class="now" style="height: 100%"></span>
+          </div>
+          <div class="tile__foot">
+            <span><b>9</b> issues</span><span><b>2</b> yours</span><span><b>3</b> checks</span>
+          </div>
+        </article>
+        <article class="tile tile--warm">
+          <span class="tile__name">pillar/global</span>
+          <div class="tile__spark">
+            <span style="height: 30%"></span><span style="height: 20%"></span
+            ><span style="height: 40%"></span><span style="height: 25%"></span
+            ><span style="height: 15%"></span><span style="height: 35%"></span
+            ><span style="height: 60%"></span><span style="height: 40%"></span
+            ><span class="now" style="height: 55%"></span>
+          </div>
+          <div class="tile__foot">
+            <span><b>6</b> issues</span><span><b>1</b> yours</span><span><b>2</b> checks</span>
+          </div>
+        </article>
+        <article class="tile tile--hot">
+          <span class="tile__flag">review</span>
+          <span class="tile__name">infra/cloud</span>
+          <div class="tile__spark">
+            <span style="height: 10%"></span><span style="height: 25%"></span
+            ><span style="height: 70%"></span><span style="height: 90%"></span
+            ><span style="height: 60%"></span><span style="height: 45%"></span
+            ><span style="height: 55%"></span><span style="height: 35%"></span
+            ><span class="now" style="height: 65%"></span>
+          </div>
+          <div class="tile__foot">
+            <span><b>5</b> issues</span><span><b>2</b> reviews</span><span><b>1</b> fail</span>
+          </div>
+        </article>
+        <article class="tile tile--calm">
+          <span class="tile__name">support/inbox</span>
+          <div class="tile__spark">
+            <span style="height: 45%"></span><span style="height: 55%"></span
+            ><span style="height: 35%"></span><span style="height: 25%"></span
+            ><span style="height: 20%"></span><span style="height: 15%"></span
+            ><span style="height: 22%"></span><span style="height: 18%"></span
+            ><span class="now" style="height: 30%"></span>
+          </div>
+          <div class="tile__foot">
+            <span><b>4</b> issues</span><span><b>1</b> yours</span><span><b>0</b> checks</span>
+          </div>
+        </article>
+        <article class="tile tile--calm">
+          <span class="tile__name">tools/salt-lint</span>
+          <div class="tile__spark">
+            <span style="height: 8%"></span><span style="height: 12%"></span
+            ><span style="height: 5%"></span><span style="height: 18%"></span
+            ><span style="height: 10%"></span><span style="height: 8%"></span
+            ><span style="height: 14%"></span><span style="height: 9%"></span
+            ><span class="now" style="height: 12%"></span>
+          </div>
+          <div class="tile__foot">
+            <span><b>1</b> issue</span><span><b>1</b> yours</span><span><b>2</b> checks</span>
+          </div>
+        </article>
+        <article class="tile tile--warm">
+          <span class="tile__flag">stale 6d</span>
+          <span class="tile__name">infra/nginx</span>
+          <div class="tile__spark">
+            <span style="height: 60%"></span><span style="height: 30%"></span
+            ><span style="height: 15%"></span><span style="height: 8%"></span
+            ><span style="height: 5%"></span><span style="height: 4%"></span
+            ><span style="height: 3%"></span><span style="height: 2%"></span
+            ><span class="now" style="height: 2%"></span>
+          </div>
+          <div class="tile__foot">
+            <span><b>2</b> issues</span><span><b>0</b> yours</span><span><b>1</b> check</span>
+          </div>
+        </article>
+        <article class="tile tile--calm">
+          <span class="tile__name">docs/handbook</span>
+          <div class="tile__spark">
+            <span style="height: 15%"></span><span style="height: 40%"></span
+            ><span style="height: 25%"></span><span style="height: 20%"></span
+            ><span style="height: 35%"></span><span style="height: 18%"></span
+            ><span style="height: 22%"></span><span style="height: 28%"></span
+            ><span class="now" style="height: 24%"></span>
+          </div>
+          <div class="tile__foot">
+            <span><b>3</b> issues</span><span><b>0</b> yours</span><span><b>0</b> checks</span>
+          </div>
+        </article>
+        <article class="tile tile--calm">
+          <span class="tile__name">tools/fonts-pkg</span>
+          <div class="tile__spark">
+            <span style="height: 2%"></span><span style="height: 3%"></span
+            ><span style="height: 2%"></span><span style="height: 4%"></span
+            ><span style="height: 2%"></span><span style="height: 3%"></span
+            ><span style="height: 2%"></span><span style="height: 2%"></span
+            ><span class="now" style="height: 3%"></span>
+          </div>
+          <div class="tile__foot">
+            <span><b>0</b> issues</span><span><b>0</b> yours</span><span><b>0</b> checks</span>
+          </div>
+        </article>
+      </div>
+    </main>
+  </body>
+</html>
