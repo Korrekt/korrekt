@@ -1,14 +1,17 @@
 import { queryValues, type SearchQuery } from "../../../lib/search-query";
+import { mentionsOf } from "../../../policy/mentions";
 import { type Collection, type Versioned } from "../../../store/types";
 import { apiUrl, htmlUrl, iso, nodeId, numericId, userJson, type ApiDeps } from "../helpers";
 
-/** `@login` references in a body or comment, for `mentions:`. */
+/**
+ * `@login` references in a body or comment, for `mentions:`.
+ *
+ * 0105 decides what a mention is — not a fenced block, not a code span, not an address —
+ * and this is that decision rather than a second copy of it: what a search finds and what a
+ * notification says have to be the same set.
+ */
 export function mentionedLogins(text: string): string[] {
-  const logins = new Set<string>();
-  for (const match of text.matchAll(/@([a-z0-9][a-z0-9-]*)/gi)) {
-    if (match[1]) logins.add(match[1]);
-  }
-  return [...logins];
+  return mentionsOf(text);
 }
 
 /** Whether a repository key passes the `repo:` pre-filter, so the scan stays small. */

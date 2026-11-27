@@ -4,14 +4,10 @@ import { canRead, metaFor } from "../../v3/helpers";
 import { contextAccess, cursorOf, type GraphQLContext } from "./core";
 import { repoObject, type RepoObject } from "./objects/repository";
 
-/** `@login` references in a body or comment, for `mentions:`. Mirrors `src/api/v3/search/`. */
-export function mentionedLogins(text: string): string[] {
-  const logins = new Set<string>();
-  for (const match of text.matchAll(/@([a-z0-9][a-z0-9-]*)/gi)) {
-    if (match[1]) logins.add(match[1]);
-  }
-  return [...logins];
-}
+/** `@login` references in a body or comment, for `mentions:` — 0105's rule, not a copy. */
+import { mentionedLogins } from "../../v3/search/shared";
+
+export { mentionedLogins };
 
 /** Whether a repository key passes the `repo:` pre-filter, so the scan stays small. */
 export function searchRepoAllowed(query: SearchQuery, key: string): boolean {

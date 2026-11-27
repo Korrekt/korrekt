@@ -6,12 +6,27 @@ optional and off until you turn it on.
 ## What you are told about
 
 - a pull request assigned to you, or where your review is requested
-- a comment on an issue or pull request you opened or are assigned to
+- a comment on an issue you opened or are assigned to, or on a pull request you opened,
+  were asked to review, or whose thread you commented in — a review that lands counts as
+  a comment
+- a mention: writing `@someone` in an issue, a pull request, a comment or a review tells
+  them, once however many times their name appears
 - a check that failed on your pull request
 - a pull request on your work changing state, including one that merged
 
-Writing `@someone` does not notify them: a mention is searchable (`mentions:@me`) but it
-does not raise a notification of its own.
+A mention is only a mention in prose. A fenced block or an inline code span is not
+searched — pasted diffs and quoted commands are full of `@` — and an email address is not
+either. Only a handle this instance knows is told: a typo, or a handle from another forge,
+raises nothing, because a notification you cannot open is worse than none. You are never
+told about your own.
+
+Mentions are searchable as well (`mentions:@me`), and the two agree: what a search finds
+is what a notification says.
+
+A block hides mentions in both directions: blocking somebody (settings or
+`PUT /user/blocks/:login`) means their words reach you nowhere, and yours do not reach
+them. The block is private — the other person is not told — and it hides; it does not
+moderate.
 
 ## Watching
 
