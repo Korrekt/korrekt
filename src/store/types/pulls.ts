@@ -112,10 +112,24 @@ export interface ReviewCommentRecord extends Versioned {
   reviewId?: string;
   author: Actor;
   path: string;
+  /** The last line the comment names; with `startLine` it is the end of a range (0101). */
   line?: number;
   side?: "LEFT" | "RIGHT";
+  /** The first line of a multi-line comment; absent means the comment is `line` alone. */
+  startLine?: number;
+  startSide?: "LEFT" | "RIGHT";
   body: string;
+  /**
+   * The thread's first comment, when this one is a reply (0100). One level, like GitHub:
+   * a reply to a reply names the same root, so a thread is a set and never a tree.
+   */
   inReplyTo?: string;
+  /**
+   * When the thread was resolved, and by whom — set on the thread's root only (0100). A
+   * reply carries neither; the thread it belongs to is the fact.
+   */
+  resolvedAt?: number;
+  resolvedBy?: Actor;
   createdAt: number;
 }
 

@@ -18,6 +18,13 @@
       list and the merge gate.
       Wrong if: the gate sentence is not green or red by state; the record is a page again
       instead of a pane.
+- [ ] **A review thread.** A line comment and its replies read as one act, with its anchor
+      (`src/hooks/reasons.ts:9-12` for a range) on the first comment only. Resolve it: the
+      badge appears, `Reopen` replaces `Resolve`, and the thread stays where it was.
+      Wrong if: replies read as separate comments at the top level; a reply repeats the
+      anchor; the resolve control sits on a reply instead of the thread; a reader sees the
+      control at all.
+
 - [ ] **Both consoles, at a glance.** The state counts in the tabs and in the rail agree,
       and the footer says how many of the list are shown.
       Wrong if: the two counts disagree; `Load more` is missing when there are more rows; the

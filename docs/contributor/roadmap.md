@@ -80,41 +80,41 @@ named on the approval page, or it becomes approval phishing.
 
 Compared with Forgejo and GitHub, because those are what people migrate from.
 
-| Capability                                                      | Korrekt                                                           |
-| --------------------------------------------------------------- | ----------------------------------------------------------------- |
-| HTTPS Git                                                       | yes                                                               |
-| SSH Git                                                         | no, by decision                                                   |
-| Git LFS                                                         | no, by decision                                                   |
-| Repositories, branches, tags, blame, diffs, source archives     | yes                                                               |
-| Issues, labels, milestones, assignees                           | yes                                                               |
-| Files on an issue or a comment                                  | yes (0095, 0099)                                                  |
-| Pull requests, reviews, review requests                         | yes                                                               |
-| Closing keywords close on merge                                 | yes (0078)                                                        |
-| Squash merge                                                    | yes                                                               |
-| Merge commit, rebase merge                                      | no, by decision                                                   |
-| Forks                                                           | no, by decision — proposal branches instead                       |
-| Branch protection, required reviews                             | yes, richer than GitHub                                           |
-| Code owners                                                     | approval rules per path instead                                   |
-| CI: checks and statuses                                         | yes                                                               |
-| CI: pipeline runner                                             | yes, own format                                                   |
-| GitHub Actions                                                  | no, by decision                                                   |
-| Releases and assets                                             | yes                                                               |
-| Notifications                                                   | in-app, email opt-in; a mention is searchable but does not notify |
-| Reactions on issues, pulls and comments                         | yes (0081)                                                        |
-| Atom feeds (repository, person, timeline)                       | yes (0084)                                                        |
-| Issue dependencies (blocked by / blocking)                      | yes (0082)                                                        |
-| Issue and pull request templates                                | yes (0083), GitHub paths only                                     |
-| Boards (projects)                                               | yes (0085, 0088): repository and organisation                     |
-| Commit signature verification (GPG, SSH)                        | yes (0086), RSA and Ed25519                                       |
-| Blocking a person                                               | yes (0087), private and one-directional                           |
-| Webhooks                                                        | repository and organisation                                       |
-| Search                                                          | issues, pulls, repositories; code by scan                         |
-| Organisations, teams                                            | yes                                                               |
-| SSO (OIDC), passkeys, one-time codes                            | yes; no LDAP or SAML                                              |
-| Custom roles                                                    | no, fixed GitHub roles                                            |
-| Wiki, registry, pages, discussions, gists, sponsors, codespaces | no, by decision                                                   |
-| Mirroring                                                       | pull and push                                                     |
-| Import from Forgejo or GitHub                                   | yes, one-way CLI (0068)                                           |
+| Capability                                                      | Korrekt                                                            |
+| --------------------------------------------------------------- | ------------------------------------------------------------------ |
+| HTTPS Git                                                       | yes                                                                |
+| SSH Git                                                         | no, by decision                                                    |
+| Git LFS                                                         | no, by decision                                                    |
+| Repositories, branches, tags, blame, diffs, source archives     | yes                                                                |
+| Issues, labels, milestones, assignees                           | yes                                                                |
+| Files on an issue or a comment                                  | yes (0095, 0099)                                                   |
+| Pull requests, reviews, review requests, review threads         | yes; a thread resolves and a comment may name a range (0100, 0101) |
+| Closing keywords close on merge                                 | yes (0078)                                                         |
+| Squash merge                                                    | yes                                                                |
+| Merge commit, rebase merge                                      | no, by decision                                                    |
+| Forks                                                           | no, by decision — proposal branches instead                        |
+| Branch protection, required reviews                             | yes, richer than GitHub                                            |
+| Code owners                                                     | approval rules per path instead                                    |
+| CI: checks and statuses                                         | yes                                                                |
+| CI: pipeline runner                                             | yes, own format                                                    |
+| GitHub Actions                                                  | no, by decision                                                    |
+| Releases and assets                                             | yes                                                                |
+| Notifications                                                   | in-app, email opt-in; a mention is searchable but does not notify  |
+| Reactions on issues, pulls and comments                         | yes (0081)                                                         |
+| Atom feeds (repository, person, timeline)                       | yes (0084)                                                         |
+| Issue dependencies (blocked by / blocking)                      | yes (0082)                                                         |
+| Issue and pull request templates                                | yes (0083), GitHub paths only                                      |
+| Boards (projects)                                               | yes (0085, 0088): repository and organisation                      |
+| Commit signature verification (GPG, SSH)                        | yes (0086), RSA and Ed25519                                        |
+| Blocking a person                                               | yes (0087), private and one-directional                            |
+| Webhooks                                                        | repository and organisation                                        |
+| Search                                                          | issues, pulls, repositories; code by scan                          |
+| Organisations, teams                                            | yes                                                                |
+| SSO (OIDC), passkeys, one-time codes                            | yes; no LDAP or SAML                                               |
+| Custom roles                                                    | no, fixed GitHub roles                                             |
+| Wiki, registry, pages, discussions, gists, sponsors, codespaces | no, by decision                                                    |
+| Mirroring                                                       | pull and push                                                      |
+| Import from Forgejo or GitHub                                   | yes, one-way CLI (0068)                                            |
 
 ## Replacing GitLab and a tracker like Plane, Linear or Kaneo
 
@@ -145,9 +145,12 @@ Not ready if the team depends on:
   takes `.korrekt/ci.yml` — and there is no container or package registry, Pages, wiki,
   snippets, environments/deployments, security scanning, compliance or analytics. Scoped
   boards, iterations and burnup/burndown are not here either: a board is a strip of columns.
-- **Resolvable review threads, suggested changes, multi-line review comments or GitLab-style
-  issue/MR templates.** Comments reply; the others are not implemented, and templates are
-  the `.github/` paths ([0083](./decisions/0083-templates-are-files.md)).
+- **GitLab-style issue/MR templates.** Templates are the `.github/` paths
+  ([0083](./decisions/0083-templates-are-files.md)).
+- **Suggested changes that apply themselves.** A thread resolves and a reply joins it
+  ([0100](./decisions/0100-a-review-thread-is-a-conversation.md)), and a comment may name a
+  range ([0101](./decisions/0101-a-comment-may-name-a-range.md)); a proposed edit is read, not
+  applied.
 - **Custom roles, LDAP or SAML.** Roles are fixed by decision; SSO is OIDC only — LDAP and
   SAML are refused in [Not planned](#not-planned).
 

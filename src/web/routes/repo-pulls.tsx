@@ -2,7 +2,8 @@ import type { Hono } from "hono";
 import type { WebRuntime } from "../runtime/chain";
 import { repositoryWatermark } from "../live";
 import { pullGate } from "./repo-pulls-detail";
-import { PullConsolePage } from "../console";
+import { PullConsolePage, commentThreads } from "../console";
+import type { ReviewCommentJson } from "../console";
 import type { DependencyRow, PullRow, ThreadItem } from "../console";
 import type { RepoJson } from "../runtime/types";
 
@@ -118,15 +119,7 @@ export function registerRepoPulls(web: Hono, rt: WebRuntime): void {
             user?: { login: string } | null;
           }>
         >(c, `/repos/${key}/pulls/${selected.number}/reviews`),
-        apiAnswer<
-          Array<{
-            body: string;
-            path: string;
-            line?: number;
-            created_at: string;
-            user?: { login: string } | null;
-          }>
-        >(c, `/repos/${key}/pulls/${selected.number}/comments`),
+        apiAnswer<ReviewCommentJson[]>(c, `/repos/${key}/pulls/${selected.number}/comments`),
       ]);
       if (reviews.ok) {
         thread = thread.concat(
@@ -151,14 +144,12 @@ export function registerRepoPulls(web: Hono, rt: WebRuntime): void {
       }
       if (comments.ok) {
         thread = thread.concat(
-          comments.data.map((comment) => ({
-            login: comment.user?.login ?? "unknown",
-            when: comment.created_at,
-            body: comment.body,
-            ...(comment.path
-              ? { path: `${comment.path}${comment.line ? `:${comment.line}` : ""}` }
-              : {}),
-          })),
+          commentThreads(comments.data, {
+            base: `/${key}`,
+            number: selected.number,
+            next: rt.selfUrl(c),
+            canWrite: repo.permissions?.push === true,
+          }),
         );
       }
       // One answer for the pane: a review read that failed and a comment read that worked

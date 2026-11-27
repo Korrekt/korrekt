@@ -258,6 +258,88 @@
           <button class="btn btn--sm btn--primary">Squash and merge</button>
           <a class="btn btn--sm btn--quiet" href="#">Edit</a>
         </div>
+
+        <!-- 0100: a review thread is one act. Its anchor names the line or the range
+             (0101), its replies sit one step in, and the resolution is a fact on the row a
+             reader resolves: a resolved thread says so and offers `Reopen`, an open one
+             offers `Resolve`. Only a writer is drawn the controls; a reader sees the
+             thread and its state. -->
+        <div class="con__thread">
+          <article class="con__comment">
+            <span class="avatar avatar--sm" data-user="bjorn"></span>
+            <div>
+              <div class="con__comment-head">
+                <b>bjorn</b>
+                <code>src/hooks/reasons.ts:9-12</code>
+                <span>2 days ago</span>
+                <span class="pill pill--open">Resolved</span>
+                <form method="post" style="margin-left: auto">
+                  <button class="btn btn--sm btn--quiet" type="button">Reopen</button>
+                </form>
+              </div>
+              <div class="con__comment-text prose">
+                <p>
+                  The range is the two early returns, not the whole function. A comment that names
+                  twelve lines reads as a comment on the file.
+                </p>
+              </div>
+              <div class="con__replies">
+                <article class="con__comment con__comment--reply">
+                  <span class="avatar avatar--sm" data-user="anner"></span>
+                  <div>
+                    <div class="con__comment-head"><b>anner</b><span>yesterday</span></div>
+                    <div class="con__comment-text prose">
+                      <p>Narrowed to 9–12 in the second push. Resolving.</p>
+                    </div>
+                  </div>
+                </article>
+              </div>
+              <details class="con__reply-inline">
+                <summary>Reply</summary>
+                <form method="post">
+                  <textarea
+                    class="md-editor__input"
+                    rows="2"
+                    placeholder="Reply in this thread"
+                  ></textarea>
+                  <div class="form__actions">
+                    <button class="btn btn--sm btn--primary" type="button">Reply</button>
+                  </div>
+                </form>
+              </details>
+            </div>
+          </article>
+
+          <article class="con__comment">
+            <span class="avatar avatar--sm" data-user="greta"></span>
+            <div>
+              <div class="con__comment-head">
+                <b>greta</b>
+                <code>src/hooks/verify.ts:14</code>
+                <span>3 hours ago</span>
+                <form method="post" style="margin-left: auto">
+                  <button class="btn btn--sm btn--quiet" type="button">Resolve</button>
+                </form>
+              </div>
+              <div class="con__comment-text prose">
+                <p>Does this branch still log at <code>warn</code> when the clock is skewed?</p>
+              </div>
+              <details class="con__reply-inline">
+                <summary>Reply</summary>
+                <form method="post">
+                  <textarea
+                    class="md-editor__input"
+                    rows="2"
+                    placeholder="Reply in this thread"
+                  ></textarea>
+                  <div class="form__actions">
+                    <button class="btn btn--sm btn--primary" type="button">Reply</button>
+                  </div>
+                </form>
+              </details>
+            </div>
+          </article>
+        </div>
       </aside>
 
       <footer class="console-foot">

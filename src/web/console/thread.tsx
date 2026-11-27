@@ -42,6 +42,17 @@ export interface ThreadItem {
   reactions?: ReactionSummaryJson;
   /** Files this act carries, under its words (0099). */
   files?: CommentFile[];
+  /**
+   * A resolved review thread (0100). The badge says so, the row reads quieter, and the
+   * control beside it is the one that reopens it.
+   */
+  resolved?: { by?: string | null };
+  /** The resolve/reopen form, offered to a writer and drawn beside the badge. */
+  resolution?: { action: string; next: string; resolved: boolean };
+  /** The replies to this thread's first comment, in the order they were written. */
+  replies?: ThreadItem[];
+  /** Where a reply is posted, when this act is a thread that can be answered. */
+  replyTo?: { action: string; next: string; id: string };
 }
 
 /**
@@ -74,6 +85,24 @@ export function RecordThread(props: { items: ThreadItem[]; empty?: string }) {
                 {item.verb ? `${item.verb} ` : ""}
                 <RelativeTime value={item.when} />
               </span>
+              {item.resolved ? (
+                <span class="pill pill--open" title={item.resolved.by ?? undefined}>
+                  Resolved
+                </span>
+              ) : null}
+              {item.resolution ? (
+                <form method="post" action={item.resolution.action} style="margin-left: auto">
+                  <input type="hidden" name="next" value={item.resolution.next} />
+                  <input
+                    type="hidden"
+                    name="resolved"
+                    value={item.resolution.resolved ? "0" : "1"}
+                  />
+                  <button class="btn btn--sm btn--quiet" type="submit">
+                    {item.resolution.resolved ? "Reopen" : "Resolve"}
+                  </button>
+                </form>
+              ) : null}
               {item.reactions && item.reactions.total_count > 0 ? (
                 <span class="cluster" style="gap: var(--s1); margin-left: auto">
                   {REACTIONS.filter(
@@ -91,6 +120,49 @@ export function RecordThread(props: { items: ThreadItem[]; empty?: string }) {
               <Markdown source={item.body} />
             </div>
             {item.files && item.files.length > 0 ? <ThreadFiles files={item.files} /> : null}
+            {item.replies && item.replies.length > 0 ? (
+              <div class="con__replies">
+                {item.replies.map((reply) => (
+                  <article class="con__comment con__comment--reply">
+                    <Avatar login={reply.login} size={20} />
+                    <div>
+                      <div class="con__comment-head">
+                        <b>{reply.login}</b>
+                        <span>
+                          <RelativeTime value={reply.when} />
+                        </span>
+                      </div>
+                      <div class="con__comment-text prose">
+                        <Markdown source={reply.body} />
+                      </div>
+                      {reply.files && reply.files.length > 0 ? (
+                        <ThreadFiles files={reply.files} />
+                      ) : null}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : null}
+            {item.replyTo ? (
+              <details class="con__reply-inline">
+                <summary>Reply</summary>
+                <form method="post" action={item.replyTo.action}>
+                  <input type="hidden" name="next" value={item.replyTo.next} />
+                  <MarkdownEditor
+                    id={item.replyTo.id}
+                    name="body"
+                    label="Reply"
+                    rows={2}
+                    placeholder="Reply in this thread"
+                  />
+                  <div class="form__actions">
+                    <button class="btn btn--sm btn--primary" type="submit">
+                      Reply
+                    </button>
+                  </div>
+                </form>
+              </details>
+            ) : null}
           </div>
         </article>
       ))}

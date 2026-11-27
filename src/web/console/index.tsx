@@ -18,6 +18,7 @@ export { CONSOLE_VIEWS, consoleView, type ConsoleView } from "./views-data";
 export { LinkedFact, type LinkedRecord } from "./linked";
 export { PullConsolePage, type PullRow } from "./pull";
 export { ReactionStrip, type ReactionSummaryJson } from "./reactions";
+export { anchorOf, commentThreads, type ReviewCommentJson } from "./review-threads";
 export { ConsoleShell, type ConsoleShellProps, type PaletteRecord } from "./shell";
 export { RecordReply, RecordThread, type ThreadComment, type ThreadItem } from "./thread";
 export { pathHref, type TreeEntry, type TreeLevel } from "./tree";

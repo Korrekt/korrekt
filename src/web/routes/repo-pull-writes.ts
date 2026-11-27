@@ -97,4 +97,63 @@ export function registerRepoPullWrites(web: Hono, rt: WebRuntime): void {
     });
     return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
   });
+
+  /**
+   * A thread's resolution and its replies (0100).
+   *
+   * The console addresses a comment by the API's numeric id, which is what the line
+   * comments carry in the conversation it draws. Resolving writes the thread's root; the
+   * reply joins the same thread whichever comment it was written under.
+   */
+  web.post("/:owner/:repo/pull/:number/comments/:comment/resolve", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const form = await c.req.parseBody();
+    const response = await apiCall(c, `/repos/${key}/pulls/comments/${c.req.param("comment")}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ resolved: String(form.resolved ?? "") === "1" }),
+    });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return fail(c, response.status, error.message ?? "That thread was not changed.", {
+        title: "Pull request",
+        viewer: null,
+      });
+    }
+    return c.redirect(backTo(c, `/${key}/pulls?selected=${c.req.param("number")}`, form.next), 303);
+  });
+
+  web.post("/:owner/:repo/pull/:number/comments/:comment/reply", async (c) => {
+    if (!(await viewer(c))) return c.redirect("/login", 303);
+    const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
+    const number = c.req.param("number");
+    const form = await c.req.parseBody();
+    const thread = await apiCall(c, `/repos/${key}/pulls/comments/${c.req.param("comment")}`);
+    if (!thread.ok)
+      return fail(c, thread.status, "That thread could not be read.", {
+        title: "Pull request",
+        viewer: null,
+      });
+    const parent = (await thread.json()) as { path?: string; line?: number; side?: string };
+    const response = await apiCall(c, `/repos/${key}/pulls/${number}/comments`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        body: String(form.body ?? ""),
+        path: parent.path ?? "",
+        ...(parent.line !== undefined ? { line: parent.line } : {}),
+        ...(parent.side ? { side: parent.side } : {}),
+        in_reply_to: Number(c.req.param("comment")),
+      }),
+    });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => ({}))) as { message?: string };
+      return fail(c, response.status, error.message ?? "That reply was not posted.", {
+        title: "Pull request",
+        viewer: null,
+      });
+    }
+    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
+  });
 }

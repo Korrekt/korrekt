@@ -124,6 +124,12 @@ export function registerReviewSubmitRoutes(api: Hono<ApiEnv>, deps: ApiDeps): vo
           path: record.path,
           ...(typeof record.line === "number" ? { line: record.line } : {}),
           ...(record.side === "LEFT" || record.side === "RIGHT" ? { side: record.side } : {}),
+          // A comment submitted with the review may name a range (0101), the same way one
+          // posted on its own does; a review is a shape the API accepts, not a second kind.
+          ...(typeof record.start_line === "number" ? { startLine: record.start_line } : {}),
+          ...(record.start_side === "LEFT" || record.start_side === "RIGHT"
+            ? { startSide: record.start_side }
+            : {}),
           body: record.body,
           createdAt: now,
         };
