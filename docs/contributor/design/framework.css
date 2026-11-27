@@ -3232,6 +3232,8 @@ svg {
 .con__comment:first-child {
   border-top: 0;
 }
+/* Who and when, then the acts. The acts sit at the end and never wrap: a `Resolve` pushed
+   to a line of its own reads as a stray button rather than a control on that comment. */
 .con__comment-head {
   display: flex;
   align-items: baseline;
@@ -3239,7 +3241,20 @@ svg {
   min-height: 24px;
   font-size: 12.5px;
   color: var(--muted);
+}
+.con__comment-meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
   flex-wrap: wrap;
+  min-width: 0;
+}
+.con__comment-acts {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s1);
+  margin-left: auto;
+  flex: none;
 }
 .con__comment-head b {
   font-size: 13.5px;

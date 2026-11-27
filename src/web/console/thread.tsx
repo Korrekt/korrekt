@@ -84,41 +84,54 @@ export function RecordThread(props: { items: ThreadItem[]; empty?: string }) {
           <Avatar login={item.login} size={26} />
           <div>
             <div class="con__comment-head">
-              <b>{item.login}</b>
-              {item.badge ? <span class={item.badge.class}>{item.badge.word}</span> : null}
-              {item.path ? <code>{item.path}</code> : null}
-              <span>
-                {item.verb ? `${item.verb} ` : ""}
-                <RelativeTime value={item.when} />
-              </span>
-              {item.resolved ? (
-                <span class="pill pill--open" title={item.resolved.by ?? undefined}>
-                  Resolved
+              {/* Who and when wrap among themselves; the acts at the end never do, because a
+                  control stranded on its own line is not a control on that comment (0100). */}
+              <span class="con__comment-meta">
+                <b>{item.login}</b>
+                {item.badge ? <span class={item.badge.class}>{item.badge.word}</span> : null}
+                {item.path ? <code>{item.path}</code> : null}
+                <span>
+                  {item.verb ? `${item.verb} ` : ""}
+                  <RelativeTime value={item.when} />
                 </span>
-              ) : null}
-              {item.resolution ? (
-                <form method="post" action={item.resolution.action} style="margin-left: auto">
-                  <input type="hidden" name="next" value={item.resolution.next} />
-                  <input
-                    type="hidden"
-                    name="resolved"
-                    value={item.resolution.resolved ? "0" : "1"}
-                  />
-                  <button class="btn btn--sm btn--quiet" type="submit">
-                    {item.resolution.resolved ? "Reopen" : "Resolve"}
-                  </button>
-                </form>
-              ) : null}
-              {item.reactions && item.reactions.total_count > 0 ? (
-                <span class="cluster" style="gap: var(--s1); margin-left: auto">
-                  {REACTIONS.filter(
-                    (reaction) => (item.reactions?.[reaction.content] ?? 0) > 0,
-                  ).map((reaction) => (
-                    <span class="pill" title={reaction.label}>
-                      <span aria-hidden="true">{reaction.glyph}</span>
-                      <span class="num">{item.reactions?.[reaction.content] ?? 0}</span>
+              </span>
+              {/* The thread's state and its control are one thing, drawn together at the end:
+                  `Resolved` and `Reopen` describe the same object, and a pill stranded on its
+                  own line reads as the comment's state (0100). */}
+              {(item.resolved ??
+              item.resolution ??
+              (item.reactions && item.reactions.total_count > 0)) ? (
+                <span class="con__comment-acts">
+                  {item.reactions && item.reactions.total_count > 0 ? (
+                    <span class="cluster" style="gap: var(--s1)">
+                      {REACTIONS.filter(
+                        (reaction) => (item.reactions?.[reaction.content] ?? 0) > 0,
+                      ).map((reaction) => (
+                        <span class="pill" title={reaction.label}>
+                          <span aria-hidden="true">{reaction.glyph}</span>
+                          <span class="num">{item.reactions?.[reaction.content] ?? 0}</span>
+                        </span>
+                      ))}
                     </span>
-                  ))}
+                  ) : null}
+                  {item.resolved ? (
+                    <span class="pill pill--open" title={item.resolved.by ?? undefined}>
+                      Resolved
+                    </span>
+                  ) : null}
+                  {item.resolution ? (
+                    <form method="post" action={item.resolution.action}>
+                      <input type="hidden" name="next" value={item.resolution.next} />
+                      <input
+                        type="hidden"
+                        name="resolved"
+                        value={item.resolution.resolved ? "0" : "1"}
+                      />
+                      <button class="btn btn--sm btn--quiet" type="submit">
+                        {item.resolution.resolved ? "Reopen" : "Resolve"}
+                      </button>
+                    </form>
+                  ) : null}
                 </span>
               ) : null}
             </div>

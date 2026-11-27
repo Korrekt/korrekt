@@ -41,27 +41,33 @@ export function DiffThread(props: { thread: InlineThread }) {
         <Avatar login={thread.login} size={20} />
         <div>
           <div class="con__comment-head">
-            <b>{thread.login}</b>
-            <span>
-              <RelativeTime value={thread.when} />
-            </span>
-            {thread.resolved ? (
-              <span class="pill pill--open" title={thread.resolved.by ?? undefined}>
-                Resolved
+            <span class="con__comment-meta">
+              <b>{thread.login}</b>
+              <span>
+                <RelativeTime value={thread.when} />
               </span>
-            ) : null}
-            {thread.resolution ? (
-              <form method="post" action={thread.resolution.action} style="margin-left: auto">
-                <input type="hidden" name="next" value={thread.resolution.next} />
-                <input
-                  type="hidden"
-                  name="resolved"
-                  value={thread.resolution.resolved ? "0" : "1"}
-                />
-                <button class="btn btn--sm btn--quiet" type="submit">
-                  {thread.resolution.resolved ? "Reopen" : "Resolve"}
-                </button>
-              </form>
+            </span>
+            {(thread.resolved ?? thread.resolution) ? (
+              <span class="con__comment-acts">
+                {thread.resolved ? (
+                  <span class="pill pill--open" title={thread.resolved.by ?? undefined}>
+                    Resolved
+                  </span>
+                ) : null}
+                {thread.resolution ? (
+                  <form method="post" action={thread.resolution.action}>
+                    <input type="hidden" name="next" value={thread.resolution.next} />
+                    <input
+                      type="hidden"
+                      name="resolved"
+                      value={thread.resolution.resolved ? "0" : "1"}
+                    />
+                    <button class="btn btn--sm btn--quiet" type="submit">
+                      {thread.resolution.resolved ? "Reopen" : "Resolve"}
+                    </button>
+                  </form>
+                ) : null}
+              </span>
             ) : null}
           </div>
           <div class="con__comment-text prose">

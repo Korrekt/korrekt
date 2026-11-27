@@ -176,12 +176,16 @@
                 <span class="avatar avatar--sm" data-user="greta"></span>
                 <div>
                   <div class="con__comment-head">
-                    <b>greta</b>
-                    <span>3 hours ago</span>
-                    <span class="pill pill--open">Resolved</span>
-                    <form method="post" style="margin-left: auto">
-                      <button class="btn btn--sm btn--quiet" type="button">Reopen</button>
-                    </form>
+                    <span class="con__comment-meta">
+                      <b>greta</b>
+                      <span>3 hours ago</span>
+                    </span>
+                    <span class="con__comment-acts">
+                      <span class="pill pill--open">Resolved</span>
+                      <form method="post">
+                        <button class="btn btn--sm btn--quiet" type="button">Reopen</button>
+                      </form>
+                    </span>
                   </div>
                   <div class="con__comment-text prose">
                     <p>
@@ -329,13 +333,17 @@
             <span class="avatar avatar--sm" data-user="bjorn"></span>
             <div>
               <div class="con__comment-head">
-                <b>bjorn</b>
-                <code>src/hooks/reasons.ts:9-12</code>
-                <span>2 days ago</span>
-                <span class="pill pill--open">Resolved</span>
-                <form method="post" style="margin-left: auto">
-                  <button class="btn btn--sm btn--quiet" type="button">Reopen</button>
-                </form>
+                <span class="con__comment-meta">
+                  <b>bjorn</b>
+                  <code>src/hooks/reasons.ts:9-12</code>
+                  <span>2 days ago</span>
+                </span>
+                <span class="con__comment-acts">
+                  <span class="pill pill--open">Resolved</span>
+                  <form method="post">
+                    <button class="btn btn--sm btn--quiet" type="button">Reopen</button>
+                  </form>
+                </span>
               </div>
               <div class="con__comment-text prose">
                 <p>
@@ -374,12 +382,16 @@
             <span class="avatar avatar--sm" data-user="greta"></span>
             <div>
               <div class="con__comment-head">
-                <b>greta</b>
-                <code>src/hooks/verify.ts:14</code>
-                <span>3 hours ago</span>
-                <form method="post" style="margin-left: auto">
-                  <button class="btn btn--sm btn--quiet" type="button">Resolve</button>
-                </form>
+                <span class="con__comment-meta">
+                  <b>greta</b>
+                  <code>src/hooks/verify.ts:14</code>
+                  <span>3 hours ago</span>
+                </span>
+                <span class="con__comment-acts">
+                  <form method="post">
+                    <button class="btn btn--sm btn--quiet" type="button">Resolve</button>
+                  </form>
+                </span>
               </div>
               <div class="con__comment-text prose">
                 <p>Does this branch still log at <code>warn</code> when the clock is skewed?</p>
