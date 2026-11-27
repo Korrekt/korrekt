@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — the wall — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* PROPOSAL — the wall. A heat matrix: a row per repository, a cell per half hour of
+         the last day, brightness for volume and red for a failure. A hundred repositories
+         and one day is one screen. */
+      .wall {
+        padding: var(--s4) var(--s4) var(--s6);
+      }
+      .wall__head {
+        display: flex;
+        align-items: baseline;
+        gap: var(--s3);
+        margin-bottom: var(--s3);
+      }
+      .wall__head h1 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 650;
+      }
+      .wall__scale {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: var(--s2);
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      .wall__scale i {
+        width: 12px;
+        height: 12px;
+        border-radius: 2px;
+        display: inline-block;
+      }
+      .wall__grid {
+        display: grid;
+        grid-template-columns: 182px minmax(0, 1fr) 96px;
+        gap: var(--s2) var(--s3);
+        align-items: center;
+      }
+      .wall__name {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--ink-2);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .wall__cells {
+        display: flex;
+        gap: 1px;
+        height: 22px;
+      }
+      .cell {
+        flex: 1;
+        border-radius: 1px;
+        background: var(--surface-2);
+      }
+      /* The ramp has to start almost invisible, or every quiet repository looks busy and
+         the wall stops meaning anything. */
+      .l1 {
+        background: color-mix(in srgb, var(--primary) 12%, var(--surface-2));
+      }
+      .l2 {
+        background: color-mix(in srgb, var(--primary) 28%, var(--surface-2));
+      }
+      .l3 {
+        background: color-mix(in srgb, var(--primary) 55%, var(--surface-2));
+      }
+      .l4 {
+        background: var(--primary);
+      }
+      .bad {
+        background: var(--fail);
+      }
+      .wall__end {
+        display: flex;
+        gap: var(--s2);
+        font-size: 11.5px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .wall__end b {
+        font-family: var(--mono);
+        color: var(--ink);
+      }
+      .wall__axis {
+        display: flex;
+        justify-content: space-between;
+        margin: var(--s3) 0 0 194px;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .wall__now {
+        margin-top: var(--s4);
+        display: flex;
+        gap: var(--s3);
+        align-items: center;
+        padding: var(--s3);
+        border: 1px solid var(--fail);
+        border-radius: var(--r-sm);
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+    </style>
+  </head>
+  <!-- Proposal I — the wall.
+       Not a list, a matrix. Every repository is a row, every half hour of the last day is a
+       cell, and the pattern is the information: a bright column means a busy night, a red
+       cell means a failure, a black row means a repository nobody touched. Scanning a
+       hundred repositories is scanning a hundred rows of pixels. -->
+  <body data-ctx="home" data-active="home">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="wall">
+      <div class="wall__head">
+        <h1>Last 24 hours</h1>
+        <span class="muted small">8 repositories · 412 events · 3 need you</span>
+        <div class="wall__scale">
+          <span>less</span>
+          <i class="cell"></i><i class="cell l1"></i><i class="cell l2"></i><i class="cell l3"></i
+          ><i class="cell l4"></i><i class="cell bad"></i>
+          <span>more · red is a failure</span>
+        </div>
+      </div>
+
+      <div class="wall__grid">
+        <span class="wall__name">config/global</span>
+        <div class="wall__cells">
+          <i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i><i class="cell l2"></i
+          ><i class="cell"></i><i class="cell l1"></i><i class="cell l2"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell l1"></i><i class="cell l2"></i><i class="cell l3"></i
+          ><i class="cell l2"></i><i class="cell l1"></i><i class="cell"></i><i class="cell l2"></i
+          ><i class="cell l3"></i><i class="cell l2"></i><i class="cell l1"></i
+          ><i class="cell l2"></i><i class="cell l3"></i><i class="cell l4"></i
+          ><i class="cell l3"></i><i class="cell l2"></i><i class="cell l3"></i
+          ><i class="cell l4"></i><i class="cell bad"></i><i class="cell l3"></i
+          ><i class="cell l4"></i><i class="cell bad"></i><i class="cell l4"></i
+          ><i class="cell l3"></i><i class="cell bad"></i><i class="cell l4"></i
+          ><i class="cell l4"></i><i class="cell l3"></i><i class="cell bad"></i
+          ><i class="cell l4"></i><i class="cell l4"></i><i class="cell l3"></i
+          ><i class="cell l2"></i><i class="cell l3"></i><i class="cell l4"></i
+          ><i class="cell l3"></i><i class="cell l2"></i><i class="cell l1"></i
+          ><i class="cell l2"></i><i class="cell l1"></i>
+        </div>
+        <span class="wall__end"><b>9</b> issues · <b>2</b> yours</span>
+
+        <span class="wall__name">infra/cloud</span>
+        <div class="wall__cells">
+          <i class="cell"></i><i class="cell l1"></i><i class="cell l1"></i><i class="cell"></i
+          ><i class="cell l1"></i><i class="cell l2"></i><i class="cell l3"></i
+          ><i class="cell l4"></i><i class="cell l3"></i><i class="cell l2"></i
+          ><i class="cell l2"></i><i class="cell l3"></i><i class="cell l2"></i
+          ><i class="cell l1"></i><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell l2"></i><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell l2"></i><i class="cell l2"></i><i class="cell l3"></i
+          ><i class="cell bad"></i><i class="cell l2"></i><i class="cell l3"></i
+          ><i class="cell l2"></i><i class="cell l1"></i><i class="cell l2"></i
+          ><i class="cell l1"></i><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell l1"></i><i class="cell l2"></i><i class="cell l1"></i
+          ><i class="cell l2"></i><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell l1"></i>
+        </div>
+        <span class="wall__end"><b>5</b> issues · <b>2</b> reviews</span>
+
+        <span class="wall__name">pillar/global</span>
+        <div class="wall__cells">
+          <i class="cell"></i><i class="cell"></i><i class="cell l1"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell l1"></i><i class="cell l2"></i
+          ><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell l1"></i><i class="cell l2"></i
+          ><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i><i class="cell l2"></i
+          ><i class="cell l2"></i><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell l1"></i><i class="cell l2"></i><i class="cell l1"></i><i class="cell"></i
+          ><i class="cell l1"></i><i class="cell l1"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell l1"></i><i class="cell l2"></i><i class="cell l1"></i><i class="cell"></i
+          ><i class="cell l1"></i><i class="cell l1"></i><i class="cell l2"></i
+          ><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell l1"></i><i class="cell l1"></i><i class="cell"></i
+          ><i class="cell"></i>
+        </div>
+        <span class="wall__end"><b>6</b> issues · <b>1</b> yours</span>
+
+        <span class="wall__name">support/inbox</span>
+        <div class="wall__cells">
+          <i class="cell l2"></i><i class="cell l3"></i><i class="cell l2"></i
+          ><i class="cell l1"></i><i class="cell l2"></i><i class="cell l1"></i><i class="cell"></i
+          ><i class="cell l1"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell l1"></i><i class="cell l1"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i><i class="cell"></i
+          ><i class="cell l1"></i><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell l1"></i><i class="cell l1"></i><i class="cell"></i
+          ><i class="cell l1"></i><i class="cell l2"></i><i class="cell l1"></i><i class="cell"></i
+          ><i class="cell l1"></i><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell l1"></i><i class="cell l1"></i><i class="cell"></i
+          ><i class="cell l1"></i><i class="cell"></i><i class="cell l1"></i><i class="cell l2"></i
+          ><i class="cell l1"></i>
+        </div>
+        <span class="wall__end"><b>4</b> issues · <b>1</b> yours</span>
+
+        <span class="wall__name">tools/salt-lint</span>
+        <div class="wall__cells">
+          <i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell l1"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i>
+        </div>
+        <span class="wall__end"><b>1</b> issue · <b>1</b> yours</span>
+
+        <span class="wall__name">infra/nginx</span>
+        <div class="wall__cells">
+          <i class="cell l3"></i><i class="cell l2"></i><i class="cell l1"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell l1"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i>
+        </div>
+        <span class="wall__end"><b>2</b> issues · <b>0</b> yours</span>
+
+        <span class="wall__name">docs/handbook</span>
+        <div class="wall__cells">
+          <i class="cell l1"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell l2"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell l1"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell l1"></i><i class="cell l2"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell l1"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell l1"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell l2"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell l1"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell l1"></i><i class="cell l2"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell l1"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell l1"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i
+          ><i class="cell l2"></i><i class="cell"></i><i class="cell"></i><i class="cell l1"></i>
+        </div>
+        <span class="wall__end"><b>3</b> issues · <b>0</b> yours</span>
+
+        <span class="wall__name">tools/fonts-pkg</span>
+        <div class="wall__cells">
+          <i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell"></i><i class="cell"></i><i class="cell"></i
+          ><i class="cell"></i><i class="cell l1"></i><i class="cell"></i><i class="cell"></i>
+        </div>
+        <span class="wall__end"><b>0</b> issues · <b>0</b> yours</span>
+      </div>
+
+      <div class="wall__axis">
+        <span>12:00</span><span>18:00</span><span>00:00</span><span>06:00</span><span>now</span>
+      </div>
+
+      <div class="wall__now">
+        <span data-icon="x" data-icon-size="16"></span>
+        <span
+          ><b>config/global</b> has failed four times in the last hour, all on the highstate.</span
+        >
+        <span class="cluster" style="margin-left: auto">
+          <button class="btn btn--sm">Open the run</button>
+          <button class="btn btn--sm btn--quiet">Mute until tomorrow</button>
+        </span>
+      </div>
+    </main>
+  </body>
+</html>

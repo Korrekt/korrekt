@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — the lanes — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+    <style>
+      /* PROPOSAL — radar and room in one row. A lane keeps the radar's axis and adds the
+         room's two graphs: a spine that names the state, a 24-hour bar chart, and the
+         counts. Everything the eye needs about a repository is on its own line. */
+      .lanes-page {
+        padding: var(--s4) var(--s4) var(--s8);
+      }
+      .lanes-cluster {
+        display: flex;
+        align-items: center;
+        gap: var(--s3);
+        padding: var(--s2) var(--s3);
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        margin-bottom: var(--s2);
+        font-size: 13px;
+        color: var(--ink-2);
+        background: var(--surface);
+      }
+      .lanes-cluster b {
+        font-family: var(--mono);
+        color: var(--ink);
+      }
+      .lanes-cluster .btn {
+        margin-left: auto;
+      }
+      .lanes-head {
+        display: grid;
+        grid-template-columns: 3px 178px minmax(0, 1fr) 104px 132px;
+        gap: var(--s3);
+        align-items: end;
+        margin-top: var(--s4);
+        padding-bottom: var(--s1);
+        font-size: 11px;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .lanes-head__axis {
+        display: flex;
+        justify-content: space-between;
+        font-family: var(--mono);
+        letter-spacing: 0;
+        text-transform: none;
+      }
+      .lane2 {
+        display: grid;
+        grid-template-columns: 3px 178px minmax(0, 1fr) 104px 132px;
+        gap: var(--s3);
+        align-items: center;
+        border-top: 1px solid var(--line);
+        min-height: 46px;
+      }
+      .lane2__spine {
+        align-self: stretch;
+        margin: 3px 0;
+        border-radius: 2px;
+        background: var(--open);
+      }
+      .lane2--hot .lane2__spine {
+        background: var(--fail);
+      }
+      .lane2--warm .lane2__spine {
+        background: var(--warn);
+      }
+      .lane2__name {
+        display: flex;
+        align-items: center;
+        gap: var(--s2);
+        min-width: 0;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--ink-2);
+      }
+      .lane2__name span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .lane2__flag {
+        flex: none;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--fail);
+      }
+      .lane2__track {
+        position: relative;
+        height: 30px;
+        background: var(--surface-2);
+        border-radius: 2px;
+      }
+      .lane2__track::after {
+        content: "";
+        position: absolute;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        width: 1px;
+        background: var(--primary);
+      }
+      .ev {
+        position: absolute;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+      }
+      .ev--pr {
+        background: var(--merged);
+      }
+      .ev--issue {
+        background: var(--open);
+      }
+      .ev--fail {
+        background: var(--fail);
+      }
+      .ev--comment {
+        background: var(--info);
+      }
+      .ev--mine {
+        box-shadow: 0 0 0 2px var(--primary);
+      }
+      .lane2__spark {
+        display: flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 26px;
+      }
+      .lane2__spark span {
+        flex: 1;
+        background: var(--line-strong);
+        border-radius: 1px;
+      }
+      .lane2__spark span.peak {
+        background: var(--primary);
+      }
+      .lane2__spark span.bad {
+        background: var(--fail);
+      }
+      .lane2__counts {
+        display: flex;
+        gap: var(--s2);
+        font-size: 11.5px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .lane2__counts b {
+        font-family: var(--mono);
+        color: var(--ink);
+      }
+      .lanes-spike {
+        display: flex;
+        align-items: center;
+        gap: var(--s3);
+        margin-top: var(--s4);
+        padding: var(--s3);
+        border: 1px solid var(--warn);
+        border-radius: var(--r-sm);
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+    </style>
+  </head>
+  <!-- Proposal H — the lanes.
+       The radar's axis, the room's graphs, on one line per repository: a spine that says
+       the state, six hours of events, twenty-four hours of volume, and the three counts
+       that decide whether you care. The day's noise is clustered above the lanes, so the
+       list stays short however busy the instance gets. -->
+  <body data-ctx="home" data-active="home">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="lanes-page">
+      <div class="lanes-cluster">
+        <span data-icon="pull" data-icon-size="15"></span>
+        <span
+          ><b>47</b> pull requests from dependabot across <b>6</b> repositories, 41 passing</span
+        >
+        <button class="btn btn--sm">Batch close the passing ones</button>
+      </div>
+      <div class="lanes-cluster">
+        <span data-icon="comment" data-icon-size="15"></span>
+        <span
+          ><b>6</b> mentions waiting in <b>4</b> repositories · <b>3</b> of them yours to
+          answer</span
+        >
+        <button class="btn btn--sm">Answer them</button>
+      </div>
+
+      <div class="lanes-head">
+        <span></span>
+        <span>Repository</span>
+        <div class="lanes-head__axis">
+          <span>12:00</span><span>14:00</span><span>16:00</span><span>18:00</span><span>now</span>
+        </div>
+        <span>24 h</span>
+        <span></span>
+      </div>
+
+      <div class="lane2 lane2--hot">
+        <span class="lane2__spine"></span>
+        <span class="lane2__name"
+          ><span>config/global</span><span class="lane2__flag">main red</span></span
+        >
+        <div class="lane2__track">
+          <span class="ev ev--issue" style="left: 6%; top: 34%"></span>
+          <span class="ev ev--comment" style="left: 13%; top: 66%"></span>
+          <span class="ev ev--fail" style="left: 24%; top: 44%"></span>
+          <span class="ev ev--issue ev--mine" style="left: 31%; top: 74%"></span>
+          <span class="ev ev--pr" style="left: 44%; top: 30%"></span>
+          <span class="ev ev--fail" style="left: 52%; top: 58%"></span>
+          <span class="ev ev--fail" style="left: 57%; top: 80%"></span>
+          <span class="ev ev--comment" style="left: 64%; top: 36%"></span>
+          <span class="ev ev--fail" style="left: 78%; top: 48%"></span>
+          <span class="ev ev--comment ev--mine" style="left: 90%; top: 70%"></span>
+        </div>
+        <div class="lane2__spark">
+          <span style="height: 18%"></span><span style="height: 32%"></span
+          ><span style="height: 14%"></span><span style="height: 51%"></span
+          ><span style="height: 76%"></span><span style="height: 43%"></span
+          ><span style="height: 28%"></span><span style="height: 66%"></span
+          ><span class="bad" style="height: 92%"></span
+          ><span class="peak" style="height: 100%"></span>
+        </div>
+        <div class="lane2__counts">
+          <span><b>9</b> issues</span><span><b>2</b> yours</span><span><b>3</b> checks</span>
+        </div>
+      </div>
+
+      <div class="lane2 lane2--warm">
+        <span class="lane2__spine"></span>
+        <span class="lane2__name"><span>infra/cloud</span></span>
+        <div class="lane2__track">
+          <span class="ev ev--pr" style="left: 5%; top: 46%"></span>
+          <span class="ev ev--pr" style="left: 11%; top: 70%"></span>
+          <span class="ev ev--comment" style="left: 21%; top: 34%"></span>
+          <span class="ev ev--pr ev--mine" style="left: 38%; top: 62%"></span>
+          <span class="ev ev--fail" style="left: 60%; top: 38%"></span>
+          <span class="ev ev--pr" style="left: 69%; top: 70%"></span>
+          <span class="ev ev--comment" style="left: 78%; top: 46%"></span>
+          <span class="ev ev--pr ev--mine" style="left: 88%; top: 64%"></span>
+        </div>
+        <div class="lane2__spark">
+          <span style="height: 12%"></span><span style="height: 26%"></span
+          ><span style="height: 68%"></span><span style="height: 88%"></span
+          ><span style="height: 58%"></span><span style="height: 41%"></span
+          ><span style="height: 52%"></span><span style="height: 33%"></span
+          ><span class="peak" style="height: 62%"></span>
+        </div>
+        <div class="lane2__counts">
+          <span><b>5</b> issues</span><span><b>2</b> reviews</span><span><b>1</b> fail</span>
+        </div>
+      </div>
+
+      <div class="lane2">
+        <span class="lane2__spine"></span>
+        <span class="lane2__name"><span>pillar/global</span></span>
+        <div class="lane2__track">
+          <span class="ev ev--issue" style="left: 16%; top: 54%"></span>
+          <span class="ev ev--comment" style="left: 39%; top: 34%"></span>
+          <span class="ev ev--issue" style="left: 55%; top: 62%"></span>
+          <span class="ev ev--pr" style="left: 74%; top: 42%"></span>
+        </div>
+        <div class="lane2__spark">
+          <span style="height: 28%"></span><span style="height: 19%"></span
+          ><span style="height: 38%"></span><span style="height: 24%"></span
+          ><span style="height: 14%"></span><span style="height: 33%"></span
+          ><span style="height: 57%"></span><span style="height: 38%"></span
+          ><span class="peak" style="height: 50%"></span>
+        </div>
+        <div class="lane2__counts">
+          <span><b>6</b> issues</span><span><b>1</b> yours</span><span><b>2</b> checks</span>
+        </div>
+      </div>
+
+      <div class="lane2">
+        <span class="lane2__spine"></span>
+        <span class="lane2__name"><span>support/inbox</span></span>
+        <div class="lane2__track">
+          <span class="ev ev--issue" style="left: 8%; top: 42%"></span>
+          <span class="ev ev--issue" style="left: 28%; top: 64%"></span>
+          <span class="ev ev--comment ev--mine" style="left: 60%; top: 38%"></span>
+          <span class="ev ev--issue" style="left: 82%; top: 60%"></span>
+        </div>
+        <div class="lane2__spark">
+          <span style="height: 42%"></span><span style="height: 54%"></span
+          ><span style="height: 34%"></span><span style="height: 24%"></span
+          ><span style="height: 19%"></span><span style="height: 14%"></span
+          ><span style="height: 21%"></span><span style="height: 17%"></span
+          ><span class="peak" style="height: 28%"></span>
+        </div>
+        <div class="lane2__counts">
+          <span><b>4</b> issues</span><span><b>1</b> yours</span><span><b>0</b> checks</span>
+        </div>
+      </div>
+
+      <div class="lane2 lane2--warm">
+        <span class="lane2__spine"></span>
+        <span class="lane2__name"
+          ><span>infra/nginx</span><span class="lane2__flag">stale 6 d</span></span
+        >
+        <div class="lane2__track">
+          <span class="ev ev--issue" style="left: 42%; top: 46%"></span>
+          <span class="ev ev--comment" style="left: 66%; top: 62%"></span>
+        </div>
+        <div class="lane2__spark">
+          <span style="height: 58%"></span><span style="height: 29%"></span
+          ><span style="height: 14%"></span><span style="height: 7%"></span
+          ><span style="height: 4%"></span><span style="height: 3%"></span
+          ><span style="height: 2%"></span><span style="height: 2%"></span
+          ><span style="height: 2%"></span>
+        </div>
+        <div class="lane2__counts">
+          <span><b>2</b> issues</span><span><b>0</b> yours</span><span><b>1</b> check</span>
+        </div>
+      </div>
+
+      <div class="lane2">
+        <span class="lane2__spine"></span>
+        <span class="lane2__name"><span>tools/salt-lint</span></span>
+        <div class="lane2__track">
+          <span class="ev ev--pr" style="left: 22%; top: 52%"></span>
+          <span class="ev ev--comment" style="left: 48%; top: 34%"></span>
+          <span class="ev ev--pr" style="left: 70%; top: 64%"></span>
+        </div>
+        <div class="lane2__spark">
+          <span style="height: 7%"></span><span style="height: 11%"></span
+          ><span style="height: 4%"></span><span style="height: 16%"></span
+          ><span style="height: 9%"></span><span style="height: 7%"></span
+          ><span style="height: 13%"></span><span style="height: 8%"></span
+          ><span class="peak" style="height: 11%"></span>
+        </div>
+        <div class="lane2__counts">
+          <span><b>1</b> issue</span><span><b>1</b> yours</span><span><b>2</b> checks</span>
+        </div>
+      </div>
+
+      <div class="lanes-spike">
+        <span data-icon="x" data-icon-size="16"></span>
+        <span><b>config/global</b> failed four times in the last hour, all on the highstate.</span>
+        <span class="cluster" style="margin-left: auto">
+          <button class="btn btn--sm">Open the run</button>
+          <button class="btn btn--sm btn--quiet">Mute until tomorrow</button>
+        </span>
+      </div>
+    </main>
+  </body>
+</html>
