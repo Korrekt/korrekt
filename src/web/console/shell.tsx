@@ -60,12 +60,6 @@ export interface ConsoleShellProps {
    */
   views?: boolean;
   /**
-   * The middle column is a board (0114). A board has no record to read beside it, and seven
-   * dense columns need the width the rail and the pane would take, so this class gives the
-   * wall the whole page and leaves the rail's filters as the bar's strip.
-   */
-  board?: boolean;
-  /**
    * A record is selected. Below 900px there is no room for the list and the pane at once,
    * so this class makes the pane the page; the back link is where the list comes back.
    */
@@ -95,10 +89,7 @@ export function ConsoleShell(props: ConsoleShellProps) {
   if (props.views) classes.push("console--thread", "console--views");
   else if (props.thread) classes.push("console--thread");
   else if (props.wide) classes.push("console--wide");
-  if (props.board) classes.push("console--board");
-  // A board has no record pane to make the page, so a stale `?selected=` on its address
-  // must not hide the wall at a narrow width.
-  if (props.reading && !props.board && (props.thread || props.views)) {
+  if (props.reading && (props.thread || props.views)) {
     classes.push("console--reading");
   }
   const shell = classes.join(" ");

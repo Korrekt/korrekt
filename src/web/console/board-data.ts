@@ -106,6 +106,39 @@ export function boardCard(
   };
 }
 
+/**
+ * The wall's cards, from the rows a page already holds (0114).
+ *
+ * Three pages draw a wall — `/board` and both issue consoles' `?view=board` — and each of
+ * them has a different idea of where a card goes and who may move it. They all come through
+ * here, so a card's column, order, write permission and address are decided once.
+ */
+export function boardCards(
+  rows: IssueSummary[],
+  options: {
+    viewer?: string | null;
+    /** The repository console's own key; a row that names its own wins (0112). */
+    repo?: string;
+    /** Where a card goes when it is clicked: a selection in a console, the issue on `/board`. */
+    href: (row: IssueSummary) => string;
+    /** The row's stored order on its repository's board, when one exists (0113). */
+    position?: (row: IssueSummary) => number | undefined;
+    /** Whether the reader may write the row's own repository; absent means every row. */
+    writable?: (row: IssueSummary) => boolean;
+  },
+): BoardCard[] {
+  return rows.map((row) => {
+    const position = options.position?.(row);
+    return boardCard(row, {
+      viewer: options.viewer,
+      ...(options.repo ? { repo: options.repo } : {}),
+      href: options.href(row),
+      ...(position === undefined ? {} : { position }),
+      writable: options.writable ? options.writable(row) : true,
+    });
+  });
+}
+
 /** The column a card belongs in: closed wins, then its status, then the untriaged default. */
 export function columnOf(card: BoardCard): BoardColumnId {
   if (card.state === "closed") return "done";
@@ -162,4 +195,9 @@ export function repositoryGroups(cards: BoardCard[]): BoardGroup[] {
       open: rows.filter((card) => card.state === "open").length,
       columns: buildColumns(rows),
     }));
+}
+
+/** The wall's grouping: one wall, or one lane per repository on the page that spans them. */
+export function boardGroups(cards: BoardCard[], grouped: boolean): BoardGroup[] {
+  return grouped ? repositoryGroups(cards) : [boardGroup(cards)];
 }

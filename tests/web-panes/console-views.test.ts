@@ -220,10 +220,12 @@ describe("the issue console's four views (0097)", () => {
       },
     });
     expect(html).toContain('id="view-board"');
-    expect(html).toContain("Board · a column is a decision");
-    expect(html).toContain("console--board");
+    // The wall is the records pane, not a page of its own (0114), and no heading stack
+    // sits above the columns: the console's bar already carries the switcher.
+    expect(html).toContain("board--pane");
+    expect(html).not.toContain("view__head");
     // The board reads every row the page holds, closed ones included, so Done fills here.
-    expect(html).toContain('href="/acme/widgets/issues?selected=1"');
+    expect(html).toContain('href="/acme/widgets/issues?selected=1&amp;view=board"');
     expect(html).toContain("Issue 9");
     // Priority is the ladder's word, and the card's write returns to this page.
     expect(html).toMatch(/pill pill--fail pill--sm">urgent</);
@@ -244,7 +246,7 @@ describe("the issue console's four views (0097)", () => {
       issues: [row(1)],
     });
     expect(status).toBe(200);
-    expect(html).toContain('class="board board--dense board--wall"');
+    expect(html).toContain('class="board board--dense board--wall board--pane"');
     expect(html).toContain("Maybe?");
     expect(html).toContain("Done");
   });

@@ -275,7 +275,7 @@ describe("the repository console's board (0114)", () => {
   test("the seven columns are drawn from every row, and the reader's own card is ringed", async () => {
     const { status, html } = await page("/acme/widgets/issues?view=board", { issues: rows });
     expect(status).toBe(200);
-    expect(html).toContain("console console--thread console--views console--board");
+    expect(html).toContain("console console--thread console--views");
     expect(html).toContain('id="view-board"');
     expect(column(html, "Maybe?")).toContain("Open and untriaged");
     expect(column(html, "Done")).toContain("Closed already");
@@ -289,7 +289,7 @@ describe("the repository console's board (0114)", () => {
   test("a repository with no board is still the seven columns, ordered by last update", async () => {
     const { status, html } = await page("/acme/widgets/issues?view=board", { issues: rows });
     expect(status).toBe(200);
-    expect(html).toContain('class="board board--dense board--wall"');
+    expect(html).toContain('class="board board--dense board--wall board--pane"');
     expect(html).not.toContain("has no board yet");
   });
 });

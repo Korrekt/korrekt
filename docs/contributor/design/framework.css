@@ -4489,58 +4489,36 @@ span.reaction {
 .board__hint:empty {
   display: none;
 }
-/* The console's board view (0114): a wall has no record to read beside it, and seven dense
-   columns need the width the rail and the pane would take, so the board takes the page and
-   the rail's filters come back as the strip above it. */
-.console--board {
-  grid-template-columns: minmax(0, 1fr);
+/* The wall in the console's records pane (0114).
+   The board is a view of the list like any other, so it sits where the rows sit: the rail's
+   filters stay on the left and the record pane stays on the right, and only the middle
+   column changes. Seven columns do not fit that column at most window widths, so a column
+   keeps a readable 232px — the strip width the board already had — and the pane scrolls
+   sideways. Squeezing seven columns into 800px is a board of 99px columns, which compares
+   nothing; scrolling keeps the column readable and the filters visible at the cost of
+   seeing the last two columns only by scrolling. At a window wide enough to hold the rail,
+   the pane and seven readable columns the `1fr` maximum lets the wall fill it. */
+.board--pane {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(7, minmax(232px, 1fr));
+  gap: var(--s2);
+  overflow-x: visible;
+  padding: 0 var(--s3) var(--s3);
+  margin-top: 0;
 }
-.console--board > .console-rail,
-.console--board .console-side {
-  display: none;
+/* The card is its own link: the title's box stretches over the whole card, so a click
+   anywhere selects the record — a card is a target, not a paragraph with a link in it. The
+   anchor is not itself draggable, or dragging the card would drag its link and no move
+   would ever post. */
+.board__card .board__card-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
-/* The strip is a row of the middle column now, and the board is the row that scrolls; the
-   bar's toggle has nothing to open, so it is not drawn. */
-.console--board .console-main {
-  grid-template-rows: auto auto auto minmax(0, 1fr);
-}
-.console--board .console-bar > .filter-toggle {
-  display: none;
-}
-.console--board .console-rail--strip {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s5);
-  padding: var(--s1) var(--s3);
-  border-right: 0;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
-  overflow-x: auto;
-}
-.console--board .console-rail--strip .rail-section {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  flex: none;
-  gap: 0 var(--s2);
-  padding: 0;
-  border-bottom: 0;
-}
-.console--board .console-rail--strip .rail-title {
-  flex-basis: 100%;
-  padding: 0;
-  line-height: 12px;
-}
-.console--board .console-rail--strip .rail-link {
-  flex: none;
-  height: 24px;
-  padding: 0 var(--s2);
-  font-size: 13px;
-  white-space: nowrap;
-  border-left: 0;
-}
-.console--board .view__body--board {
-  padding: 0;
+/* The selected card is the console's selection, drawn the same way a selected row is. */
+.board__card[aria-current="true"] {
+  background: var(--primary-wash);
+  border-color: var(--select-rule);
 }
 
 /* ---- a sheet of options: several answers to one screen on one page (a mock, not a page) --

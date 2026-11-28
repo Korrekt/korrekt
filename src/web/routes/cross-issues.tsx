@@ -10,7 +10,6 @@ import type { ConsoleViewLink, ScopeCount } from "../console";
 import type { IssuePaneRead } from "../runtime/issue-pane";
 import { readCrossScope, REPOSITORY_CAP } from "../runtime/cross-scope";
 import type { WebRuntime } from "../runtime/chain";
-import { boardPage } from "./board";
 
 /**
  * `/issues` is the console over every repository the reader can read (0112).
@@ -24,9 +23,9 @@ import { boardPage } from "./board";
  * any repository the cap left out; an index would be the second source of truth 0112
  * refuses.
  *
- * The board is one of this page's views, drawn by the same handler `/board` serves: a
- * repository console offers the board in its switcher, and a console over every repository
- * that offered something else would be a second console.
+ * The board is one of this page's views and stays in the console: the wall is the records
+ * pane, the filters are still the rail and the record still opens beside it (0114). Only a
+ * wall's grouping is an arrangement, so `group=repo` is the one control the bar adds.
  */
 
 /** The arrangements this page offers. */
@@ -54,7 +53,6 @@ const includesPerson = (logins: string[] | undefined, login: string) =>
   (logins ?? []).some((candidate) => candidate.toLowerCase() === login.toLowerCase());
 
 export function registerCrossIssues(web: Hono, rt: WebRuntime): void {
-  const board = boardPage(rt);
   const { deps, viewer, selfUrl, listLimit, loadMoreHref, issueRepo, readIssuePane } = rt;
 
   web.get("/issues", async (c) => {
@@ -65,9 +63,7 @@ export function registerCrossIssues(web: Hono, rt: WebRuntime): void {
     // An address that names an arrangement this page does not offer draws the list.
     const namedView = consoleView(c.req.query("view"));
     const view = VIEWS.some((offered) => offered.id === namedView) ? namedView : "issues";
-    // The wall is the console's own view in a repository; here it is the same handler, so
-    // the two cannot disagree about columns, drags or the neglect badge.
-    if (view === "board") return await board(c);
+    const grouped = c.req.query("group") === "repo";
 
     const parsed = parseSearchQuery(raw);
     const hasState = parsed.clauses.some(
@@ -94,7 +90,11 @@ export function registerCrossIssues(web: Hono, rt: WebRuntime): void {
     const wantsComments =
       parsed.terms.length > 0 || parsed.clauses.some((clause) => clause.qualifier === "mentions");
 
-    const { repositories, entries } = await readCrossScope(c, rt, { wantsComments });
+    // The stored card order is a board's, so only a wall reads it (0113).
+    const { repositories, entries } = await readCrossScope(c, rt, {
+      wantsComments,
+      withPositions: view === "board",
+    });
 
     const kept = entries.filter((entry) =>
       matchesSearchQuery(matching, entry.subject, { viewer: login }),
@@ -148,6 +148,31 @@ export function registerCrossIssues(web: Hono, rt: WebRuntime): void {
     // it — but the list's rows do, and the comparison that marks the selected row needs it.
     const selected = pane?.selected && key ? { ...pane.selected, repo: key } : null;
 
+    // A wall reads both states: `Done` is a column, so a filter that kept only the reader's
+    // state would draw it empty. Its cards are the same rows the list projects (0114).
+    const boardRows =
+      view === "board"
+        ? entries
+            .filter((entry) => matchesSearchQuery(parsed, entry.subject, { viewer: login }))
+            .map((entry) => entry.row)
+        : undefined;
+    const writable =
+      view === "board"
+        ? new Set(
+            repositories
+              .filter((repo) => repo.permissions?.push === true)
+              .map((repo) => repo.full_name),
+          )
+        : undefined;
+    const boardPositions =
+      view === "board"
+        ? new Map(
+            entries
+              .filter((entry) => entry.position !== undefined)
+              .map((entry) => [`${entry.row.repo}#${entry.row.number}`, entry.position as number]),
+          )
+        : undefined;
+
     const limit = listLimit(c, issues.length);
     return c.render(
       <CrossIssueConsolePage
@@ -159,7 +184,8 @@ export function registerCrossIssues(web: Hono, rt: WebRuntime): void {
         views={VIEWS}
         view={view}
         limit={limit}
-        moreHref={loadMoreHref(c, limit, issues.length)}
+        // A wall has no rows to load more of: every card is already on it (0114).
+        {...(view === "board" ? {} : { moreHref: loadMoreHref(c, limit, issues.length) })}
         reading={Boolean(choice && key)}
         selected={selected}
         {...(selectedRepo ? { selectedRepo } : {})}
@@ -182,6 +208,10 @@ export function registerCrossIssues(web: Hono, rt: WebRuntime): void {
           capped: repositories.length >= REPOSITORY_CAP,
         }}
         today={new Date(deps.now() * 1000).toISOString().slice(0, 10)}
+        grouped={grouped}
+        {...(boardRows ? { boardRows } : {})}
+        {...(writable ? { writable } : {})}
+        {...(boardPositions ? { boardPositions } : {})}
       />,
       { title: "Issues", viewer: { login }, console: true },
     );

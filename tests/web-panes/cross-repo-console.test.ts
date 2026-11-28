@@ -109,12 +109,15 @@ describe("the console over every repository the reader can read (0112)", () => {
     expect(html).toMatch(/data-view="issues"[^>]*aria-current="page"/);
   });
 
-  test("the board view is the wall, drawn by the handler /board serves", async () => {
+  test("the board view is the wall in this console's records pane, not a page of its own", async () => {
     const { status, html } = await page("/issues?view=board");
     expect(status).toBe(200);
-    // One implementation: the same wall markup a repository console's board view draws.
-    expect(html).toContain('class="board board--dense board--wall"');
-    expect(html).toContain("board__card");
+    // One implementation: the same wall markup a repository console's board view draws,
+    // and the same shell around it — the rail's filters and the record pane stay (0114).
+    expect(html).toContain('class="console console--thread console--views"');
+    expect(html).toContain('class="board board--dense board--wall board--pane"');
+    expect(html).toContain('aria-label="Filters"');
+    expect(html).toContain('aria-label="Record"');
   });
 
   test("a row opens the selected issue's own pane, whose forms point at its repository", async () => {

@@ -1,10 +1,9 @@
 import type { BoardColumn, BoardProject, IssueSummary } from "../pages";
 import { PaneState } from "../panes";
 import { Board } from "./board";
-import { boardCard, boardGroup } from "./board-data";
-import { issueHref } from "./issue-href";
+import type { BoardGroup } from "./board-data";
+import { boardCards, boardGroups } from "./board-data";
 import type { IssueViewProps } from "./issue-views";
-import { ViewHead } from "./issue-views";
 
 /** The board's own records, read through the console rather than at a second board (0085). */
 export interface BoardData {
@@ -25,27 +24,71 @@ export function boardPositions(data?: BoardData): Map<number, number> {
 }
 
 /**
- * The repository console's board (0114): the same seven columns as `/board`, narrowed to
- * this repository because the console already is. It is a reading of the issues the page
- * holds, so a closed issue needs no second read to reach `Done`; the board's own records
- * only supply the stored order within a column.
+ * The wall a console's records pane draws (0114).
  *
- * A card opens the issue in the list console, not this view: the board has no record pane
- * beside it — that is what makes it a wall — so a link back into `?view=board&selected=`
- * would hide the record it had just selected.
+ * The page builds it, because a card's address and write permission are its repository's
+ * (`/board` navigates to the issue; a console selects it) and only the page knows both. Both
+ * consoles and the standalone board go through `boardCards`, so there is one wall here, not
+ * a second arrangement that drifts.
  */
-export function BoardView(
-  props: IssueViewProps & {
-    boardIssues?: IssueSummary[];
-    positions?: Map<number, number>;
-    canWrite?: boolean;
-    viewer?: string | null;
-  },
-) {
+export interface BoardPane {
+  groups: BoardGroup[];
+  /** The page a write returns to: the view, the filters and the grouping it was read with. */
+  returnTo: string;
+  canWrite: boolean;
+  /** Cards name their repository unless the lane head above them already does. */
+  showRepo: boolean;
+  selected?: { number: number; repo?: string };
+}
+
+/** One wall from the rows a page holds, with the columns and order 0114 decided. */
+export function boardPane(options: {
+  rows: IssueSummary[];
+  viewer?: string | null;
+  /** The repository console's key; absent on the page that spans repositories (0112). */
+  repo?: string;
+  href: (row: IssueSummary) => string;
+  position?: (row: IssueSummary) => number | undefined;
+  writable: (row: IssueSummary) => boolean;
+  grouped?: boolean;
+  returnTo: string;
+  canWrite: boolean;
+  selected?: { number: number; repo?: string };
+}): BoardPane {
+  // A card is an issue (0085): the REST list folds pull requests in, and a pull is
+  // referenced by a card rather than being one (0114).
+  const rows = options.rows.filter((row) => !row.pull_request);
+  const cards = boardCards(rows, {
+    viewer: options.viewer,
+    ...(options.repo ? { repo: options.repo } : {}),
+    href: options.href,
+    ...(options.position ? { position: options.position } : {}),
+    writable: options.writable,
+  });
+  // A repository console's own rows do not name their repository, and its cards all do;
+  // the selected card is compared on both, so it takes the page's key (0112).
+  const selected = options.selected
+    ? { number: options.selected.number, repo: options.repo ?? options.selected.repo }
+    : undefined;
+  return {
+    groups: boardGroups(cards, options.grouped === true),
+    returnTo: options.returnTo,
+    canWrite: options.canWrite,
+    showRepo: options.grouped !== true,
+    ...(selected ? { selected } : {}),
+  };
+}
+
+/**
+ * The board as one of the console's four arrangements (0097). The wall sits in the records
+ * pane beside the rail and the record, so this is the wall and nothing else: the console's
+ * bar already carries the switcher, and a heading, a lede and a note above the columns is
+ * the stack that pushed them below the fold.
+ */
+export function BoardView(props: IssueViewProps) {
   if (props.recordsFailure) {
     return (
       <section class="view" id="view-board">
-        <ViewHead kind="Board · a column is a decision" title="Board" />
         <PaneState
           what="The records could not be read."
           failure={props.recordsFailure}
@@ -54,47 +97,18 @@ export function BoardView(
       </section>
     );
   }
-
-  // A card is an issue (0085): the REST list folds pull requests in, and a pull is
-  // referenced by a card rather than being one (0114).
-  const rows = (props.boardIssues ?? props.issues).filter((row) => !row.pull_request);
-  const repo = props.base?.replace(/^\//, "") ?? "";
-  const cards = rows.map((row) => {
-    const position = props.positions?.get(row.number);
-    return boardCard(row, {
-      repo,
-      viewer: props.viewer,
-      href: issueHref({
-        base: props.base,
-        list: props.list,
-        state: props.state,
-        label: props.label,
-        assignee: props.assignee,
-        milestone: props.milestone,
-        sort: props.sort,
-        number: row.number,
-      }),
-      ...(position === undefined ? {} : { position }),
-      writable: props.canWrite === true,
-    });
-  });
-
+  if (!props.board) return null;
   return (
     <section class="view" id="view-board">
-      <ViewHead
-        kind="Board · a column is a decision"
-        title={`${props.counts.open} open · ${props.counts.closed} closed`}
-        aside={<span class="muted">Stored order, then the longest wait first</span>}
+      <Board
+        groups={props.board.groups}
+        now={Math.floor(Date.parse(`${props.today}T00:00:00Z`) / 1000)}
+        returnTo={props.board.returnTo}
+        canWrite={props.board.canWrite}
+        showRepo={props.board.showRepo}
+        pane
+        {...(props.board.selected ? { selected: props.board.selected } : {})}
       />
-      <div class="view__body view__body--board">
-        <Board
-          groups={[boardGroup(cards)]}
-          now={Math.floor(Date.parse(`${props.today}T00:00:00Z`) / 1000)}
-          returnTo={props.href}
-          canWrite={props.canWrite === true}
-          showRepo={false}
-        />
-      </div>
     </section>
   );
 }

@@ -3,6 +3,7 @@ import { PaneState, type PaneFailure } from "../panes";
 import type { AttachmentRow } from "./attachments";
 import { CrossIssueRail, type ScopeCount } from "./cross-issue-rail";
 import type { DependencyRow } from "./dependency";
+import { boardPane } from "./issue-board-view";
 import { issueHref, issueListHref } from "./issue-href";
 import { IssueRecord } from "./issue-record";
 import { IssueView } from "./issue-views";
@@ -66,12 +67,25 @@ export function CrossIssueConsolePage(props: {
   mine: { assigned: number; created: number; mentioned: number };
   /** How many repositories were read, and whether that was the cap. */
   read: { repositories: number; capped: boolean };
+  /** `repo` groups the wall into one lane per repository (0114). */
+  grouped?: boolean;
+  /** The wall's rows: the filter's kept rows, both states — `Done` is a column (0114). */
+  boardRows?: IssueSummary[];
+  /** The repositories the reader may write, and the stored card order in them (0112, 0113). */
+  writable?: Set<string>;
+  boardPositions?: Map<string, number>;
   /** The injected clock's date (ISO), for the Gantt's today line. */
   today: string;
 }) {
-  // `state` is the repository console's own narrowing and this page does not use it: the
-  // state is a clause in `q` like every other filter, so a link adds no second parameter.
-  const common = { list: "/issues", state: "open", q: props.raw, view: props.view };
+  // `state` is the repository console's narrowing and this page does not use it: the state
+  // is a clause in `q` like every other filter, so a link adds no second parameter.
+  const common = {
+    list: "/issues",
+    state: "open",
+    q: props.raw,
+    view: props.view,
+    ...(props.grouped ? { group: "repo" } : {}),
+  };
   const visible = props.issues.slice(0, props.limit);
   const selected = props.selected;
   // The pane's own repository, from the document the record was read with: the selected
@@ -84,6 +98,26 @@ export function CrossIssueConsolePage(props: {
     : selected
       ? `#${selected.number}`
       : "none";
+  // A card selects its record, exactly as a row does; a drop still moves it (0114).
+  const board =
+    props.view === "board" && props.boardRows
+      ? boardPane({
+          rows: props.boardRows,
+          viewer: props.viewer,
+          href: (row) =>
+            issueHref({
+              ...common,
+              number: row.number,
+              ...(row.repo ? { selected: `${row.repo}#${row.number}` } : {}),
+            }),
+          writable: (row) => props.writable?.has(row.repo ?? "") === true,
+          position: (row) => props.boardPositions?.get(`${row.repo}#${row.number}`),
+          grouped: props.grouped === true,
+          returnTo: props.href,
+          canWrite: props.writable !== undefined && props.writable.size > 0,
+          ...(selected ? { selected } : {}),
+        })
+      : undefined;
   const count = props.recordsFailure
     ? ""
     : ` · ${props.issues.length} ${props.issues.length === 1 ? "record" : "records"} across ${props.read.repositories} ${
@@ -104,6 +138,7 @@ export function CrossIssueConsolePage(props: {
           raw={props.raw}
           view={props.view}
           issues={props.facetIssues}
+          group={props.grouped ? "repo" : undefined}
           repos={props.repos}
           topics={props.topics}
           mine={props.mine}
@@ -138,6 +173,18 @@ export function CrossIssueConsolePage(props: {
               </a>
             ))}
           </div>
+          {props.view === "board" ? (
+            // The wall's one arrangement lives with the switcher, not in a header of its
+            // own: filters are the rail's, arrangements are the bar's (0114).
+            <a
+              class="btn btn--sm"
+              href={issueListHref({ ...common, group: props.grouped ? undefined : "repo" })}
+              aria-current={props.grouped ? "page" : undefined}
+              data-group-by-repository
+            >
+              Group by repository
+            </a>
+          ) : null}
           <span class="view-switch__where">
             {props.raw.trim() ? <code>{props.raw.trim()}</code> : "Everything"}
             {count}
@@ -155,6 +202,7 @@ export function CrossIssueConsolePage(props: {
           recordsFailure={props.recordsFailure}
           href={props.href}
           today={props.today}
+          {...(board ? { board } : {})}
         />
       }
       side={
@@ -241,7 +289,7 @@ export function CrossIssueConsolePage(props: {
                   Load more
                 </a>
               ) : (
-                <span>click a row to preview</span>
+                <span>click a record to preview</span>
               )}
             </div>
           )}

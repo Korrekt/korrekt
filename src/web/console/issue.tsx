@@ -2,6 +2,7 @@ import type { IssueSummary, RepoSummary } from "../pages";
 import { PaneState, type PaneFailure } from "../panes";
 import type { AttachmentRow } from "./attachments";
 import type { DependencyRow } from "./dependency";
+import { boardPane } from "./issue-board-view";
 import { issueHref, issueListHref } from "./issue-href";
 import { IssueRail } from "./issue-rail";
 import { IssueView } from "./issue-views";
@@ -70,9 +71,8 @@ export function IssueConsolePage(props: {
   watermark?: string;
   /** Which of the four arrangements of this list the address names (0097). */
   view: ConsoleView;
-  /** Every row the page holds, closed included: the board draws seven columns (0114). */
+  /** Every row the page holds, closed included, and the board's stored order (0113, 0114). */
   boardIssues?: IssueSummary[];
-  /** The card rows' stored order on this repository's board, when one exists (0113). */
   positions?: Map<number, number>;
   /** The injected clock's date (ISO), for the Gantt's today line. */
   today: string;
@@ -90,18 +90,33 @@ export function IssueConsolePage(props: {
   };
   const listHref = issueListHref({ ...common, view: props.view });
   const selected = props.selected;
-  // The one sentence that says what the projection is: the filter set, then the count.
-  // A failed read has no count to stand behind, so it names the filters alone.
+  // The one sentence that says what the projection is: filters, then count — or the filters
+  // alone, because a failed read has no count to stand behind.
   const stateWord = props.state === "closed" ? "Closed" : "Open";
   const milestoneWord = props.milestone ? `milestone ${props.milestone}` : "all milestones";
   const count = props.recordsFailure
     ? ""
     : ` · ${props.issues.length} ${props.issues.length === 1 ? "record" : "records"}`;
 
+  // Every row the page holds, closed included; a click selects, it does not leave (0114).
+  const board =
+    props.view === "board"
+      ? boardPane({
+          rows: props.boardIssues ?? props.issues,
+          viewer: props.viewer,
+          repo: props.repo.full_name,
+          href: (row) => issueHref({ ...common, view: "board", number: row.number }),
+          position: (row) => props.positions?.get(row.number),
+          writable: () => props.canWrite === true,
+          returnTo: props.href,
+          canWrite: props.canWrite === true,
+          ...(selected ? { selected } : {}),
+        })
+      : undefined;
+
   return (
     <ConsoleShell
       views
-      board={props.view === "board"}
       reading={props.reading === true}
       backHref={listHref}
       backLabel="Back to issues"
@@ -182,10 +197,7 @@ export function IssueConsolePage(props: {
           recordsFailure={props.recordsFailure}
           href={props.href}
           today={props.today}
-          {...(props.boardIssues ? { boardIssues: props.boardIssues } : {})}
-          {...(props.positions ? { positions: props.positions } : {})}
-          canWrite={props.canWrite === true}
-          viewer={props.viewer}
+          {...(board ? { board } : {})}
         />
       }
       side={
@@ -266,8 +278,7 @@ export function IssueConsolePage(props: {
           {props.recordsFailure ? null : (
             <div class="cluster">
               {props.view === "board" ? (
-                // A board has no rows to load more of and nothing to preview: every card
-                // it draws is already on the wall (0114).
+                // No rows to load more of: every card is already on the wall (0114).
                 <span>
                   {counts.open} open · {counts.closed} closed
                 </span>

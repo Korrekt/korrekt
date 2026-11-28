@@ -3,6 +3,7 @@ import type { Child } from "hono/jsx";
 import { Icon } from "../icons";
 import { Empty, type IssueSummary } from "../pages";
 import { PaneState, type PaneFailure } from "../panes";
+import type { BoardPane } from "./issue-board-view";
 import { BoardView } from "./issue-board-view";
 import { issueHref } from "./issue-href";
 import { IssueList } from "./issue-list";
@@ -35,13 +36,12 @@ export interface IssueViewProps {
   href: string;
   /** The injected clock's date (ISO): the Gantt's today line and no other clock read. */
   today: string;
-  /** The board is drawn from every row the page holds, closed ones included (0114). */
-  boardIssues?: IssueSummary[];
-  /** The card row's stored order, when the repository's board has one (0113). */
-  positions?: Map<number, number>;
-  /** The reader may move a card between columns; without it the board is a drawing. */
-  canWrite?: boolean;
-  viewer?: string | null;
+  /**
+   * The wall itself, built by the page from every row it holds — closed included — because
+   * a card's address and write permission are its repository's (0113, 0114). It sits in the
+   * console's records pane, not on a page of its own.
+   */
+  board?: BoardPane;
 }
 
 /** The head every view carries: what it is, what it projects, and its own aside. */

@@ -1,6 +1,7 @@
 import { Icon } from "../icons";
 import type { BoardCard, BoardColumnData, BoardColumnSpec, BoardGroup } from "./board-data";
 import { ageDays, NEGLECT_DAYS } from "./board-data";
+import { BOARD_SCRIPT } from "./board-script";
 import { priorityPill } from "./views-data";
 
 /**
@@ -8,10 +9,14 @@ import { priorityPill } from "./views-data";
  * a wide window and the strip every other board is below 1100px.
  *
  * A card is moved by dragging it or, with the keyboard, by focusing it and pressing Left or
- * Right. Both submit the card's own status form — the console's write path, with the board
- * this page is (0112) as `return_to` — so the board is a reading of the issue list, not a
- * second store. `Done` takes neither: closing the issue is what puts a card there, and the
- * board says so instead of letting a drop vanish.
+ * Right. Both submit the card's own status form — the console's write path, with the page
+ * this is (0112) as `return_to` — so the board is a reading of the issue list, not a second
+ * store. `Done` takes neither: closing the issue is what puts a card there, and the board
+ * says so instead of letting a drop vanish.
+ *
+ * A click is not a move: it follows the card's own link, which in a console selects the
+ * record beside the wall. The two gestures are told apart in the script — a drag that has
+ * started cancels the click that would follow it.
  */
 
 export interface BoardProps {
@@ -26,6 +31,15 @@ export interface BoardProps {
   showRepo: boolean;
   /** `/board` is a page whose h1 is the title, so its columns hang from h2. */
   page?: boolean;
+  /**
+   * The wall sits in the console's records pane rather than a page of its own (0114). The
+   * pane is what the window left, so the columns keep a readable minimum and the pane
+   * scrolls sideways; the chrome above the wall stays empty, because the console bar
+   * already carries the switcher and the filters are the rail.
+   */
+  pane?: boolean;
+  /** The card the console's record pane is showing, so the wall marks where the reader is. */
+  selected?: { number: number; repo?: string };
 }
 
 function ageText(card: BoardCard, now: number): { text: string; neglect: boolean } {
@@ -56,22 +70,35 @@ function Card(props: {
   now: number;
   canWrite: boolean;
   returnTo: string;
+  selected?: { number: number; repo?: string };
 }) {
   const card = props.card;
   const movable = props.canWrite && card.writable && card.state !== "closed" && card.repo !== "";
   const age = ageText(card, props.now);
   const pill = priorityPill(card.priority);
+  const current =
+    props.selected?.number === card.number && (props.selected.repo ?? "") === card.repo;
   return (
     <li
       class={card.mine ? "board__card board__card--mine" : "board__card"}
       data-board-card
       data-repo={card.repo}
       data-number={String(card.number)}
+      aria-current={current ? "true" : undefined}
       tabindex={movable ? 0 : undefined}
       draggable={movable ? "true" : undefined}
     >
       <div class="board__card-head">
-        <a class="board__card-title" href={card.href} title={`#${card.number} ${card.title}`}>
+        {/* The link is the card: CSS stretches it over the whole card, so a click anywhere
+        selects the record rather than only a click on the title. On a card that can move,
+        `draggable="false"` hands the drag back to the card, which owns the move form; a
+        card that cannot move has nothing to hand it back to. */}
+        <a
+          class="board__card-title"
+          href={card.href}
+          draggable={movable ? "false" : undefined}
+          title={`#${card.number} ${card.title}`}
+        >
           {card.title}
         </a>
         {movable ? (
@@ -113,6 +140,7 @@ function Columns(props: {
   now: number;
   canWrite: boolean;
   returnTo: string;
+  selected?: { number: number; repo?: string };
 }) {
   return (
     <>
@@ -134,6 +162,7 @@ function Columns(props: {
                   now={props.now}
                   canWrite={props.canWrite}
                   returnTo={props.returnTo}
+                  selected={props.selected}
                 />
               ))}
             </ul>
@@ -145,9 +174,15 @@ function Columns(props: {
 }
 
 export function Board(props: BoardProps) {
-  const tag = props.page ? "h2" : "h3";
+  // A wall on its own page hangs its columns from the page's h1; in a console the bar's h1
+  // is the level above them, so they are h2 rather than starting a third level.
+  const tag = props.page || props.pane ? "h2" : "h3";
   const wall = (columns: BoardColumnData[], headTag: "h2" | "h3" | "h4") => (
-    <div class="board board--dense board--wall">
+    <div
+      class={
+        props.pane ? "board board--dense board--wall board--pane" : "board board--dense board--wall"
+      }
+    >
       <Columns
         columns={columns}
         tag={headTag}
@@ -155,6 +190,7 @@ export function Board(props: BoardProps) {
         now={props.now}
         canWrite={props.canWrite}
         returnTo={props.returnTo}
+        selected={props.selected}
       />
     </div>
   );
@@ -184,84 +220,3 @@ export function Board(props: BoardProps) {
     </>
   );
 }
-
-/**
- * The only script on the board, and the only thing a board cannot do without: a drag and a
- * pair of arrow keys both end in the card's own form submit, so nothing here posts.
- */
-const BOARD_SCRIPT = `(function () {
-  var board = document.querySelector("[data-board]");
-  if (!board) return;
-  var hint = document.querySelector("[data-board-hint]");
-  var dragged = null;
-  function say(message) { if (hint) hint.textContent = message; }
-  function columns() {
-    return Array.prototype.slice.call(board.querySelectorAll("[data-board-column]"));
-  }
-  function calm() {
-    Array.prototype.forEach.call(columns(), function (column) {
-      column.classList.remove("board__column--over", "board__column--refused");
-    });
-  }
-  function move(card, target) {
-    if (!target) return false;
-    if (target.hasAttribute("data-board-done")) {
-      say("Done holds closed issues only. Close the issue to move it there.");
-      return false;
-    }
-    if (target === card.closest("[data-board-column]")) return false;
-    var form = card.querySelector("[data-board-form]");
-    var input = form ? form.querySelector('input[name="status"]') : null;
-    if (!form || !input) return false;
-    input.value = target.getAttribute("data-board-status") || "";
-    form.submit();
-    return true;
-  }
-  Array.prototype.forEach.call(board.querySelectorAll("[data-board-card][draggable]"), function (card) {
-    card.addEventListener("dragstart", function (event) {
-      dragged = card;
-      card.classList.add("board__card--dragging");
-      event.dataTransfer.effectAllowed = "move";
-      event.dataTransfer.setData("text/plain", card.getAttribute("data-number") || "");
-      say("Moving " + card.getAttribute("data-repo") + "#" + card.getAttribute("data-number") +
-        ". Drop it on a column, or use the left and right arrow keys.");
-    });
-    card.addEventListener("dragend", function () {
-      card.classList.remove("board__card--dragging");
-      dragged = null;
-      calm();
-    });
-    card.addEventListener("keydown", function (event) {
-      // The card is the handle. The title link inside it is not: arrowing there must not
-      // move a card the reader was only tabbing past.
-      if (event.target !== card) return;
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      var all = columns();
-      var current = all.indexOf(card.closest("[data-board-column]"));
-      if (current < 0) return;
-      event.preventDefault();
-      move(card, all[current + (event.key === "ArrowRight" ? 1 : -1)]);
-    });
-  });
-  Array.prototype.forEach.call(columns(), function (column) {
-    column.addEventListener("dragover", function (event) {
-      if (!dragged) return;
-      if (column.hasAttribute("data-board-done")) {
-        column.classList.add("board__column--refused");
-        say("Done holds closed issues only. Close the issue to move it there.");
-        return;
-      }
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "move";
-      column.classList.add("board__column--over");
-    });
-    column.addEventListener("dragleave", function () {
-      column.classList.remove("board__column--over", "board__column--refused");
-    });
-    column.addEventListener("drop", function (event) {
-      event.preventDefault();
-      calm();
-      if (dragged) move(dragged, column);
-    });
-  });
-})();`;

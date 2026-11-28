@@ -9,7 +9,9 @@ export { Board, type BoardProps } from "./board";
 export {
   BOARD_COLUMNS,
   boardCard,
+  boardCards,
   boardGroup,
+  boardGroups,
   columnOf,
   repositoryGroups,
   type BoardCard,
@@ -26,7 +28,7 @@ export { type ScopeCount } from "./cross-issue-rail";
 export { DependencyFacts, type DependencyRow } from "./dependency";
 export { DirectoryConsolePage } from "./directory";
 export { EditFileConsolePage } from "./edit-file";
-export { boardPositions } from "./issue-board-view";
+export { boardPane, boardPositions, type BoardPane } from "./issue-board-view";
 export { IssueConsolePage } from "./issue";
 export { CONSOLE_VIEWS, consoleView, type ConsoleView } from "./views-data";
 export { LinkedFact, type LinkedRecord } from "./linked";

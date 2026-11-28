@@ -62,6 +62,8 @@ export function CrossIssueRail(props: {
   /** The reader's query, as typed. Every link is this with one clause edited. */
   raw: string;
   view: ConsoleView;
+  /** The wall's grouping, so a filter click does not silently lose it (0114). */
+  group?: string;
   /** The rows with the state clause removed, so a facet tally is not one state's tally. */
   issues: IssueSummary[];
   repos: ScopeCount[];
@@ -72,7 +74,13 @@ export function CrossIssueRail(props: {
   recordsFailure?: PaneFailure;
 }) {
   const list = (raw: string) =>
-    issueListHref({ list: "/issues", state: "open", q: raw, view: props.view });
+    issueListHref({
+      list: "/issues",
+      state: "open",
+      q: raw,
+      view: props.view,
+      ...(props.group ? { group: props.group } : {}),
+    });
   const state = stateOf(props.raw);
   const labels = railLabels(tallyLabels(props.issues));
   const milestones = countBy(props.issues, (issue) => issue.milestone?.title);
@@ -107,6 +115,7 @@ export function CrossIssueRail(props: {
           />
         </label>
         {props.view !== "issues" ? <input type="hidden" name="view" value={props.view} /> : null}
+        {props.group ? <input type="hidden" name="group" value={props.group} /> : null}
         <div class="cluster">
           <button class="btn btn--sm" type="submit">
             Filter

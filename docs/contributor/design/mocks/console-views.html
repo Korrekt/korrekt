@@ -209,7 +209,7 @@
              is the default and may omit `view=`; the others are `?view=`. The URL carries
              the view and the console's existing filters, so a view is shareable and the
              filters compose (0097). Without script all four sections stay on the page,
-             each with its own heading. -->
+             each in its own section; only the board has no heading of its own (0114). -->
         <div class="view-switch">
           <div class="seg" role="group" aria-label="View">
             <a href="#board" data-view="board">Board</a>
@@ -221,91 +221,222 @@
         </div>
 
         <div class="console-list">
-          <!-- Board. The strip of columns is the board's own record (0085): the view reads
-               its cards and adds no column, no card and no move gesture. A filter narrows
-               the cards in place; it never adds a column. The card's move form is the
-               board page's and is not redrawn here. -->
+          <!-- Board (0114). The wall is the records pane, not a page of its own: the rail's
+               filters stay on the left and the record pane stays on the right, and only the
+               middle column changes. Seven columns keep a readable 232px and the pane
+               scrolls sideways, because squeezing them into the pane would compare nothing.
+               A card is a link — it selects the record beside the wall — and a drag handle:
+               the drag posts the issue's status, and a click that follows a drag is
+               cancelled, so one gesture never does both. No heading or note sits above the
+               columns: the console bar already carries the switcher and the grouping. -->
           <section class="view" id="view-board">
-            <div class="view__head">
-              <div>
-                <p class="view__kind">Board · a strip of columns</p>
-                <h2 class="view__title">Release 2.0</h2>
-              </div>
-              <div class="cluster">
-                <a class="btn btn--sm btn--quiet" href="#">All boards</a>
-                <span class="muted">What ships in the next major version</span>
-              </div>
+            <div class="board board--dense board--wall board--pane">
+              <section class="board__column">
+                <h2 class="board__title">
+                  <span>Maybe? <span class="muted num">2</span></span>
+                  <span class="board__auto">default</span>
+                </h2>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#">CI: flaky migration test on rqlite</a>
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">acme/widgets</span>
+                      <span class="board__age num">3 d</span>
+                    </div>
+                  </li>
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#">Import from a Forgejo instance</a>
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">acme/widgets</span>
+                      <span class="board__age num">9 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+              <section class="board__column">
+                <h2 class="board__title">
+                  <span>Not now <span class="muted num">1</span></span>
+                </h2>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#">Retire the JSONL projection</a>
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">acme/widgets</span>
+                      <span class="board__age num">21 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+              <section class="board__column">
+                <h2 class="board__title">
+                  <span>Todo <span class="muted num">2</span></span>
+                </h2>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Hook verifier accepts a covered-component list</a
+                      >
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">acme/widgets</span>
+                      <span class="board__age num">2 d</span>
+                    </div>
+                  </li>
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Transfer an issue between repositories</a
+                      >
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">acme/widgets</span>
+                      <span class="board__age num">6 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+              <section class="board__column">
+                <h2 class="board__title">
+                  <span>In progress <span class="muted num">2</span></span>
+                </h2>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Push to an unknown key answers DENIAL_NOT_FOUND</a
+                      >
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">acme/widgets</span>
+                      <span class="board__age num">1 d</span>
+                    </div>
+                  </li>
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Merges are commits Korrekt pushes, never UpdateRefs</a
+                      >
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">acme/widgets</span>
+                      <span class="board__age num">4 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+              <section class="board__column">
+                <h2 class="board__title">
+                  <span>On hold <span class="muted num">1</span></span>
+                </h2>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Own a forge for the team, not a service</a
+                      >
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">acme/widgets</span>
+                      <span class="board__age num">ignored 41 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+              <section class="board__column">
+                <h2 class="board__title">
+                  <span>In review <span class="muted num">1</span></span>
+                </h2>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#">A comment may name a range of lines</a>
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">acme/widgets</span>
+                      <span class="board__age num">5 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+              <section class="board__column">
+                <h2 class="board__title">
+                  <span>Done <span class="muted num">1</span></span>
+                  <span class="board__auto">auto</span>
+                </h2>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#">A change feed is a store watermark</a>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">acme/widgets</span>
+                      <span class="board__age num">closed 2 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
             </div>
-            <div class="view__body">
-              <div class="board">
-                <section class="board__column">
-                  <h2 class="board__title">Todo <span class="muted num">2</span></h2>
-                  <ul class="board__cards">
-                    <li class="board__card">
-                      <a href="#"
-                        ><span class="num mono">#41</span> Hook verifier accepts a covered-component
-                        list</a
-                      >
-                      <div class="cluster" style="margin-top: var(--s2)">
-                        <span class="pill pill--fail">Urgent</span
-                        ><span class="muted">due 20 Nov</span>
-                      </div>
-                    </li>
-                    <li class="board__card">
-                      <a href="#"
-                        ><span class="num mono">#44</span> Import from a Forgejo instance</a
-                      >
-                      <div class="cluster" style="margin-top: var(--s2)">
-                        <span class="pill pill--draft">Draft</span
-                        ><span class="muted">due 11 Dec</span>
-                      </div>
-                    </li>
-                  </ul>
-                </section>
-                <section class="board__column">
-                  <h2 class="board__title">In progress <span class="muted num">2</span></h2>
-                  <ul class="board__cards">
-                    <li class="board__card">
-                      <a href="#"
-                        ><span class="num mono">#38</span> Push to an unknown key answers
-                        DENIAL_NOT_FOUND</a
-                      >
-                      <div class="cluster" style="margin-top: var(--s2)">
-                        <span class="pill pill--warn">High</span
-                        ><span class="muted">due 27 Nov</span>
-                      </div>
-                    </li>
-                    <li class="board__card">
-                      <a href="#"
-                        ><span class="num mono">#29</span> Merges are commits Korrekt pushes, never
-                        UpdateRefs</a
-                      >
-                      <div class="cluster" style="margin-top: var(--s2)">
-                        <span class="pill pill--warn">High</span
-                        ><span class="muted">due 11 Dec</span>
-                      </div>
-                    </li>
-                  </ul>
-                </section>
-                <section class="board__column">
-                  <h2 class="board__title">Done <span class="muted num">1</span></h2>
-                  <ul class="board__cards">
-                    <li class="board__card">
-                      <a href="#"><span class="num mono">#33</span> Retire the JSONL projection</a>
-                      <div class="cluster" style="margin-top: var(--s2)">
-                        <span class="pill pill--shut">Closed</span
-                        ><span class="muted">due 28 Nov</span>
-                      </div>
-                    </li>
-                  </ul>
-                </section>
-              </div>
-            </div>
-            <p class="view__note">
-              The board's cards are its own records over these issues and pulls; the view changes
-              where they are read, not where they sit. A closed card stays in Done, which is what
-              the board is for.
-            </p>
           </section>
 
           <!-- Backlog: not in a milestone and not started. Ordered by priority, then due

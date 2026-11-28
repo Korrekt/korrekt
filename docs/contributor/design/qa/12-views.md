@@ -21,12 +21,16 @@ the class names are the audit's job.
       Wrong if: a filter click drops `view=`; the view is remembered in a cookie or local
       storage instead of the address; two readers with one URL see different views.
 
-- [ ] **Board.** The strip's columns are the board's own (Todo, In progress, Done), and its
-      cards are issues and pulls. A draft pull keeps the `Draft` pill; a closed issue stays
-      in Done with the closed pill. The rail's filters narrow the cards in place.
-      Wrong if: a filter adds or removes a column, so "Done" vanishes; a card carries a
-      state the record does not have; a second move gesture is drawn beside the board's own
-      move form; the board's title is missing from the view head.
+- [ ] **Board.** Seven columns in this order: Maybe?, Not now, Todo, In progress, On hold,
+      In review, Done — the wall is the records pane, with the rail still on the left and
+      the record pane still on the right. A column is at least 232px and the pane scrolls
+      sideways; a click on a card selects it in the pane and the card is drawn selected; a
+      drag posts the issue's status and comes back to `?view=board`; Done takes no drop and
+      says why. `Group by repository` sits beside the switcher on `/issues` and in no
+      other place; the filter box and `Mine` are the rail's.
+      Wrong if: the wall leaves the console for a page of its own; a column is squeezed
+      narrow enough to truncate every title; a click navigates away instead of selecting; a
+      drag lands on the record view; a heading, lede or note stack stands above the columns.
 
 - [ ] **Backlog.** Only issues with no milestone and no start date. Each row shows its
       position, state, number, title, priority word and due date (or `No date`). The order
@@ -65,14 +69,15 @@ the class names are the audit's job.
 
 - [ ] **At 1000.** The bar wraps to two rows inside its column, the rail steps behind
       **Filters**, and the strip opens under the bar. The view keeps its record pane beside
-      it; the Gantt scrolls inside its own pane; the page has no horizontal scrollbar.
+      it; the Gantt and the board scroll inside their own pane; the page has no horizontal
+      scrollbar.
       Wrong if: the four segments wrap onto two lines; the document scrolls sideways; the
       record pane is dropped while there is still a column for it.
 
 - [ ] **At 375.** The four segments fit one row. The view is the page and the record pane
       is the console's reading state, not a squeezed third column. The backlog scrolls
       sideways rather than hiding the priority or the date; the Gantt keeps its minimum
-      measure and scrolls; the board scrolls its lanes. No document scrollbar.
+      measure and scrolls; the board keeps 232px columns and scrolls. No document scrollbar.
       Wrong if: a segment is clipped with no way to reach it; a day column is narrower than
       the date in it; the board's cards are cut off with no sideways scroll.
 

@@ -26,6 +26,8 @@ interface IssueQuery {
   sort?: string;
   /** `issues` is the default arrangement, so it is what an absent parameter means. */
   view?: ConsoleView;
+  /** `repo` groups a wall into one lane per repository; absent is one wall (0114). */
+  group?: string;
 }
 
 function writeFilters(params: URLSearchParams, props: IssueQuery) {
@@ -36,6 +38,7 @@ function writeFilters(params: URLSearchParams, props: IssueQuery) {
   if (props.milestone) params.set("milestone", props.milestone);
   if (props.sort) params.set("sort", props.sort);
   if (props.view && props.view !== "issues") params.set("view", props.view);
+  if (props.group) params.set("group", props.group);
 }
 
 /**
