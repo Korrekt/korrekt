@@ -5,7 +5,7 @@ import { deleteProposalBranch, isProposalRef, proposalRef } from "../../../polic
 import { type PullRecord } from "../../../store/types";
 import { actorFromClaims, canWrite } from "../../v3/helpers";
 import { resolvePullHead } from "../../v3/pulls";
-import { contextAccess, field, type GraphQLContext } from "./core";
+import { contextAccess, field, requireWrite, type GraphQLContext } from "./core";
 import { branchShaFor, pullObject } from "./objects/pull";
 import { findPullAsync, mutatePullRecord } from "./objects/records";
 import { repositoryFromNode } from "./objects/repository";
@@ -112,6 +112,7 @@ export function registerPullMutations(schema: GraphQLSchema): void {
     const ctx = context as GraphQLContext;
     const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
+    await requireWrite(ctx, found.key);
     const repo = ctx.deps.store.repo(found.key);
     const updated = await mutatePullRecord(repo, found.pull.number, (pull) => ({
       ...pull,
@@ -138,6 +139,7 @@ export function registerPullMutations(schema: GraphQLSchema): void {
     const ctx = context as GraphQLContext;
     const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
+    await requireWrite(ctx, found.key);
     if (found.pull.state === "merged") throw new Error("A merged pull request cannot be reopened");
     // 0056: closing a proposal deleted its branch, so there is nothing to reopen.
     if (isProposalRef(proposalRef(found.pull.headRef))) {
@@ -167,6 +169,7 @@ export function registerPullMutations(schema: GraphQLSchema): void {
     const ctx = context as GraphQLContext;
     const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
+    await requireWrite(ctx, found.key);
     const repo = ctx.deps.store.repo(found.key);
     const updated = await mutatePullRecord(repo, found.pull.number, (pull) => ({
       ...pull,
@@ -188,6 +191,7 @@ export function registerPullMutations(schema: GraphQLSchema): void {
     const ctx = context as GraphQLContext;
     const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
+    await requireWrite(ctx, found.key);
     const repo = ctx.deps.store.repo(found.key);
     const updated = await mutatePullRecord(repo, found.pull.number, (pull) => ({
       ...pull,

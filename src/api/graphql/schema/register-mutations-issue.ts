@@ -4,7 +4,7 @@ import { notify } from "../../../policy/notifications";
 import { type IssueRecord, type IssueStatus } from "../../../store/types";
 import { actorFromClaims, canWrite, htmlUrl } from "../../v3/helpers";
 import { statusDetail } from "../../v3/issues/fields";
-import { contextAccess, field, type GraphQLContext } from "./core";
+import { contextAccess, field, requireWrite, type GraphQLContext } from "./core";
 import { commentObject } from "./objects/issue";
 import { issueObject } from "./objects/issue-connection";
 import {
@@ -118,6 +118,7 @@ export function registerIssueMutations(schema: GraphQLSchema): void {
   const setIssueState = async (ctx: GraphQLContext, issueId: string, state: "open" | "closed") => {
     const found = await findIssueAsync(ctx, issueId);
     if (!found) throw new Error("Not Found");
+    await requireWrite(ctx, found.key);
     const repo = ctx.deps.store.repo(found.key);
     const now = ctx.deps.now();
     const updated = await mutateIssueRecord(repo, found.issue.number, (issue) => ({
@@ -184,6 +185,7 @@ export function registerIssueMutations(schema: GraphQLSchema): void {
     const input = args.input;
     const found = await findIssueAsync(ctx, String(input.id ?? ""));
     if (!found) throw new Error("Not Found");
+    await requireWrite(ctx, found.key);
 
     const repo = ctx.deps.store.repo(found.key);
     const now = ctx.deps.now();

@@ -7,7 +7,7 @@ import {
 
 import { type TokenClaims } from "../../../enroute/hooks/token";
 import { accessFromClaims, type Access } from "../../../policy/access";
-import { type ApiDeps } from "../../v3/helpers";
+import { canWrite, type ApiDeps } from "../../v3/helpers";
 
 export interface GraphQLContext {
   deps: ApiDeps;
@@ -19,6 +19,20 @@ export interface GraphQLContext {
 /** The resolver's view of access, resolved on demand when the caller did not supply it. */
 export async function contextAccess(ctx: GraphQLContext): Promise<Access> {
   return ctx.access ?? accessFromClaims(ctx.deps.store, ctx.claims);
+}
+
+/** The refusal REST's `loadRepo(…, "write")` gives, in GraphQL's error channel. */
+export const NO_WRITE = "You do not have write access to this repository.";
+
+/**
+ * The write gate a mutating resolver owes, mirroring REST.
+ *
+ * Reading the record is not permission to change it: a mutation that resolves a node and
+ * writes it must ask this first, or a GraphQL caller holds a permission the REST caller
+ * does not (0005).
+ */
+export async function requireWrite(ctx: GraphQLContext, repoKey: string): Promise<void> {
+  if (!canWrite(await contextAccess(ctx), repoKey)) throw new Error(NO_WRITE);
 }
 
 export function cursorOf(offset: number): string {
@@ -56,6 +70,7 @@ export function decodeNode(id: string): { kind: string; rest: string } | undefin
     "User",
     "Ref",
     "RepositoryTopic",
+    "Team",
   ]) {
     if (raw.startsWith(kind)) return { kind, rest: raw.slice(kind.length) };
   }

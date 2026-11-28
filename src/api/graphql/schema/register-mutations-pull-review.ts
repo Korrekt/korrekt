@@ -3,7 +3,7 @@ import { type GraphQLSchema } from "graphql";
 import { type ReviewRecord } from "../../../store/types";
 import { actorFromClaims, commitMessage, iso, nodeId, numericId } from "../../v3/helpers";
 import { mergePullRequest } from "../../v3/pulls";
-import { field, type GraphQLContext } from "./core";
+import { decodeNode, field, requireWrite, type GraphQLContext } from "./core";
 import { reactionGroups } from "./objects/issue";
 import { branchShaFor, pullObject } from "./objects/pull";
 import {
@@ -31,6 +31,7 @@ export function registerPullReviewMutations(schema: GraphQLSchema): void {
     const input = args.input;
     const found = await findPullAsync(ctx, String(input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
+    await requireWrite(ctx, found.key);
 
     const method = String(input.mergeMethod ?? "SQUASH");
     if (method !== "SQUASH") throw new Error("Korrekt supports squash merges only");
@@ -60,11 +61,42 @@ export function registerPullReviewMutations(schema: GraphQLSchema): void {
     context,
   ) => {
     const ctx = context as GraphQLContext;
-    const found = await findPullAsync(ctx, String(args.input.pullRequestId ?? ""));
+    const input = args.input;
+    const found = await findPullAsync(ctx, String(input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
+    await requireWrite(ctx, found.key);
+
+    // `gh pr edit --add-reviewer` sends `union: true`; without it the input is the whole
+    // set, so a request that names nobody clears it, as GitHub's mutation does.
+    const people = new Set<string>(
+      input.union === true ? (found.pull.requestedReviewers ?? []) : [],
+    );
+    for (const login of loginsFromIds(Array.isArray(input.userIds) ? input.userIds : [])) {
+      people.add(login);
+    }
+    const teams = new Set<string>(input.union === true ? (found.pull.requestedTeams ?? []) : []);
+    for (const id of Array.isArray(input.teamIds) ? input.teamIds : []) {
+      const decoded = decodeNode(String(id));
+      if (decoded?.kind !== "Team" || !(await ctx.deps.store.teams.has(decoded.rest))) {
+        throw new Error(`No team ${decoded?.rest ?? String(id)} exists in this installation.`);
+      }
+      teams.add(decoded.rest);
+    }
+
+    const updated = await mutatePullRecord(
+      ctx.deps.store.repo(found.key),
+      found.pull.number,
+      (pull) => ({
+        ...pull,
+        requestedReviewers: [...people],
+        requestedTeams: [...teams],
+        updatedAt: ctx.deps.now(),
+      }),
+    );
+    if (!updated) throw new Error("Not Found");
     return {
-      pullRequest: await pullObject(ctx, found.repo, found.pull),
-      clientMutationId: args.input.clientMutationId ?? null,
+      pullRequest: await pullObject(ctx, found.repo, updated),
+      clientMutationId: input.clientMutationId ?? null,
     };
   };
 
@@ -77,6 +109,7 @@ export function registerPullReviewMutations(schema: GraphQLSchema): void {
     const input = args.input;
     const found = await findPullAsync(ctx, String(input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
+    await requireWrite(ctx, found.key);
     const repo = ctx.deps.store.repo(found.key);
     const newBase = typeof input.baseRefName === "string" ? input.baseRefName : found.pull.baseRef;
     const baseSha =
