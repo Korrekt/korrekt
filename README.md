@@ -1,7 +1,7 @@
 # Korrekt
 
-A self-hosted Git forge that speaks GitHub Enterprise Server, so `git`, `gh` and
-your editor work unmodified. _Korrekt_ is Swedish for _correct_.
+An independent, self-hosted Git forge with a GitHub Enterprise-compatible API,
+so `git`, `gh` and your editor work unmodified. _Korrekt_ is Swedish for _correct_.
 
 It is also a statement about how software should be built.
 
@@ -107,9 +107,9 @@ The beliefs above are load-bearing. They are why the project exists at all.
 
 ## What Korrekt is
 
-A self-hosted Git forge that presents itself to clients as GitHub Enterprise
-Server: `git` over HTTPS, the REST and GraphQL subsets `gh` relies on, and a web
-interface that behaves like GitHub.
+An independent, self-hosted Git forge with a GitHub Enterprise-compatible API:
+`git` over HTTPS, the REST and GraphQL subsets `gh` relies on, and a web interface
+of its own.
 
 It is **not** a Git implementation. [Enroute](https://enroute.sh) serves smart
 HTTP, stores objects in S3 and holds refs. Korrekt owns identity, policy and
@@ -167,8 +167,7 @@ waiting to be filled.
   Codespaces.** Harbor and ECR do registries better than a forge can.
 - **No custom roles.** GitHub's fixed roles, because clients project them.
 - **No merge commits, no rebase merges.** Squash only.
-- **No GitHub Actions and no GitLab API.** One compatibility surface, done
-  properly.
+- **No GitHub Actions and no GitLab CI.** The pipeline format is ours.
 
 ## Try it
 
