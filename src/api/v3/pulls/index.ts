@@ -14,7 +14,7 @@ import { registerPullSuggestionRoutes } from "./routes-suggestions";
 import { registerReviewListRoutes } from "./routes-reviews";
 
 export type { PullHead, PullHeadOutcome } from "./head";
-export { resolvePullHead } from "./head";
+export { pullCreationRefusal, resolvePullHead } from "./head";
 export type { MergeabilityReason, MergeabilityStatus, ReviewDecision } from "./gate";
 export { mergeability } from "./gate";
 export { closeLinkedIssues } from "./linked-issues";

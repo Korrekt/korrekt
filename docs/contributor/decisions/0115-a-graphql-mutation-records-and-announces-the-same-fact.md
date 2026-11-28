@@ -38,6 +38,9 @@ A write's consequences are part of the write, and there is one implementation of
   gate (`core.ts`); closing, editing, commenting and reviewing over GraphQL are refused for
   a caller REST refuses. A review is included because an approval is evidence for a rule,
   and a reader must not be able to manufacture it.
+- **A mutation refuses what its REST route refuses.** The same inputs meet the same
+  validation — a head with nothing the base contains is not a pull request, whichever
+  client asked — because the two tiers describe one product, not two.
 - **Announcements run after the record is durable.** The audit entry stays in the write's
   transaction where the store can pair them (0013, 0038); a notification is advisory and
   may not fail the thing it describes (D26).

@@ -20,7 +20,7 @@ import {
   type ApiDeps,
   type ApiEnv,
 } from "../helpers";
-import { resolvePullHead } from "./head";
+import { pullCreationRefusal, resolvePullHead } from "./head";
 import { pullJson } from "./json";
 import { mayOpenProposal } from "./rules";
 import { branchSha, readJson } from "./shared";
@@ -107,20 +107,10 @@ export function registerPullCreateRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
     if (!baseSha) {
       return unprocessable(c, "The head or base branch does not exist.");
     }
-    if (!crossRepository && head.sha === baseSha) {
-      return unprocessable(c, "The head branch has no commits the base branch lacks.");
-    }
-
-    // Merge bases are computed inside the target repository, so they can only be asked for
-    // when the head is a branch of it. For a head elsewhere the question is not answerable
-    // here at all — asking would look at a commit this repository does not store — and the
-    // merge gate already refuses such a pull request for the same reason.
-    if (!crossRepository) {
-      const bases = await deps.enroute.findMergeBases(loaded.key, head.sha, baseSha);
-      if (bases.exhausted) {
-        return unprocessable(c, "The two branches share no history this repository can vouch for.");
-      }
-    }
+    // The same refusals GraphQL asks before it writes, so the two tiers cannot disagree
+    // about what a pull request is allowed to be (0115).
+    const refusal = await pullCreationRefusal(deps, loaded.key, head.sha, baseSha, crossRepository);
+    if (refusal) return unprocessable(c, refusal);
 
     const repo = deps.store.repo(loaded.key);
     const number = await repo.allocate("pull");

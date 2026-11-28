@@ -121,6 +121,41 @@ describe("an issue announces the same way from both tiers (0115)", () => {
   });
 });
 
+describe("a pull request is refused the same way from both tiers (0115)", () => {
+  test("a head with nothing the base lacks is refused, and nothing is written", async () => {
+    const refs = { "refs/heads/feature": COMMIT };
+
+    const rest = await fixture({ refs });
+    const refused = await send(rest.request, "/api/v3/repos/acme/widgets/pulls", {
+      title: "Empty",
+      head: "feature",
+      base: "main",
+    });
+    expect(refused.status).toBe(422);
+    expect((await json(refused)).message).toBe(
+      "The head branch has no commits the base branch lacks.",
+    );
+
+    const graph = await fixture({ refs });
+    const answer = await gql(
+      graph.request,
+      "mutation($input: CreatePullRequestInput!){createPullRequest(input:$input){pullRequest{id}}}",
+      {
+        input: {
+          repositoryId: repoNodeId,
+          baseRefName: "main",
+          headRefName: "feature",
+          title: "Empty",
+        },
+      },
+    );
+    expect(answer.errors?.[0]?.message).toBe(
+      "The head branch has no commits the base branch lacks.",
+    );
+    expect(await graph.store.repo("acme/widgets").pulls.list()).toEqual([]);
+  });
+});
+
 describe("a pull request closes the same way from both tiers (0115)", () => {
   test("opening and closing emit the same webhook events", async () => {
     const refs = { "refs/heads/feature": FEATURE };

@@ -111,6 +111,29 @@ export async function resolvePullHead(
 }
 
 /**
+ * The refusals a new pull request must pass, whichever tier creates it (0115).
+ *
+ * A head at the base's own commit has nothing to merge, and two branches with no shared
+ * history cannot be merged by this repository. Both questions are answerable only inside the
+ * target repository, so a head elsewhere skips them exactly as REST does.
+ */
+export async function pullCreationRefusal(
+  deps: ApiDeps,
+  key: string,
+  headSha: string,
+  baseSha: string,
+  crossRepository: boolean,
+): Promise<string | undefined> {
+  if (crossRepository) return undefined;
+  if (headSha === baseSha) return "The head branch has no commits the base branch lacks.";
+  const bases = await deps.enroute.findMergeBases(key, headSha, baseSha);
+  if (bases.exhausted) {
+    return "The two branches share no history this repository can vouch for.";
+  }
+  return undefined;
+}
+
+/**
  * The head commit is only readable in the repository that stores it, so a route that diffs or
  * walks it refuses across the boundary instead of asking Enroute for an object it does not
  * have — which would answer a 500 about a missing object.

@@ -5,7 +5,7 @@ import { deleteProposalBranch, isProposalRef, proposalRef } from "../../../polic
 import { type PullRecord } from "../../../store/types";
 import { actorFromClaims, canWrite } from "../../v3/helpers";
 import { announcePullEdited, announcePullOpened } from "../../announce";
-import { resolvePullHead } from "../../v3/pulls";
+import { pullCreationRefusal, resolvePullHead } from "../../v3/pulls";
 import { contextAccess, field, requireWrite, type GraphQLContext } from "./core";
 import { branchShaFor, pullObject } from "./objects/pull";
 import { findPullAsync, mutatePullRecord } from "./objects/records";
@@ -57,6 +57,15 @@ export function registerPullMutations(schema: GraphQLSchema): void {
 
     const baseSha = await branchShaFor(ctx, repo.key, baseRef);
     if (!baseSha) throw new Error("Branch not found");
+    // `gh pr create` arrives here, so the refusal REST makes must be made here too (0115).
+    const refusal = await pullCreationRefusal(
+      ctx.deps,
+      repo.key,
+      head.sha,
+      baseSha,
+      crossRepository,
+    );
+    if (refusal) throw new Error(refusal);
     const headSha = head.sha;
 
     const repoStore = ctx.deps.store.repo(repo.key);
