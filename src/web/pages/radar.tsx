@@ -35,8 +35,6 @@ const KIND_CLASS: Record<string, string> = {
   review: "ball--review",
 };
 
-const HOUR_MS = 3_600_000;
-
 /** The axis: five labels from the start of the window to now. */
 function ticks(props: RadarProps): Array<{ at: number; label: string }> {
   const span = props.now - props.since;
@@ -50,7 +48,8 @@ function ticks(props: RadarProps): Array<{ at: number; label: string }> {
 }
 
 function clock(at: number): string {
-  const date = new Date(at);
+  // Epoch seconds in the store; `Date` takes milliseconds.
+  const date = new Date(at * 1000);
   const hh = String(date.getHours()).padStart(2, "0");
   const mm = String(date.getMinutes()).padStart(2, "0");
   return `${hh}:${mm}`;
@@ -111,7 +110,7 @@ export function RadarHome(props: RadarProps) {
               <span />
               <div class="radar__ticks">
                 {ticks(props).map((tick) => (
-                  <a href={`/home?window=${props.window}&until=${Math.round(tick.at / 1000)}`}>
+                  <a href={`/home?window=${props.window}&until=${Math.round(tick.at)}`}>
                     {tick.label}
                   </a>
                 ))}

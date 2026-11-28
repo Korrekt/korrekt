@@ -51,9 +51,11 @@ export async function homeEvents(
   deps: HomeDeps,
 ): Promise<{ lanes: HomeLane[]; events: HomeEvent[] }> {
   const viewer = deps.viewer.toLowerCase();
-  const lanes: HomeLane[] = [];
 
-  for (const repo of deps.repos) {
+  // The repositories are read in parallel: the store answers each read on the same
+  // connection, so a hundred repositories sequentially is a hundred waits and this page is
+  // opened more often than any other (0106).
+  const read = deps.repos.map(async (repo) => {
     const bucket = deps.store.repo(repo);
     const events: HomeEvent[] = [];
 
@@ -138,8 +140,9 @@ export async function homeEvents(
     const inWindow = events
       .filter((event) => event.at >= deps.since && event.at <= deps.now)
       .sort((a, b) => a.at - b.at);
-    lanes.push({ repo, events: inWindow, mine: inWindow.filter((e) => e.mine).length });
-  }
+    return { repo, events: inWindow, mine: inWindow.filter((e) => e.mine).length };
+  });
+  const lanes: HomeLane[] = await Promise.all(read);
 
   // Busiest lane first: the page is read top-down, and the top row should be the one with
   // the most to look at, not whichever repository sorts first alphabetically.
@@ -153,18 +156,24 @@ export const HOME_WINDOWS = ["8h", "24h", "48h", "7d"] as const;
 export type HomeWindow = (typeof HOME_WINDOWS)[number];
 export const DEFAULT_HOME_WINDOW: HomeWindow = "24h";
 
-const HOUR = 3_600_000;
+/**
+ * The store's clock is epoch **seconds** (`now` in `src/index.ts` is `Date.now() / 1000`),
+ * and every record timestamp is in the same unit. A window in milliseconds here would put
+ * `since` in 1970, clamp every ball to the right edge and label the axis with 1970 times —
+ * so the unit lives in one place and the name says which it is.
+ */
+const HOUR_SECONDS = 3_600;
 
 export function windowMs(window: HomeWindow): number {
   switch (window) {
     case "8h":
-      return 8 * HOUR;
+      return 8 * HOUR_SECONDS;
     case "48h":
-      return 48 * HOUR;
+      return 48 * HOUR_SECONDS;
     case "7d":
-      return 168 * HOUR;
+      return 168 * HOUR_SECONDS;
     default:
-      return 24 * HOUR;
+      return 24 * HOUR_SECONDS;
   }
 }
 
