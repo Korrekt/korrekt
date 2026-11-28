@@ -2862,6 +2862,47 @@ svg {
   }
 }
 
+/* Three panes that scroll on their own, with the bar painted in the framework's own ink:
+   a bright system scrollbar is the one piece of the window that a page cannot style into
+   belonging. `scrollbar-gutter` holds the room, so a count that changes and takes the bar
+   with it does not shift every row by nine pixels. */
+.console-rail,
+.console-list,
+.console-side {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-gutter: stable;
+}
+.console-rail::-webkit-scrollbar,
+.console-list::-webkit-scrollbar,
+.console-side::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.console-rail::-webkit-scrollbar-track,
+.console-list::-webkit-scrollbar-track,
+.console-side::-webkit-scrollbar-track {
+  background: transparent;
+}
+.console-rail::-webkit-scrollbar-thumb,
+.console-list::-webkit-scrollbar-thumb,
+.console-side::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background-clip: padding-box;
+}
+.console-rail::-webkit-scrollbar-thumb:hover,
+.console-list::-webkit-scrollbar-thumb:hover,
+.console-side::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted);
+}
+.console-rail::-webkit-scrollbar-corner,
+.console-list::-webkit-scrollbar-corner,
+.console-side::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 /* The bar wraps on its own: its column is the width the console gives it, which is half a
    laptop once the record pane is beside it, not the viewport. A media query on the window
    never sees that column narrow, so the wrap lives here and a wide bar is unchanged. */
