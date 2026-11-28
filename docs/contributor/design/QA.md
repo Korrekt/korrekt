@@ -81,6 +81,13 @@ It is runnable now: the four views are drawn at `/{owner}/{repo}/issues?view=…
 | ------------------------------------------------------- | ------- | ------------------------------------------------------- |
 | [12 — Board, backlog, issues and Gantt](qa/12-views.md) | ~10 min | The switcher, the same records in four shapes, the rail |
 
+Card 13 is for the console that spans repositories in
+[0112](../decisions/0112-the-console-spans-repositories.md). It is runnable at `/issues`.
+
+| Card                                                                | Sitting | What it covers                                                                   |
+| ------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------- |
+| [13 — Issues across repositories](qa/13-cross-repository-issues.md) | ~10 min | Rows that name their repository, one filter language, the live pane, `return_to` |
+
 ## When something is wrong
 
 Note the address, the theme and the width, and what you saw. If the mock disagrees with the

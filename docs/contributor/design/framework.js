@@ -223,7 +223,13 @@
       tabs: [
         { id: "home", label: "Home", icon: "home", href: "home-workbench.html" },
         { id: "repos", label: "Repositories", icon: "book", href: "repo.html" },
-        { id: "issues", label: "Issues", icon: "issue", count: 31, href: "console-issues.html" },
+        {
+          id: "issues",
+          label: "Issues",
+          icon: "issue",
+          count: 31,
+          href: "console-cross-issues.html",
+        },
         { id: "pulls", label: "Pull requests", icon: "pull", count: 6, href: "console-pulls.html" },
         { id: "groups", label: "Groups", icon: "people", href: "#" },
       ],

@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Issues · every repository — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="home" data-active="issues">
+    <div id="site-header"></div>
+
+    <!--
+      0112. `/issues` is the console over every repository the reader can read: the same
+      shell, rail, list and record pane as the repository console, with two differences.
+
+      - A row names its repository, because two repositories number their issues
+        independently: `owner/name#12`, and the selection is the same string
+        (`?selected=owner/name#12`).
+      - The filters are the search dialect. The box and every rail row write `q`, so
+        `repo:`, `topic:`, `label:`, `assignee:`, `milestone:` and `is:` mean one thing.
+        What the previous dashboard's tabs selected is `assignee:@me`, `author:@me` and
+        `mentions:@me` — the dialect already has them.
+
+      The switcher is a list the page is built with; this mock draws Backlog, Issues and
+      Gantt, in 0097's order. The record pane is the console's own: its forms post to the
+      selected issue's repository routes and carry `return_to`, so a write comes back here.
+    -->
+
+    <div class="console console--thread console--views console--reading">
+      <input class="visually-hidden console-filters" type="checkbox" id="console-filters" />
+
+      <aside class="console-rail" aria-label="Filters">
+        <form class="rail-section" method="get" role="search">
+          <label class="field">
+            <span class="field__label">Filter issues</span>
+            <input class="input" type="search" name="q" placeholder="label:bug assignee:@me" />
+          </label>
+          <div class="cluster">
+            <button class="btn btn--sm" type="submit">Filter</button>
+          </div>
+        </form>
+
+        <div class="rail-section">
+          <p class="rail-title">Repository</p>
+          <a class="rail-link" href="#" aria-current="page"
+            ><span data-icon="repo" data-icon-size="15"></span>enroute-041<span class="n"
+              >12</span
+            ></a
+          ><a class="rail-link" href="#"
+            ><span data-icon="repo" data-icon-size="15"></span>korrekt<span class="n">9</span></a
+          ><a class="rail-link" href="#"
+            ><span data-icon="repo" data-icon-size="15"></span>korrekt-web<span class="n"
+              >6</span
+            ></a
+          ><a class="rail-link" href="#"
+            ><span data-icon="repo" data-icon-size="15"></span>protobuf-vendor<span class="n"
+              >4</span
+            ></a
+          >
+          <p class="rail-scope">Topics</p>
+          <a class="rail-link rail-link--scoped" href="#" title="topic:hooks"
+            ><span data-icon="tag" data-icon-size="15"></span
+            ><span class="visually-hidden">topic:</span>hooks<span class="n">7</span></a
+          ><a class="rail-link rail-link--scoped" href="#" title="topic:storage"
+            ><span data-icon="tag" data-icon-size="15"></span
+            ><span class="visually-hidden">topic:</span>storage<span class="n">3</span></a
+          >
+        </div>
+
+        <div class="rail-section">
+          <p class="rail-title">State</p>
+          <a class="rail-link" href="#" aria-current="page"
+            ><span data-icon="open" data-icon-size="15"></span>Open<span class="n">31</span></a
+          ><a class="rail-link" href="#"
+            ><span data-icon="shut" data-icon-size="15"></span>Closed<span class="n">18</span></a
+          ><a class="rail-link" href="#"
+            ><span data-icon="history" data-icon-size="15"></span>Any state</a
+          >
+        </div>
+
+        <div class="rail-section">
+          <p class="rail-title">Mine</p>
+          <a class="rail-link" href="#"
+            ><span data-icon="user" data-icon-size="15"></span>Assigned to me<span class="n"
+              >8</span
+            ></a
+          ><a class="rail-link" href="#"
+            ><span data-icon="pencil" data-icon-size="15"></span>I opened<span class="n">5</span></a
+          ><a class="rail-link" href="#"
+            ><span data-icon="comment" data-icon-size="15"></span>Mentioning me<span class="n"
+              >3</span
+            ></a
+          >
+        </div>
+
+        <div class="rail-section">
+          <p class="rail-title">Label</p>
+          <a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--fail)"></span>bug<span class="n"
+              >14</span
+            ></a
+          ><a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--warn)"></span>design<span class="n"
+              >5</span
+            ></a
+          ><a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--info)"></span>docs<span class="n"
+              >7</span
+            ></a
+          ><a class="rail-link" href="#"
+            ><span class="dot" style="background: var(--open)"></span>good first issue<span
+              class="n"
+              >6</span
+            ></a
+          >
+          <p class="rail-scope">Area</p>
+          <a class="rail-link rail-link--scoped" href="#" title="Area::Hooks"
+            ><span class="dot" style="background: var(--merged)"></span>Hooks<span class="n"
+              >4</span
+            ></a
+          ><a class="rail-link rail-link--scoped" href="#" title="Area::Storage"
+            ><span class="dot" style="background: var(--info)"></span>Storage<span class="n"
+              >2</span
+            ></a
+          >
+        </div>
+
+        <div class="rail-section">
+          <p class="rail-title">Milestone</p>
+          <a class="rail-link" href="#">0.4.1<span class="n">9</span></a
+          ><a class="rail-link" href="#">0.5<span class="n">11</span></a>
+        </div>
+
+        <div class="rail-section">
+          <p class="rail-title">Assignee</p>
+          <a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="anner"></span>anner<span class="n"
+              >9</span
+            ></a
+          ><a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="bjorn"></span>bjorn<span class="n"
+              >6</span
+            ></a
+          ><a class="rail-link" href="#"
+            ><span class="avatar avatar--sm" data-user="greta"></span>greta<span class="n"
+              >4</span
+            ></a
+          >
+        </div>
+      </aside>
+
+      <section class="console-main" aria-label="Records">
+        <div class="console-bar">
+          <label class="filter-toggle" for="console-filters">
+            <span data-icon="list" data-icon-size="16"></span>
+            <span class="filter-toggle__closed">Filters</span>
+            <span class="filter-toggle__open">Hide filters</span>
+          </label>
+          <h1>Issues<span class="muted num">49</span></h1>
+          <span class="muted console-bar__repo">every repository you can read</span>
+        </div>
+
+        <aside class="console-rail console-rail--strip" aria-label="Filters">
+          <div class="rail-section">
+            <p class="rail-title">Repository</p>
+            <a class="rail-link" href="#" aria-current="page"
+              ><span data-icon="repo" data-icon-size="15"></span>enroute-041<span class="n"
+                >12</span
+              ></a
+            ><a class="rail-link" href="#"
+              ><span data-icon="repo" data-icon-size="15"></span>korrekt<span class="n">9</span></a
+            ><a class="rail-link" href="#"
+              ><span data-icon="repo" data-icon-size="15"></span>korrekt-web<span class="n"
+                >6</span
+              ></a
+            ><a class="rail-link" href="#"
+              ><span data-icon="repo" data-icon-size="15"></span>protobuf-vendor<span class="n"
+                >4</span
+              ></a
+            >
+          </div>
+          <div class="rail-section">
+            <p class="rail-title">State</p>
+            <a class="rail-link" href="#" aria-current="page"
+              ><span data-icon="open" data-icon-size="15"></span>Open<span class="n">31</span></a
+            ><a class="rail-link" href="#"
+              ><span data-icon="shut" data-icon-size="15"></span>Closed<span class="n">18</span></a
+            >
+          </div>
+        </aside>
+
+        <!-- One switcher, the arrangements this page was built with. `view=` is the
+             address; `issues` is the default and omits it. -->
+        <div class="view-switch">
+          <div class="seg" role="group" aria-label="View">
+            <a href="#backlog" data-view="backlog">Backlog</a>
+            <a href="#issues" data-view="issues" aria-current="page">Issues</a>
+            <a href="#gantt" data-view="gantt">Gantt</a>
+          </div>
+          <span class="view-switch__where">Everything · 31 records across 4 repositories</span>
+        </div>
+
+        <div class="console-list">
+          <section class="view" id="view-issues">
+            <div class="view__head">
+              <div>
+                <p class="view__kind">Issues · the console's list</p>
+                <h2 class="view__title">31 open · 18 closed</h2>
+              </div>
+              <div class="cluster">
+                <span class="muted">Recently updated first</span>
+              </div>
+            </div>
+
+            <a class="crow" href="#" aria-current="true"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">other/repo#9</span
+              ><span class="crow-title">Hook verifier accepts a covered-component list</span
+              ><span class="crow-labels"
+                ><span class="lbl lbl--bug">bug</span
+                ><span class="lbl lbl--feature">security</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>6<span class="crow-byline">
+                  · anner · 3d</span
+                ></span
+              ></a
+            ><a class="crow" href="#"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">octocat/korrekt#38</span
+              ><span class="crow-title">Push to an unknown key answers DENIAL_NOT_FOUND</span
+              ><span class="crow-labels"><span class="lbl lbl--bug">bug</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>11<span class="crow-byline">
+                  · korrekt · 4d</span
+                ></span
+              ></a
+            ><a class="crow" href="#"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">octocat/enroute-041#36</span
+              ><span class="crow-title">Two writer processes corrupt the JSONL projection</span
+              ><span class="crow-labels"><span class="lbl lbl--bug">bug</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>4<span class="crow-byline">
+                  · bjorn · 5d</span
+                ></span
+              ></a
+            ><a class="crow" href="#"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">octocat/korrekt-web#33</span
+              ><span class="crow-title">Document the backup and restore checksums</span
+              ><span class="crow-labels"
+                ><span class="lbl lbl--docs">docs</span
+                ><span class="lbl lbl--good">good first issue</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>1<span class="crow-byline">
+                  · greta · 6d</span
+                ></span
+              ></a
+            ><a class="crow" href="#"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">other/repo#29</span
+              ><span class="crow-title"
+                >Merges must be commits Korrekt pushes, never UpdateRefs</span
+              ><span class="crow-labels"><span class="lbl lbl--feature">enhancement</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>9<span class="crow-byline">
+                  · anner · 1w</span
+                ></span
+              ></a
+            ><a class="crow" href="#"
+              ><span
+                class="state state--open state__icon"
+                data-icon="open"
+                data-icon-size="18"
+              ></span
+              ><span class="num">octocat/protobuf-vendor#27</span
+              ><span class="crow-title">Hooks reject a clock skew larger than five minutes</span
+              ><span class="crow-labels"><span class="lbl lbl--good">good first issue</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>2<span class="crow-byline">
+                  · dana · 2w</span
+                ></span
+              ></a
+            ><a class="crow" href="#"
+              ><span
+                class="state state--shut state__icon"
+                data-icon="shut"
+                data-icon-size="18"
+              ></span
+              ><span class="num">octocat/korrekt#25</span
+              ><span class="crow-title">Avatar route answers 404 for an unknown login</span
+              ><span class="crow-labels"><span class="lbl lbl--design">design</span></span
+              ><span class="crow-meta"
+                ><span data-icon="comment" data-icon-size="14"></span>3<span class="crow-byline">
+                  · elin · 3w</span
+                ></span
+              ></a
+            >
+          </section>
+        </div>
+      </section>
+
+      <aside class="console-side" aria-label="Record">
+        <a class="con__back" href="#">
+          <span data-icon="arrow-left" data-icon-size="15"></span>
+          Back to issues
+        </a>
+        <div class="con__head">
+          <div class="cluster" style="gap: var(--s2)">
+            <span class="mono muted">other/repo#9</span>
+            <span class="pill pill--open">Open</span>
+            <span class="muted" style="margin-left: auto; font-size: 12.5px">6 comments</span>
+          </div>
+          <div class="con__title">
+            <p class="side-title">Hook verifier accepts a covered-component list</p>
+            <!-- Every write is the selected issue's own repository route, and `return_to`
+                 is this page, validated as a same-origin path before it is followed. -->
+            <div class="con__acts">
+              <form method="post" action="/other/repo/issues/9/state">
+                <input type="hidden" name="state" value="closed" />
+                <input type="hidden" name="return_to" value="/issues?selected=other%2Frepo%239" />
+                <button class="btn btn--sm" type="submit">Close issue</button>
+              </form>
+              <a class="btn btn--sm" href="/other/repo/issues/9/edit">Edit</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="con__record-body">
+          <div class="con__thread">
+            <article class="con__comment">
+              <span class="avatar avatar--sm" data-user="anner"></span>
+              <div>
+                <div class="con__comment-head">
+                  <b>anner</b>
+                  <span>opened 3 days ago</span>
+                </div>
+                <div class="con__comment-text prose">
+                  <p>
+                    Rule 7 requires the covered-component list to be exactly the four names. The
+                    check compares a set, so a caller can drop <code>content-digest</code> and the
+                    signature still validates.
+                  </p>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <dl class="con__facts">
+          <div class="con__fact">
+            <dt>Labels</dt>
+            <dd class="cluster" style="gap: var(--s2)">
+              <span class="lbl lbl--bug">bug</span>
+              <span class="lbl lbl--feature">security</span>
+            </dd>
+          </div>
+          <div class="con__fact">
+            <dt>Assignees</dt>
+            <dd class="cluster" style="gap: var(--s2)">
+              <span class="person"
+                ><span class="avatar" data-user="anner" style="width: 16px; height: 16px"></span
+                >anner</span
+              >
+            </dd>
+          </div>
+          <div class="con__fact">
+            <dt>Milestone</dt>
+            <dd>0.4.1</dd>
+          </div>
+        </dl>
+
+        <form class="con__reply" method="post" action="/other/repo/issues/9/comments">
+          <input type="hidden" name="return_to" value="/issues?selected=other%2Frepo%239" />
+          <div class="md-editor">
+            <div class="md-editor__bar">
+              <div class="md-editor__modes">
+                <button class="md-editor__mode" aria-selected="true" type="button">Write</button>
+                <button class="md-editor__mode" type="button">Preview</button>
+              </div>
+            </div>
+            <textarea class="md-editor__input" rows="3" placeholder="Leave a comment"></textarea>
+          </div>
+          <div class="form__actions">
+            <button class="btn btn--primary btn--sm" type="submit">Comment</button>
+          </div>
+        </form>
+      </aside>
+
+      <footer class="console-foot" role="status">
+        <span><b>other/repo#9</b> selected</span>
+        <span class="console-foot__extra">
+          <span class="sep">|</span>
+          <span>Showing 7 of 31</span>
+          <span class="sep">|</span>
+          <span>4 repositories read</span>
+        </span>
+        <div class="cluster">
+          <a class="more" href="#">Load more</a>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
