@@ -10,6 +10,7 @@ import type { ConsoleViewLink, ScopeCount } from "../console";
 import type { IssuePaneRead } from "../runtime/issue-pane";
 import { readCrossScope, REPOSITORY_CAP } from "../runtime/cross-scope";
 import type { WebRuntime } from "../runtime/chain";
+import { boardPage } from "./board";
 
 /**
  * `/issues` is the console over every repository the reader can read (0112).
@@ -23,12 +24,14 @@ import type { WebRuntime } from "../runtime/chain";
  * any repository the cap left out; an index would be the second source of truth 0112
  * refuses.
  *
- * The board is its own page (`/board`), because a wall of seven columns beside a record pane
- * is neither; this page links to it.
+ * The board is one of this page's views, drawn by the same handler `/board` serves: a
+ * repository console offers the board in its switcher, and a console over every repository
+ * that offered something else would be a second console.
  */
 
 /** The arrangements this page offers. */
 const VIEWS: ConsoleViewLink[] = [
+  { id: "board", label: "Board" },
   { id: "backlog", label: "Backlog" },
   { id: "issues", label: "Issues" },
   { id: "gantt", label: "Gantt" },
@@ -51,6 +54,7 @@ const includesPerson = (logins: string[] | undefined, login: string) =>
   (logins ?? []).some((candidate) => candidate.toLowerCase() === login.toLowerCase());
 
 export function registerCrossIssues(web: Hono, rt: WebRuntime): void {
+  const board = boardPage(rt);
   const { deps, viewer, selfUrl, listLimit, loadMoreHref, issueRepo, readIssuePane } = rt;
 
   web.get("/issues", async (c) => {
@@ -61,6 +65,9 @@ export function registerCrossIssues(web: Hono, rt: WebRuntime): void {
     // An address that names an arrangement this page does not offer draws the list.
     const namedView = consoleView(c.req.query("view"));
     const view = VIEWS.some((offered) => offered.id === namedView) ? namedView : "issues";
+    // The wall is the console's own view in a repository; here it is the same handler, so
+    // the two cannot disagree about columns, drags or the neglect badge.
+    if (view === "board") return await board(c);
 
     const parsed = parseSearchQuery(raw);
     const hasState = parsed.clauses.some(

@@ -99,16 +99,22 @@ describe("the console over every repository the reader can read (0112)", () => {
     expect(html).not.toContain("secret/thing");
   });
 
-  test("the switcher draws the arrangements the page passes in", async () => {
-    const { html } = await page("/issues?view=board");
+  test("the switcher offers the same four arrangements a repository console does", async () => {
+    const { html } = await page("/issues");
     expect(html).toContain('class="seg" role="group" aria-label="View"');
-    expect(html).toContain('data-view="backlog"');
-    expect(html).toContain('data-view="issues"');
-    expect(html).toContain('data-view="gantt"');
-    expect(html).not.toContain('data-view="board"');
-    expect(html).not.toContain('id="view-board"');
-    // An address naming an arrangement this page does not offer draws the list.
+    for (const view of ["board", "backlog", "issues", "gantt"]) {
+      expect(html).toContain(`data-view="${view}"`);
+    }
+    // The console's default arrangement, so an address without `view=` draws the list.
     expect(html).toMatch(/data-view="issues"[^>]*aria-current="page"/);
+  });
+
+  test("the board view is the wall, drawn by the handler /board serves", async () => {
+    const { status, html } = await page("/issues?view=board");
+    expect(status).toBe(200);
+    // One implementation: the same wall markup a repository console's board view draws.
+    expect(html).toContain('class="board board--dense board--wall"');
+    expect(html).toContain("board__card");
   });
 
   test("a row opens the selected issue's own pane, whose forms point at its repository", async () => {

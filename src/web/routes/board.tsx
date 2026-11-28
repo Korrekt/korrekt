@@ -4,6 +4,7 @@ import { Board, boardCard, boardGroup, repositoryGroups } from "../console";
 import { hasFacet, setFacet } from "../console/scope-query";
 import { readCrossScope, REPOSITORY_CAP } from "../runtime/cross-scope";
 import type { WebRuntime } from "../runtime/chain";
+import type { WebContext } from "../runtime/types";
 
 /**
  * `/board` — the wall every issue the reader can read sits on (0114).
@@ -18,9 +19,20 @@ import type { WebRuntime } from "../runtime/chain";
  * route, with this page as `return_to`; there is no board JSON and no second record.
  */
 export function registerBoard(web: Hono, rt: WebRuntime): void {
+  web.get("/board", boardPage(rt));
+}
+
+/**
+ * The wall itself, as a handler so `/issues?view=board` can be the same page.
+ *
+ * A repository console offers the board as a view of its own list; the console over every
+ * repository has to offer it the same way, and "the same way" means one implementation
+ * rather than a second that drifts.
+ */
+export function boardPage(rt: WebRuntime) {
   const { deps, viewer, selfUrl } = rt;
 
-  web.get("/board", async (c) => {
+  return async (c: WebContext) => {
     const login = await viewer(c);
     if (!login) return c.redirect("/login", 303);
 
@@ -64,20 +76,9 @@ export function registerBoard(web: Hono, rt: WebRuntime): void {
 
     return c.render(
       <div class="edge">
-        <div class="edge__head">
-          <div>
-            <h1>Board</h1>
-            <p class="lede row-gap">Every issue you can read, on one wall.</p>
-          </div>
-          <div class="cluster">
-            <a class="btn btn--sm btn--quiet" href="/issues">
-              List
-            </a>
-          </div>
-        </div>
-
-        <div class="edge__filters">
-          <form class="cluster" method="get" action="/board">
+        <h1 class="visually-hidden">Board</h1>
+        <div class="edge__bar">
+          <form class="edge__search" method="get" action="/board">
             <label class="visually-hidden" for="board-q">
               Filter
             </label>
@@ -89,7 +90,7 @@ export function registerBoard(web: Hono, rt: WebRuntime): void {
               placeholder="repo: label: assignee:@me is:open"
             />
             {grouped ? <input type="hidden" name="group" value="repo" /> : null}
-            <button class="btn btn--sm" type="submit">
+            <button class="btn btn--sm btn--quiet" type="submit">
               Filter
             </button>
           </form>
@@ -124,19 +125,23 @@ export function registerBoard(web: Hono, rt: WebRuntime): void {
             >
               Group by repository
             </a>
+            <a class="btn btn--sm btn--quiet" href="/issues">
+              List
+            </a>
           </div>
+          {/* How far the filter reaches. On the bar rather than under it: a board is read
+              edge to edge, and a line of prose above the first column buys nothing. */}
+          <span class="edge__scope" title="Repositories read for this board">
+            {repositories.length >= REPOSITORY_CAP ? "first " : ""}
+            {repositories.length} repos
+          </span>
         </div>
 
         {cards.length === 0 && raw.trim() ? (
           <p class="edge__note" role="status">
             No issue matches <code>{raw.trim()}</code>.
           </p>
-        ) : (
-          <p class="edge__note">
-            Open and closed issues both, {repositories.length >= REPOSITORY_CAP ? "the first " : ""}
-            {repositories.length} repositories read.
-          </p>
-        )}
+        ) : null}
 
         <Board
           groups={grouped ? repositoryGroups(cards) : [boardGroup(cards)]}
@@ -149,5 +154,5 @@ export function registerBoard(web: Hono, rt: WebRuntime): void {
       </div>,
       { title: "Board", viewer: { login }, console: true },
     );
-  });
+  };
 }

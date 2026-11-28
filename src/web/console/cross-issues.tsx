@@ -122,18 +122,6 @@ export function CrossIssueConsolePage(props: {
           {/* The masthead no longer names one repository, so the bar says what the scope is
           in the words the decision uses. */}
           <span class="muted console-bar__repo">every repository you can read</span>
-          {/* The board is a page of its own (0114): a wall of seven columns has no room for
-          the record pane, so the same filter leaves this console for that one. */}
-          <div class="cluster">
-            <a
-              class="btn btn--sm btn--quiet"
-              href={
-                props.raw.trim() ? `/board?q=${encodeURIComponent(props.raw.trim())}` : "/board"
-              }
-            >
-              Board
-            </a>
-          </div>
         </>
       }
       viewSwitch={
