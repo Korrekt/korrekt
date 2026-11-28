@@ -79,6 +79,7 @@ export type { RunSummary } from "./runs";
 export { RunsPage } from "./runs";
 export { SearchPage } from "./search";
 export { EmailSettingsPage, SessionsPage } from "./settings-identity";
+export { StarsPage } from "./stars";
 export { GroupTeamsPage, TeamPage } from "./teams";
 export { CompactTime, Duration, RelativeTime } from "./time";
 export { TokensPage } from "./tokens";

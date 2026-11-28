@@ -241,6 +241,7 @@ export function fixture(options: FixtureOptions = {}) {
       }
       if (url.pathname === "/repositories") return jsonResponse([]);
       if (url.pathname === "/user/repos") return jsonResponse(options.userRepos ?? []);
+      if (url.pathname === "/user/starred") return jsonResponse(options.starred ?? []);
       return jsonResponse({ message: "Not Found" }, 404);
     },
   } as unknown as WebDeps["api"];

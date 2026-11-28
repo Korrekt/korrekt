@@ -91,21 +91,28 @@ export function HeaderTools(props: LayoutProps) {
                 href={`/users/${props.viewer.login}`}
                 aria-current={props.current === `/users/${props.viewer.login}` ? "page" : undefined}
               >
-                Your profile
+                Profile
               </a>
               <a
                 class="menu__item"
-                href="/"
-                aria-current={props.current === "/" ? "page" : undefined}
+                href="/repositories"
+                aria-current={props.current === "/repositories" ? "page" : undefined}
               >
-                Your repositories
+                Repositories
+              </a>
+              <a
+                class="menu__item"
+                href="/stars"
+                aria-current={props.current === "/stars" ? "page" : undefined}
+              >
+                Stars
               </a>
               <a
                 class="menu__item"
                 href="/groups"
                 aria-current={props.current === "/groups" ? "page" : undefined}
               >
-                Your groups
+                Groups
               </a>
               <a
                 class="menu__item"

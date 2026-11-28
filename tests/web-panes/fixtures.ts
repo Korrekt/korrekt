@@ -207,4 +207,11 @@ export interface FixtureOptions {
     description?: string;
     permissions?: { push: boolean };
   }>;
+  /** A `/user/starred` answer: the repositories the signed-in person starred. */
+  starred?: Array<{
+    full_name: string;
+    private: boolean;
+    description?: string;
+    visibility?: string;
+  }>;
 }

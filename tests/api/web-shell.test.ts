@@ -99,6 +99,52 @@ describe("header and creation entry points", () => {
     expect(markup).toContain("Notifications");
   });
 
+  test("the account menu is five places, then Admin for an administrator, then Sign out", async () => {
+    const { app } = await fixture();
+    const accountMenu = (markup: string) => {
+      const start = markup.indexOf('class="menu__trigger me avatar-btn"');
+      expect(start).toBeGreaterThan(-1);
+      return markup.slice(start, markup.indexOf("</details>", start));
+    };
+    const labelsOf = (menu: string) =>
+      [...menu.matchAll(/class="menu__item"[^>]*>([^<]*)</g)].map((match) => match[1] ?? "");
+    const groupsOf = (menu: string) => (menu.match(/class="menu__group"/g) ?? []).length;
+
+    const member = await sessionCookie(app);
+    const menu = accountMenu(
+      await (await app.request("/repositories", { headers: { cookie: member } })).text(),
+    );
+
+    expect(labelsOf(menu)).toEqual([
+      "Profile",
+      "Repositories",
+      "Stars",
+      "Groups",
+      "Settings",
+      "Sign out",
+    ]);
+    expect(menu).toContain('href="/stars"');
+    expect(menu).toContain('href="/repositories"');
+    // Two groups: the account's places and the form posts. A separator with nothing
+    // after it would be a rule drawn for an administrator who is not there.
+    expect(groupsOf(menu)).toBe(2);
+
+    const admin = await sessionCookie(app, { groups: ["korrekt:admin"] });
+    const adminMenu = accountMenu(
+      await (await app.request("/repositories", { headers: { cookie: admin } })).text(),
+    );
+    expect(labelsOf(adminMenu)).toEqual([
+      "Profile",
+      "Repositories",
+      "Stars",
+      "Groups",
+      "Settings",
+      "Admin",
+      "Sign out",
+    ]);
+    expect(groupsOf(adminMenu)).toBe(3);
+  });
+
   test("new issue lists only repositories the viewer may write to", async () => {
     const { app, request } = await fixture();
     const cookie = await sessionCookie(app);

@@ -4,6 +4,7 @@ import { createRuntime } from "./runtime/index";
 import type { WebDeps } from "./runtime/types";
 import { registerMiddleware } from "./middleware/index";
 import { registerHome } from "./routes/home";
+import { registerStars } from "./routes/stars";
 import { registerHomeLive } from "./routes/home-live";
 import { registerRadarHome } from "./routes/home-radar";
 import { registerLogin } from "./routes/login";
@@ -72,6 +73,8 @@ export function createWeb(deps: WebDeps): Hono {
   const rt = createRuntime(deps, web);
   registerMiddleware(web, rt);
   registerHome(web, rt);
+  // `/stars` is one segment, so it must be declared before `/:login` claims it.
+  registerStars(web, rt);
   registerRadarHome(web, rt);
   registerHomeLive(web, rt);
   registerLogin(web, rt);

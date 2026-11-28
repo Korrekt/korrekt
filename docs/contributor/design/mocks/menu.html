@@ -168,7 +168,7 @@
             <span class="avatar" data-user="sefaxalma"></span>
           </summary>
           <div class="menu__panel">
-            <a class="menu__item" href="#"><span>Your profile</span></a>
+            <a class="menu__item" href="#"><span>Profile</span></a>
           </div>
         </details>
         <span class="spacer" style="flex: 1"></span>
@@ -224,7 +224,9 @@
           <span class="spec-label">Account — groups, label, forms</span>
           <div class="stage">
             <p class="stage-note">
-              <b>Page content behind the panel.</b> A second group is ruled off, not tinted.
+              <b>Page content behind the panel.</b> A second group is ruled off, not tinted. The
+              middle group is Admin, drawn only for an instance administrator; when it is absent the
+              rule before Sign out is the only one.
             </p>
             <details class="menu" open>
               <summary class="menu__trigger me avatar-btn" aria-label="Your account">
@@ -233,10 +235,14 @@
               <div class="menu__panel">
                 <div class="menu__group">
                   <p class="menu__label">sefaxalma</p>
-                  <a class="menu__item" href="#">Your profile</a>
-                  <a class="menu__item" href="#">Your repositories</a>
-                  <a class="menu__item" href="#">Your groups</a>
+                  <a class="menu__item" href="#">Profile</a>
+                  <a class="menu__item" href="#">Repositories</a>
+                  <a class="menu__item" href="#">Stars</a>
+                  <a class="menu__item" href="#">Groups</a>
                   <a class="menu__item" href="#" aria-current="page">Settings</a>
+                </div>
+                <div class="menu__group">
+                  <a class="menu__item" href="#">Admin</a>
                 </div>
                 <div class="menu__group">
                   <form method="post" action="#">
