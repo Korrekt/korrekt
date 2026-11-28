@@ -204,10 +204,10 @@ export function AppearancePage(props: {
       {/* Where `/` lands is the one preference that changes how the product feels, so it
           lives beside the theme rather than in a general page: both answer "what do I see
           first", and neither is about the account's data. */}
-      <SettingsCard title="Where / lands">
+      <SettingsCard title="Front page">
         <form method="post" action="/settings/home-destination" class="form">
           <fieldset class="field field--group">
-            <legend class="visually-hidden">Where / lands</legend>
+            <legend class="visually-hidden">Front page</legend>
             {DESTINATIONS.map((entry) => (
               <label class="check-row">
                 <input
