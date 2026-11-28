@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Projects — Korrekt</title>
+    <link rel="stylesheet" href="../framework.css" />
+    <script src="../icons.js"></script>
+    <script src="../framework.js"></script>
+  </head>
+  <body data-ctx="repo" data-active="projects">
+    <div id="site-header" style="min-height: 113px"></div>
+
+    <main class="wrap page">
+      <!-- 0085: a board is a named record on a repository, and this is the page that lists
+           them and makes one. 0113 took the columns out of that record — a board keeps a
+           name, a body and a filter — so the create form asks for the filter and says where
+           the columns come from. The board itself is `board.html`; it is the same seven
+           columns for every board, because the column is the issue's status. -->
+      <div class="page__head">
+        <div>
+          <h1>Projects</h1>
+          <p class="lede row-gap">Named boards over this repository's issues.</p>
+        </div>
+      </div>
+
+      <section class="card">
+        <div class="card__head">
+          <span class="card__title">Boards</span>
+        </div>
+        <div class="card__body card__body--tight">
+          <ul class="list">
+            <li class="list__row">
+              <div class="list__main">
+                <div class="list__title"><a href="board.html">Release 2.0</a></div>
+                <div class="list__meta">What ships in the next major version.</div>
+                <div class="list__meta">
+                  <span class="mono">repo:korrekt/korrekt milestone:2.0</span>
+                </div>
+              </div>
+            </li>
+            <li class="list__row">
+              <div class="list__main">
+                <div class="list__title">
+                  <a href="board.html">Triage</a> <span class="pill">Closed</span>
+                </div>
+                <div class="list__meta"><span class="mono">is:open label:needs-triage</span></div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card__head">
+          <span class="card__title">New board</span>
+        </div>
+        <div class="card__body">
+          <form class="form">
+            <label class="field">
+              <span class="field__label">Name</span>
+              <input class="input" placeholder="Release 2.0" />
+            </label>
+            <label class="field">
+              <span class="field__label">Description</span>
+              <input class="input" placeholder="What this board tracks" />
+            </label>
+            <label class="field">
+              <span class="field__label">Filter</span>
+              <input class="input" placeholder="is:open label:bug" />
+            </label>
+            <div class="form__actions">
+              <button class="btn btn--primary" type="button">Create board</button>
+            </div>
+            <p class="field__hint">
+              A board is a saved filter in the search dialect, so it answers the same set the issue
+              list would. Its columns are the issue's status — Maybe?, Not now, Todo, In progress,
+              On hold, In review — and Done, which is the issue being closed (0114). Nothing about
+              the columns is stored on the board.
+            </p>
+          </form>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

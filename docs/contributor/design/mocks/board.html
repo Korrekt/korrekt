@@ -3,152 +3,776 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Release 2.0 · Projects — Korrekt</title>
+    <title>Board — Korrekt</title>
     <link rel="stylesheet" href="../framework.css" />
     <script src="../icons.js"></script>
     <script src="../framework.js"></script>
   </head>
-  <body data-ctx="repo" data-active="projects">
-    <div id="site-header" style="min-height: 113px"></div>
+  <body data-ctx="home" data-active="issues">
+    <div id="site-header"></div>
 
-    <main class="wrap page">
-      <!-- 0085: a board is one repository's named strip of columns. The head is the
-           board's name and description; there is no second toolbar, because every
-           control on a card sits on the card. -->
-      <div class="page__head">
-        <div>
-          <h1 class="crumbs crumbs--lg"><span>Release 2.0</span></h1>
-          <p class="lede row-gap">What ships in the next major version.</p>
-        </div>
-        <div class="cluster">
-          <a class="btn" href="#">All boards</a>
-        </div>
-      </div>
+    <!--
+      0114. The board as it ships. The owner read the four options in `board-options.html`
+      and took B — dense rows — as the board, C — lanes per repository — as an optional
+      "group by repository", and D's age warning kept as a badge inside B's card. This file
+      is the board, not a comparison sheet: the sheet stays where it is, as the record of
+      what was refused.
 
-      <div class="board">
-        <section class="board__column">
-          <h2 class="board__title">Todo <span class="muted num">2</span></h2>
-          <ul class="board__cards">
-            <li class="board__card">
-              <a href="#"><span class="num mono">#41</span> Sign-in with a passkey</a>
-              <form>
-                <select class="select select--narrow" aria-label="Move to">
-                  <option selected>Todo</option>
-                  <option>In progress</option>
-                  <option>Done</option>
-                </select>
-                <div class="cluster">
-                  <button class="btn btn--sm btn--quiet" type="button">Move</button>
-                  <button class="btn btn--sm btn--quiet" type="button">Remove</button>
-                </div>
-              </form>
-            </li>
-            <li class="board__card">
-              <a href="#"><span class="num mono">#44</span> Import from a Forgejo instance</a>
-              <form>
-                <select class="select select--narrow" aria-label="Move to">
-                  <option selected>Todo</option>
-                  <option>In progress</option>
-                  <option>Done</option>
-                </select>
-                <div class="cluster">
-                  <button class="btn btn--sm btn--quiet" type="button">Move</button>
-                  <button class="btn btn--sm btn--quiet" type="button">Remove</button>
-                </div>
-              </form>
-            </li>
-          </ul>
-          <form class="board__add">
-            <input class="input input--narrow" placeholder="#" aria-label="Issue or pull number" />
-            <button class="btn btn--sm" type="button">Add</button>
-          </form>
-        </section>
+      The columns are seven because a column is a decision and Done is the one fact the
+      forge keeps (0114): Maybe? is the default an issue with no status lands in, Not now,
+      Todo, In progress, On hold (which must name why), In review (a decision, with or
+      without code), and Done, which is `state: "closed"` and carries no drag grip because
+      closing the issue is the only way in.
 
-        <section class="board__column">
-          <h2 class="board__title">In progress <span class="muted num">1</span></h2>
-          <ul class="board__cards">
-            <li class="board__card">
-              <a href="#"><span class="num mono">#39</span> Boards per repository</a>
-              <form>
-                <select class="select select--narrow" aria-label="Move to">
-                  <option>Todo</option>
-                  <option selected>In progress</option>
-                  <option>Done</option>
-                </select>
-                <div class="cluster">
-                  <button class="btn btn--sm btn--quiet" type="button">Move</button>
-                  <button class="btn btn--sm btn--quiet" type="button">Remove</button>
-                </div>
-              </form>
-            </li>
-          </ul>
-          <form class="board__add">
-            <input class="input input--narrow" placeholder="#" aria-label="Issue or pull number" />
-            <button class="btn btn--sm" type="button">Add</button>
-          </form>
-        </section>
+      One control is drawn in both of its positions on this page, because a switch has two
+      states and a reader needs to see both: the board is ungrouped above — the default — and
+      the same cards are grouped by repository below, with one lane per repository and the
+      lane's open count. The bar above each board is the same bar; only the switch's pressed
+      state differs.
 
-        <section class="board__column">
-          <h2 class="board__title">Done <span class="muted num">0</span></h2>
-          <ul class="board__cards">
-            <li class="board__empty muted">No cards</li>
-          </ul>
-          <form class="board__add">
-            <input class="input input--narrow" placeholder="#" aria-label="Issue or pull number" />
-            <button class="btn btn--sm" type="button">Add</button>
-          </form>
-        </section>
-      </div>
+      The neglect badge is the kept half of variant D: a card nobody has moved for two weeks
+      states how long, in the warning ink, at the size of its other badges. It replaces the
+      age, so no card says its age twice, and the card keeps its height so a column does not
+      resort itself by size.
 
-      <!-- The list of a repository's boards is the same card-of-rows every other list page
-           uses, plus one creation form under it. -->
-      <section class="card" style="margin-top: var(--s6)">
-        <div class="card__head">
-          <span class="card__title">Boards</span>
-        </div>
-        <div class="card__body card__body--tight">
-          <ul class="list">
-            <li class="list__row">
-              <div class="list__main">
-                <div class="list__title"><a href="#">Release 2.0</a></div>
-                <div class="list__meta">What ships in the next major version.</div>
-              </div>
-            </li>
-            <li class="list__row">
-              <div class="list__main">
-                <div class="list__title">
-                  <a href="#">Triage</a> <span class="pill">Closed</span>
-                </div>
-              </div>
-            </li>
-          </ul>
-        </div>
-      </section>
+      What the mock needs from the substrate, and nothing more: `status` on the issue (five
+      stored words, absence meaning untriaged), `state` for Done, `priority`, the issue's
+      labels and `updated_at` for the age and the badge; the repository the issue belongs to
+      (0112); and a saved filter in the search dialect, which is the board's whole record
+      (0113). A pull reference on a card is 0071's `Linked` and it is optional — the In
+      review column below holds one card with a pull and one support ticket with none.
 
-      <section class="card">
-        <div class="card__head">
-          <span class="card__title">New board</span>
-        </div>
-        <div class="card__body">
-          <form class="form">
-            <label class="field">
-              <span class="field__label">Name</span>
-              <input class="input" placeholder="Release 2.0" />
-            </label>
-            <label class="field">
-              <span class="field__label">Description</span>
-              <input class="input" placeholder="What this board tracks" />
-            </label>
-            <div class="form__actions">
-              <button class="btn btn--primary" type="button">Create board</button>
+      The grip is the pointer's way to move a card. The keyboard's is the card's title: it
+      opens the issue, whose status is the field a drag writes, so the board adds no second
+      control to the card.
+
+      The page below is drawn at 1440px inside `.frame` and scaled by `zoom: 0.68`, because
+      the wall is seven columns only above 1100px of window and a window is rarely that
+      wide. The product keeps the live rule — above 1100px the wall is seven columns, at 1100
+      and below it is the strip every board already was — and inside the frame the wall is
+      seven columns because of `.frame .board--wall`, not because of a breakpoint: `zoom`
+      scales the drawing and leaves the viewport alone, so a media query in it still answers
+      the window.
+    -->
+
+    <!-- A mock affordance: the wall needs a 1440px window to be seven columns, and the
+         window a reader has is rarely 1440. The caption says the width it is drawn at. -->
+    <p class="frame__caption">Drawn at 1440px, scaled to fit this page.</p>
+    <div class="frame">
+      <div class="frame__page">
+        <main class="edge">
+          <div class="edge__head">
+            <div>
+              <h1>Board</h1>
+              <p class="lede row-gap">Every issue you can read, on one wall.</p>
             </div>
-            <p class="field__hint">
-              A new board starts with Todo, In progress and Done. Cards are issues or pull requests
-              from this repository.
-            </p>
-          </form>
-        </div>
-      </section>
-    </main>
+            <div class="cluster">
+              <a class="btn btn--sm btn--quiet" href="#">Edit filter</a>
+              <a class="btn" href="#">New issue</a>
+            </div>
+          </div>
+
+          <h2 class="edge__section-title">Group by repository: off — the default</h2>
+          <div class="edge__filters">
+            <div class="cluster">
+              <a class="pill" href="#" title="Remove this filter">
+                <span class="mono">topic:platform</span>
+                <span data-icon="circle-x" data-icon-size="13"></span>
+              </a>
+              <button class="btn btn--sm" type="button" aria-pressed="false">
+                <span data-icon="user-round" data-icon-size="15"></span>
+                Mine
+              </button>
+            </div>
+            <div class="cluster">
+              <button class="btn btn--sm" type="button" aria-pressed="false">
+                <span data-icon="columns-3" data-icon-size="15"></span>
+                Group by repository
+              </button>
+            </div>
+          </div>
+
+          <div class="board board--dense board--wall">
+            <section class="board__column">
+              <h3 class="board__title">
+                <span>Maybe? <span class="muted num">3</span></span>
+                <span class="board__auto">default</span>
+              </h3>
+              <ul class="board__cards">
+                <li class="board__card">
+                  <div class="board__card-head">
+                    <a class="board__card-title" href="#">CI: flaky migration test on rqlite</a>
+                    <span
+                      class="board__grip"
+                      data-icon="grip-vertical"
+                      data-icon-size="14"
+                      title="Drag to move"
+                    ></span>
+                  </div>
+                  <div class="board__card-facts">
+                    <span class="board__repo">korrekt/korrekt</span>
+                    <span class="pill pill--sm pill--fail">bug</span>
+                    <span class="pill pill--sm pill--fail num">P1</span>
+                    <span class="board__age num">12 d</span>
+                  </div>
+                </li>
+                <li class="board__card">
+                  <div class="board__card-head">
+                    <a class="board__card-title" href="#"
+                      >Import: a Forgejo mirror rewrites authors</a
+                    >
+                    <span
+                      class="board__grip"
+                      data-icon="grip-vertical"
+                      data-icon-size="14"
+                      title="Drag to move"
+                    ></span>
+                  </div>
+                  <div class="board__card-facts">
+                    <span class="board__repo">korrekt/korrekt</span>
+                    <span class="pill pill--sm pill--info">import</span>
+                    <span class="pill pill--sm pill--warn num">P2</span>
+                    <span class="board__age num">6 d</span>
+                  </div>
+                </li>
+                <li class="board__card">
+                  <div class="board__card-head">
+                    <a class="board__card-title" href="#"
+                      >Avatar: the generated face changes on every reload</a
+                    >
+                    <span
+                      class="board__grip"
+                      data-icon="grip-vertical"
+                      data-icon-size="14"
+                      title="Drag to move"
+                    ></span>
+                  </div>
+                  <div class="board__card-facts">
+                    <span class="board__repo">korrekt/web</span>
+                    <span class="pill pill--sm pill--fail">bug</span>
+                    <span class="pill pill--sm pill--plain num">P3</span>
+                    <span class="board__age num">1 d</span>
+                  </div>
+                </li>
+              </ul>
+            </section>
+
+            <section class="board__column">
+              <h3 class="board__title">
+                <span>Not now <span class="muted num">1</span></span>
+              </h3>
+              <ul class="board__cards">
+                <li class="board__card">
+                  <div class="board__card-head">
+                    <a class="board__card-title" href="#">Transfer an issue between repositories</a>
+                    <span
+                      class="board__grip"
+                      data-icon="grip-vertical"
+                      data-icon-size="14"
+                      title="Drag to move"
+                    ></span>
+                  </div>
+                  <div class="board__card-facts">
+                    <span class="board__repo">korrekt/korrekt</span>
+                    <span class="pill pill--sm pill--merged">enhancement</span>
+                    <span class="pill pill--sm pill--plain num">P3</span>
+                    <span class="pill pill--sm board__neglect">ignored 41 d</span>
+                  </div>
+                </li>
+              </ul>
+            </section>
+
+            <section class="board__column">
+              <h3 class="board__title">
+                <span>Todo <span class="muted num">2</span></span>
+              </h3>
+              <ul class="board__cards">
+                <li class="board__card">
+                  <div class="board__card-head">
+                    <a class="board__card-title" href="#"
+                      >Rotate the hook secret without downtime</a
+                    >
+                    <span
+                      class="board__grip"
+                      data-icon="grip-vertical"
+                      data-icon-size="14"
+                      title="Drag to move"
+                    ></span>
+                  </div>
+                  <div class="board__card-facts">
+                    <span class="board__repo">korrekt/korrekt</span>
+                    <span class="pill pill--sm pill--fail">security</span>
+                    <span class="pill pill--sm pill--fail num">P1</span>
+                    <span class="board__age num">9 d</span>
+                  </div>
+                </li>
+                <li class="board__card">
+                  <div class="board__card-head">
+                    <a class="board__card-title" href="#"
+                      >API: status is missing from the issue JSON</a
+                    >
+                    <span
+                      class="board__grip"
+                      data-icon="grip-vertical"
+                      data-icon-size="14"
+                      title="Drag to move"
+                    ></span>
+                  </div>
+                  <div class="board__card-facts">
+                    <span class="board__repo">korrekt/korrekt</span>
+                    <span class="pill pill--sm pill--info">api</span>
+                    <span class="pill pill--sm pill--warn num">P2</span>
+                    <span class="board__age num">4 d</span>
+                  </div>
+                </li>
+              </ul>
+            </section>
+
+            <section class="board__column">
+              <h3 class="board__title">
+                <span>In progress <span class="muted num">2</span></span>
+              </h3>
+              <ul class="board__cards">
+                <!-- The ring, never a colour alone (0106): identity is a shape, because the
+                     palette already means status and priority. -->
+                <li class="board__card board__card--mine">
+                  <div class="board__card-head">
+                    <a class="board__card-title" href="#">Docs: the ops page still says Forgejo</a>
+                    <span
+                      class="board__grip"
+                      data-icon="grip-vertical"
+                      data-icon-size="14"
+                      title="Drag to move"
+                    ></span>
+                  </div>
+                  <div class="board__card-facts">
+                    <span class="visually-hidden">Yours</span>
+                    <span class="board__repo">korrekt/korrekt</span>
+                    <span class="pill pill--sm pill--brand">docs</span>
+                    <span class="pill pill--sm pill--warn num">P2</span>
+                    <span class="board__age num">4 d</span>
+                  </div>
+                </li>
+                <li class="board__card">
+                  <div class="board__card-head">
+                    <a class="board__card-title" href="#">Board drag loses position on refresh</a>
+                    <span
+                      class="board__grip"
+                      data-icon="grip-vertical"
+                      data-icon-size="14"
+                      title="Drag to move"
+                    ></span>
+                  </div>
+                  <div class="board__card-facts">
+                    <span class="board__repo">korrekt/web</span>
+                    <span class="pill pill--sm pill--info">ui</span>
+                    <span class="pill pill--sm pill--fail num">P1</span>
+                    <span class="pill pill--sm board__neglect">ignored 22 d</span>
+                  </div>
+                </li>
+              </ul>
+            </section>
+
+            <section class="board__column">
+              <h3 class="board__title">
+                <span>On hold <span class="muted num">1</span></span>
+              </h3>
+              <ul class="board__cards">
+                <li class="board__card">
+                  <div class="board__card-head">
+                    <a class="board__card-title" href="#"
+                      >Hooks: redeliver a delivery that timed out</a
+                    >
+                    <span
+                      class="board__grip"
+                      data-icon="grip-vertical"
+                      data-icon-size="14"
+                      title="Drag to move"
+                    ></span>
+                  </div>
+                  <div class="board__card-facts">
+                    <span class="board__repo">korrekt/korrekt</span>
+                    <span class="pill pill--sm pill--info">hooks</span>
+                    <span class="pill pill--sm pill--warn num">P2</span>
+                    <span class="board__age num">3 d</span>
+                  </div>
+                  <p class="board__note">Held until Enroute 0.5 exposes a delivery id</p>
+                </li>
+              </ul>
+            </section>
+
+            <section class="board__column">
+              <h3 class="board__title">
+                <span>In review <span class="muted num">2</span></span>
+              </h3>
+              <ul class="board__cards">
+                <!-- 0114: a support ticket waits here for the reporter to confirm, with no pull
+                     request anywhere. The column is the decision, not the pull. -->
+                <li class="board__card">
+                  <div class="board__card-head">
+                    <a class="board__card-title" href="#"
+                      >Support: import fails for accounts with 2FA</a
+                    >
+                    <span
+                      class="board__grip"
+                      data-icon="grip-vertical"
+                      data-icon-size="14"
+                      title="Drag to move"
+                    ></span>
+                  </div>
+                  <div class="board__card-facts">
+                    <span class="board__repo">korrekt/korrekt</span>
+                    <span class="pill pill--sm pill--fail">support</span>
+                    <span class="pill pill--sm pill--fail num">P1</span>
+                    <span class="board__age num">3 d</span>
+                  </div>
+                </li>
+                <li class="board__card">
+                  <div class="board__card-head">
+                    <a class="board__card-title" href="#">Search: label prefix does not match</a>
+                    <span
+                      class="board__grip"
+                      data-icon="grip-vertical"
+                      data-icon-size="14"
+                      title="Drag to move"
+                    ></span>
+                  </div>
+                  <div class="board__card-facts">
+                    <span class="board__repo">korrekt/web</span>
+                    <span class="pill pill--sm pill--info">search</span>
+                    <span class="pill pill--sm pill--warn num">P2</span>
+                    <span class="pill pill--sm pill--plain num">
+                      <span data-icon="git-pull-request" data-icon-size="11"></span>218
+                    </span>
+                    <span class="board__age num">6 d</span>
+                  </div>
+                </li>
+              </ul>
+            </section>
+
+            <section class="board__column">
+              <h3 class="board__title">
+                <span>Done <span class="muted num">2</span></span>
+                <span class="board__auto">auto</span>
+              </h3>
+              <ul class="board__cards">
+                <!-- No grip: closing the issue is what moves a card here, and the missing grip
+                     is the visible half of that sentence (0114). -->
+                <li class="board__card">
+                  <div class="board__card-head">
+                    <a class="board__card-title" href="#"
+                      >Hooks: reject a covered-component list that drops the digest</a
+                    >
+                  </div>
+                  <div class="board__card-facts">
+                    <span class="board__repo">korrekt/korrekt</span>
+                    <span class="pill pill--sm pill--fail">security</span>
+                    <span class="pill pill--sm pill--fail num">P1</span>
+                    <span class="board__age num">closed 9 d</span>
+                  </div>
+                </li>
+                <li class="board__card">
+                  <div class="board__card-head">
+                    <a class="board__card-title" href="#"
+                      >Avatar: keep the same face for the same user</a
+                    >
+                  </div>
+                  <div class="board__card-facts">
+                    <span class="board__repo">korrekt/web</span>
+                    <span class="pill pill--sm pill--merged">enhancement</span>
+                    <span class="pill pill--sm pill--plain num">P3</span>
+                    <span class="board__age num">closed 5 d</span>
+                  </div>
+                </li>
+              </ul>
+            </section>
+          </div>
+
+          <h2 class="edge__section-title">
+            Group by repository: on — the same cards, one lane each
+          </h2>
+          <div class="edge__filters">
+            <div class="cluster">
+              <a class="pill" href="#" title="Remove this filter">
+                <span class="mono">topic:platform</span>
+                <span data-icon="circle-x" data-icon-size="13"></span>
+              </a>
+              <button class="btn btn--sm" type="button" aria-pressed="false">
+                <span data-icon="user-round" data-icon-size="15"></span>
+                Mine
+              </button>
+            </div>
+            <div class="cluster">
+              <button class="btn btn--sm" type="button" aria-pressed="true">
+                <span data-icon="columns-3" data-icon-size="15"></span>
+                Group by repository
+              </button>
+            </div>
+          </div>
+
+          <div class="lane">
+            <h3 class="lane__head">
+              <span data-icon="book" data-icon-size="15"></span>
+              <span class="mono">korrekt/korrekt</span>
+              <span class="muted num">8 open</span>
+            </h3>
+            <div class="board board--dense board--wall">
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>Maybe? <span class="muted num">2</span></span>
+                  <span class="board__auto">default</span>
+                </h4>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#">CI: flaky migration test on rqlite</a>
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">korrekt/korrekt</span>
+                      <span class="pill pill--sm pill--fail">bug</span>
+                      <span class="pill pill--sm pill--fail num">P1</span>
+                      <span class="board__age num">12 d</span>
+                    </div>
+                  </li>
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Import: a Forgejo mirror rewrites authors</a
+                      >
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">korrekt/korrekt</span>
+                      <span class="pill pill--sm pill--info">import</span>
+                      <span class="pill pill--sm pill--warn num">P2</span>
+                      <span class="board__age num">6 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>Not now <span class="muted num">1</span></span>
+                </h4>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Transfer an issue between repositories</a
+                      >
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">korrekt/korrekt</span>
+                      <span class="pill pill--sm pill--merged">enhancement</span>
+                      <span class="pill pill--sm pill--plain num">P3</span>
+                      <span class="pill pill--sm board__neglect">ignored 41 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>Todo <span class="muted num">2</span></span>
+                </h4>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Rotate the hook secret without downtime</a
+                      >
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">korrekt/korrekt</span>
+                      <span class="pill pill--sm pill--fail">security</span>
+                      <span class="pill pill--sm pill--fail num">P1</span>
+                      <span class="board__age num">9 d</span>
+                    </div>
+                  </li>
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >API: status is missing from the issue JSON</a
+                      >
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">korrekt/korrekt</span>
+                      <span class="pill pill--sm pill--info">api</span>
+                      <span class="pill pill--sm pill--warn num">P2</span>
+                      <span class="board__age num">4 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>In progress <span class="muted num">1</span></span>
+                </h4>
+                <ul class="board__cards">
+                  <li class="board__card board__card--mine">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Docs: the ops page still says Forgejo</a
+                      >
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="visually-hidden">Yours</span>
+                      <span class="board__repo">korrekt/korrekt</span>
+                      <span class="pill pill--sm pill--brand">docs</span>
+                      <span class="pill pill--sm pill--warn num">P2</span>
+                      <span class="board__age num">4 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>On hold <span class="muted num">1</span></span>
+                </h4>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Hooks: redeliver a delivery that timed out</a
+                      >
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">korrekt/korrekt</span>
+                      <span class="pill pill--sm pill--info">hooks</span>
+                      <span class="pill pill--sm pill--warn num">P2</span>
+                      <span class="board__age num">3 d</span>
+                    </div>
+                    <p class="board__note">Held until Enroute 0.5 exposes a delivery id</p>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>In review <span class="muted num">1</span></span>
+                </h4>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Support: import fails for accounts with 2FA</a
+                      >
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">korrekt/korrekt</span>
+                      <span class="pill pill--sm pill--fail">support</span>
+                      <span class="pill pill--sm pill--fail num">P1</span>
+                      <span class="board__age num">3 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>Done <span class="muted num">1</span></span>
+                  <span class="board__auto">auto</span>
+                </h4>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Hooks: reject a covered-component list that drops the digest</a
+                      >
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">korrekt/korrekt</span>
+                      <span class="pill pill--sm pill--fail">security</span>
+                      <span class="pill pill--sm pill--fail num">P1</span>
+                      <span class="board__age num">closed 9 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+            </div>
+          </div>
+
+          <div class="lane">
+            <h3 class="lane__head">
+              <span data-icon="book" data-icon-size="15"></span>
+              <span class="mono">korrekt/web</span>
+              <span class="muted num">3 open</span>
+            </h3>
+            <div class="board board--dense board--wall">
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>Maybe? <span class="muted num">1</span></span>
+                  <span class="board__auto">default</span>
+                </h4>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Avatar: the generated face changes on every reload</a
+                      >
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">korrekt/web</span>
+                      <span class="pill pill--sm pill--fail">bug</span>
+                      <span class="pill pill--sm pill--plain num">P3</span>
+                      <span class="board__age num">1 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>Not now <span class="muted num">0</span></span>
+                </h4>
+              </section>
+
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>Todo <span class="muted num">0</span></span>
+                </h4>
+              </section>
+
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>In progress <span class="muted num">1</span></span>
+                </h4>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#">Board drag loses position on refresh</a>
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">korrekt/web</span>
+                      <span class="pill pill--sm pill--info">ui</span>
+                      <span class="pill pill--sm pill--fail num">P1</span>
+                      <span class="pill pill--sm board__neglect">ignored 22 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>On hold <span class="muted num">0</span></span>
+                </h4>
+              </section>
+
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>In review <span class="muted num">1</span></span>
+                </h4>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#">Search: label prefix does not match</a>
+                      <span
+                        class="board__grip"
+                        data-icon="grip-vertical"
+                        data-icon-size="14"
+                        title="Drag to move"
+                      ></span>
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">korrekt/web</span>
+                      <span class="pill pill--sm pill--info">search</span>
+                      <span class="pill pill--sm pill--warn num">P2</span>
+                      <span class="pill pill--sm pill--plain num">
+                        <span data-icon="git-pull-request" data-icon-size="11"></span>218
+                      </span>
+                      <span class="board__age num">6 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="board__column">
+                <h4 class="board__title">
+                  <span>Done <span class="muted num">1</span></span>
+                  <span class="board__auto">auto</span>
+                </h4>
+                <ul class="board__cards">
+                  <li class="board__card">
+                    <div class="board__card-head">
+                      <a class="board__card-title" href="#"
+                        >Avatar: keep the same face for the same user</a
+                      >
+                    </div>
+                    <div class="board__card-facts">
+                      <span class="board__repo">korrekt/web</span>
+                      <span class="pill pill--sm pill--merged">enhancement</span>
+                      <span class="pill pill--sm pill--plain num">P3</span>
+                      <span class="board__age num">closed 5 d</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
   </body>
 </html>

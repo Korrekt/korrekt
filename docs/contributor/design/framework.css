@@ -2482,7 +2482,10 @@ svg {
   background: var(--surface-2);
   border-bottom: 1px solid var(--line);
 }
-.edge__filters .cluster {
+/* The last cluster takes the free space: one cluster is the bar's actions alone and goes to
+   the far end, and a bar with the filter on the left and the controls on the right keeps its
+   filter at the edge it was given instead of floating between the two. */
+.edge__filters .cluster:last-child {
   margin-left: auto;
 }
 
@@ -4431,6 +4434,26 @@ span.reaction {
   font-size: 12.5px;
   color: var(--muted);
 }
+/* The neglect badge (0114, the owner's choice of D's warning inside B's card): a card nobody
+   has moved for two weeks says how long, in the warning ink and at the size of its other
+   badges. It replaces the age rather than repeating it — one card states one age — and the
+   card does not grow, because a column reordered by size is variant D, a different board. */
+.board__neglect {
+  border-color: transparent;
+  background: var(--warn-wash);
+  color: var(--warn);
+  font-variant-numeric: tabular-nums;
+}
+/* Grouping by repository puts the name in the lane head, so the cards under it stop saying
+   it: that is what the switch buys, and a lane that repeated the name nine times would be
+   the ungrouped board with a heading on top. */
+.lane .board__repo {
+  display: none;
+}
+/* A lane head sits above its first column, so it takes the gutter the wall's columns take. */
+.edge .lane__head {
+  padding: 0 var(--s3);
+}
 
 /* ---- a sheet of options: several answers to one screen on one page (a mock, not a page) --
    A design sheet is read top to bottom, so each answer is its own section and the rule
@@ -4480,6 +4503,52 @@ span.reaction {
   .board--wall {
     grid-auto-columns: minmax(232px, 1fr);
   }
+}
+
+/* ---- a frame draws a page at a width the window may not have (a mock, not a page) --------
+
+   0114's board is read as seven columns, and that reading needs 1440px of window. A reviewer
+   may not have 1440px — a capture, a split screen, a laptop — and a mock nobody can see at
+   its own width is not a contract. The frame draws the page at a fixed 1440px and scales the
+   drawing to the column it is given, so what a reader gets is the 1440 page at any window.
+
+   `zoom` scales the drawing, never the viewport, so a media query inside still answers the
+   real window — which is why the frame's wall is the wall because of the class below and not
+   because of a breakpoint. */
+
+.frame {
+  overflow-x: auto;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+}
+/* One line, at the mock's own size, so the drawing is never mistaken for a page at 1:1. */
+.frame__caption {
+  padding: var(--s2) var(--s3) var(--s2);
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.frame__page {
+  width: 1440px;
+  /* 1440 drawn into the ~1000px a documentation page has, with room for the window's
+     scrollbar: 1440 x 0.68 = 979, inside the 982 a 1000px window leaves. */
+  zoom: 0.68;
+}
+/* A drawing is as tall as what it draws, never as tall as the window: `100vh` inside the
+   zoomed page is still the window's height, so without this the frame grows a band of blank
+   paper whenever the window is tall. */
+.frame .edge {
+  min-height: 0;
+}
+/* The wall, unconditionally. `@media (max-width: 1100px)` above turns any board into the
+   sideways strip, and the frame's viewport is the window, so inside a 1440px drawing it
+   would fire and draw a strip of a wall. Seven equal tracks is the wall's whole geometry:
+   a long title wraps and a long repository truncates inside its column instead of widening
+   it. This is (0,2,0) after the lane's own rule, so a lane's wall is seven columns too. */
+.frame .board--wall {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-columns: auto;
+  overflow-x: visible;
 }
 
 /* ---------- views: the issue list as a board, a backlog, a list or a Gantt (0097) ----------
