@@ -7,6 +7,9 @@
  * The reader's fold of a column is kept in `localStorage`, per view, per lane, per stage.
  * It is comfort and not a write: without the script the board is seven open columns of
  * links, which is what it was before any of this existed.
+ *
+ * The column under the pointer, the line where the card will land and the refusal of `Done`
+ * are drawn from the drag itself; the move is still the card's own form.
  */
 export const BOARD_SCRIPT = `(function () {
   var board = document.querySelector("[data-board]");
@@ -15,15 +18,48 @@ export const BOARD_SCRIPT = `(function () {
   var FOLD_KEY = "korrekt-board-fold";
   var dragged = null;
   var moving = false;
+  var dropLine = null;
   function say(message) { if (hint) hint.textContent = message; }
   function columns() {
     return Array.prototype.slice.call(board.querySelectorAll("[data-board-column]"));
+  }
+  function cardsOf(column) {
+    return Array.prototype.slice.call(column.querySelectorAll("[data-board-card]"));
+  }
+  function label(column) { return column.getAttribute("aria-label") || "that column"; }
+
+  // ---- where the card will land -----------------------------------------------------
+  function clearLine() {
+    if (dropLine && dropLine.parentNode) dropLine.parentNode.removeChild(dropLine);
+  }
+  function lineFor(host) {
+    var tag = host.tagName === "UL" ? "li" : "div";
+    if (!dropLine || dropLine.tagName !== tag.toUpperCase()) {
+      dropLine = document.createElement(tag);
+      dropLine.className = "board__drop";
+      dropLine.setAttribute("data-board-drop", "");
+      dropLine.setAttribute("aria-hidden", "true");
+    }
+    return dropLine;
+  }
+  function placeLine(column, y) {
+    var list = column.querySelector(".board__cards");
+    var host = list || column;
+    var cards = cardsOf(column);
+    var before = null;
+    for (var i = 0; i < cards.length; i++) {
+      var box = cards[i].getBoundingClientRect();
+      if (y < box.top + box.height / 2) { before = cards[i]; break; }
+    }
+    host.insertBefore(lineFor(host), before);
   }
   function calm() {
     Array.prototype.forEach.call(columns(), function (column) {
       column.classList.remove("board__column--over", "board__column--refused");
     });
+    clearLine();
   }
+
   // ---- the reader's fold ------------------------------------------------------------
   function readFold() {
     try { return JSON.parse(window.localStorage.getItem(FOLD_KEY) || "{}") || {}; }
@@ -120,16 +156,25 @@ export const BOARD_SCRIPT = `(function () {
     column.addEventListener("dragover", function (event) {
       if (!dragged) return;
       if (column.hasAttribute("data-board-done")) {
+        // No preventDefault: the pointer says "not here" in its own language as well.
         column.classList.add("board__column--refused");
+        clearLine();
         say("Done holds closed issues only. Close the issue to move it there.");
         return;
       }
+      if (column === dragged.closest("[data-board-column]")) return;
       event.preventDefault();
-      event.dataTransfer.dropEffect = "move";
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
       column.classList.add("board__column--over");
+      placeLine(column, event.clientY);
+      say("Drop to move it to " + label(column) + ".");
     });
-    column.addEventListener("dragleave", function () {
+    column.addEventListener("dragleave", function (event) {
+      // The events bubble from the cards inside the column, so only a leave of the column
+      // itself clears it.
+      if (event.relatedTarget && column.contains(event.relatedTarget)) return;
       column.classList.remove("board__column--over", "board__column--refused");
+      clearLine();
     });
     column.addEventListener("drop", function (event) {
       event.preventDefault();
