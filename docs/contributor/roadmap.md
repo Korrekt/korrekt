@@ -103,7 +103,7 @@ Compared with Forgejo and GitHub, because those are what people migrate from.
 | Notifications                                                   | in-app, email opt-in; assignments, review requests, state changes and mentions (0105)                |
 | Reactions on issues, pulls and comments                         | yes (0081)                                                                                           |
 | Atom feeds (repository, person, timeline)                       | yes (0084)                                                                                           |
-| Issue dependencies (blocked by / blocking)                      | yes (0082)                                                                                           |
+| Issue dependencies (blocked by / blocking)                      | yes, across repositories (0082, 0110)                                                                |
 | Issue and pull request templates                                | yes (0083), GitHub paths only                                                                        |
 | Boards (projects)                                               | yes (0085, 0088): repository and organisation                                                        |
 | Commit signature verification (GPG, SSH)                        | yes (0086), RSA and Ed25519                                                                          |

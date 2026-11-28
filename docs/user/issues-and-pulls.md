@@ -27,10 +27,17 @@ empty form, and you can edit whatever a template prefilled.
 
 ## Dependencies
 
-An issue can say it is **blocked by** another issue in the same repository, and the blocker
-shows what it is **blocking**. Both facts are the same relation, so adding or removing one
-changes both records. Dependencies order work; they do not hold a merge — that is what the
-review requirements and checks do.
+An issue can say it is **blocked by** another issue, and the blocker shows what it is
+**blocking**. Both facts are the same relation, so adding or removing one changes both
+records. Dependencies order work; they do not hold a merge — that is what the review
+requirements and checks do.
+
+The blocker may live in another repository, written `owner/name#12`; an issue in this
+repository is still just `12`. A subtask works the same way: a child may name a parent in
+another repository, which is how a board in one place can track the work that lives with
+the code. You need to be able to read the repository at the other end to name it, and the
+relation is drawn on both issues only for readers who can read both — anything else would
+say a number from a repository they cannot open. Either end may remove the relation.
 
 ## Reactions
 
