@@ -249,4 +249,5 @@ three and it goes in, whoever or whatever wrote it. Start with
 
 ## License
 
-Not chosen yet. When it is, it will be a free one.
+MIT. See [LICENSE](LICENSE). Bundled icons keep their own notices under
+`docs/contributor/design/`.
