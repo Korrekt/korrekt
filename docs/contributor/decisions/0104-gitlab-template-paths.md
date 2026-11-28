@@ -33,7 +33,7 @@ precedence rather than a surprise.
   body, and a file that does carry front matter has its `name`/`about`/`title`/`labels` read
   the same way.
 - **`.gitea/` is still not read.** The reasoning stands: Forgejo repositories are imported
-  by the one-way importer ([0068](./0068-import-is-a-one-way-cli.md)), which carries their
+  by the one-way importer ([0068](./0068-import-is-one-way-and-resumable.md)), which carries their
   templates with the rest.
 
 ## Consequences

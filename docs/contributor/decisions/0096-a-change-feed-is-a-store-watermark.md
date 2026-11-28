@@ -11,14 +11,14 @@ see a reply made thirty seconds ago reads the page as old.
 
 The obvious implementation is a bus — an in-process `EventEmitter`, Redis, or a message
 topic that writers publish to and tabs subscribe to. Korrekt may run as any number of
-disposable replicas and no replica may hold unique state ([0012](./0012-no-replica-holds-unique-state.md)).
+disposable replicas and no replica may hold unique state ([0007](./0007-persistence-rqlite.md)).
 A subscription list is state: the tab is connected to _one_ replica, and a write that
 lands on another replica either never reaches that listener or needs a second system to
 carry it. That second system would be a new dependency, a new failure mode, and a second
 source of truth about what changed.
 
 The store already is the one thing every replica shares and every write passes through
-([0007](./0007-persistence-is-rqlite.md)). So the feed asks the store.
+([0007](./0007-persistence-rqlite.md)). So the feed asks the store.
 
 ## Decision
 
@@ -38,7 +38,7 @@ The store already is the one thing every replica shares and every write passes t
 - **The page carries the watermark it was drawn from**, in data attributes on the console,
   and one event stream per open tab (`GET /:owner/:repo/issues/live`, server-sent events)
   sends the one being served. They differ, the tab is stale. This is
-  [0066](./0066-the-development-loop-is-the-tab-you-are-looking-at.md)'s shape with a
+  [0066](./0066-development-loop.md)'s shape with a
   store fact instead of a build stamp.
 - **The interval is five seconds**, with a fifteen-second keep-alive and a one-hour cap on
   one connection. A poll is two indexed reads; ten open tabs cost twenty small reads every

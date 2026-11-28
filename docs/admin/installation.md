@@ -54,11 +54,12 @@ Git server that will answer anyone.
 
 3. Confirm the app is up: `curl -fsS https://HOST/api/v3/meta` should answer with
    the advertised enterprise version.
-4. Sign in. An account is created by an identity-provider sign-in — the provider
-   asserting a verified email — and administration is membership of the `korrekt:admin`
-   group in that provider's groups claim. There is no local signup yet, so a deployment
-   needs a provider to create the first account; a token minted inside the container can
-   act as one deliberately:
+4. Sign in. An account is created by an administrator — **Admin → Identity**, or
+   `POST /api/v3/admin/identity/accounts` — or by an identity-provider sign-in when that
+   provider has auto-provisioning on ([0079](../contributor/decisions/0079-an-account-is-created-by-an-administrator.md)).
+   Administration is membership of the `korrekt:admin` group in the provider's groups
+   claim, so with no provider and no account yet, a token minted inside the container can
+   act as the first administrator deliberately:
 
    ```sh
    docker compose exec -T app bun scripts/mint-token.ts \

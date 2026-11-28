@@ -36,7 +36,7 @@ Three rules follow, and they decide the list rather than taste doing it:
 
 | Column          | Moved by                       | Why it exists                      |
 | --------------- | ------------------------------ | ---------------------------------- |
-| **Untriaged**   | nobody; the default            | filed, not judged                  |
+| **Untriaged**   | a person, clearing its status  | filed, not judged                  |
 | **Not now**     | a person, deciding against     | kept, not lost                     |
 | **Todo**        | a person, saying yes           | someone owns it, work not started  |
 | **In progress** | the owner                      | being worked                       |
