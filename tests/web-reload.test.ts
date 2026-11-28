@@ -8,7 +8,6 @@ import type { ApiDeps } from "../src/api/v3/helpers";
 import type { EnrouteClient } from "../src/enroute/api/client";
 import { createSessionService } from "../src/auth/session";
 import { createJsonlStore } from "../src/store/store";
-import { publishReload } from "../src/web/reload";
 
 const NOW = 1_700_000_000;
 const dirs: string[] = [];
@@ -90,12 +89,14 @@ function pageApp(options: { liveReload?: boolean; build?: () => string }) {
 }
 
 /**
- * The development hot reload (0065): the server is the only judge of what is current, so a
- * page compares the stamp it was rendered from with the one the server publishes.
+ * The development hot reload (0066, 0109): the server is the only judge of what is current,
+ * so a page compares the stamp it was rendered from with the one the server serves.
  *
- * What matters is the boundary — the endpoint and the script exist only in development.
- * Dev-only code that leaks into a served page is the kind of thing nobody notices until it
- * is in production.
+ * Two things are load-bearing. The boundary — the endpoint and the script exist only in
+ * development, and dev-only code that leaks into a served page is the kind of thing nobody
+ * notices until it is in production. And the transport: the page polls, because a stream
+ * would hold one of the browser's six connections per origin for as long as the tab lives
+ * (0109), which is what made a few open tabs stall every other request for minutes.
  */
 const appWith = (options: { liveReload?: boolean; build?: () => string }) =>
   createApp({
@@ -108,26 +109,20 @@ const appWith = (options: { liveReload?: boolean; build?: () => string }) =>
 
 describe("the development hot reload", () => {
   test("does not exist when the flag is off", async () => {
-    const answer = await appWith({}).request("/dev/reload");
+    const answer = await appWith({}).request("/dev/build");
     expect(answer.status).toBe(404);
   });
 
-  test("streams the build a page that is already open was rendered from", async () => {
-    const app = appWith({ liveReload: true, build: () => "stamp-1" });
-    const answer = await app.request("/dev/reload");
+  test("answers the stamp a page compares itself against", async () => {
+    const answer = await appWith({ liveReload: true, build: () => "stamp-1" }).request(
+      "/dev/build",
+    );
 
     expect(answer.status).toBe(200);
-    expect(answer.headers.get("content-type")).toContain("text/event-stream");
-
-    const reader = answer.body!.getReader();
-    const first = new TextDecoder().decode((await reader.read()).value);
-    expect(first).toContain("event: build");
-    expect(first).toContain("stamp-1");
-
-    // Letting go of the stream is what a closed tab does; it must not leave a listener
-    // behind that writes to a dead response on the next publish.
-    await reader.cancel();
-    expect(() => publishReload("stamp-2")).not.toThrow();
+    expect(await answer.text()).toBe("stamp-1");
+    // A cached answer describes a tree that may no longer be the one on disk, which is the
+    // one question this endpoint exists to answer.
+    expect(answer.headers.get("cache-control")).toBe("no-store");
   });
 
   test("puts the script on a page only when the flag is on", async () => {
@@ -136,12 +131,24 @@ describe("the development hot reload", () => {
     );
     const html = await development.text();
     expect(html).toContain('meta name="korrekt-build" content="stamp-1"');
-    expect(html).toContain("/dev/reload");
+    expect(html).toContain("/dev/build");
 
     const production = await pageApp({ build: () => "stamp-1" }).request("/login");
     const served = await production.text();
     // The stamp stays: telling a stale page from a stale build is worth knowing everywhere.
     expect(served).toContain('meta name="korrekt-build" content="stamp-1"');
-    expect(served).not.toContain("/dev/reload");
+    expect(served).not.toContain("/dev/build");
+  });
+
+  test("polls rather than holding a connection open", async () => {
+    const html = await (
+      await pageApp({ liveReload: true, build: () => "s" }).request("/login")
+    ).text();
+
+    expect(html).toContain('fetch("/dev/build"');
+    expect(html).not.toContain("EventSource");
+    // A background tab that keeps asking is a tab that keeps a connection in use for a
+    // page nobody is looking at.
+    expect(html).toContain("document.hidden");
   });
 });

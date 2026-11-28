@@ -1,6 +1,6 @@
 # 0066 — The development loop is the tab you are looking at
 
-- **Status:** Accepted
+- **Status:** Accepted; the transport is superseded by [0109](./0109-a-tab-holds-one-connection.md)
 - **Date:** 2026-11-22
 
 ## Context
@@ -22,9 +22,11 @@ The server is the only judge of what is current, and it tells the page.
 `/healthz` carries a build stamp — a hash of `src/**` and `docs/**`, refreshed on a
 timer. In development (`KORREKT_LIVE_RELOAD=1`, set by `compose.yaml` and nowhere
 else) the same loop publishes every change to open tabs over `/dev/reload`
-(server-sent events), and the shell renders a small script that compares the stamp it
-was rendered from, in `<meta name="korrekt-build">`, with the one being served. They
-differ, the tab reloads once.
+(server-sent events as first written; [0109](./0109-a-tab-holds-one-connection.md)
+replaced that with a poll, because a stream per tab exhausted the browser's connections),
+and the shell renders a small script that compares the stamp it was rendered from, in
+`<meta name="korrekt-build">`, with the one being served. They differ, the tab reloads
+once.
 
 The stamp is read per request. A value captured at boot describes the tree the process
 started from, which is the wrong answer to "is this page current" — and, with the
@@ -37,7 +39,7 @@ reload wired to it, a mismatch that never resolves is a reload every two seconds
 - One reload per change: the client rate-limits itself through `sessionStorage`, because
   a reload loop is worse than a stale page, and a save made while the tree is being
   written can move the stamp twice.
-- Development only. With the flag unset, `/dev/reload` does not exist and no script is
+- Development only. With the flag unset, `/dev/build` does not exist and no script is
   rendered; the build stamp stays, because telling a stale page from a stale build is
   worth knowing in production too.
 - The stamp costs a walk of `src` and `docs` every second in development. That is the

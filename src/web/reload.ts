@@ -1,67 +1,32 @@
-import { streamSSE } from "hono/streaming";
 import type { Context } from "hono";
 
 /**
- * The development hot reload (0066). A development stack has to show the code that is on
- * disk, and it has to show it *in the tab that is already open* — a server that has picked
- * up an edit still leaves yesterday's page on the screen, which reads as "my change did
- * nothing" and sends someone hunting through caches.
+ * The development hot reload (0066, amended by 0109).
  *
- * The server is the only judge of what is current: it publishes a build stamp whenever the
- * tree changes, and the page compares that stamp with the one it was rendered from. A tab
- * opened before a change reloads itself; a tab opened after it does nothing.
+ * A development stack has to show the code that is on disk, and it has to show it *in the
+ * tab that is already open* — a server that has picked up an edit still leaves yesterday's
+ * page on the screen, which reads as "my change did nothing" and sends someone hunting
+ * through caches.
+ *
+ * The server is the only judge of what is current: it publishes a build stamp, and the page
+ * compares that stamp with the one it was rendered from.
+ *
+ * The comparison is a poll, not a stream. A stream is one of the browser's six connections
+ * per origin, held for as long as the tab is open, and a page also holds the console's own
+ * feed — so a handful of open tabs left nothing for CSS, and every navigation waited
+ * minutes for a socket that was never coming back (0109). A poll for twelve bytes costs a
+ * millisecond, and a hidden tab does not poll at all.
  *
  * Development only. `KORREKT_LIVE_RELOAD=1` is set by `compose.yaml` and nowhere else; with
  * the flag off the route does not exist and no script is rendered.
  */
-const listeners = new Set<(build: string) => void>();
 
-export function publishReload(build: string): void {
-  for (const listener of listeners) {
-    try {
-      listener(build);
-    } catch {
-      // A dropped stream is a closed tab, not an error worth failing a write over.
-    }
-  }
-}
-
-/** One long-lived event stream per open tab. */
+/** The stamp the page should reload to, as plain text: the smallest honest answer. */
 export function liveReloadRoute(build: () => string) {
-  return (c: Context) =>
-    streamSSE(c, async (stream) => {
-      let settle = () => {};
-      const finished = new Promise<void>((resolve) => {
-        settle = resolve;
-      });
-
-      // A failed write means the tab is gone; tearing down on the write itself is what
-      // stops a closed tab from leaving a listener and an interval behind.
-      const listener = (next: string) => {
-        stream.writeSSE({ event: "build", data: next }).catch(() => stop());
-      };
-      // The interval keeps the response from being buffered by a proxy that waits for the
-      // first body byte, and tells the client the connection is still real.
-      const keepAlive = setInterval(() => {
-        stream.writeSSE({ event: "ping", data: String(Date.now()) }).catch(() => stop());
-      }, 15_000);
-
-      function stop() {
-        clearInterval(keepAlive);
-        listeners.delete(listener);
-        settle();
-      }
-
-      listeners.add(listener);
-      stream.onAbort(stop);
-
-      // What the server is serving right now. A page rendered from an older stamp reloads
-      // on this first event, which is what catches a tab that was already open.
-      await stream.writeSSE({ event: "build", data: build() }).catch(stop);
-
-      await finished;
-      stop();
-    });
+  return (c: Context) => {
+    c.header("Cache-Control", "no-store");
+    return c.text(build());
+  };
 }
 
 /**
@@ -71,20 +36,44 @@ export function liveReloadRoute(build: () => string) {
 export const LIVE_RELOAD_SCRIPT = `
 (function () {
   var meta = document.querySelector('meta[name="korrekt-build"]');
-  if (!meta || typeof EventSource !== "function") return;
+  if (!meta || typeof fetch !== "function") return;
   var mine = meta.getAttribute("content");
-  var source = new EventSource("/dev/reload");
-  source.addEventListener("build", function (event) {
-    var theirs = event.data;
-    if (!theirs || theirs === mine) return;
-    // A reload loop is worse than a stale page, and a stamp that flickers (a save made
-    // while the tree is being written) could otherwise chase itself. One reload per couple
-    // of seconds, then the tab waits for the next real change.
-    var last = Number(sessionStorage.getItem("korrekt-reload-at") || 0);
-    if (Date.now() - last < 2000) return;
-    sessionStorage.setItem("korrekt-reload-at", String(Date.now()));
-    source.close();
-    window.location.reload();
+  var timer = 0;
+
+  function stop() {
+    if (timer) clearTimeout(timer);
+    timer = 0;
+  }
+
+  function schedule() {
+    stop();
+    timer = setTimeout(check, 1500);
+  }
+
+  function check() {
+    // A hidden tab has nothing to show and no reason to ask; the visibility handler checks
+    // immediately when it comes back, so pausing skips nothing.
+    if (document.hidden) return stop();
+    fetch("/dev/build", { cache: "no-store" })
+      .then(function (answer) { return answer.ok ? answer.text() : ""; })
+      .then(function (theirs) {
+        if (!theirs || theirs === mine) return schedule();
+        // A reload loop is worse than a stale page, and a stamp that flickers (a save made
+        // while the tree is being written) could otherwise chase itself. One reload per
+        // couple of seconds, then the tab waits for the next real change.
+        var last = 0;
+        try { last = Number(sessionStorage.getItem("korrekt-reload-at") || 0); } catch (e) {}
+        if (Date.now() - last < 2000) return schedule();
+        try { sessionStorage.setItem("korrekt-reload-at", String(Date.now())); } catch (e) {}
+        window.location.reload();
+      })
+      .catch(schedule);
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) stop(); else check();
   });
+
+  schedule();
 })();
 `;

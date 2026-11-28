@@ -12,6 +12,12 @@
  *
  * Nothing here handles `error`: EventSource reconnects on its own, and a network that
  * cannot hold the stream is not a page-level failure.
+ *
+ * A hidden tab lets the stream go (0109). An open stream holds one of the browser's six
+ * connections per origin whether or not anyone is looking at it, and several tabs of the
+ * console then leave nothing for the next page's stylesheet. Coming back connects again,
+ * and the first event on a new stream is the watermark being served now — so a change that
+ * landed while the tab was away is still noticed.
  */
 export const LIVE_CONSOLE_SCRIPT = `
 (function () {
@@ -19,7 +25,20 @@ export const LIVE_CONSOLE_SCRIPT = `
   if (!root || typeof EventSource !== "function") return;
   var mine = root.getAttribute("data-live-at") || "";
   var notice = root.querySelector("[data-live-notice]");
-  var source = new EventSource(root.getAttribute("data-live-href"));
+  var href = root.getAttribute("data-live-href");
+  var source = null;
+
+  function connect() {
+    if (source || document.hidden) return;
+    source = new EventSource(href);
+    source.addEventListener("live", arrived);
+  }
+
+  function disconnect() {
+    if (!source) return;
+    source.close();
+    source = null;
+  }
 
   // A field with anything in it is a draft. Hidden inputs are forms' own state (a CSRF
   // token), not the reader's work, and a search box only counts once typed in.
@@ -48,11 +67,11 @@ export const LIVE_CONSOLE_SCRIPT = `
     } catch (e) {
       // A browser that refuses storage still gets the reload; it only loses the guard.
     }
-    source.close();
+    disconnect();
     window.location.reload();
   }
 
-  source.addEventListener("live", function (event) {
+  function arrived(event) {
     if (!event.data || event.data === mine) return;
     if (notice && !notice.hasAttribute("hidden")) return;
     if (draft()) return offer();
@@ -64,11 +83,16 @@ export const LIVE_CONSOLE_SCRIPT = `
     } catch (e) {}
     if (Date.now() - last < 10000) return offer();
     reload();
-  });
+  }
 
   if (notice) {
     var button = notice.querySelector("[data-live-reload]");
     if (button) button.addEventListener("click", reload);
   }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) disconnect(); else connect();
+  });
+  connect();
 })();
 `;

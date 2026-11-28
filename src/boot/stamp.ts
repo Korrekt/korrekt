@@ -1,5 +1,3 @@
-import { publishReload } from "../web/reload";
-
 /**
  * What to print as this process's build: a fingerprint of the code it is running.
  *
@@ -38,10 +36,9 @@ async function buildStamp(): Promise<string> {
 // the tree the process started from, so editing a template left `/healthz` reporting code
 // that was no longer running — the opposite of what the number is for.
 //
-// In development the same loop is the hot reload (0066): a change is published to every open
-// tab, which compares the stamp with the one it was rendered from and reloads itself. The
-// interval is shorter there because the point is to see an edit while you are still looking
-// at the page.
+// In development the same loop is the hot reload (0066, 0109): an open tab polls the stamp
+// and compares it with the one it was rendered from. The interval is shorter there because
+// the point is to see an edit while you are still looking at the page.
 export async function startBuildStamp(options: { liveReload: boolean }): Promise<{
   build: () => string;
 }> {
@@ -49,9 +46,7 @@ export async function startBuildStamp(options: { liveReload: boolean }): Promise
   const refreshBuild = () => {
     buildStamp()
       .then((next) => {
-        if (next === build) return;
         build = next;
-        if (options.liveReload) publishReload(next);
       })
       .catch(() => {
         // A filesystem that cannot be read leaves the last good value in place.

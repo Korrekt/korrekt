@@ -36,8 +36,8 @@ export interface AppOptions {
    */
   build?: () => string;
   /**
-   * Development only: serve `/dev/reload` and let an open tab reload itself when the
-   * build stamp changes (0066). Off unless `KORREKT_LIVE_RELOAD=1`.
+   * Development only: serve `/dev/build` so an open tab reloads itself when the build stamp
+   * changes (0066, 0109). Off unless `KORREKT_LIVE_RELOAD=1`.
    */
   liveReload?: boolean;
   /** Readiness details for `/readyz`; absent means liveness only. */
@@ -75,7 +75,7 @@ export function createApp(options: AppOptions): Hono {
   const build = () => options.build?.() ?? "";
 
   if (options.liveReload) {
-    app.get("/dev/reload", liveReloadRoute(build));
+    app.get("/dev/build", liveReloadRoute(build));
   }
 
   app.get("/healthz", (c) =>
