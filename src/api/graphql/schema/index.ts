@@ -22,6 +22,8 @@ import { registerPulls } from "./register-pulls";
 import { registerPullFields } from "./register-pull-fields";
 import { registerPullMutations } from "./register-mutations-pull";
 import { registerPullReviewMutations } from "./register-mutations-pull-review";
+import { registerReviewThreads } from "./register-review-threads";
+import { registerReviewThreadMutations } from "./register-mutations-review-thread";
 
 /**
  * The GraphQL subset `gh` actually asks for.
@@ -78,6 +80,8 @@ export function createGraphQLSchema(): GraphQLSchema {
   registerPullFields(schema);
   registerPullMutations(schema);
   registerPullReviewMutations(schema);
+  registerReviewThreads(schema);
+  registerReviewThreadMutations(schema);
 
   return schema;
 }

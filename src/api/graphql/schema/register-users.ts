@@ -1,5 +1,6 @@
 import { type GraphQLSchema } from "graphql";
 
+import { avatarUrl } from "../../v3/helpers";
 import { field, offsetOf, type GraphQLContext } from "./core";
 import { ownerObject } from "./objects/repository";
 
@@ -8,6 +9,11 @@ export function registerUsers(schema: GraphQLSchema): void {
     const ctx = context as GraphQLContext;
     return ownerObject(ctx, String(args.login ?? ""));
   };
+
+  // The pull-request extension reads `author { avatarUrl }` beside every comment, so the
+  // field has to answer rather than relying on the object carrying one.
+  field(schema, "User", "avatarUrl").resolve = (source, _args, context) =>
+    avatarUrl((context as GraphQLContext).deps, (source as { login: string }).login);
 
   field(schema, "User", "organizations").resolve = async (
     source,

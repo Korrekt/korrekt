@@ -50,10 +50,12 @@ export function threadMembers(
  * The threaded view: a root per thread, each with its replies, in the order the roots were
  * written. This is what a reader sees, and what the gate counts (0101).
  */
-export function threadsOf(comments: readonly ReviewCommentRecord[]): Array<{
+export interface Thread {
   root: ReviewCommentRecord;
   replies: ReviewCommentRecord[];
-}> {
+}
+
+export function threadsOf(comments: readonly ReviewCommentRecord[]): Thread[] {
   const ids = new Set(comments.map((comment) => comment.id));
   const roots = comments
     .filter((comment) => comment.inReplyTo === undefined || !ids.has(comment.inReplyTo))

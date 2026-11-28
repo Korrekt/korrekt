@@ -55,6 +55,20 @@ which. The merge box explains what is still missing; `gh` itself can only show
 what GitHub's fields carry, which is the floor count and whether code-owner
 approval is required.
 
+## The VS Code pull request extension
+
+The GitHub Pull Requests extension for VS Code reads review conversations over
+GraphQL, so review threads are answered there: `reviewThreads` on a pull, and
+`resolveReviewThread`, `unresolveReviewThread`, `addPullRequestReviewThread` and
+`addPullRequestReviewThreadReply`. Resolving a thread through GraphQL is the same
+audited write the REST route makes, so a thread resolved in the editor and one
+resolved through the API cannot disagree.
+
+Two fields are present but not answered: `isOutdated` is always `false` and a
+comment's `diffHunk` is empty. Deciding either needs the diff the comment was
+written against, and Korrekt stores the anchor — the path and line as written —
+rather than the diff.
+
 ## Capturing behaviour
 
 The subset grows by capturing what `gh` actually sends:

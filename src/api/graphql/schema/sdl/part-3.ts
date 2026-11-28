@@ -233,6 +233,8 @@ export const SDL_PART_3 = /* GraphQL */ `
     reviews(first: Int, last: Int, after: String): PullRequestReviewConnection!
     latestReviews(first: Int): PullRequestReviewConnection!
     commits(first: Int, last: Int): PullRequestCommitConnection!
+    # The VS Code pull-request extension reads review conversations from here (0100).
+    reviewThreads(first: Int, after: String): PullRequestReviewThreadConnection!
     statusCheckRollup: StatusCheckRollup
     locked: Boolean!
     activeLockReason: LockReason

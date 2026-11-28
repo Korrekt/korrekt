@@ -239,10 +239,12 @@ export async function run(
   source: string,
   context: Awaited<ReturnType<typeof fixture>>,
   claims: Record<string, unknown> = context.claims,
+  variables?: Record<string, unknown>,
 ): Promise<Record<string, any>> {
   const result = await graphql({
     schema: context.schema,
     source,
+    ...(variables ? { variableValues: variables } : {}),
     contextValue: { deps: context.deps, claims },
   });
   if (result.errors?.length)

@@ -44,13 +44,25 @@ export const SDL_PART_4 = /* GraphQL */ `
 
   type PullRequestReviewComment {
     id: ID!
+    databaseId: Int!
     url: URI!
     body: String!
+    bodyHTML: HTML!
     path: String!
     line: Int
+    startLine: Int
+    originalLine: Int
+    originalStartLine: Int
     side: DiffSide
+    # Not answered: a hunk needs the diff the comment was written against, and Korrekt
+    # stores the anchor instead. Empty says so rather than inventing context.
+    diffHunk: String!
+    state: PullRequestReviewCommentState!
+    replyTo: PullRequestReviewComment
+    pullRequestReview: PullRequestReview
     author: User
     createdAt: DateTime!
+    updatedAt: DateTime!
   }
 
   type StatusCheckRollup {

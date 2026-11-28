@@ -230,6 +230,14 @@ export const SDL_PART_5 = /* GraphQL */ `
     addPullRequestReviewComment(
       input: AddPullRequestReviewCommentInput!
     ): AddPullRequestReviewCommentPayload
+    addPullRequestReviewThread(
+      input: AddPullRequestReviewThreadInput!
+    ): AddPullRequestReviewThreadPayload
+    addPullRequestReviewThreadReply(
+      input: AddPullRequestReviewThreadReplyInput!
+    ): AddPullRequestReviewThreadReplyPayload
+    resolveReviewThread(input: ResolveReviewThreadInput!): ResolveReviewThreadPayload
+    unresolveReviewThread(input: UnresolveReviewThreadInput!): UnresolveReviewThreadPayload
     requestReviews(input: RequestReviewsInput!): RequestReviewsPayload
     updatePullRequest(input: UpdatePullRequestInput!): UpdatePullRequestPayload
     createIssue(input: CreateIssueInput!): CreateIssuePayload
