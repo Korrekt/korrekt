@@ -942,6 +942,158 @@
               </section>
             </div>
           </div>
+
+          <h2 class="edge__section-title">The states only a pointer or a key can reach</h2>
+          <p class="variant__note">
+            Everything above is the board at rest, which is what a reader without scripting gets:
+            seven open columns, each with its hue, each named and counted, every card a link. The
+            three states below are the comfort the script adds. A column that holds nothing but its
+            head is drawn as a rail — its name down the side, its count, one button to open it — and
+            the reader's own choice is remembered. A card in flight tints the column under the
+            pointer, outlines it, and opens a 2px line where it will land.
+            <strong>Done</strong> refuses the drop in the warning ink instead of silently doing
+            nothing, because closing the issue is the only way in. And a card whose record is being
+            fetched dims and says the pane is busy.
+          </p>
+          <div class="frame">
+            <div class="frame__page">
+              <div class="board board--dense" data-board-script>
+                <!-- Folded: an empty column is a rail, and the button is the only thing that
+                     opens it. -->
+                <section
+                  class="board__column board__column--collapsed"
+                  data-board-column="maybe"
+                  data-board-key="korrekt/korrekt/maybe"
+                  data-board-default="closed"
+                  data-board-empty="true"
+                >
+                  <h3 class="board__title">
+                    <button class="board__toggle" type="button" aria-expanded="false">
+                      <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                      <span class="board__name">Untriaged <span class="muted num">0</span></span>
+                    </button>
+                    <span class="board__auto">default</span>
+                  </h3>
+                </section>
+
+                <!-- In flight: the column under the pointer, and the line where the card
+                     will land. -->
+                <section
+                  class="board__column board__column--over"
+                  data-board-column="in_progress"
+                  data-board-key="korrekt/korrekt/in_progress"
+                  data-board-default="open"
+                >
+                  <h3 class="board__title">
+                    <button class="board__toggle" type="button" aria-expanded="true">
+                      <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                      <span class="board__name">In progress <span class="muted num">2</span></span>
+                    </button>
+                  </h3>
+                  <ul class="board__cards">
+                    <li class="board__card">
+                      <div class="board__card-head">
+                        <a class="board__card-title" href="#"
+                          >Docs: the ops page still says Forgejo</a
+                        >
+                        <span
+                          class="board__grip"
+                          data-icon="grip-vertical"
+                          data-icon-size="14"
+                          title="Drag to move"
+                        ></span>
+                      </div>
+                      <div class="board__card-facts">
+                        <span class="board__repo">korrekt/korrekt</span>
+                        <span class="board__age num">4 d</span>
+                      </div>
+                    </li>
+                    <li class="board__drop" data-board-drop aria-hidden="true"></li>
+                    <li class="board__card">
+                      <div class="board__card-head">
+                        <a class="board__card-title" href="#"
+                          >Board drag loses position on refresh</a
+                        >
+                        <span
+                          class="board__grip"
+                          data-icon="grip-vertical"
+                          data-icon-size="14"
+                          title="Drag to move"
+                        ></span>
+                      </div>
+                      <div class="board__card-facts">
+                        <span class="board__repo">korrekt/web</span>
+                        <span class="board__age num">2 d</span>
+                      </div>
+                    </li>
+                  </ul>
+                </section>
+
+                <!-- Refused: Done takes no drop, and says so. -->
+                <section
+                  class="board__column board__column--refused"
+                  data-board-column="done"
+                  data-board-done="true"
+                  data-board-default="open"
+                >
+                  <h3 class="board__title">
+                    <button class="board__toggle" type="button" aria-expanded="true">
+                      <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                      <span class="board__name">Done <span class="muted num">1</span></span>
+                    </button>
+                    <span class="board__auto">auto</span>
+                  </h3>
+                  <ul class="board__cards">
+                    <li class="board__card">
+                      <div class="board__card-head">
+                        <a class="board__card-title" href="#"
+                          >Hooks: reject a covered-component list that drops the digest</a
+                        >
+                      </div>
+                      <div class="board__card-facts">
+                        <span class="board__repo">korrekt/korrekt</span>
+                        <span class="board__age num">closed 9 d</span>
+                      </div>
+                    </li>
+                  </ul>
+                </section>
+
+                <!-- Open: the record this card will read is being fetched. -->
+                <section
+                  class="board__column"
+                  data-board-column="todo"
+                  data-board-key="korrekt/korrekt/todo"
+                  data-board-default="open"
+                >
+                  <h3 class="board__title">
+                    <button class="board__toggle" type="button" aria-expanded="true">
+                      <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                      <span class="board__name">Todo <span class="muted num">1</span></span>
+                    </button>
+                  </h3>
+                  <ul class="board__cards">
+                    <li class="board__card board__card--pending" aria-busy="true">
+                      <div class="board__card-head">
+                        <a class="board__card-title" href="#"
+                          >Rotate the hook secret without downtime</a
+                        >
+                        <span
+                          class="board__grip"
+                          data-icon="grip-vertical"
+                          data-icon-size="14"
+                          title="Drag to move"
+                        ></span>
+                      </div>
+                      <div class="board__card-facts">
+                        <span class="board__repo">korrekt/korrekt</span>
+                        <span class="board__age num">9 d</span>
+                      </div>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+          </div>
         </main>
       </div>
     </div>

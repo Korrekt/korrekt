@@ -131,15 +131,6 @@ export const BOARD_SCRIPT = `(function () {
       dragged = null;
       calm();
     });
-    // The click that would follow a drag is the one gesture the card must not read twice:
-    // a refused drop says why in the hint and stays on the board, so it does not also open
-    // the record the reader never asked for.
-    card.addEventListener("click", function (event) {
-      if (!moving) return;
-      event.preventDefault();
-      event.stopPropagation();
-      moving = false;
-    });
     card.addEventListener("keydown", function (event) {
       // The card is the handle. The title link inside it is not: arrowing there must not
       // move a card the reader was only tabbing past.
@@ -182,4 +173,47 @@ export const BOARD_SCRIPT = `(function () {
       if (dragged) move(dragged, column);
     });
   });
+
+  // ---- the record that is being opened ----------------------------------------------
+  function settle() {
+    var pane = document.querySelector(".console-side");
+    var root = document.querySelector(".console");
+    var skeleton = document.querySelector("[data-record-skeleton]");
+    if (root) root.removeAttribute("data-board-pending");
+    if (skeleton) skeleton.hidden = true;
+    if (pane) pane.removeAttribute("aria-busy");
+    Array.prototype.forEach.call(document.querySelectorAll(".board__card--pending"), function (card) {
+      card.classList.remove("board__card--pending");
+      card.removeAttribute("aria-busy");
+    });
+  }
+  function pending(card) {
+    var pane = document.querySelector(".console-side");
+    var root = document.querySelector(".console");
+    var skeleton = document.querySelector("[data-record-skeleton]");
+    card.classList.add("board__card--pending");
+    card.setAttribute("aria-busy", "true");
+    if (root) root.setAttribute("data-board-pending", "");
+    if (skeleton) skeleton.hidden = false;
+    if (pane) pane.setAttribute("aria-busy", "true");
+  }
+  Array.prototype.forEach.call(board.querySelectorAll("[data-board-card]"), function (card) {
+    card.addEventListener("click", function (event) {
+      // The click that would follow a drag is the one gesture the card must not read twice:
+      // a refused drop says why in the hint and stays on the board, so it does not also
+      // open the record the reader never asked for.
+      if (moving) {
+        event.preventDefault();
+        event.stopPropagation();
+        moving = false;
+        return;
+      }
+      if (event.defaultPrevented) return;
+      // A modifier means a new tab: this page is not the one doing the reading.
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      pending(card);
+    });
+  });
+  // Coming back to a page the browser kept is coming back to a page that finished loading.
+  window.addEventListener("pageshow", settle);
 })();`;

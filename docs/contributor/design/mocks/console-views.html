@@ -1005,6 +1005,17 @@
       <!-- The record pane is the console's: whichever view selected the issue, this is
            where it is read and answered. The four views do not each grow a pane. -->
       <aside class="console-side">
+        <!-- While a card's record is on its way (0114). The pane keeps its height and shows
+             its own shape: a title, two lines, a short line. The board's script unhides it
+             and sets `aria-busy` on the pane; without script it stays hidden, because the
+             click is a navigation and the page arrives on its own. -->
+        <div class="record-skeleton" data-record-skeleton hidden>
+          <span class="visually-hidden">Loading the record…</span>
+          <span class="record-skeleton__bar record-skeleton__bar--title"></span>
+          <span class="record-skeleton__bar"></span>
+          <span class="record-skeleton__bar"></span>
+          <span class="record-skeleton__bar record-skeleton__bar--short"></span>
+        </div>
         <div class="con__head">
           <div class="cluster" style="gap: var(--s2)">
             <span class="mono muted">#41</span><span class="pill pill--open">Open</span>

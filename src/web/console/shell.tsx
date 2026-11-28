@@ -103,6 +103,9 @@ export function ConsoleShell(props: ConsoleShellProps) {
   // the same component, so the arrangement differs and the behaviour does not.
   const disclosure = props.thread === true || props.views === true;
 
+  // The views console is the one a reader spends a session in — the wall, the list and the
+  // record beside it — and it is the one that says a record is on its way.
+  const resizable = props.views === true;
   return (
     <div class={shell} {...liveAttributes(props.live)}>
       {/* Below 1180 the thread drops the rail column; this checkbox, with the label in
@@ -148,6 +151,18 @@ export function ConsoleShell(props: ConsoleShellProps) {
         </div>
       </section>
       <aside class="console-side" aria-label="Record">
+        {/* The pane's own shape while the record is on its way (0114). It is in the markup
+        for every views console and drawn by the board's script alone, so a console whose
+        list is a list never has a skeleton it will not use. */}
+        {resizable ? (
+          <div class="record-skeleton" data-record-skeleton hidden>
+            <span class="visually-hidden">Loading the record…</span>
+            <span class="record-skeleton__bar record-skeleton__bar--title" />
+            <span class="record-skeleton__bar" />
+            <span class="record-skeleton__bar" />
+            <span class="record-skeleton__bar record-skeleton__bar--short" />
+          </div>
+        ) : null}
         {props.reading && props.backHref ? (
           <a class="con__back" href={props.backHref}>
             <Icon name="arrow-left" size={15} />
