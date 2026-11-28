@@ -61,7 +61,8 @@ export function registerRepoIssuesNew(web: Hono, rt: WebRuntime): void {
         ...(String(form.priority ?? "") ? { priority: String(form.priority) } : {}),
         ...(String(form.start_on ?? "") ? { start_on: String(form.start_on) } : {}),
         ...(String(form.due_on ?? "") ? { due_on: String(form.due_on) } : {}),
-        ...(Number(form.parent) ? { parent: Number(form.parent) } : {}),
+        // `12` at home or `owner/name#12` away; the API parses and refuses both (0110).
+        ...(String(form.parent ?? "").trim() ? { parent: String(form.parent).trim() } : {}),
       }),
     });
 

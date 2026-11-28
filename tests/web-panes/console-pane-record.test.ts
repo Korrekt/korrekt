@@ -197,8 +197,10 @@ describe("the record pane's order", () => {
 
     // A reader is not filling this in, so the field is a summary until it is opened.
     expect(page).toContain('aria-label="Add a blocking issue"');
-    expect(page).toContain('class="facts-panel facts-panel--row"');
-    expect(page).toContain('aria-label="Issue number this one waits for"');
+    expect(page).toContain('class="facts-panel"');
+    expect(page).toContain('aria-label="Issue this one waits for"');
+    // The field takes a number at home or a full reference away (0110), and says so.
+    expect(page).toContain("12, or owner/name#12 in another repository");
   });
 
   test("replies are below the facts, not beside the record's own words", async () => {

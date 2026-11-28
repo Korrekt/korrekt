@@ -214,6 +214,23 @@ export function fixture(options: FixtureOptions = {}) {
       if (url.pathname === "/repos/acme/widgets/issues/1/dependencies") {
         return jsonResponse(options.dependencies ?? { blocked_by: [], blocking: [] });
       }
+      // The two dependency writes the facts row makes (0082, 0110): add names an issue,
+      // remove names one plus, for a row away from home, its repository in the query.
+      if (
+        url.pathname === "/repos/acme/widgets/issues/1/dependencies/blocked_by" &&
+        request.method === "POST"
+      ) {
+        const body = (await request.json()) as Record<string, unknown>;
+        options.dependencyPosts?.push(body);
+        return jsonResponse({ message: "created" }, 201);
+      }
+      if (
+        /^\/repos\/acme\/widgets\/issues\/1\/dependencies\/blocked_by\/\d+$/.test(url.pathname) &&
+        request.method === "DELETE"
+      ) {
+        options.dependencyRemovals?.push(`${url.pathname}${url.search}`);
+        return new Response(null, { status: 204 });
+      }
       if (url.pathname === "/repos/acme/widgets/issues/1" && request.method === "PATCH") {
         options.issuePatches?.push((await request.json()) as Record<string, unknown>);
       }

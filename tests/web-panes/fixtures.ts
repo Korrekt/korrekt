@@ -150,13 +150,16 @@ export interface FixtureOptions {
   /** The repository's boards, and the one board a `?view=board` reads. */
   projects?: Array<Record<string, unknown>>;
   board?: Record<string, unknown>;
-  /** The selected record's direct subtasks, which the pane counts (0093). */
+  /** The selected record's direct subtasks, which the pane counts (0093, 0110). */
   subtasks?: Array<{
     number: number;
+    repository: string;
+    repository_url: string;
     title: string;
     state: string;
     priority: string | null;
     due_on: string | null;
+    html_url: string;
   }>;
   /** The bodies the record's facts pickers patched, in order. */
   issuePatches?: Array<Record<string, unknown>>;
@@ -169,11 +172,28 @@ export interface FixtureOptions {
     state: string | null;
     draft?: boolean;
   }>;
-  /** What the selected issue waits for and what waits for it (0082). */
+  /** What the selected issue waits for and what waits for it (0082, 0110). */
   dependencies?: {
-    blocked_by: Array<{ number: number; title: string; state: string }>;
-    blocking: Array<{ number: number; title: string; state: string }>;
+    blocked_by: Array<{
+      number: number;
+      repository: string;
+      repository_url: string;
+      title: string;
+      state: string;
+      html_url: string;
+    }>;
+    blocking: Array<{
+      number: number;
+      repository: string;
+      repository_url: string;
+      title: string;
+      state: string;
+      html_url: string;
+    }>;
   };
+  /** What the dependency forms posted, and the URLs a remove named (0082, 0110). */
+  dependencyPosts?: Array<Record<string, unknown>>;
+  dependencyRemovals?: string[];
   /** What the notification preferences endpoint answers, and what it is sent. */
   notificationPrefs?: { email: boolean; events: Record<string, boolean> };
   prefsPuts?: Array<Record<string, unknown>>;

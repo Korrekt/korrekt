@@ -1,4 +1,5 @@
 import type { PaneFailure } from "../panes";
+import { RelationRef } from "./relation-ref";
 import { statePill, stateWord } from "./state";
 
 /**
@@ -50,24 +51,19 @@ export function LinkedFact(props: {
   );
   if (links.length === 0) return null;
 
-  const hrefOf = (link: LinkedRecord & { kind: "issue" | "pull" }): string => {
-    const route = link.kind === "pull" ? "pulls" : "issues";
-    return link.repository === props.repo
-      ? `${props.base}/${route}?selected=${link.number}`
-      : `/${link.repository}/${route}?selected=${link.number}`;
-  };
-
   return (
     <div class="con__fact">
       <dt>Linked</dt>
       <dd class="stack stack--tight">
         {links.map((link) => (
           <div class="cluster" style="gap: var(--s2); min-width: 0">
-            <a class="mono" href={hrefOf(link)}>
-              {link.repository === props.repo
-                ? `#${link.number}`
-                : `${link.repository}#${link.number}`}
-            </a>
+            <RelationRef
+              base={props.base}
+              repo={props.repo}
+              repository={link.repository}
+              number={link.number}
+              route={link.kind === "pull" ? "pulls" : "issues"}
+            />
             <span class={statePill(link.state, link.draft ?? false)}>
               {stateWord(link.state, link.draft ?? false)}
             </span>

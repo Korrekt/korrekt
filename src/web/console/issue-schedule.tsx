@@ -1,6 +1,7 @@
 import { PRIORITIES } from "../../store/types";
 import { Icon } from "../icons";
 import type { SubtaskSummary } from "../pages";
+import { endOf, RelationRef } from "./relation-ref";
 
 /** The same four words the store holds, listed from the top: that is how they rank (0094). */
 const WORDS = [...PRIORITIES].reverse();
@@ -28,18 +29,30 @@ function PriorityWord(props: { priority?: string | null }) {
  */
 export function IssueScheduleFacts(props: {
   base: string;
+  /** This issue's repository key, so a relation at home keeps its bare number (0110). */
+  repo: string;
   number: number;
   next: string;
   canWrite?: boolean;
   priority?: string | null;
   startOn?: string | null;
   dueOn?: string | null;
+  /** The parent's number when it is in this repository (0093). */
   parent?: number | null;
+  /** The parent in full when it is elsewhere; `parent` is null then (0110). */
+  parentRef?: string | null;
   subtasks?: SubtaskSummary[];
 }) {
   const subtasks = props.subtasks ?? [];
   const closed = subtasks.filter((subtask) => subtask.state === "closed").length;
   const next = props.next;
+  // `parent` is the number at home; `parent_ref` names a parent elsewhere (0110). The ref
+  // is preferred only when there is no number, so a local relation keeps its bare `#12`.
+  const parent = props.parent
+    ? { repository: props.repo, number: props.parent }
+    : props.parentRef
+      ? endOf(props.parentRef)
+      : undefined;
 
   return (
     <>
@@ -127,10 +140,13 @@ export function IssueScheduleFacts(props: {
       <div class="con__fact">
         <dt>Parent</dt>
         <dd class="cluster" style="gap: var(--s2); min-width: 0">
-          {props.parent ? (
-            <a class="mono" href={`${props.base}/issues?selected=${props.parent}`}>
-              #{props.parent}
-            </a>
+          {parent ? (
+            <RelationRef
+              base={props.base}
+              repo={props.repo}
+              repository={parent.repository}
+              number={parent.number}
+            />
           ) : (
             <span class="muted">none</span>
           )}
@@ -140,22 +156,31 @@ export function IssueScheduleFacts(props: {
                 <Icon name="gear" size={14} />
               </summary>
               <form
-                class="facts-panel facts-panel--row"
+                class="facts-panel"
                 method="post"
                 action={`${props.base}/issues/${props.number}/parent`}
               >
                 <input type="hidden" name="next" value={next} />
-                <input
-                  class="input"
-                  name="number"
-                  inputmode="numeric"
-                  placeholder="#"
-                  aria-label="Parent issue number"
-                  value={props.parent ? String(props.parent) : ""}
-                />
-                <button class="btn btn--sm" type="submit">
-                  Apply
-                </button>
+                <div class="facts-panel__list">
+                  <label class="field">
+                    <span class="field__label">Parent issue</span>
+                    <input
+                      class="input"
+                      name="number"
+                      placeholder="#"
+                      aria-label="Parent issue"
+                      value={props.parent ? String(props.parent) : (props.parentRef ?? "")}
+                    />
+                    {/* The number alone names this repository; a parent elsewhere is
+                        written the way a person writes it (0110). */}
+                    <span class="field__hint">12, or owner/name#12 in another repository</span>
+                  </label>
+                </div>
+                <div class="facts-panel__actions">
+                  <button class="btn btn--sm btn--primary" type="submit">
+                    Apply
+                  </button>
+                </div>
               </form>
             </details>
           ) : null}
@@ -178,9 +203,12 @@ export function IssueScheduleFacts(props: {
                 </span>
                 {subtasks.map((subtask) => (
                   <div class="cluster" style="gap: var(--s2); min-width: 0">
-                    <a class="mono" href={`${props.base}/issues?selected=${subtask.number}`}>
-                      #{subtask.number}
-                    </a>
+                    <RelationRef
+                      base={props.base}
+                      repo={props.repo}
+                      repository={subtask.repository}
+                      number={subtask.number}
+                    />
                     <span class="muted">{subtask.title}</span>
                     {subtask.state === "closed" ? (
                       <span class="pill pill--shut">Closed</span>

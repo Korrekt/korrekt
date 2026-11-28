@@ -103,10 +103,14 @@ export function IssueEditPage(props: {
             <input
               class="input"
               name="parent"
-              inputmode="numeric"
               placeholder="#"
-              value={props.issue.parent ? String(props.issue.parent) : ""}
+              value={
+                props.issue.parent ? String(props.issue.parent) : (props.issue.parent_ref ?? "")
+              }
             />
+            {/* A number alone names this repository; a parent elsewhere is written the
+                way a person writes it (0110). */}
+            <span class="field__hint">12, or owner/name#12 in another repository</span>
           </label>
         </div>
         <div class="field-row">
@@ -237,7 +241,10 @@ export function NewIssuePage(props: {
           </label>
           <label class="field">
             <span class="field__label">Parent issue</span>
-            <input class="input" name="parent" inputmode="numeric" placeholder="#" />
+            <input class="input" name="parent" placeholder="#" />
+            {/* A number alone names this repository; a parent elsewhere is written the
+                way a person writes it (0110). */}
+            <span class="field__hint">12, or owner/name#12 in another repository</span>
           </label>
         </div>
         <div class="field-row">

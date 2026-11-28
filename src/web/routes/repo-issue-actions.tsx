@@ -40,6 +40,7 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
       start_on?: string | null;
       due_on?: string | null;
       parent?: number | null;
+      parent_ref?: string | null;
     }>(c, `/repos/${key}/issues/${number}`);
     if (!repo || !issue) return c.notFound();
 
@@ -72,6 +73,8 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
         .map((item) => item.trim())
         .filter(Boolean);
     const milestone = Number(form.milestone);
+    // `12` at home, `owner/name#12` away, and an empty field clears the relation (0110).
+    const parent = String(form.parent ?? "").trim();
 
     const response = await apiCall(c, `/repos/${key}/issues/${number}`, {
       method: "PATCH",
@@ -87,7 +90,7 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
         priority: String(form.priority ?? "") || null,
         start_on: String(form.start_on ?? "") || null,
         due_on: String(form.due_on ?? "") || null,
-        parent: Number(form.parent) > 0 ? Number(form.parent) : null,
+        parent: parent === "" ? null : parent,
       }),
     });
     if (!response.ok) {
@@ -118,10 +121,11 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const number = c.req.param("number");
     const form = await c.req.parseBody();
+    // The field takes `12` or `owner/name#12` (0110); the API decides what either means.
     const response = await apiCall(c, `/repos/${key}/issues/${number}/dependencies/blocked_by`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ number: Number(form.number) }),
+      body: JSON.stringify({ number: String(form.number ?? "").trim() }),
     });
     if (!response.ok) {
       const error = (await response.json().catch(() => ({}))) as { message?: string };
@@ -138,9 +142,13 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const number = c.req.param("number");
     const form = await c.req.parseBody();
+    // A blocker in another repository is named by its own key, which the API reads from
+    // the query because the path carries only the number (0110).
+    const repo = c.req.query("repo");
+    const scoped = repo ? `?repo=${encodeURIComponent(repo)}` : "";
     await apiCall(
       c,
-      `/repos/${key}/issues/${number}/dependencies/blocked_by/${c.req.param("blocking")}`,
+      `/repos/${key}/issues/${number}/dependencies/blocked_by/${c.req.param("blocking")}${scoped}`,
       { method: "DELETE" },
     );
     return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
@@ -196,11 +204,13 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
   web.post("/:owner/:repo/issues/:number/parent", async (c) => {
     if (!(await viewer(c))) return c.redirect("/login", 303);
     const form = await c.req.parseBody();
-    const parent = Number(form.number);
+    // `12` at home, `owner/name#12` away, and an empty field removes the relation (0110).
+    // The API parses and refuses either form, so the field itself checks nothing.
+    const parent = String(form.number ?? "").trim();
     return factWrite(
       c,
       c.req.param("number"),
-      { parent: Number.isInteger(parent) && parent > 0 ? parent : null },
+      { parent: parent === "" ? null : parent },
       "That parent was not set.",
     );
   });

@@ -122,6 +122,7 @@ export function IssueFacts(props: {
             on the record itself, so a pane that has the issue has them. */}
         <IssueScheduleFacts
           base={base}
+          repo={props.repo.full_name}
           number={selected.number}
           next={props.href}
           canWrite={props.canWrite}
@@ -129,11 +130,13 @@ export function IssueFacts(props: {
           startOn={selected.start_on}
           dueOn={selected.due_on}
           parent={selected.parent}
+          parentRef={selected.parent_ref}
           subtasks={selected.subtasks}
         />
         {props.dependencies ? (
           <DependencyFacts
             base={base}
+            repo={props.repo.full_name}
             number={selected.number}
             blockedBy={props.dependencies.blocked_by}
             blocking={props.dependencies.blocking}

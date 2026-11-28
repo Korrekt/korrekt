@@ -17,12 +17,24 @@ describe("the record pane's schedule facts", () => {
       subtasks: [
         {
           number: 2,
+          repository: "acme/widgets",
+          repository_url: "http://api.github.localhost/repos/acme/widgets",
           title: "Write the notes",
           state: "closed",
           priority: "low",
           due_on: "2026-12-10",
+          html_url: "http://github.localhost/acme/widgets/issues/2",
         },
-        { number: 3, title: "Tag it", state: "open", priority: null, due_on: null },
+        {
+          number: 3,
+          repository: "acme/widgets",
+          repository_url: "http://api.github.localhost/repos/acme/widgets",
+          title: "Tag it",
+          state: "open",
+          priority: null,
+          due_on: null,
+          html_url: "http://github.localhost/acme/widgets/issues/3",
+        },
       ],
     });
     const cookie = await signedIn();

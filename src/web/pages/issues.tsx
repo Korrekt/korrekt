@@ -1,10 +1,14 @@
-/** One direct subtask, as the relation route answers it (0093). */
+/** One direct subtask, as the relation route answers it (0093, 0110). */
 export interface SubtaskSummary {
   number: number;
+  /** `owner/name`; a subtask may live away from the parent (0110). */
+  repository: string;
+  repository_url: string;
   title: string;
   state: string;
   priority: string | null;
   due_on: string | null;
+  html_url: string;
 }
 
 export interface IssueSummary {
@@ -24,8 +28,10 @@ export interface IssueSummary {
   priority?: string | null;
   start_on?: string | null;
   due_on?: string | null;
-  /** The parent issue's number, when this one is a subtask (0093). */
+  /** The parent issue's number, when this one is a subtask in the same repository (0093). */
   parent?: number | null;
+  /** A parent in another repository, named `owner/name#12`; null when it is here (0110). */
+  parent_ref?: string | null;
   /** The children the relation names, read for the selected record only. */
   subtasks?: SubtaskSummary[];
   pull_request?: unknown;

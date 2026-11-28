@@ -415,11 +415,13 @@
           <!-- 0093: a subtask is a normal issue with one direct parent. The parent is a
                link to the record it names, and the children are the same relation read the
                other way: the row counts them and links to each rather than holding a
-               checklist of its own. -->
+               checklist of its own. 0110: either end may name another repository, written
+               `owner/name#12` and opening that repository's console, while an end at home
+               keeps the bare `#12`. -->
           <div class="con__fact">
             <dt>Parent</dt>
             <dd class="cluster" style="gap: var(--s2); min-width: 0">
-              <a class="mono" href="console-issues.html">#38</a>
+              <a class="mono" href="console-issues.html">acme/gears#38</a>
             </dd>
           </div>
           <div class="con__fact">
@@ -434,14 +436,16 @@
                 <span class="faint num">2026-12-10</span>
               </div>
               <div class="cluster" style="gap: var(--s2); min-width: 0">
-                <a class="mono" href="console-issues.html">#45</a>
+                <a class="mono" href="console-issues.html">acme/gears#45</a>
                 <span class="muted">Publish the verifier notes</span>
                 <b>urgent</b>
               </div>
             </dd>
           </div>
           <!-- 0082: one relation drawn from both ends; the add and remove controls sit
-               beside the list they change. -->
+               beside the list they change. 0110: a blocker may live elsewhere and is
+               named `owner/name#12`; the add field takes that form as well as `12`, and
+               its help text says so. -->
           <div class="con__fact">
             <dt>Blocked by</dt>
             <dd class="cluster" style="gap: var(--s2); align-items: start">
@@ -451,6 +455,13 @@
                 <div class="cluster" style="gap: var(--s2); min-width: 0">
                   <a class="mono" href="console-issues.html">#39</a>
                   <span class="muted">Hook verifier rejects the published test vector</span>
+                  <button class="btn btn--sm btn--quiet" style="margin-left: auto" type="button">
+                    Remove
+                  </button>
+                </div>
+                <div class="cluster" style="gap: var(--s2); min-width: 0">
+                  <a class="mono" href="console-issues.html">acme/gears#51</a>
+                  <span class="muted">The lathe cannot hold the tolerance</span>
                   <button class="btn btn--sm btn--quiet" style="margin-left: auto" type="button">
                     Remove
                   </button>

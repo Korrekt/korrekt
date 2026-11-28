@@ -1,19 +1,31 @@
 import { Icon } from "../icons";
+import { RelationRef } from "./relation-ref";
 
-/** An issue this one waits on, or one that waits on it (0082). */
+/** An issue this one waits on, or one that waits on it (0082, 0110). */
 export interface DependencyRow {
   number: number;
+  /** `owner/name`; for a row at home it is this issue's own repository. */
+  repository: string;
+  repository_url: string;
   title: string;
   state: string;
+  html_url: string;
 }
 
 /**
  * The dependency facts, drawn as one row each — what this record waits for and what waits
  * for it. The add and remove controls sit beside the list they change, and both directions
  * read the same rows, so removing here changes the other record's page too.
+ *
+ * Either end may name another repository (0110). The far end is drawn as `owner/name#12`
+ * and its remove form names the repository in the query, which is the shape the route
+ * already answers; a row in a repository the reader cannot read is not in the payload at
+ * all, so there is never a placeholder to draw.
  */
 export function DependencyFacts(props: {
   base: string;
+  /** This issue's repository key, for the rows that live at home. */
+  repo: string;
   number: number;
   blockedBy: DependencyRow[];
   blocking: DependencyRow[];
@@ -22,9 +34,12 @@ export function DependencyFacts(props: {
 }) {
   const row = (issue: DependencyRow, action?: string) => (
     <div class="cluster" style="gap: var(--s2); min-width: 0">
-      <a class="mono" href={`${props.base}/issues?selected=${issue.number}`}>
-        #{issue.number}
-      </a>
+      <RelationRef
+        base={props.base}
+        repo={props.repo}
+        repository={issue.repository}
+        number={issue.number}
+      />
       <span class="muted">{issue.title}</span>
       {issue.state !== "open" ? <span class="pill">closed</span> : null}
       {action ? (
@@ -38,6 +53,13 @@ export function DependencyFacts(props: {
     </div>
   );
 
+  // A blocker at home is named by its number; one in another repository carries that
+  // repository in the query, because the route's path has no room for it (0110).
+  const removeHref = (issue: DependencyRow) =>
+    issue.repository === props.repo
+      ? `${props.base}/issues/${props.number}/dependencies/${issue.number}/remove`
+      : `${props.base}/issues/${props.number}/dependencies/${issue.number}/remove?repo=${encodeURIComponent(issue.repository)}`;
+
   return (
     <>
       <div class="con__fact">
@@ -48,12 +70,7 @@ export function DependencyFacts(props: {
               <span class="muted">nothing</span>
             ) : (
               props.blockedBy.map((issue) =>
-                row(
-                  issue,
-                  props.canWrite
-                    ? `${props.base}/issues/${props.number}/dependencies/${issue.number}/remove`
-                    : undefined,
-                ),
+                row(issue, props.canWrite ? removeHref(issue) : undefined),
               )
             )}
           </div>
@@ -67,20 +84,29 @@ export function DependencyFacts(props: {
               <form
                 method="post"
                 action={`${props.base}/issues/${props.number}/dependencies`}
-                class="facts-panel facts-panel--row"
+                class="facts-panel"
               >
                 <input type="hidden" name="next" value={props.next} />
-                <input
-                  class="input"
-                  name="number"
-                  inputmode="numeric"
-                  required
-                  placeholder="#"
-                  aria-label="Issue number this one waits for"
-                />
-                <button class="btn btn--sm" type="submit">
-                  Add
-                </button>
+                <div class="facts-panel__list">
+                  <label class="field">
+                    <span class="field__label">Issue</span>
+                    <input
+                      class="input"
+                      name="number"
+                      required
+                      placeholder="#"
+                      aria-label="Issue this one waits for"
+                    />
+                    {/* A number alone names this repository; a blocker elsewhere is
+                        written the way a person writes it (0110). */}
+                    <span class="field__hint">12, or owner/name#12 in another repository</span>
+                  </label>
+                </div>
+                <div class="facts-panel__actions">
+                  <button class="btn btn--sm btn--primary" type="submit">
+                    Add
+                  </button>
+                </div>
               </form>
             </details>
           ) : null}
