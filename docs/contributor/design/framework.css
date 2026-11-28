@@ -1942,12 +1942,20 @@ svg {
   font-size: 15px;
   min-height: 28px;
 }
-.check-row input {
+/* The control is 18px because the row says so, and it says so as a flex basis rather than
+   only a width: `width` is a property a field sets on every input it holds, and an adapter
+   that writes `.field input { width: 100% }` — a class, an `:not()` and a type, so (0,2,1)
+   — beats this rule's (0,1,1). The radio then became the width of the card and the label
+   was squeezed into the character column left over: the Appearance page's theme options,
+   and every choice row in a `fieldset.field`. A basis is not a width, so the row keeps its
+   control even when the field around it disagrees. */
+.check-row input[type="radio"],
+.check-row input[type="checkbox"] {
+  flex: 0 0 18px;
   width: 18px;
   height: 18px;
   margin: var(--s0) 0 0;
   accent-color: var(--primary-hover);
-  flex: none;
 }
 .check-row b {
   font-weight: 650;
