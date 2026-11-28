@@ -36,6 +36,17 @@ page whose `<meta name="korrekt-build">` differs from `/healthz` is a page the
 browser is holding; a `/healthz` that differs from the shell means the container
 started before the edit.
 
+## Demo data
+
+```sh
+docker compose exec -T app bun scripts/seed-demo.ts
+```
+
+It creates `octocat/enroute-041` with thirty issues, four pulls, labels,
+milestones and a week of backdated activity, and mints day-long tokens for
+octocat, anner, bjorn and dana. Re-running it replaces that one repository. The
+landing page screenshots are captured from it.
+
 ## Talking to the stack from `gh`
 
 Both hostnames answer over HTTPS as well as HTTP. Caddy terminates TLS at the
