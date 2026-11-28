@@ -34,14 +34,22 @@ export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
     if (!number) return c.json({ message: "Not Found" }, 404);
     const repo = deps.store.repo(loaded.key);
     const issue = await findIssueByKey(repo, String(number));
-    if (issue) return sendJson(c, await issueJson(deps, loaded.key, issue, repo));
+    if (issue) {
+      return sendJson(
+        c,
+        await issueJson(deps, loaded.key, issue, repo, undefined, await accessOf(c)),
+      );
+    }
 
     // A pull request answered from the issue path, as GitHub does it: the two share one
     // number sequence as far as a client is concerned, and the issue view is the shape
     // `gh` and the web UI already know how to read.
     const pull = await findPullByNumber(repo, number);
     if (!pull) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, await pullIssueJson(deps, loaded.key, pull, repo));
+    return sendJson(
+      c,
+      await pullIssueJson(deps, loaded.key, pull, repo, undefined, await accessOf(c)),
+    );
   });
 
   /**
@@ -133,7 +141,7 @@ export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
     if (!startOn.ok) return unprocessable(c, startOn.message);
     const dueOn = readDate("due_on", body.due_on);
     if (!dueOn.ok) return unprocessable(c, dueOn.message);
-    const parent = await resolveParent(repo, number, body.parent);
+    const parent = await resolveParent(c, deps, { scope: loaded.key, number }, body.parent);
     if ("message" in parent) return unprocessable(c, parent.message);
     // Checked on the record the patch will leave behind, so setting one end is judged
     // against the other end already stored.
@@ -180,7 +188,7 @@ export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
     });
 
     if (!updated) return c.json({ message: "Not Found" }, 404);
-    await writeParent(c, deps, loaded.key, repo, number, parent.parent, actor.login);
+    await writeParent(c, deps, { scope: loaded.key, number }, parent.parent, actor.login);
 
     deps.webhooks?.emit({
       repo: loaded.key,
@@ -231,7 +239,10 @@ export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
       });
     }
 
-    return sendJson(c, await issueJson(deps, loaded.key, updated, repo));
+    return sendJson(
+      c,
+      await issueJson(deps, loaded.key, updated, repo, undefined, await accessOf(c)),
+    );
   });
 
   // Comments are registered before `/:number` so the comments path wins.
@@ -253,7 +264,7 @@ export function registerIssueDetailRoutes(api: Hono<ApiEnv>, deps: ApiDeps): voi
     // The relation rows name the issue, so they go before it does (0093): a child left
     // behind would still be counted in its parent's progress, and a child pointing at a
     // deleted parent would link to a number that no longer resolves.
-    await clearParentRows(c, deps, loaded.key, repo, number);
+    await clearParentRows(c, deps, { scope: loaded.key, number });
     await repo.issues.delete(issue.id, issue.version);
     // Comments belong to the issue; leaving them behind would make the projection grow
     // without anything able to read them. Their files go with them (0099).

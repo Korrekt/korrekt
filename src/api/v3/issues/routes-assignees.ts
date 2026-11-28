@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 
 import {
+  accessOf,
   loadRepo,
   paginate,
   pagination,
@@ -55,7 +56,7 @@ export function registerAssigneeRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       }),
     });
     if (!updated) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, await issueOrPullJson(deps, loaded.key, updated, repo));
+    return sendJson(c, await issueOrPullJson(deps, loaded.key, updated, repo, await accessOf(c)));
   });
 
   api.delete("/repos/:owner/:repo/issues/:number/assignees", async (c) => {
@@ -72,6 +73,6 @@ export function registerAssigneeRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       pull: (pull) => ({ ...pull, assignees: kept(pull.assignees ?? []), updatedAt: deps.now() }),
     });
     if (!updated) return c.json({ message: "Not Found" }, 404);
-    return sendJson(c, await issueOrPullJson(deps, loaded.key, updated, repo));
+    return sendJson(c, await issueOrPullJson(deps, loaded.key, updated, repo, await accessOf(c)));
   });
 }

@@ -203,8 +203,8 @@ describe("a subtask is a normal issue with a parent (0093)", () => {
 
     expect(await subtaskCount(request, parent.issue.number)).toBe(1);
     // The row is gone, not merely unreadable: nothing is left naming the deleted number.
-    const rows = await store.repo("acme/widgets").issueParents.list();
-    expect(rows.map((row) => row.childNumber)).toEqual([3]);
+    const rows = await store.relations.touching("acme/widgets", parent.issue.number);
+    expect(rows.map((row) => row.toNumber)).toEqual([3]);
   });
 
   test("deleting a parent leaves its children top-level, not deleted", async () => {
@@ -225,7 +225,7 @@ describe("a subtask is a normal issue with a parent (0093)", () => {
     expect(
       await json<unknown[]>(await request(`${base}/issues/${first.issue.number}/subtasks`)),
     ).toEqual([]);
-    expect(await store.repo("acme/widgets").issueParents.list()).toEqual([]);
+    expect(await store.relations.touching("acme/widgets", parent.issue.number)).toEqual([]);
 
     const read = await json<Issue>(await request(`${base}/issues/${second.issue.number}`));
     expect(read.parent).toBeNull();
@@ -241,9 +241,10 @@ describe("a subtask is a normal issue with a parent (0093)", () => {
     const audited = (await store.audit.list()).filter((row) => row.action === "issue.parent");
     expect(audited.at(-1)?.target).toBe(`acme/widgets#${child.issue.number}`);
     expect(audited.at(-1)?.detail).toEqual({
-      parent: parent.issue.number,
+      parent: `acme/widgets#${parent.issue.number}`,
+      child: `acme/widgets#${child.issue.number}`,
       added: false,
-      deleted_issue: parent.issue.number,
+      deleted_issue: `acme/widgets#${parent.issue.number}`,
     });
   });
 });

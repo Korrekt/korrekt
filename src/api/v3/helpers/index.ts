@@ -25,7 +25,9 @@ export {
 export {
   type MutationAudit,
   auditRequest,
+  deleteRelationWithAudit,
   deleteWithAudit,
+  putRelationWithAudit,
   putWithAudit,
   putWithAuditInput,
 } from "./audit";

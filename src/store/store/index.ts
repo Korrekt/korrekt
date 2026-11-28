@@ -22,7 +22,6 @@ import type {
   Collection,
   CommentRecord,
   CounterRecord,
-  DependencyRecord,
   DeviceCodeRecord,
   GroupRecord,
   IssueRecord,

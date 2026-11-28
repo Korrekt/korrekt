@@ -1,4 +1,4 @@
-/** Issues, their comments, dependencies and labels, and the shared number sequence. */
+/** Issues, their comments and labels, and the shared number sequence. */
 
 import type { Attachment } from "./attachments";
 import type { Actor, Versioned } from "./core";
@@ -33,42 +33,6 @@ export interface IssueRecord extends Versioned {
   updatedAt: number;
   closedAt?: number;
   attachments?: Attachment[];
-}
-
-/**
- * One issue waiting on another (0082).
- *
- * A relation row rather than a list on either issue: the two directions are one fact, and
- * a list on one record would need a scan to answer the other. The id names both ends, so
- * adding the same dependency twice is the same row.
- */
-export interface DependencyRecord extends Versioned {
-  /** The issue that cannot proceed. */
-  blockedNumber: number;
-  /** The issue it waits for. */
-  blockingNumber: number;
-  createdBy: string;
-  createdAt: number;
-}
-
-/**
- * One issue's direct parent (0093).
- *
- * A relation row like a dependency (0082), and the id is the child number: a child has at
- * most one parent, so "who is my parent" is one lookup and "who are my children" is a
- * filter over these rows rather than a scan of every issue. A parent that is itself a
- * child is refused at the route, which is where deeper nesting would have to be decided.
- */
-export interface IssueParentRecord extends Versioned {
-  childNumber: number;
-  parentNumber: number;
-  createdBy: string;
-  createdAt: number;
-}
-
-/** The row that holds one child's parent (0093). */
-export function parentId(childNumber: number): string {
-  return `child:${childNumber}`;
 }
 
 export interface CommentRecord extends Versioned {

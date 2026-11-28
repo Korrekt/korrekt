@@ -24,7 +24,6 @@ import type {
   CheckRunRecord,
   CommentRecord,
   CounterRecord,
-  DependencyRecord,
   IssueLink,
   IssueRecord,
   JobRecord,
@@ -48,7 +47,6 @@ import type {
   WebhookRecord,
 } from "../types";
 import { COUNTER_KIND, SqlCounters } from "./counters";
-import { parentCollection } from "./issue-parents";
 import { issueSearch, pullSearch, referenceRows, repoDir, repositorySearch } from "./documents";
 import type { AllocateKind, SqlRepoStore } from "./types";
 
@@ -157,8 +155,6 @@ export function createSqlRepoFactory(input: SqlRepoFactoryOptions): (key: string
         pullTextIndex(key),
       ),
       reactions: scoped<ReactionRecord>("reactions"),
-      dependencies: scoped<DependencyRecord>("dependencies"),
-      issueParents: parentCollection(scoped),
       projects: scoped<ProjectRecord>("projects"),
       projectCards: scoped<ProjectCardRecord>("projectCards"),
       reviews: scoped<ReviewRecord>("reviews"),

@@ -21,7 +21,6 @@ import type {
   CollaboratorRecord,
   CommentRecord,
   CounterRecord,
-  DependencyRecord,
   DeviceCodeRecord,
   FollowRecord,
   GpgKeyRecord,
@@ -70,7 +69,6 @@ export interface SqlRepoStore {
   readonly issues: AsyncCollection<IssueRecord>;
   readonly comments: AsyncCollection<CommentRecord>;
   readonly reactions: AsyncCollection<ReactionRecord>;
-  readonly dependencies: AsyncCollection<DependencyRecord>;
   readonly projects: AsyncCollection<ProjectRecord>;
   readonly projectCards: AsyncCollection<ProjectCardRecord>;
   readonly pulls: AsyncCollection<PullRecord>;

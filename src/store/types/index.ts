@@ -24,15 +24,13 @@ export type { Attachment } from "./attachments";
 export type {
   CommentRecord,
   CounterRecord,
-  DependencyRecord,
   IssueLink,
-  IssueParentRecord,
   IssuePriority,
   IssueRecord,
   LabelRecord,
   MilestoneRecord,
 } from "./issues";
-export { PRIORITIES, parentId } from "./issues";
+export { PRIORITIES } from "./issues";
 export type { AtomicRelationTable, RelationKind, RelationRecord, RelationTable } from "./relations";
 export { relationId } from "./relations";
 export type {

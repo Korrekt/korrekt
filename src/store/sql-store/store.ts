@@ -30,7 +30,6 @@ import type {
   CollaboratorRecord,
   CommentRecord,
   CounterRecord,
-  DependencyRecord,
   DeviceCodeRecord,
   FollowRecord,
   GpgKeyRecord,

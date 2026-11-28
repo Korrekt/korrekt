@@ -14,7 +14,6 @@ import type {
   PullRecord,
   RepoStore,
 } from "../../../store/types";
-import { parentId } from "../../../store/types";
 import {
   apiUrl,
   htmlUrl,
@@ -23,6 +22,7 @@ import {
   nodeId,
   numericId,
   userJson,
+  type Access,
   type ApiDeps,
   type JsonCache,
 } from "../helpers";
@@ -30,6 +30,8 @@ import {
 import { dateJson } from "./fields";
 import { labelJson } from "./labels";
 import { milestoneCounts, milestoneJson, type MilestoneCounts } from "./milestones";
+import { parentDrawn, type ParentCache } from "./parents";
+import { refOf } from "./relation-ends";
 import { type IssueOrPull } from "./shared";
 
 /**
@@ -59,33 +61,12 @@ interface IssueSubject {
 }
 
 /** What a page of issues learns once: labels, milestones and comment counts. */
-export interface IssueListCache extends JsonCache {
+export interface IssueListCache extends JsonCache, ParentCache {
   comments?: Promise<Map<string, number>>;
   /** Every subject's reaction summary, one pass for a list of rows (0081). */
   reactions?: Promise<Map<string, ReactionSummary>>;
   milestones?: Promise<Map<number, MilestoneRecord>>;
   milestoneCounts?: Map<number, Promise<MilestoneCounts>>;
-  /** Each row's parent, from one read of the relation rows for the page (0093). */
-  parents?: Promise<Map<number, number>>;
-}
-
-/**
- * The parent a row would draw. One read of the relation rows answers a whole page, because
- * a list of a hundred issues must not cost a hundred lookups (performance.md); a single
- * record asks for its own row.
- */
-async function parentNumberOf(
-  repo: RepoStore,
-  number: number,
-  cache?: IssueListCache,
-): Promise<number | null> {
-  if (cache) {
-    cache.parents ??= repo.issueParents
-      .list()
-      .then((rows) => new Map(rows.map((row) => [row.childNumber, row.parentNumber])));
-    return (await cache.parents).get(number) ?? null;
-  }
-  return (await repo.issueParents.get(parentId(number)))?.parentNumber ?? null;
 }
 
 /**
@@ -113,6 +94,7 @@ async function issueSubjectJson(
   issue: IssueSubject,
   repo: RepoStore,
   cache?: IssueListCache,
+  access?: Access,
 ): Promise<Record<string, unknown>> {
   const labelSet = await labelLookup(repo, cache);
   const labels = await Promise.all(
@@ -163,9 +145,12 @@ async function issueSubjectJson(
     : summariseReactions(await reactionsFor(repo, "issue", issue.number));
 
   const url = apiUrl(deps, `/repos/${key}/issues/${issue.number}`);
-  // A pull request has no parent: the relation names issues only (0093).
+  // A pull request has no parent: the relation names issues only (0093). Without a viewer
+  // there is no access answer, and a relation is drawn only where both ends are readable.
   const parent =
-    issue.subjectType === "issue" ? await parentNumberOf(repo, issue.number, cache) : null;
+    issue.subjectType === "issue" && access
+      ? await parentDrawn(deps, { scope: key, number: issue.number }, access, cache)
+      : null;
 
   return {
     url,
@@ -208,7 +193,11 @@ async function issueSubjectJson(
     priority: issue.priority ?? null,
     start_on: dateJson(issue.startOn),
     due_on: dateJson(issue.dueOn),
-    parent,
+    // `parent` stays the number when the parent is in this repository, which is the shape
+    // the console already reads; `parent_ref` names a cross-repository parent in full, so a
+    // client that only knows `parent` never links a foreign number to a local issue (0110).
+    parent: parent && parent.scope === key ? parent.number : null,
+    parent_ref: parent ? refOf(parent) : null,
   };
 }
 
@@ -218,8 +207,9 @@ export async function issueJson(
   issue: IssueRecord,
   repo: RepoStore,
   cache?: IssueListCache,
+  access?: Access,
 ): Promise<Record<string, unknown>> {
-  return issueSubjectJson(deps, key, { ...issue, subjectType: "issue" }, repo, cache);
+  return issueSubjectJson(deps, key, { ...issue, subjectType: "issue" }, repo, cache, access);
 }
 
 /**
@@ -232,6 +222,7 @@ export async function pullIssueJson(
   pull: PullRecord,
   repo: RepoStore,
   cache?: IssueListCache,
+  access?: Access,
 ): Promise<Record<string, unknown>> {
   const pullUrl = apiUrl(deps, `/repos/${key}/pulls/${pull.number}`);
 
@@ -255,6 +246,7 @@ export async function pullIssueJson(
       },
       repo,
       cache,
+      access,
     )),
     html_url: htmlUrl(deps, `/${key}/pull/${pull.number}`),
     pull_request: {
@@ -272,8 +264,9 @@ export function issueOrPullJson(
   key: string,
   record: IssueOrPull,
   repo: RepoStore,
+  access?: Access,
 ): Promise<Record<string, unknown>> {
   return record.kind === "issue"
-    ? issueJson(deps, key, record.issue, repo)
-    : pullIssueJson(deps, key, record.pull, repo);
+    ? issueJson(deps, key, record.issue, repo, undefined, access)
+    : pullIssueJson(deps, key, record.pull, repo, undefined, access);
 }

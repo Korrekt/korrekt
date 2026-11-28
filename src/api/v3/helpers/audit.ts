@@ -1,5 +1,12 @@
 import type { TokenClaims } from "../../../enroute/hooks/token";
-import type { AuditAction, Collection, Versioned } from "../../../store/types";
+import type {
+  AtomicRelationTable,
+  AuditAction,
+  Collection,
+  RelationRecord,
+  RelationTable,
+  Versioned,
+} from "../../../store/types";
 import type { SqlStatement } from "../../../store/sql";
 import {
   buildAuditRecord,
@@ -101,6 +108,48 @@ export async function putWithAuditInput<T extends Versioned>(
   const written = await collection.put(record, expectedVersion);
   await recordAudit(deps.store, input);
   return written;
+}
+
+/**
+ * The same atomic pair for a relation row (0110).
+ *
+ * A relation is global, so it is not a `Collection`: the ask is the table's own atomic
+ * shape, and only when the table actually has one. The JSONL double deliberately does not,
+ * because it cannot run a statement; a `putWith` it silently ignored would write no audit
+ * row while looking atomic, so there the two writes happen in order (0038, rule 13).
+ */
+function isAtomicRelation(table: RelationTable): table is AtomicRelationTable {
+  return typeof (table as Partial<AtomicRelationTable>).putWith === "function";
+}
+
+export async function putRelationWithAudit(
+  c: ApiContext,
+  deps: ApiDeps,
+  record: RelationRecord,
+  audit: MutationAudit,
+): Promise<RelationRecord> {
+  const input = mutationAuditInput(c, deps, audit);
+  if (isAtomicRelation(deps.store.relations)) {
+    return await deps.store.relations.putWith(record, [auditStatement(buildAuditRecord(input))]);
+  }
+  const written = await deps.store.relations.put(record);
+  await recordAudit(deps.store, input);
+  return written;
+}
+
+export async function deleteRelationWithAudit(
+  c: ApiContext,
+  deps: ApiDeps,
+  id: string,
+  audit: MutationAudit,
+): Promise<void> {
+  const input = mutationAuditInput(c, deps, audit);
+  if (isAtomicRelation(deps.store.relations)) {
+    await deps.store.relations.deleteWith(id, [auditStatement(buildAuditRecord(input))]);
+    return;
+  }
+  await deps.store.relations.delete(id);
+  await recordAudit(deps.store, input);
 }
 
 export async function deleteWithAudit<T extends Versioned>(

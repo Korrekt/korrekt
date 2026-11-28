@@ -6,6 +6,7 @@ import { issuePayload } from "../../../webhooks/payloads";
 import { filterInSql } from "../../../store/sql-collection";
 import type { IssueRecord } from "../../../store/types";
 import {
+  accessOf,
   actorFromClaims,
   htmlUrl,
   loadRepo,
@@ -35,6 +36,7 @@ export function registerIssueListRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void 
     const query = issueListQuery(c.req.query());
     const page = pagination(c);
 
+    const access = await accessOf(c);
     const render = async (items: IssueRecord[]) => {
       // One cache for the whole page: a hundred rows must not cost a hundred reads of the
       // same labels, milestones and comment list (see JsonCache).
@@ -55,7 +57,9 @@ export function registerIssueListRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void 
       }
       return sendJson(
         c,
-        await Promise.all(items.map((issue) => issueJson(deps, loaded.key, issue, repo, cache))),
+        await Promise.all(
+          items.map((issue) => issueJson(deps, loaded.key, issue, repo, cache, access)),
+        ),
       );
     };
 
@@ -103,7 +107,7 @@ export function registerIssueListRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void 
 
     const repo = deps.store.repo(loaded.key);
     const number = await repo.allocate("issue");
-    const parent = await resolveParent(repo, number, body.parent);
+    const parent = await resolveParent(c, deps, { scope: loaded.key, number }, body.parent);
     if ("message" in parent) return unprocessable(c, parent.message);
 
     const labels = await normaliseLabels(deps, repo, loaded.key, stringList(body.labels));
@@ -133,7 +137,7 @@ export function registerIssueListRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void 
     };
 
     await repo.issues.put(issue, 0);
-    await writeParent(c, deps, loaded.key, repo, number, parent.parent, actor.login);
+    await writeParent(c, deps, { scope: loaded.key, number }, parent.parent, actor.login);
     deps.webhooks?.emit({
       repo: loaded.key,
       event: "issues",
@@ -162,6 +166,10 @@ export function registerIssueListRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void 
       url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
     });
 
-    return sendJson(c, await issueJson(deps, loaded.key, issue, repo), 201);
+    return sendJson(
+      c,
+      await issueJson(deps, loaded.key, issue, repo, undefined, await accessOf(c)),
+      201,
+    );
   });
 }
