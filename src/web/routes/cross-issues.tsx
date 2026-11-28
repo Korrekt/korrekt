@@ -58,7 +58,8 @@ function tally<T>(rows: T[], key: (row: T) => string | undefined): ScopeCount[] 
     .sort((left, right) => right.count - left.count || left.key.localeCompare(right.key));
 }
 
-const named = (logins: string[] | undefined, login: string) =>
+/** Whether a list of logins names this person, which is how the three "mine" counts read. */
+const includesPerson = (logins: string[] | undefined, login: string) =>
   (logins ?? []).some((candidate) => candidate.toLowerCase() === login.toLowerCase());
 
 export function registerCrossIssues(web: Hono, rt: WebRuntime): void {
@@ -187,9 +188,9 @@ export function registerCrossIssues(web: Hono, rt: WebRuntime): void {
       (entry) => entry.topic,
     );
     const mine = {
-      assigned: kept.filter((entry) => named(entry.subject.assignees, login)).length,
-      created: kept.filter((entry) => named([entry.subject.author ?? ""], login)).length,
-      mentioned: kept.filter((entry) => named(entry.subject.mentions, login)).length,
+      assigned: kept.filter((entry) => includesPerson(entry.subject.assignees, login)).length,
+      created: kept.filter((entry) => includesPerson([entry.subject.author ?? ""], login)).length,
+      mentioned: kept.filter((entry) => includesPerson(entry.subject.mentions, login)).length,
     };
 
     // The selection names its repository, because two repositories number their issues
