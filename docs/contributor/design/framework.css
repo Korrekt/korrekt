@@ -2617,18 +2617,25 @@ svg {
 .console {
   height: calc(100vh - var(--header-h));
   display: grid;
-  grid-template-columns: 244px minmax(0, 1fr) 380px;
+  /* The rail and the record pane are the reader's widths: a pointer drag or an arrow key
+     sets these two properties on this element, and the grid follows. The halves are what
+     the console was before anyone touched it. */
+  --rail-w: 244px;
+  --side-w: 380px;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--side-w);
   grid-template-rows: minmax(0, 1fr) 26px;
   background: var(--paper);
   min-height: 0;
+  /* The split handles are placed against the console, not against a column. */
+  position: relative;
 }
 .console--wide-records {
-  grid-template-columns: 244px minmax(0, 1fr);
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
 }
 /* Three classes deep on purpose: `.console--views` sets the same property one qualifier
    shallower, and a board with nothing selected has to win the argument. */
 .console--views.console--wide-records {
-  grid-template-columns: 244px minmax(0, 1fr);
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
 }
 .console--wide-records .console-side {
   display: none;
@@ -2693,10 +2700,12 @@ svg {
   display: contents;
 }
 .console--wide {
-  grid-template-columns: 260px minmax(0, 1fr) 400px;
+  --rail-w: 260px;
+  --side-w: 400px;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--side-w);
 }
 .console--two {
-  grid-template-columns: 244px minmax(0, 1fr) 380px;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--side-w);
 }
 @media (max-width: 1180px) {
   .console,
@@ -2793,6 +2802,63 @@ svg {
   }
   50% {
     opacity: 0.55;
+  }
+}
+
+/* ---- the console's splits ----------------------------------------------------------------
+
+   A reader on a wide screen reads the rail, the records and the record, and how much of
+   each they want is not the same for the next reader. Two handles widen one and narrow the
+   other; the widths are custom properties on the console, so the grid and the handle agree
+   without either measuring the other. Both are drawn only once the script has claimed
+   them: without it the widths are the defaults and a dead handle would be a lie. */
+
+.console-split {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 26px;
+  width: 9px;
+  z-index: 3;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: col-resize;
+  touch-action: none;
+}
+.console[data-console-splits] > .console-split {
+  display: block;
+}
+.console-split--rail {
+  left: calc(var(--rail-w) - 5px);
+}
+.console-split--side {
+  right: calc(var(--side-w) - 5px);
+}
+/* A board with nothing selected gives the record pane's width to the wall, so there is no
+   boundary there to drag. */
+.console[data-console-splits].console--wide-records > .console-split--side {
+  display: none;
+}
+/* The boundary is already a 1px rule; the handle only says it can be moved. */
+.console-split::after {
+  content: "";
+  position: absolute;
+  inset: 0 3px;
+  background: transparent;
+  transition: background var(--motion);
+}
+.console-split:hover::after,
+.console-split:focus-visible::after {
+  background: var(--line-strong);
+}
+.console-split:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+@media (max-width: 1180px) {
+  .console-split {
+    display: none;
   }
 }
 
@@ -4940,7 +5006,7 @@ span.reaction {
    that loses its filters to the width is a picture of an arbitrary subset. */
 
 .console--views {
-  grid-template-columns: 244px minmax(0, 1fr) 380px;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--side-w);
 }
 @media (max-width: 1180px) {
   /* The thread's rule keeps its record pane in the second column; a view keeps its pane

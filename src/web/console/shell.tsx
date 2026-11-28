@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 
 import { Icon, type IconName } from "../icons";
+import { CONSOLE_SPLIT_SCRIPT } from "./console-script";
 import { LiveNotice, LiveScript, liveAttributes } from "../live-region";
 import { FilterToggle } from "../pages";
 
@@ -86,6 +87,38 @@ export interface ConsoleShellProps {
   live?: ConsoleLive;
 }
 
+/** The two handles the records console offers (0114), with the widths it was drawn at. */
+function Splits(props: { wide: boolean }) {
+  const rail = props.wide ? 260 : 244;
+  const side = props.wide ? 400 : 380;
+  return (
+    <>
+      <div
+        class="console-split console-split--rail"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the filters"
+        aria-valuemin={180}
+        aria-valuemax={420}
+        aria-valuenow={rail}
+        tabindex={0}
+        data-console-split="rail"
+      />
+      <div
+        class="console-split console-split--side"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the record"
+        aria-valuemin={280}
+        aria-valuemax={560}
+        aria-valuenow={side}
+        tabindex={0}
+        data-console-split="side"
+      />
+    </>
+  );
+}
+
 export function ConsoleShell(props: ConsoleShellProps) {
   const classes = ["console"];
   // A board with nothing selected has no use for the record pane: the wall is the page, and
@@ -104,10 +137,12 @@ export function ConsoleShell(props: ConsoleShellProps) {
   const disclosure = props.thread === true || props.views === true;
 
   // The views console is the one a reader spends a session in — the wall, the list and the
-  // record beside it — and it is the one that says a record is on its way.
+  // record — so it is the one whose halves are theirs to size. The handles are drawn only
+  // once the script claims them; without it the widths are the framework's defaults.
   const resizable = props.views === true;
   return (
-    <div class={shell} {...liveAttributes(props.live)}>
+    <div class={shell} data-console {...liveAttributes(props.live)}>
+      {resizable ? <Splits wide={props.wide === true} /> : null}
       {/* Below 1180 the thread drops the rail column; this checkbox, with the label in
       the bar, brings it back as a strip. It is the desk's disclosure, reused: the
       checkbox is the state, the label is the button, and no script is involved. Above
@@ -214,6 +249,7 @@ export function ConsoleShell(props: ConsoleShellProps) {
 })();`,
         }}
       />
+      {resizable ? <script dangerouslySetInnerHTML={{ __html: CONSOLE_SPLIT_SCRIPT }} /> : null}
       {props.live ? <LiveScript /> : null}
     </div>
   );

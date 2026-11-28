@@ -31,7 +31,34 @@
       second schedule: those are refused in 0097. A calendar is not one of the four.
     -->
 
-    <div class="console console--thread console--views">
+    <div class="console console--thread console--views" data-console data-console-splits>
+      <!-- The two splits (0114): the rail against the records, the records against the
+           record. They are absolutely placed against the console, so they cost the grid no
+           column, and the widths are the custom properties `--rail-w` and `--side-w` that
+           the product's script moves. A pointer drag or an arrow key (they are separators,
+           so they are focusable) writes them; double-click forgets them. -->
+      <div
+        class="console-split console-split--rail"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the filters"
+        aria-valuemin="180"
+        aria-valuemax="420"
+        aria-valuenow="244"
+        tabindex="0"
+        data-console-split="rail"
+      ></div>
+      <div
+        class="console-split console-split--side"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the record"
+        aria-valuemin="280"
+        aria-valuemax="560"
+        aria-valuenow="380"
+        tabindex="0"
+        data-console-split="side"
+      ></div>
       <!-- The rail steps aside below 1180 for the bar's Filters control, exactly as the
            issues console does; a view that loses its filters to the width is a picture of
            an arbitrary subset. The checkbox is the state and the label is the button. -->
