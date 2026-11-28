@@ -26,6 +26,7 @@ import { registerCreate } from "./routes/create";
 import { registerSearch } from "./routes/search";
 import { registerDiscover } from "./routes/discover";
 import { registerCrossIssues } from "./routes/cross-issues";
+import { registerBoard } from "./routes/board";
 import { registerAdmin } from "./routes/admin";
 import { registerAdminIdentity } from "./routes/admin-identity";
 import { registerAdminRevocations } from "./routes/admin-revocations";
@@ -98,6 +99,7 @@ export function createWeb(deps: WebDeps): Hono {
   registerSearch(web, rt);
   registerDiscover(web, rt);
   registerCrossIssues(web, rt);
+  registerBoard(web, rt);
   registerAdmin(web, rt);
   registerAdminIdentity(web, rt);
   registerAdminRevocations(web, rt);

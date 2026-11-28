@@ -198,9 +198,12 @@ describe("the issue console's four views (0097)", () => {
     expect(html).not.toContain('class="gantt"');
   });
 
-  test("the board draws the project's columns and cards, and links them into this console", async () => {
+  test("the board is the seven columns, drawn from the rows and with the console's write path", async () => {
     const { html } = await page("/acme/widgets/issues?view=board", {
-      issues: [row(1, { priority: "urgent", due_on: "2023-11-20" })],
+      issues: [
+        row(1, { priority: "urgent", due_on: "2023-11-20" }),
+        row(9, { state: "closed", closed_at: stamp }),
+      ],
       projects: [{ id: 7, name: "Release 2.0", body: "What ships next", state: "open" }],
       board: {
         project: { id: 7, name: "Release 2.0", body: "What ships next", state: "open" },
@@ -209,41 +212,41 @@ describe("the issue console's four views (0097)", () => {
             id: 1,
             name: "Todo",
             cards: [
-              { id: 1, number: 1, title: "Issue 1", content_type: "Issue" },
-              { id: 2, number: 9, title: "Not in the list", content_type: "Issue" },
+              { id: 1, number: 1, title: "Issue 1", content_type: "Issue", position: 3 },
+              { id: 2, number: 9, title: "Issue 9", content_type: "Issue", position: 1 },
             ],
           },
-          { id: 2, name: "Done", cards: [] },
         ],
       },
     });
     expect(html).toContain('id="view-board"');
-    expect(html).toContain("Board · a strip of columns");
-    expect(html).toContain("Release 2.0");
-    expect(html).toContain('class="board__column"');
-    expect(html).toContain("Todo");
-    expect(html).toContain("Done");
-    expect(html).toContain("No cards");
-    expect(html).toContain('href="/acme/widgets/issues?selected=1&amp;view=board&amp;board=7"');
-    // A card outside the loaded rows still draws its number and title.
-    expect(html).toContain("Not in the list");
-    expect(html).toContain('href="/acme/widgets/issues?selected=9&amp;view=board&amp;board=7"');
-    // Priority and due date are read from the rows already loaded; no extra read.
-    expect(html).toMatch(/pill pill--fail">urgent</);
-    expect(html).toContain("due 20 Nov");
-    expect(html).toContain('href="/acme/widgets/projects"');
-    // The move form is the board page's, and this view draws none of it.
+    expect(html).toContain("Board · a column is a decision");
+    expect(html).toContain("console--board");
+    // The board reads every row the page holds, closed ones included, so Done fills here.
+    expect(html).toContain('href="/acme/widgets/issues?selected=1"');
+    expect(html).toContain("Issue 9");
+    // Priority is the ladder's word, and the card's write returns to this page.
+    expect(html).toMatch(/pill pill--fail pill--sm">urgent</);
+    expect(html).toContain('action="/acme/widgets/issues/1/status"');
+    // A stored position orders the column; the board record is an ordering, nothing more.
+    const maybe = html.indexOf("<span>Maybe?");
+    const end = html.indexOf("</section>", maybe);
+    expect(html.slice(maybe, end).indexOf("Issue 9")).toBeLessThan(
+      html.slice(maybe, end).indexOf("Issue 1"),
+    );
+    // The old project board's controls are gone: a column is a decision now, not a record.
     expect(html).not.toContain("board__add");
+    expect(html).not.toContain("All boards");
   });
 
-  test("a repository with no board is a note, not a failed page", async () => {
+  test("a repository with no board record still draws the seven columns", async () => {
     const { status, html } = await page("/acme/widgets/issues?view=board", {
       issues: [row(1)],
     });
     expect(status).toBe(200);
-    expect(html).toContain("has no board yet");
-    expect(html).toContain('href="/acme/widgets/projects"');
-    expect(html).not.toContain('class="board"');
+    expect(html).toContain('class="board board--dense board--wall"');
+    expect(html).toContain("Maybe?");
+    expect(html).toContain("Done");
   });
 
   test("a failed list read is the pane's failure in every view, never an empty one", async () => {
@@ -256,15 +259,5 @@ describe("the issue console's four views (0097)", () => {
       expect(html).not.toContain("Nothing is unplaced");
       expect(html).not.toContain("No issue in this list has a date");
     }
-  });
-
-  test("a failing board read is still no board, not a page failure", async () => {
-    const { status, html } = await page("/acme/widgets/issues?view=board", {
-      issues: [row(1)],
-      fail: (path) => path === "/repos/acme/widgets/projects",
-    });
-    expect(status).toBe(200);
-    expect(html).toContain("has no board yet");
-    expect(html).toContain('class="console-side"');
   });
 });

@@ -3,7 +3,6 @@ import { PaneState, type PaneFailure } from "../panes";
 import type { AttachmentRow } from "./attachments";
 import type { DependencyRow } from "./dependency";
 import { issueHref, issueListHref } from "./issue-href";
-import type { BoardData } from "./issue-board-view";
 import { IssueRail } from "./issue-rail";
 import { IssueView } from "./issue-views";
 import { IssueRecord } from "./issue-record";
@@ -71,10 +70,10 @@ export function IssueConsolePage(props: {
   watermark?: string;
   /** Which of the four arrangements of this list the address names (0097). */
   view: ConsoleView;
-  /** The board `?board=` names, kept on the board's own links. */
-  board?: string;
-  /** The board's columns and cards, read only when the view is the board. */
-  boardData?: BoardData;
+  /** Every row the page holds, closed included: the board draws seven columns (0114). */
+  boardIssues?: IssueSummary[];
+  /** The card rows' stored order on this repository's board, when one exists (0113). */
+  positions?: Map<number, number>;
   /** The injected clock's date (ISO), for the Gantt's today line. */
   today: string;
 }) {
@@ -89,7 +88,7 @@ export function IssueConsolePage(props: {
     milestone: props.milestone,
     sort: props.sort,
   };
-  const listHref = issueListHref({ ...common, view: props.view, board: props.board });
+  const listHref = issueListHref({ ...common, view: props.view });
   const selected = props.selected;
   // The one sentence that says what the projection is: the filter set, then the count.
   // A failed read has no count to stand behind, so it names the filters alone.
@@ -102,6 +101,7 @@ export function IssueConsolePage(props: {
   return (
     <ConsoleShell
       views
+      board={props.view === "board"}
       reading={props.reading === true}
       backHref={listHref}
       backLabel="Back to issues"
@@ -158,11 +158,7 @@ export function IssueConsolePage(props: {
             {SWITCH.map(([value, label]) => (
               <a
                 data-view={value}
-                href={issueListHref({
-                  ...common,
-                  view: value,
-                  board: value === "board" ? props.board : undefined,
-                })}
+                href={issueListHref({ ...common, view: value })}
                 aria-current={props.view === value ? "page" : undefined}
               >
                 {label}
@@ -186,8 +182,10 @@ export function IssueConsolePage(props: {
           recordsFailure={props.recordsFailure}
           href={props.href}
           today={props.today}
-          board={props.board}
-          boardData={props.boardData}
+          {...(props.boardIssues ? { boardIssues: props.boardIssues } : {})}
+          {...(props.positions ? { positions: props.positions } : {})}
+          canWrite={props.canWrite === true}
+          viewer={props.viewer}
         />
       }
       side={
@@ -226,12 +224,7 @@ export function IssueConsolePage(props: {
               title: "Issues",
               rows: visible.map((issue) =>
                 paletteRecord({
-                  href: issueHref({
-                    ...common,
-                    view: props.view,
-                    board: props.board,
-                    number: issue.number,
-                  }),
+                  href: issueHref({ ...common, view: props.view, number: issue.number }),
                   number: issue.number,
                   title: issue.title,
                   state: issue.state,
@@ -272,7 +265,13 @@ export function IssueConsolePage(props: {
           )}
           {props.recordsFailure ? null : (
             <div class="cluster">
-              {props.moreHref ? (
+              {props.view === "board" ? (
+                // A board has no rows to load more of and nothing to preview: every card
+                // it draws is already on the wall (0114).
+                <span>
+                  {counts.open} open · {counts.closed} closed
+                </span>
+              ) : props.moreHref ? (
                 <a class="more" href={props.moreHref}>
                   Load more
                 </a>

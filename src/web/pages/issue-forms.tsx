@@ -1,13 +1,17 @@
 import { PRIORITIES } from "../../store/types";
 import { MarkdownEditor } from "../markdown-editor";
-import type { IssueSummary } from "./issues";
+import { StatusField, type IssueSummary } from "./issues";
 import { FormPage } from "./page-layout";
 import type { RepoSummary } from "./visibility";
 
 /**
  * The two issue forms, and the schedule fields Korrekt adds to them (0094): a priority, a
  * start and a due date, and the parent that makes the issue a subtask (0093).
+ *
+ * The status is here because it is a field on the issue (0114), not a column of a board:
+ * the board's drag writes exactly this field, and an empty choice is `Maybe?`.
  */
+
 export function IssueEditPage(props: {
   repo: RepoSummary & { full_name: string; default_branch: string };
   issue: IssueSummary & {
@@ -113,6 +117,7 @@ export function IssueEditPage(props: {
             <span class="field__hint">12, or owner/name#12 in another repository</span>
           </label>
         </div>
+        <StatusField value={props.issue.status} />
         <div class="field-row">
           <label class="field">
             <span class="field__label">Start date</span>
@@ -247,6 +252,7 @@ export function NewIssuePage(props: {
             <span class="field__hint">12, or owner/name#12 in another repository</span>
           </label>
         </div>
+        <StatusField />
         <div class="field-row">
           <label class="field">
             <span class="field__label">Start date</span>

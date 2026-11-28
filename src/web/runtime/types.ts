@@ -51,6 +51,9 @@ export interface IssueSummaryJson {
   milestone?: { number?: number; title: string; due_on?: string | null } | null;
   comments: number;
   updated_at: string;
+  closed_at?: string | null;
+  /** The stage of work (0114); absent means Maybe?, which the store never names. */
+  status?: string | null;
   /** Korrekt's own schedule fields (0094); a view reads them and derives nothing. */
   priority?: string | null;
   start_on?: string | null;

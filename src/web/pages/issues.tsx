@@ -1,3 +1,5 @@
+import { ISSUE_STATUSES } from "../../store/types";
+
 /** One direct subtask, as the relation route answers it (0093, 0110). */
 export interface SubtaskSummary {
   number: number;
@@ -28,6 +30,10 @@ export interface IssueSummary {
   milestone?: { number?: number; title: string; due_on?: string | null } | null;
   comments: number;
   updated_at: string;
+  /** When the issue closed; a closed card's age is read from here, not from `updated_at`. */
+  closed_at?: string | null;
+  /** The stage of work (0114). Absent is Maybe?, because the word is never stored. */
+  status?: string | null;
   /** GitHub's `reactions` object (0081). */
   reactions?: Record<string, number>;
   /** Korrekt's own fields (0094); null is unset, never a stored word. */
@@ -59,5 +65,30 @@ export function IssueNav(props: { base: string; active: "issues" | "labels" | "m
       {link("labels", "Labels", `${props.base}/labels`)}
       {link("milestones", "Milestones", `${props.base}/milestones`)}
     </nav>
+  );
+}
+
+/** The board's words in a person's spelling; the stored value stays the five-word ladder. */
+const STATUS_LABELS: Record<string, string> = {
+  not_now: "Not now",
+  todo: "Todo",
+  in_progress: "In progress",
+  on_hold: "On hold",
+  in_review: "In review",
+};
+
+export function StatusField(props: { value?: string | null }) {
+  return (
+    <label class="field">
+      <span class="field__label">Status</span>
+      <select class="select" name="status">
+        <option value="">Maybe? — no status yet</option>
+        {ISSUE_STATUSES.map((word) => (
+          <option value={word} selected={props.value === word}>
+            {STATUS_LABELS[word] ?? word}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

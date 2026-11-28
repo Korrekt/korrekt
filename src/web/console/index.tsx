@@ -5,6 +5,17 @@
  * `import … from "./console"` keeps naming the same things.
  */
 export { AttachmentFacts, type AttachmentRow } from "./attachments";
+export { Board, type BoardProps } from "./board";
+export {
+  BOARD_COLUMNS,
+  boardCard,
+  boardGroup,
+  columnOf,
+  repositoryGroups,
+  type BoardCard,
+  type BoardGroup,
+  type BoardColumnId,
+} from "./board-data";
 export { BlameConsolePage, type BlameLine, type BlameRange } from "./blame";
 export { BlobConsolePage } from "./blob";
 export { type CheckRow } from "./checks";
@@ -15,6 +26,7 @@ export { type ScopeCount } from "./cross-issue-rail";
 export { DependencyFacts, type DependencyRow } from "./dependency";
 export { DirectoryConsolePage } from "./directory";
 export { EditFileConsolePage } from "./edit-file";
+export { boardPositions } from "./issue-board-view";
 export { IssueConsolePage } from "./issue";
 export { CONSOLE_VIEWS, consoleView, type ConsoleView } from "./views-data";
 export { LinkedFact, type LinkedRecord } from "./linked";

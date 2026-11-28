@@ -26,8 +26,6 @@ interface IssueQuery {
   sort?: string;
   /** `issues` is the default arrangement, so it is what an absent parameter means. */
   view?: ConsoleView;
-  /** Which board `?view=board` reads; only meaningful for that view. */
-  board?: string | number | null;
 }
 
 function writeFilters(params: URLSearchParams, props: IssueQuery) {
@@ -38,9 +36,6 @@ function writeFilters(params: URLSearchParams, props: IssueQuery) {
   if (props.milestone) params.set("milestone", props.milestone);
   if (props.sort) params.set("sort", props.sort);
   if (props.view && props.view !== "issues") params.set("view", props.view);
-  if (props.view === "board" && props.board !== undefined && props.board !== null) {
-    params.set("board", String(props.board));
-  }
 }
 
 /**

@@ -60,24 +60,35 @@ unverified rather than being guessed at.
 
 ## Boards
 
-A repository has as many **boards** as you want, each a strip of named columns with issues
-and pull requests as cards. A new board opens with Todo, In progress and Done; renaming and
-reordering columns is an edit of the board. A card names an issue or a pull request in the
-same repository, and adding the same one twice is the same card — moving it to another
-column changes that one card rather than making a second. An issue can sit on two boards,
-which is why a triage board and a release board can both hold it.
+Every issue carries a **status**: Not now, Todo, In progress, On hold or In review. A new
+issue has none yet, and that absence is the **Maybe?** column — nobody has judged it. **Done**
+is not a status: an issue is done when it is closed, and closing it is what puts its card
+there.
 
-The board's page draws one lane per column with the cards in order; each card moves with a
-column picker and leaves with **Remove**, and each column has a field that adds a card by
-number. All of it is plain form posts, so the board works without JavaScript. Deleting a
-column takes its cards with it, and deleting a board takes all of its cards.
+`/board` draws the seven columns over every issue you can read; a repository's console draws
+the same columns narrowed to that repository at `?view=board`. Seven columns fill the window,
+and below 1100 px the same strip scrolls sideways. A card names its repository, its first
+label, its priority and its age; past two weeks the age becomes `ignored N d` in the warning
+ink, because a card nobody has moved is what the board exists to show. A card assigned to you
+is ringed.
 
-A board belongs to a repository or to an organisation. A repository's boards are read by
-whoever can read the repository and changed by whoever can write it; an organisation's
-boards are read by the organisation's members and changed by its administrators, and a card
-on one names the repository it came from — so a single board can hold work from several
-repositories. A card is always an issue or a pull request, never a free-form note, and
-personal boards do not exist.
+A card moves by being dragged, or by being focused and moved with the Left and Right arrow
+keys. Either way it writes the issue's status through the issue's own repository, so the
+board is a reading of the issue list rather than a second record, and a write returns to the
+board you were reading. The issue's own edit form carries the same field, so the status can be
+set without a pointer. Dropping a card into **Maybe?** clears the status; **Done** takes no
+drop, because closing the issue is the only way in. Within a column a card keeps the order the
+repository's board record stored, and otherwise the card that has waited longest comes first.
+
+**Group by repository** puts one lane per repository above the same columns, each with its
+open count; it is a query parameter (`?group=repo`), so a grouped board is a link. The filter
+strip is the console's search dialect — `repo:`, `topic:`, `label:`, `assignee:@me`,
+`is:`/`state:` and free text — so one query narrows the list and the board alike.
+
+An organisation's board is still its own project record with its own columns
+(`/groups/:group/projects`); a repository's boards are read by whoever can read the repository
+and changed by whoever can write it, and a card is always an issue or a pull request, never a
+free-form note. Personal boards do not exist.
 
 ## Pull requests
 

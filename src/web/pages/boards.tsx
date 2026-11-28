@@ -8,6 +8,8 @@ export interface BoardCard {
   number: number;
   title: string;
   content_type: string;
+  /** The stored order within the board; the board view reads it and ignores the column. */
+  position?: number;
   /** Which repository the subject lives in: set on an organisation board, absent on a repo's. */
   repository?: string | null;
 }

@@ -33,7 +33,11 @@ export type InterfaceIconName =
   | "open"
   | "shut"
   | "arrow-left"
-  | "arrow-right";
+  | "arrow-right"
+  | "grip-vertical"
+  | "columns-3"
+  | "user-round"
+  | "circle-x";
 
 export type ContentIconName =
   | "code"

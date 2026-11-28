@@ -4455,6 +4455,94 @@ span.reaction {
   padding: 0 var(--s3);
 }
 
+/* ---- moving a card (0114) --------------------------------------------------------------
+
+   The card is both handles: the grip and the whole card drag for the pointer, and a focused
+   card answers the left and right arrow keys for the keyboard. Focus is drawn in ink, not a
+   hue, because the palette already means status and priority (0059). */
+
+.board__card[draggable="true"] {
+  cursor: grab;
+}
+.board__card[draggable="true"]:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.board__card--dragging {
+  opacity: 0.55;
+}
+/* The column under the pointer says it will take the card… */
+.board__column--over {
+  border-color: var(--ink);
+  background: var(--surface);
+}
+/* …and the one that will not says why, in the warning ink rather than by doing nothing.
+   `Done` is that column: closing the issue, never a drag, is what fills it. */
+.board__column--refused {
+  border-color: var(--warn);
+}
+.board__hint {
+  margin: var(--s2) var(--s3) 0;
+  color: var(--warn);
+  font-size: 13px;
+}
+.board__hint:empty {
+  display: none;
+}
+/* The console's board view (0114): a wall has no record to read beside it, and seven dense
+   columns need the width the rail and the pane would take, so the board takes the page and
+   the rail's filters come back as the strip above it. */
+.console--board {
+  grid-template-columns: minmax(0, 1fr);
+}
+.console--board > .console-rail,
+.console--board .console-side {
+  display: none;
+}
+/* The strip is a row of the middle column now, and the board is the row that scrolls; the
+   bar's toggle has nothing to open, so it is not drawn. */
+.console--board .console-main {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+.console--board .console-bar > .filter-toggle {
+  display: none;
+}
+.console--board .console-rail--strip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s5);
+  padding: var(--s1) var(--s3);
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+.console--board .console-rail--strip .rail-section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: none;
+  gap: 0 var(--s2);
+  padding: 0;
+  border-bottom: 0;
+}
+.console--board .console-rail--strip .rail-title {
+  flex-basis: 100%;
+  padding: 0;
+  line-height: 12px;
+}
+.console--board .console-rail--strip .rail-link {
+  flex: none;
+  height: 24px;
+  padding: 0 var(--s2);
+  font-size: 13px;
+  white-space: nowrap;
+  border-left: 0;
+}
+.console--board .view__body--board {
+  padding: 0;
+}
+
 /* ---- a sheet of options: several answers to one screen on one page (a mock, not a page) --
    A design sheet is read top to bottom, so each answer is its own section and the rule
    between two answers is the section's edge; the heading owns the space under it. */

@@ -1,8 +1,10 @@
 import type { BoardColumn, BoardProject, IssueSummary } from "../pages";
+import { PaneState } from "../panes";
+import { Board } from "./board";
+import { boardCard, boardGroup } from "./board-data";
 import { issueHref } from "./issue-href";
 import type { IssueViewProps } from "./issue-views";
 import { ViewHead } from "./issue-views";
-import { formatDay, priorityPill } from "./views-data";
 
 /** The board's own records, read through the console rather than at a second board (0085). */
 export interface BoardData {
@@ -10,99 +12,89 @@ export interface BoardData {
   columns: BoardColumn[];
 }
 
-/**
- * A board card links back into this console with the card's record selected. The priority
- * and due date are a best effort from the rows the console already loaded: a card whose
- * number is not among them still draws its number and title, and no read is spent on it.
- */
-function enrich(issue: IssueSummary) {
-  return {
-    pill: priorityPill(issue.priority),
-    due: formatDay(issue.due_on),
-  };
+/** The stored order of each card on the repository's board, by issue number (0113). */
+export function boardPositions(data?: BoardData): Map<number, number> {
+  const positions = new Map<number, number>();
+  for (const column of data?.columns ?? []) {
+    for (const card of column.cards) {
+      if (card.position === undefined) continue;
+      positions.set(card.number, card.position);
+    }
+  }
+  return positions;
 }
 
-export function BoardView(props: IssueViewProps) {
-  const allBoards = (
-    <a class="btn btn--sm btn--quiet" href={`${props.base}/projects`}>
-      All boards
-    </a>
-  );
-
-  if (!props.boardData) {
+/**
+ * The repository console's board (0114): the same seven columns as `/board`, narrowed to
+ * this repository because the console already is. It is a reading of the issues the page
+ * holds, so a closed issue needs no second read to reach `Done`; the board's own records
+ * only supply the stored order within a column.
+ *
+ * A card opens the issue in the list console, not this view: the board has no record pane
+ * beside it — that is what makes it a wall — so a link back into `?view=board&selected=`
+ * would hide the record it had just selected.
+ */
+export function BoardView(
+  props: IssueViewProps & {
+    boardIssues?: IssueSummary[];
+    positions?: Map<number, number>;
+    canWrite?: boolean;
+    viewer?: string | null;
+  },
+) {
+  if (props.recordsFailure) {
     return (
       <section class="view" id="view-board">
-        <ViewHead kind="Board · a strip of columns" title="No board yet" aside={allBoards} />
-        <p class="view__note">
-          This repository has no board yet. A board is a strip of columns over its issues and pulls;{" "}
-          <a href={`${props.base}/projects`}>create one</a> and this view reads it.
-        </p>
+        <ViewHead kind="Board · a column is a decision" title="Board" />
+        <PaneState
+          what="The records could not be read."
+          failure={props.recordsFailure}
+          retry={props.href}
+        />
       </section>
     );
   }
 
-  const { project, columns } = props.boardData;
-  const loaded = new Map(props.issues.map((issue) => [issue.number, issue]));
+  // A card is an issue (0085): the REST list folds pull requests in, and a pull is
+  // referenced by a card rather than being one (0114).
+  const rows = (props.boardIssues ?? props.issues).filter((row) => !row.pull_request);
+  const repo = props.base?.replace(/^\//, "") ?? "";
+  const cards = rows.map((row) => {
+    const position = props.positions?.get(row.number);
+    return boardCard(row, {
+      repo,
+      viewer: props.viewer,
+      href: issueHref({
+        base: props.base,
+        list: props.list,
+        state: props.state,
+        label: props.label,
+        assignee: props.assignee,
+        milestone: props.milestone,
+        sort: props.sort,
+        number: row.number,
+      }),
+      ...(position === undefined ? {} : { position }),
+      writable: props.canWrite === true,
+    });
+  });
+
   return (
     <section class="view" id="view-board">
       <ViewHead
-        kind="Board · a strip of columns"
-        title={project.name}
-        aside={
-          <>
-            {allBoards}
-            {project.body ? <span class="muted">{project.body}</span> : null}
-          </>
-        }
+        kind="Board · a column is a decision"
+        title={`${props.counts.open} open · ${props.counts.closed} closed`}
+        aside={<span class="muted">Stored order, then the longest wait first</span>}
       />
-      <div class="view__body">
-        <div class="board">
-          {columns.map((column) => (
-            <section class="board__column">
-              <h2 class="board__title">
-                {column.name}
-                <span class="muted num">{column.cards.length}</span>
-              </h2>
-              <ul class="board__cards">
-                {column.cards.map((card) => {
-                  const issue = loaded.get(card.number);
-                  const extra = issue ? enrich(issue) : undefined;
-                  return (
-                    <li class="board__card">
-                      <a
-                        href={issueHref({
-                          base: props.base,
-                          state: props.state,
-                          label: props.label,
-                          assignee: props.assignee,
-                          milestone: props.milestone,
-                          sort: props.sort,
-                          view: "board",
-                          board: project.id,
-                          number: card.number,
-                        })}
-                      >
-                        <span class="num mono">#{card.number}</span> {card.title}
-                      </a>
-                      {extra?.pill || extra?.due ? (
-                        <div class="cluster" style="margin-top: var(--s2)">
-                          {extra.pill ? <span class={extra.pill}>{issue?.priority}</span> : null}
-                          {extra.due ? <span class="muted">due {extra.due}</span> : null}
-                        </div>
-                      ) : null}
-                    </li>
-                  );
-                })}
-                {column.cards.length === 0 ? <li class="board__empty muted">No cards</li> : null}
-              </ul>
-            </section>
-          ))}
-        </div>
+      <div class="view__body view__body--board">
+        <Board
+          groups={[boardGroup(cards)]}
+          now={Math.floor(Date.parse(`${props.today}T00:00:00Z`) / 1000)}
+          returnTo={props.href}
+          canWrite={props.canWrite === true}
+          showRepo={false}
+        />
       </div>
-      <p class="view__note">
-        The board's cards are its own records over these issues and pulls; the view changes where
-        they are read, not where they sit.
-      </p>
     </section>
   );
 }

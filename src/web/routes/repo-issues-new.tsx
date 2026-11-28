@@ -59,6 +59,7 @@ export function registerRepoIssuesNew(web: Hono, rt: WebRuntime): void {
         // Korrekt's own fields (0094, 0093); an empty form field is "not set", which the
         // API reads as absence rather than as a stored word.
         ...(String(form.priority ?? "") ? { priority: String(form.priority) } : {}),
+        ...(String(form.status ?? "") ? { status: String(form.status) } : {}),
         ...(String(form.start_on ?? "") ? { start_on: String(form.start_on) } : {}),
         ...(String(form.due_on ?? "") ? { due_on: String(form.due_on) } : {}),
         // `12` at home or `owner/name#12` away; the API parses and refuses both (0110).

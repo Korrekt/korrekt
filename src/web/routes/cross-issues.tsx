@@ -4,14 +4,11 @@ import {
   matchesSearchQuery,
   parseSearchQuery,
   type SearchQuery,
-  type SearchSubject,
 } from "../../lib/search-query";
-import { mentionsOf } from "../../policy/mentions";
 import { CrossIssueConsolePage, consoleView } from "../console";
 import type { ConsoleViewLink, ScopeCount } from "../console";
-import type { IssueSummary } from "../pages";
 import type { IssuePaneRead } from "../runtime/issue-pane";
-import type { RepoJson } from "../runtime/types";
+import { readCrossScope, REPOSITORY_CAP } from "../runtime/cross-scope";
 import type { WebRuntime } from "../runtime/chain";
 
 /**
@@ -25,26 +22,17 @@ import type { WebRuntime } from "../runtime/chain";
  * the list (0062). A cap is honest because the footer states it and the filter box can name
  * any repository the cap left out; an index would be the second source of truth 0112
  * refuses.
+ *
+ * The board is its own page (`/board`), because a wall of seven columns beside a record pane
+ * is neither; this page links to it.
  */
 
-/** One API page. Reading more repositories than this is a job for the filter, not a scroll. */
-const REPOSITORY_CAP = 100;
-
-/** The arrangements this page offers. The board joins them with 0113. */
+/** The arrangements this page offers. */
 const VIEWS: ConsoleViewLink[] = [
   { id: "backlog", label: "Backlog" },
   { id: "issues", label: "Issues" },
   { id: "gantt", label: "Gantt" },
 ];
-
-const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
-const day = (seconds?: number) =>
-  seconds === undefined ? null : new Date(seconds * 1000).toISOString().slice(0, 10);
-
-interface Entry {
-  row: IssueSummary;
-  subject: SearchSubject;
-}
 
 /** How many rows a facet names, most-used first: the rail's own count. */
 function tally<T>(rows: T[], key: (row: T) => string | undefined): ScopeCount[] {
@@ -63,69 +51,7 @@ const includesPerson = (logins: string[] | undefined, login: string) =>
   (logins ?? []).some((candidate) => candidate.toLowerCase() === login.toLowerCase());
 
 export function registerCrossIssues(web: Hono, rt: WebRuntime): void {
-  const { deps, apiJson, viewer, selfUrl, listLimit, loadMoreHref, issueRepo, readIssuePane } = rt;
-
-  /** One repository's issues, as rows and as the subjects the query reads. */
-  async function readRepo(key: string, wantsComments: boolean): Promise<Entry[]> {
-    const store = deps.deps.store;
-    const meta = await store.repositories.get(key);
-    const repo = store.repo(key);
-    const colors = new Map((await repo.labels.list()).map((label) => [label.name, label.color]));
-    const milestones = new Map(
-      (await repo.milestones.list()).map((milestone) => [milestone.number, milestone]),
-    );
-    const comments = new Map<number, string[]>();
-    if (wantsComments) {
-      for (const comment of await repo.comments.list()) {
-        if (comment.subjectType !== "issue") continue;
-        const bodies = comments.get(comment.subjectNumber) ?? [];
-        bodies.push(comment.body);
-        comments.set(comment.subjectNumber, bodies);
-      }
-    }
-
-    return (await repo.issues.list()).map((issue) => {
-      const texts = comments.get(issue.number) ?? [];
-      const milestone = issue.milestone === undefined ? undefined : milestones.get(issue.milestone);
-      const subject: SearchSubject = {
-        kind: "issue",
-        repo: key,
-        title: issue.title,
-        body: issue.body,
-        comments: texts,
-        state: issue.state,
-        author: issue.author.login,
-        assignees: issue.assignees,
-        labels: issue.labels,
-        milestone: milestone?.title ?? "",
-        milestoneNumber: issue.milestone ?? 0,
-        mentions: texts.flatMap((body) => mentionsOf(body)),
-        createdAt: issue.createdAt,
-        updatedAt: issue.updatedAt,
-        commentCount: issue.commentCount,
-        archived: meta?.archived ?? false,
-        topics: meta?.topics ?? [],
-      };
-      const row: IssueSummary = {
-        repo: key,
-        number: issue.number,
-        title: issue.title,
-        state: issue.state,
-        user: { login: issue.author.login },
-        labels: issue.labels.map((name) => ({ name, color: colors.get(name) ?? "888888" })),
-        assignees: issue.assignees.map((login) => ({ login })),
-        milestone: milestone
-          ? { number: milestone.number, title: milestone.title, due_on: day(milestone.dueOn) }
-          : null,
-        comments: issue.commentCount,
-        updated_at: iso(issue.updatedAt),
-        priority: issue.priority ?? null,
-        start_on: day(issue.startOn),
-        due_on: day(issue.dueOn),
-      };
-      return { row, subject };
-    });
-  }
+  const { deps, viewer, selfUrl, listLimit, loadMoreHref, issueRepo, readIssuePane } = rt;
 
   web.get("/issues", async (c) => {
     const login = await viewer(c);
@@ -161,13 +87,7 @@ export function registerCrossIssues(web: Hono, rt: WebRuntime): void {
     const wantsComments =
       parsed.terms.length > 0 || parsed.clauses.some((clause) => clause.qualifier === "mentions");
 
-    const repositories =
-      (await apiJson<RepoJson[]>(c, `/user/repos?per_page=${REPOSITORY_CAP}`)) ?? [];
-
-    const entries: Entry[] = [];
-    for (const repository of repositories) {
-      entries.push(...(await readRepo(repository.full_name, wantsComments)));
-    }
+    const { repositories, entries } = await readCrossScope(c, rt, { wantsComments });
 
     const kept = entries.filter((entry) =>
       matchesSearchQuery(matching, entry.subject, { viewer: login }),
