@@ -13,6 +13,12 @@ export interface SubtaskSummary {
 
 export interface IssueSummary {
   number: number;
+  /**
+   * The repository this row came from, on a list that spans them (0112). Absent in a
+   * repository console, where every row is the page's own repository and a bare `#12`
+   * already says which record it is.
+   */
+  repo?: string;
   title: string;
   state: string;
   user?: { login: string } | null;

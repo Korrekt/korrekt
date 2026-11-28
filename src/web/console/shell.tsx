@@ -24,6 +24,8 @@ import type { ConsoleLive } from "../live-region";
 export interface PaletteRecord {
   href: string;
   number: number;
+  /** `owner/name` when the palette's rows come from more than one repository (0112). */
+  prefix?: string;
   title: string;
   /** The word in the mock's right-hand hint: open, closed, merged or draft. */
   hint: string;
@@ -160,12 +162,12 @@ export function ConsoleShell(props: ConsoleShellProps) {
                 class="palette__item"
                 href={row.href}
                 data-palette-item
-                data-label={`#${row.number} ${row.title} ${row.hint}`}
+                data-label={`${row.prefix ?? ""}#${row.number} ${row.title} ${row.hint}`}
               >
                 <span class={row.glyph.class} aria-label={row.glyph.label}>
                   <Icon name={row.glyph.name} size={16} />
                 </span>
-                #{row.number} {row.title}
+                {row.prefix ?? ""}#{row.number} {row.title}
                 <span class="hint">{row.hint}</span>
               </a>
             ))}

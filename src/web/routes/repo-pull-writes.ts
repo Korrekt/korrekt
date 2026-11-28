@@ -19,7 +19,10 @@ export function registerRepoPullWrites(web: Hono, rt: WebRuntime): void {
         viewer: null,
       });
     }
-    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next), 303);
+    return c.redirect(
+      backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next),
+      303,
+    );
   });
 
   web.post("/:owner/:repo/pull/:number/reviewers", async (c) => {
@@ -40,7 +43,10 @@ export function registerRepoPullWrites(web: Hono, rt: WebRuntime): void {
     if (!response.ok) {
       return c.newResponse("Could not request that review\n", response.status as never);
     }
-    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next), 303);
+    return c.redirect(
+      backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next),
+      303,
+    );
   });
 
   web.post("/:owner/:repo/pull/:number/reviews", async (c) => {
@@ -59,7 +65,10 @@ export function registerRepoPullWrites(web: Hono, rt: WebRuntime): void {
         ...(capacity ? { capacity } : {}),
       }),
     });
-    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next), 303);
+    return c.redirect(
+      backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next),
+      303,
+    );
   });
 
   /**
@@ -83,7 +92,10 @@ export function registerRepoPullWrites(web: Hono, rt: WebRuntime): void {
     if (!response.ok) {
       return c.newResponse("Could not dismiss that review\n", response.status as never);
     }
-    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next), 303);
+    return c.redirect(
+      backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next),
+      303,
+    );
   });
 
   web.post("/:owner/:repo/pull/:number/state", async (c) => {
@@ -95,7 +107,10 @@ export function registerRepoPullWrites(web: Hono, rt: WebRuntime): void {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: String(form.state ?? "closed") }),
     });
-    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next), 303);
+    return c.redirect(
+      backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next),
+      303,
+    );
   });
 
   /**
@@ -121,7 +136,10 @@ export function registerRepoPullWrites(web: Hono, rt: WebRuntime): void {
         viewer: null,
       });
     }
-    return c.redirect(backTo(c, `/${key}/pulls?selected=${c.req.param("number")}`, form.return_to ?? form.next), 303);
+    return c.redirect(
+      backTo(c, `/${key}/pulls?selected=${c.req.param("number")}`, form.return_to ?? form.next),
+      303,
+    );
   });
 
   web.post("/:owner/:repo/pull/:number/comments/:comment/reply", async (c) => {
@@ -154,7 +172,10 @@ export function registerRepoPullWrites(web: Hono, rt: WebRuntime): void {
         viewer: null,
       });
     }
-    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next), 303);
+    return c.redirect(
+      backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next),
+      303,
+    );
   });
 
   /**
@@ -179,6 +200,9 @@ export function registerRepoPullWrites(web: Hono, rt: WebRuntime): void {
         viewer: null,
       });
     }
-    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next), 303);
+    return c.redirect(
+      backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next),
+      303,
+    );
   });
 }

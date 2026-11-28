@@ -188,6 +188,9 @@ export function registerRepoIssuesNew(web: Hono, rt: WebRuntime): void {
         { title: "Issues", viewer: { login: (await viewer(c)) ?? "" } },
       );
     }
-    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.return_to ?? form.next), 303);
+    return c.redirect(
+      backTo(c, `/${key}/issues?selected=${number}`, form.return_to ?? form.next),
+      303,
+    );
   });
 }

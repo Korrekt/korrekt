@@ -66,6 +66,21 @@ export const BLAME_RANGES = {
   ],
 };
 
+/** The second repository's issue: the cross-repository page reads it through the API (0112). */
+export const OTHER_ISSUE = {
+  number: 3,
+  title: "Far away bug",
+  state: "open",
+  body: "It broke elsewhere.",
+  user: { login: "anner" },
+  labels: [],
+  assignees: [],
+  milestone: null,
+  comments: 0,
+  created_at: new Date(NOW * 1000).toISOString(),
+  updated_at: new Date(NOW * 1000).toISOString(),
+};
+
 export const ISSUE = {
   number: 1,
   title: "A bug",
@@ -227,6 +242,9 @@ export interface FixtureOptions {
     description?: string;
     permissions?: { push: boolean };
   }>;
+  /** The second repository's list and record, which the cross-repository page reads (0112). */
+  otherIssues?: Array<Record<string, unknown>>;
+  otherIssue?: Record<string, unknown>;
   /** A `/user/starred` answer: the repositories the signed-in person starred. */
   starred?: Array<{
     full_name: string;

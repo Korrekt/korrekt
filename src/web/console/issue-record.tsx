@@ -28,6 +28,11 @@ export function IssueRecord(props: {
   dependencies?: { blocked_by: DependencyRow[]; blocking: DependencyRow[] };
   /** Files attached to the selected record (0095), read for that record alone. */
   attachments?: AttachmentRow[];
+  /**
+   * How the head names the record. The repository console's is `#12`, because the page is
+   * the repository; a console that spans them says `owner/name#12` (0112).
+   */
+  recordLabel?: string;
   selected: IssueSummary & { body?: string; created_at?: string };
 }) {
   const base = props.base;
@@ -73,7 +78,7 @@ export function IssueRecord(props: {
     <>
       <div class="con__head">
         <div class="cluster" style="gap: var(--s2)">
-          <span class="mono muted">#{selected.number}</span>
+          <span class="mono muted">{props.recordLabel ?? `#${selected.number}`}</span>
           <span class={statePill(selected.state)}>{stateWord(selected.state)}</span>
           <span class="muted" style="margin-left: auto; font-size: 12.5px">
             {selected.comments} {selected.comments === 1 ? "comment" : "comments"}

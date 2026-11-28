@@ -22,6 +22,14 @@ export {
   type SearchSubject,
   type SearchSubjectKind,
 } from "./types";
-export { hasQualifier, parseSearchQuery, queryValues, resolveLogin } from "./parse";
+export {
+  hasQualifier,
+  joinQuery,
+  parseSearchQuery,
+  queryTokens,
+  queryValues,
+  resolveLogin,
+  type QueryToken,
+} from "./parse";
 export { textFields } from "./subject";
 export { compareSubjects, matchesSearchQuery } from "./match";

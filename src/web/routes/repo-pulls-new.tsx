@@ -137,7 +137,10 @@ export function registerRepoPullsNew(web: Hono, rt: WebRuntime): void {
         viewer: null,
       });
     }
-    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next), 303);
+    return c.redirect(
+      backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next),
+      303,
+    );
   });
 
   web.post("/:owner/:repo/pull/:number/dequeue", async (c) => {
@@ -159,7 +162,10 @@ export function registerRepoPullsNew(web: Hono, rt: WebRuntime): void {
         },
       );
     }
-    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next), 303);
+    return c.redirect(
+      backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next),
+      303,
+    );
   });
 
   /**

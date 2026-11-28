@@ -5,11 +5,8 @@ import { NotificationsPage, SecurityPage, StatusPage, TermsPage } from "../pages
 
 export function registerDiscover(web: Hono, rt: WebRuntime): void {
   const { deps, apiCall, apiJson, viewer, dashboard } = rt;
-  web.get("/issues", async (c) => {
-    const login = await viewer(c);
-    if (!login) return c.redirect("/login", 303);
-    return (await dashboard(c, "issues", login)) as Response;
-  });
+  // `/issues` is the cross-repository console (0112) and is registered by its own module;
+  // `/pulls` is still the personal dashboard until its own decision.
 
   web.get("/pulls", async (c) => {
     const login = await viewer(c);

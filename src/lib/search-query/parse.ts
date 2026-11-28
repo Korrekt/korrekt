@@ -2,7 +2,10 @@ import { isSearchQualifier, type SearchQualifier } from "./qualifiers";
 import type { SearchClause, SearchQuery, SearchSort } from "./types";
 
 interface Token {
+  /** The token as the parser reads it: quotes removed, the leading `-` kept. */
   value: string;
+  /** The token as the query wrote it, quotes and all: a rail edits the reader's spelling. */
+  text: string;
   /**
    * True when the token's first colon sat outside quotes. `label:"a b"` is a qualifier;
    * `"label:a b"` is text, because the colon never left the phrase.
@@ -13,13 +16,15 @@ interface Token {
 function tokenize(raw: string): Token[] {
   const tokens: Token[] = [];
   let value = "";
+  let text = "";
   let inQuotes = false;
   let sawColon = false;
   let qualifierColon = false;
 
   const flush = () => {
-    if (value !== "") tokens.push({ value, qualifierColon: sawColon && qualifierColon });
+    if (value !== "") tokens.push({ value, text, qualifierColon: sawColon && qualifierColon });
     value = "";
+    text = "";
     inQuotes = false;
     sawColon = false;
     qualifierColon = false;
@@ -28,6 +33,7 @@ function tokenize(raw: string): Token[] {
   for (const character of raw) {
     if (character === '"') {
       inQuotes = !inQuotes;
+      text += character;
       continue;
     }
     if (!inQuotes && /\s/.test(character)) {
@@ -39,10 +45,41 @@ function tokenize(raw: string): Token[] {
       qualifierColon = !inQuotes;
     }
     value += character;
+    text += character;
   }
   flush();
 
   return tokens;
+}
+
+/**
+ * The clause a token names, or `undefined` when it is free text.
+ *
+ * One reading, used by the parser and by the token list a rail edits (0112): an unknown
+ * *name* (`foo:bar`) is text, which is what GitHub does, while `no:label` is the negation
+ * of a qualifier it knows. A token a rail must not read as a filter has to be the same
+ * token the search would not read as one.
+ */
+function readClause(token: Token): SearchClause | undefined {
+  let text = token.value;
+  let negated = false;
+  if (text.startsWith("-") && text.length > 1) {
+    negated = true;
+    text = text.slice(1);
+  }
+
+  const colon = token.qualifierColon ? text.indexOf(":") : -1;
+  if (colon <= 0) return undefined;
+
+  const name = text.slice(0, colon).toLowerCase();
+  const value = text.slice(colon + 1).trim();
+
+  if (name === "no") {
+    const inner = value.toLowerCase();
+    return isSearchQualifier(inner) ? { qualifier: inner, value: "", negated: true } : undefined;
+  }
+
+  return isSearchQualifier(name) ? { qualifier: name, value, negated } : undefined;
 }
 
 function readSort(clauses: readonly SearchClause[]): SearchSort | null {
@@ -67,40 +104,48 @@ export function parseSearchQuery(raw: string): SearchQuery {
   const clauses: SearchClause[] = [];
 
   for (const token of tokenize(raw)) {
-    let text = token.value;
-    let negated = false;
-    if (text.startsWith("-") && text.length > 1) {
-      negated = true;
-      text = text.slice(1);
-    }
-
-    const colon = token.qualifierColon ? text.indexOf(":") : -1;
-    if (colon <= 0) {
-      terms.push(text);
+    const clause = readClause(token);
+    if (clause) {
+      clauses.push(clause);
       continue;
     }
-
-    const name = text.slice(0, colon).toLowerCase();
-    const value = text.slice(colon + 1).trim();
-
-    if (name === "no") {
-      const inner = value.toLowerCase();
-      if (isSearchQualifier(inner)) clauses.push({ qualifier: inner, value: "", negated: true });
-      else terms.push(token.value);
-      continue;
-    }
-
-    if (!isSearchQualifier(name)) {
-      // What GitHub does with `foo:bar`: it searches for the string. Keeping it as text
-      // means a typo narrows nothing, instead of impersonating a filter nobody applied.
-      terms.push(token.value);
-      continue;
-    }
-
-    clauses.push({ qualifier: name, value, negated });
+    // Free text keeps the spelling the parser has always used: a plain term loses its
+    // negation marker (negation of free text is not a thing here), while a `name:value`
+    // with an unknown name is searched for whole, dash and all.
+    const negated = token.value.startsWith("-") && token.value.length > 1;
+    const body = negated ? token.value.slice(1) : token.value;
+    const colon = token.qualifierColon ? body.indexOf(":") : -1;
+    terms.push(colon > 0 ? token.value : body);
   }
 
   return { raw, terms, clauses, text: terms.join(" "), sort: readSort(clauses) };
+}
+
+/** One token of a query: its exact spelling, and the clause it names when it names one. */
+export interface QueryToken {
+  text: string;
+  clause?: SearchClause;
+}
+
+/**
+ * The query's tokens, for a surface that edits one facet and leaves the rest alone (0112).
+ *
+ * A rail that narrows by repository or label sets one clause per link, so it has to remove
+ * one clause from what the reader typed and keep the rest verbatim. Rebuilding from the
+ * parsed query cannot do that: `-foo` would come back as `foo`, and `label:"a b"` would
+ * come back as two words. Handing back the original text of every token keeps the spelling,
+ * and reading each token here keeps the syntax.
+ */
+export function queryTokens(raw: string): QueryToken[] {
+  return tokenize(raw).map((token) => {
+    const clause = readClause(token);
+    return clause ? { text: token.text, clause } : { text: token.text };
+  });
+}
+
+/** The tokens written back as one query string, which is what a link carries. */
+export function joinQuery(tokens: readonly QueryToken[]): string {
+  return tokens.map((token) => token.text).join(" ");
 }
 
 export function queryValues(

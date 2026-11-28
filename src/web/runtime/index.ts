@@ -22,6 +22,7 @@ import { uploadRuntime } from "./upload";
 import { commitsRuntime } from "./commits";
 import { refsRuntime } from "./refs";
 import { refWritesRuntime } from "./ref-writes";
+import { issuePaneRuntime } from "./issue-pane";
 import { merge } from "./merge";
 import type { WebRuntime } from "./chain";
 import type { WebDeps } from "./types";
@@ -50,5 +51,6 @@ export function createRuntime(deps: WebDeps, web: Hono): WebRuntime {
   const stage20 = merge(stage19, commitsRuntime(stage19));
   const stage21 = merge(stage20, refsRuntime(stage20));
   const stage22 = merge(stage21, refWritesRuntime(stage21));
-  return stage22;
+  const stage23 = merge(stage22, issuePaneRuntime(stage22));
+  return stage23;
 }

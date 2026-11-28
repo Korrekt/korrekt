@@ -14,11 +14,13 @@ import {
   IMAGE_BYTES,
   ISSUE,
   NOW,
+  OTHER_ISSUE,
   REPO,
   dirs,
   jsonResponse,
 } from "./fixtures";
 import type { FixtureOptions } from "./fixtures";
+import { secondRepoStub } from "./fixture-second";
 import { pullStub } from "./fixture-pulls";
 
 export function fixture(options: FixtureOptions = {}) {
@@ -256,6 +258,9 @@ export function fixture(options: FixtureOptions = {}) {
           address: "octocat@example.com",
         });
       }
+      // The console that spans repositories reads a second one (0112).
+      const second = secondRepoStub(url, options);
+      if (second) return second;
       if (url.pathname === "/repositories") return jsonResponse([]);
       if (url.pathname === "/user/repos") return jsonResponse(options.userRepos ?? []);
       if (url.pathname === "/user/starred") return jsonResponse(options.starred ?? []);

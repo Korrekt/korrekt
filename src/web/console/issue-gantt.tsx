@@ -124,6 +124,8 @@ export function GanttView(props: IssueViewProps) {
                           class="gantt__task-title"
                           href={issueHref({
                             base: props.base,
+                            list: props.list,
+                            selected: issue.repo ? `${issue.repo}#${issue.number}` : undefined,
                             state: props.state,
                             label: props.label,
                             assignee: props.assignee,

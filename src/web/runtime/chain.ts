@@ -20,6 +20,7 @@ import type { UploadRuntime } from "./upload";
 import type { CommitsRuntime } from "./commits";
 import type { RefsRuntime } from "./refs";
 import type { RefWritesRuntime } from "./ref-writes";
+import type { IssuePaneRuntime } from "./issue-pane";
 
 /**
  * The runtime, one stage at a time.
@@ -51,4 +52,5 @@ export type Stage20 = Stage19 & CommitsRuntime;
 export type Stage21 = Stage20 & RefsRuntime;
 export type Stage22 = Stage21 & RefWritesRuntime;
 
-export type WebRuntime = Stage22;
+export type Stage23 = Stage22 & IssuePaneRuntime;
+export type WebRuntime = Stage23;

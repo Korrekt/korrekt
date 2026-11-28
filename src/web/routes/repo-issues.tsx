@@ -2,15 +2,15 @@ import type { Hono } from "hono";
 import type { WebRuntime } from "../runtime/chain";
 import { repositoryWatermark } from "../live";
 import { IssueConsolePage, consoleView } from "../console";
-import type { AttachmentRow, DependencyRow, ThreadComment } from "../console";
-import type { BoardColumn, BoardProject, IssueSummary, SubtaskSummary } from "../pages";
+import type { BoardColumn, BoardProject, IssueSummary } from "../pages";
+import type { IssuePaneRead } from "../runtime/issue-pane";
 import type { IssueSummaryJson } from "../runtime/types";
 
 export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
   const {
     apiAnswer,
     apiJson,
-    recordLinks,
+    readIssuePane,
     viewer,
     selfUrl,
     listLimit,
@@ -64,108 +64,27 @@ export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
     const canWrite = repo.permissions?.push === true;
     // Selection names which record the console shows, not how the page is drawn. The row
     // is the same document the detail route serves — the list serializer includes the
-    // body — so reading the record twice would only cost a second pass over the labels,
-    // comments and people in the store.
+    // body — so `readIssuePane` is handed it and only asks the record route when the list
+    // did not yield it. The pane itself is read by the function both consoles share (0112).
     const wanted = Number(c.req.query("selected"));
     const number = Number.isFinite(wanted) && wanted > 0 ? wanted : issues[0]?.number;
-    let selected: (IssueSummary & { body?: string }) | null =
-      issues.find((issue) => issue.number === number) ?? null;
-    let recordFailure: { message?: string } | undefined;
-    // The list row is the record, body included, so the common case costs one read. Only
-    // when the list did not yield the row is the record asked for by number — that is
-    // what keeps a failed list from blanking the pane it can still fill.
-    if (!selected && number) {
-      const answer = await apiAnswer<IssueSummary & { body: string }>(
-        c,
-        `/repos/${key}/issues/${number}`,
-      );
-      if (answer.ok) selected = answer.data;
-      else if (answer.status >= 500) recordFailure = { message: answer.message };
-    }
+    const reading = Number.isFinite(wanted) && wanted > 0;
+    const pane: IssuePaneRead = number
+      ? await readIssuePane(c, key, number, {
+          row: issues.find((issue) => issue.number === number) ?? null,
+          canWrite,
+        })
+      : { selected: null, comments: [], links: [], labels: [], assignees: [] };
+    const selected = pane.selected;
 
     // The address named a record and there is none: an unknown number is a 404, not a
     // console that says "nothing selected" under a URL that claims a selection.
-    if (Number.isFinite(wanted) && wanted > 0 && !selected && !recordFailure) {
+    if (reading && !selected && !pane.recordFailure) {
       return fail(c, 404, `Issue #${wanted} does not exist in ${key}.`, {
         title: "Not found",
         viewer: login ? { login } : null,
       });
     }
-
-    // The conversation belongs to the record the pane already selected, so it is read with
-    // that record and never for the whole list: one extra call, and only when there is a
-    // record to read it for. A failed read leaves the record readable and says so.
-    let comments: ThreadComment[] = [];
-    let commentsFailure: { message?: string } | undefined;
-    if (selected) {
-      // The comment document carries its own files (0099), so the conversation costs one
-      // read whether or not anything is attached to it.
-      const answer = await apiAnswer<ThreadComment[]>(
-        c,
-        `/repos/${key}/issues/${selected.number}/comments?per_page=100`,
-      );
-      if (answer.ok) comments = answer.data;
-      else if (answer.status >= 500) commentsFailure = { message: answer.message };
-    }
-
-    // References are recorded with the text that made them (0071), so this is a lookup,
-    // not a read of every body. It is asked for only when a record is selected.
-    if (selected) {
-      // One read for the selected record only: the list rows carry no reactions, because
-      // a page of them would be a pass over every reaction in the repository (0081).
-      const listed = await apiJson<Array<{ content: string }>>(
-        c,
-        `/repos/${key}/issues/${selected.number}/reactions`,
-      );
-      if (listed) {
-        const counts = { total_count: listed.length } as {
-          total_count: number;
-          [content: string]: number;
-        };
-        for (const row of listed) counts[row.content] = (counts[row.content] ?? 0) + 1;
-        selected = { ...selected, reactions: counts };
-      }
-    }
-
-    // The selected record's direct subtasks (0093): one read of the relation rows, which
-    // is what lets the pane say "1 of 2" without reading every issue in the repository.
-    if (selected) {
-      const subtasks = await apiJson<SubtaskSummary[]>(
-        c,
-        `/repos/${key}/issues/${selected.number}/subtasks`,
-      );
-      if (subtasks) selected = { ...selected, subtasks };
-    }
-
-    // What the selected issue waits for, and what waits for it (0082). One read for the
-    // selected record; the list rows carry no dependency facts.
-    const dependencies = selected
-      ? await apiJson<{ blocked_by: DependencyRow[]; blocking: DependencyRow[] }>(
-          c,
-          `/repos/${key}/issues/${selected.number}/dependencies`,
-        )
-      : undefined;
-
-    const linked = selected ? await recordLinks(c, key, selected.number) : { links: [] };
-
-    // Files on the selected issue (0095). One read, for that record alone: a list row
-    // carries no ledger, so a page of issues does not pay for every attachment in it.
-    const attachments = selected
-      ? await apiJson<AttachmentRow[]>(c, `/repos/${key}/issues/${selected.number}/attachments`)
-      : undefined;
-
-    // The pane's label and assignee pickers set the complete set, so they open with the
-    // repository's own lists. A reader who cannot write is offered no picker, and is not
-    // charged the two reads that would fill one.
-    const labels = canWrite
-      ? ((await apiJson<Array<{ name: string; color: string }>>(
-          c,
-          `/repos/${key}/labels?per_page=100`,
-        )) ?? [])
-      : [];
-    const assignees = canWrite
-      ? ((await apiJson<Array<{ login: string }>>(c, `/repos/${key}/assignees?per_page=100`)) ?? [])
-      : [];
 
     // The board is the board's own records over these rows (0085, 0088), read only when
     // the view asks. An absent board — no project, a refusal, an outage — is "no board",
@@ -197,24 +116,24 @@ export function registerRepoIssues(web: Hono, rt: WebRuntime): void {
         label={filters.label}
         assignee={filters.assignee}
         selected={selected}
-        reading={Number.isFinite(wanted) && wanted > 0}
+        reading={reading}
         counts={counts}
         limit={limit}
         moreHref={loadMoreHref(c, limit, issues.length)}
         canWrite={canWrite}
         viewer={login}
-        comments={comments}
-        commentsFailure={commentsFailure}
+        comments={pane.comments}
+        commentsFailure={pane.commentsFailure}
         href={selfUrl(c)}
         recordsFailure={recordsFailure}
-        recordFailure={recordFailure}
-        labels={labels}
-        assignees={assignees}
-        links={linked.links}
-        linksFailure={linked.failure}
+        recordFailure={pane.recordFailure}
+        labels={pane.labels}
+        assignees={pane.assignees}
+        links={pane.links}
+        linksFailure={pane.linksFailure}
         watermark={await repositoryWatermark(rt, key)}
-        {...(dependencies ? { dependencies } : {})}
-        {...(attachments ? { attachments } : {})}
+        {...(pane.dependencies ? { dependencies: pane.dependencies } : {})}
+        {...(pane.attachments ? { attachments: pane.attachments } : {})}
         view={view}
         {...(wantedBoard ? { board: wantedBoard } : {})}
         {...(boardData ? { boardData } : {})}

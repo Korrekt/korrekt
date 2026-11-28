@@ -16,7 +16,10 @@ import { backlogRows, formatDay, priorityPill, type ConsoleView } from "./views-
  * the arrangement is, and the rows it arranged.
  */
 export interface IssueViewProps {
-  base: string;
+  /** The repository's console; absent on the page that spans repositories (0112). */
+  base?: string;
+  /** The page the list lives on, when it is not a repository's issues console (0112). */
+  list?: string;
   state: string;
   label?: string;
   assignee?: string;
@@ -63,6 +66,7 @@ function IssuesView(props: IssueViewProps) {
       />
       <IssueList
         base={props.base}
+        list={props.list}
         state={props.state}
         label={props.label}
         assignee={props.assignee}
@@ -133,6 +137,8 @@ function BacklogView(props: IssueViewProps) {
                   class="vrow__title"
                   href={issueHref({
                     base: props.base,
+                    list: props.list,
+                    selected: issue.repo ? `${issue.repo}#${issue.number}` : undefined,
                     state: props.state,
                     label: props.label,
                     assignee: props.assignee,
@@ -153,7 +159,7 @@ function BacklogView(props: IssueViewProps) {
                 <span class="vrow__due">{formatDay(issue.due_on) ?? "No date"}</span>
                 <a
                   class="btn btn--sm"
-                  href={`${props.base}/issues/${issue.number}/edit`}
+                  href={`${issue.repo ? `/${issue.repo}` : props.base}/issues/${issue.number}/edit`}
                   aria-label={`Place #${issue.number} in a milestone`}
                 >
                   Place in milestone
