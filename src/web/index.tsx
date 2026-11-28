@@ -4,6 +4,7 @@ import { createRuntime } from "./runtime/index";
 import type { WebDeps } from "./runtime/types";
 import { registerMiddleware } from "./middleware/index";
 import { registerHome } from "./routes/home";
+import { registerHomeLive } from "./routes/home-live";
 import { registerRadarHome } from "./routes/home-radar";
 import { registerLogin } from "./routes/login";
 import { registerLoginCredentials } from "./routes/login-credentials";
@@ -72,6 +73,7 @@ export function createWeb(deps: WebDeps): Hono {
   registerMiddleware(web, rt);
   registerHome(web, rt);
   registerRadarHome(web, rt);
+  registerHomeLive(web, rt);
   registerLogin(web, rt);
   registerLoginCredentials(web, rt);
   registerLoginDevice(web, rt);

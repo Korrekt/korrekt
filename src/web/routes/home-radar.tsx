@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 
 import { homeEvents, readWindow, windowMs } from "../home/events";
+import { homeWatermark } from "./home-live";
 import { repoHealth } from "../home/health";
 import { RadarHome } from "../pages";
 import type { WebRuntime } from "../runtime/chain";
@@ -15,6 +16,7 @@ import type { RepoJson } from "../runtime/types";
  */
 export function registerRadarHome(web: Hono, rt: WebRuntime): void {
   const { deps, apiJson, viewer } = rt;
+  const runtime = rt;
 
   web.get("/home", async (c) => {
     const login = await viewer(c);
@@ -46,6 +48,9 @@ export function registerRadarHome(web: Hono, rt: WebRuntime): void {
       lanes.map((lane) => lane.repo),
       { now, since },
     );
+    // The watermark this document was drawn from: the first event can then say "you are
+    // already stale" without a second read (0096).
+    const at = (await homeWatermark(runtime, repos)) ?? "";
 
     return c.render(
       <RadarHome
@@ -58,6 +63,7 @@ export function registerRadarHome(web: Hono, rt: WebRuntime): void {
         total={events.length}
         mine={events.filter((event) => event.mine).length}
         repositories={repos.length}
+        live={{ href: "/home/live", at }}
       />,
       { title: "Home", viewer: { login } },
     );

@@ -1,4 +1,5 @@
 import type { HomeLane, HomeWindow } from "../home/events";
+import { LiveNotice, LiveScript, liveAttributes, type ConsoleLive } from "../live-region";
 import type { HealthRow } from "../home/health";
 
 /**
@@ -26,6 +27,8 @@ export interface RadarProps {
   mine: number;
   /** How many repositories were read at all. */
   repositories: number;
+  /** The feed this page watches, and the watermark it was drawn from (0107). */
+  live?: ConsoleLive;
 }
 
 const KIND_CLASS: Record<string, string> = {
@@ -80,7 +83,9 @@ export function RadarHome(props: RadarProps) {
   };
 
   return (
-    <div class="radar">
+    <div class="radar" {...liveAttributes(props.live)}>
+      <LiveNotice />
+
       <div class="radar__head">
         <h1>Now</h1>
         <span class="muted small">
@@ -193,6 +198,7 @@ export function RadarHome(props: RadarProps) {
           </aside>
         </div>
       )}
+      <LiveScript />
     </div>
   );
 }
