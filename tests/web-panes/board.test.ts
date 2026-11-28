@@ -275,7 +275,7 @@ describe("the repository console's board (0114)", () => {
   test("the seven columns are drawn from every row, and the reader's own card is ringed", async () => {
     const { status, html } = await page("/acme/widgets/issues?view=board", { issues: rows });
     expect(status).toBe(200);
-    expect(html).toContain("console console--thread console--views");
+    expect(html).toMatch(/class="console[^"]*console--views/);
     expect(html).toContain('id="view-board"');
     expect(column(html, "Maybe?")).toContain("Open and untriaged");
     expect(column(html, "Done")).toContain("Closed already");

@@ -2473,6 +2473,38 @@ svg {
   margin-top: var(--s0);
 }
 
+/* The board's whole chrome, on one line: filter, toggles, list, reach. A wall starts at the
+   fold; a title block, a wrapped form and a note above it is 250px of nothing. */
+.edge__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  flex-wrap: wrap;
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+.edge__bar .cluster {
+  margin-left: auto;
+}
+.edge__search {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  /* Grows, but is not allowed to eat the bar: a filter that wraps the toggles onto a second
+     line has cost the board a row of cards for nothing. */
+  flex: 0 1 26rem;
+  min-width: 0;
+}
+.edge__search .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.edge__scope {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
 .edge__filters {
   display: flex;
   align-items: center;
@@ -2568,6 +2600,13 @@ svg {
   background: var(--paper);
   min-height: 0;
 }
+.console--wide-records {
+  grid-template-columns: 244px minmax(0, 1fr) 0;
+}
+.console--wide-records .console-side {
+  display: none;
+}
+
 .console-foot {
   grid-column: 1 / -1;
   display: flex;

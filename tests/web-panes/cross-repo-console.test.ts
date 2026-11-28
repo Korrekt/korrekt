@@ -114,7 +114,7 @@ describe("the console over every repository the reader can read (0112)", () => {
     expect(status).toBe(200);
     // One implementation: the same wall markup a repository console's board view draws,
     // and the same shell around it — the rail's filters and the record pane stay (0114).
-    expect(html).toContain('class="console console--thread console--views"');
+    expect(html).toMatch(/class="console[^"]*console--views/);
     expect(html).toContain('class="board board--dense board--wall board--pane"');
     expect(html).toContain('aria-label="Filters"');
     expect(html).toContain('aria-label="Record"');

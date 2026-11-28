@@ -64,6 +64,8 @@ export interface ConsoleShellProps {
    * so this class makes the pane the page; the back link is where the list comes back.
    */
   reading?: boolean;
+  /** Nothing is selected and the list is a wall: let it have the record pane's width. */
+  wideRecords?: boolean;
   /** Where the back link returns to — the same list, without `selected`. */
   backHref?: string;
   backLabel?: string;
@@ -86,6 +88,10 @@ export interface ConsoleShellProps {
 
 export function ConsoleShell(props: ConsoleShellProps) {
   const classes = ["console"];
+  // A board with nothing selected has no use for the record pane: the wall is the page, and
+  // a fifth of the window spent saying "no record is selected" is a fifth of the columns
+  // given away. The pane returns the moment a card is picked.
+  if (props.wideRecords) classes.push("console--wide-records");
   if (props.views) classes.push("console--thread", "console--views");
   else if (props.thread) classes.push("console--thread");
   else if (props.wide) classes.push("console--wide");

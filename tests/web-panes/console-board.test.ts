@@ -205,7 +205,7 @@ describe("the board in a repository console (0114)", () => {
   test("it has the same structure: the rail, the wall in the pane, the record pane", async () => {
     const { status, html } = await page("/acme/widgets/issues?view=board", { issues: rows });
     expect(status).toBe(200);
-    expect(html).toContain("console console--thread console--views");
+    expect(html).toMatch(/class="console[^"]*console--views/);
     expect(html).toMatch(/<aside class="console-rail" aria-label="Filters">/);
     expect(recordsPane(html)).toContain('class="board board--dense board--wall board--pane"');
     expect(html).toContain('<aside class="console-side" aria-label="Record">');

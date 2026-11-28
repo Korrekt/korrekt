@@ -118,6 +118,7 @@ export function IssueConsolePage(props: {
     <ConsoleShell
       views
       reading={props.reading === true}
+      wideRecords={props.view === "board" && props.reading !== true}
       backHref={listHref}
       backLabel="Back to issues"
       live={props.watermark ? { href: `${base}/live`, at: props.watermark } : undefined}

@@ -29,7 +29,6 @@ export interface ConsoleViewLink {
   id: ConsoleView;
   label: string;
 }
-
 export function CrossIssueConsolePage(props: {
   viewer: string | null;
   /** The rows the state filter keeps, in the order the query asked for. */
@@ -130,6 +129,7 @@ export function CrossIssueConsolePage(props: {
     <ConsoleShell
       views
       reading={props.reading === true}
+      wideRecords={props.view === "board" && props.reading !== true}
       backHref={issueListHref(common)}
       backLabel="Back to issues"
       rail={
