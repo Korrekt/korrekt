@@ -8,7 +8,7 @@
 
 0113 chose a ladder from a list of words a person might say about an issue, which is how every
 tracker ends up with nine columns and five of them stale. The owner's correction was the
-sharp one: `Maybe?` is not a stage of work, it is the untriaged category — and the sheet had
+sharp one: `Untriaged` is not a stage of work, it is the untriaged category — and the sheet had
 drawn it as a second column beside an untriaged one.
 
 Three rules follow, and they decide the list rather than taste doing it:
@@ -36,7 +36,7 @@ Three rules follow, and they decide the list rather than taste doing it:
 
 | Column          | Moved by                       | Why it exists                      |
 | --------------- | ------------------------------ | ---------------------------------- |
-| **Maybe?**      | nobody; the default            | filed, not judged                  |
+| **Untriaged**   | nobody; the default            | filed, not judged                  |
 | **Not now**     | a person, deciding against     | kept, not lost                     |
 | **Todo**        | a person, saying yes           | someone owns it, work not started  |
 | **In progress** | the owner                      | being worked                       |
@@ -47,9 +47,9 @@ Three rules follow, and they decide the list rather than taste doing it:
 - **The third column is `Todo`**, not "Committed": the owner's word, and the one a reader of
   this forge has already met. It is the only column every issue passes through, so it should
   need no definition.
-- **`Maybe?` is the untriaged default**, and there is no separate "untriaged" column. An issue
-  with no status is drawn in `Maybe?`, because that is what having no status means.
-- **`Not now` is not a variant of `Maybe?`.** Maybe? is "we have not decided"; Not now is "we
+- **`Untriaged` is the untriaged default**, and there is no separate "untriaged" column. An issue
+  with no status is drawn in `Untriaged`, because that is what having no status means.
+- **`Not now` is not a variant of `Untriaged`.** Untriaged is "we have not decided"; Not now is "we
   decided against, for now". Deleting the difference loses the reason a Maybe pile survives.
 - **`Investigating` is not a column.** Nothing observable separates it from In progress — both
   mean one person is looking — so it is a label.
@@ -70,9 +70,9 @@ Three rules follow, and they decide the list rather than taste doing it:
   the question "who is on it" keeps an answer. Being blocked is the dependency relation, drawn
   as a badge and offered as a filter.
 
-**The stored vocabulary is five words, because `Maybe?` is absence.** `not_now`, `todo`,
+**The stored vocabulary is five words, because `Untriaged` is absence.** `not_now`, `todo`,
 `in_progress`, `on_hold`, `in_review` — and an issue with no status at all is drawn in
-`Maybe?`. `Done` is `state: "closed"`. Nothing stores the word "maybe", so there is no way
+`Untriaged`. `Done` is `state: "closed"`. Nothing stores the word "maybe", so there is no way
 for a record to claim to be untriaged and triaged at once.
 
 ## Consequences

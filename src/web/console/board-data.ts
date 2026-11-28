@@ -5,7 +5,7 @@ import type { IssueSummary } from "../pages";
  * derives.
  *
  * A card is an issue; which column it sits in is the issue's `status`, never a card row's
- * column. `Maybe?` is the absence of a status and `Done` is `state: "closed"`, so nothing
+ * column. `Untriaged` is the absence of a status and `Done` is `state: "closed"`, so nothing
  * here can draw a card in two columns or hide one from all of them.
  */
 
@@ -15,7 +15,7 @@ export type BoardColumnId =
 export interface BoardColumnSpec {
   id: BoardColumnId;
   label: string;
-  /** The word a drop writes. Maybe? writes an empty one (clears); Done takes no drop. */
+  /** The word a drop writes. Untriaged writes an empty one (clears); Done takes no drop. */
   status?: string;
   /** The mark on the head: the column a status-less issue lands in, and the derived one. */
   marker?: "default" | "auto";
@@ -24,7 +24,7 @@ export interface BoardColumnSpec {
 }
 
 export const BOARD_COLUMNS: readonly BoardColumnSpec[] = [
-  { id: "maybe", label: "Maybe?", marker: "default" },
+  { id: "maybe", label: "Untriaged", marker: "default" },
   { id: "not_now", label: "Not now", status: "not_now" },
   { id: "todo", label: "Todo", status: "todo" },
   { id: "in_progress", label: "In progress", status: "in_progress" },
@@ -39,7 +39,7 @@ export interface BoardCard {
   repo: string;
   title: string;
   state: string;
-  /** Absent is Maybe? (0114). */
+  /** Absent is Untriaged (0114). */
   status?: string | null;
   labels: Array<{ name: string; color: string }>;
   priority?: string | null;

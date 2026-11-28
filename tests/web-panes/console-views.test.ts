@@ -231,7 +231,7 @@ describe("the issue console's four views (0097)", () => {
     expect(html).toMatch(/pill pill--fail pill--sm">urgent</);
     expect(html).toContain('action="/acme/widgets/issues/1/status"');
     // A stored position orders the column; the board record is an ordering, nothing more.
-    const maybe = html.indexOf("<span>Maybe?");
+    const maybe = html.indexOf("<span>Untriaged");
     const end = html.indexOf("</section>", maybe);
     expect(html.slice(maybe, end).indexOf("Issue 9")).toBeLessThan(
       html.slice(maybe, end).indexOf("Issue 1"),
@@ -247,7 +247,7 @@ describe("the issue console's four views (0097)", () => {
     });
     expect(status).toBe(200);
     expect(html).toContain('class="board board--dense board--wall board--pane"');
-    expect(html).toContain("Maybe?");
+    expect(html).toContain("Untriaged");
     expect(html).toContain("Done");
   });
 

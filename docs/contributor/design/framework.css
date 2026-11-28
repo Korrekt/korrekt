@@ -2687,6 +2687,10 @@ svg {
 .console-rail {
   border-right: 1px solid var(--line);
   overflow: auto;
+  /* The rail carries `visually-hidden` labels, which are absolutely positioned: without a
+     containing block here they escape the rail's clip and give the document 204px of
+     nothing to scroll — the window grows a second scrollbar for a 1px label. */
+  position: relative;
   /* A rail touching the window edge reads as a panel that was cut off: the first group's
      heading and the filter field both start with no margin against the screen. */
   padding: var(--s2) var(--s3);

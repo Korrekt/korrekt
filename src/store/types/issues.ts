@@ -18,7 +18,7 @@ export type IssuePriority = (typeof PRIORITIES)[number];
  *
  * A stage of work is a decision a person makes, not a fact the forge already records, so it
  * lives on the issue rather than in a board's column. There is no `maybe`: an issue with no
- * status is drawn in Maybe?, and `Done` is `state: "closed"`, so nothing can claim to be
+ * status is drawn in Untriaged, and `Done` is `state: "closed"`, so nothing can claim to be
  * untriaged and triaged at once.
  */
 export const ISSUE_STATUSES = ["not_now", "todo", "in_progress", "on_hold", "in_review"] as const;
@@ -38,7 +38,7 @@ export interface IssueRecord extends Versioned {
   /** Absent is unset; there is no stored "none" (0094). */
   priority?: IssuePriority;
   /**
-   * Absent is Maybe?, which 0114 makes the default rather than a rung: "maybe" is not in
+   * Absent is Untriaged, which 0114 makes the default rather than a rung: "maybe" is not in
    * `ISSUE_STATUSES`, so a record cannot store the untriaged state beside the triaged one.
    */
   status?: IssueStatus;

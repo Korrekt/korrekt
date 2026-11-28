@@ -14,7 +14,7 @@ export interface IssueObject {
   url: string;
   state: "OPEN" | "CLOSED";
   stateReason: string | null;
-  /** The stage of work (0114); null is Maybe?, which is absence rather than a value. */
+  /** The stage of work (0114); null is Untriaged, which is absence rather than a value. */
   status: string | null;
   createdAt: string;
   updatedAt: string;

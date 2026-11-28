@@ -17,7 +17,7 @@ const send = (request: Request, path: string, body: unknown, method = "POST") =>
     body: JSON.stringify(body),
   });
 
-/** `status` is optional on purpose: absent is Maybe?, and the key must not appear at all. */
+/** `status` is optional on purpose: absent is Untriaged, and the key must not appear at all. */
 type Issue = {
   number: number;
   node_id: string;
@@ -80,7 +80,7 @@ describe("status on an issue", () => {
     );
   });
 
-  test("null and an empty string clear the status back to Maybe?", async () => {
+  test("null and an empty string clear the status back to Untriaged", async () => {
     const { request } = await fixture();
     const { issue } = await createIssue(request, { status: "on_hold" });
 
@@ -106,7 +106,7 @@ describe("status on an issue", () => {
     await send(request, `${base}/issues/${issue.number}`, { status: null }, "PATCH");
 
     const rows = (await store.audit.list()).filter((row) => row.action === "issue.status");
-    // Absent is Maybe?, and no record stores that word: a cleared end is omitted.
+    // Absent is Untriaged, and no record stores that word: a cleared end is omitted.
     expect(rows.map((row) => row.detail)).toEqual([
       { to: "todo" },
       { from: "todo", to: "in_progress" },

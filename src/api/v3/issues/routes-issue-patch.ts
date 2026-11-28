@@ -51,7 +51,7 @@ export function registerIssuePatchRoute(api: Hono<ApiEnv>, deps: ApiDeps): void 
     const priority = readPriority(body.priority);
     if (!priority.ok) return unprocessable(c, priority.message);
     // The status ladder (0114): an unknown word is refused with the five it could have
-    // been, and `null` or `""` clears it back to Maybe?.
+    // been, and `null` or `""` clears it back to Untriaged.
     const status = readStatus(body.status);
     if (!status.ok) return unprocessable(c, status.message);
     const startOn = readDate("start_on", body.start_on);

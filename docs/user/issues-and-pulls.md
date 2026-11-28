@@ -61,7 +61,7 @@ unverified rather than being guessed at.
 ## Boards
 
 Every issue carries a **status**: Not now, Todo, In progress, On hold or In review. A new
-issue has none yet, and that absence is the **Maybe?** column — nobody has judged it. **Done**
+issue has none yet, and that absence is the **Untriaged** column — nobody has judged it. **Done**
 is not a status: an issue is done when it is closed, and closing it is what puts its card
 there.
 
@@ -76,7 +76,7 @@ A card moves by being dragged, or by being focused and moved with the Left and R
 keys. Either way it writes the issue's status through the issue's own repository, so the
 board is a reading of the issue list rather than a second record, and a write returns to the
 board you were reading. The issue's own edit form carries the same field, so the status can be
-set without a pointer. Dropping a card into **Maybe?** clears the status; **Done** takes no
+set without a pointer. Dropping a card into **Untriaged** clears the status; **Done** takes no
 drop, because closing the issue is the only way in. Within a column a card keeps the order the
 repository's board record stored, and otherwise the card that has waited longest comes first.
 

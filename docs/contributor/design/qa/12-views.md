@@ -21,7 +21,7 @@ the class names are the audit's job.
       Wrong if: a filter click drops `view=`; the view is remembered in a cookie or local
       storage instead of the address; two readers with one URL see different views.
 
-- [ ] **Board.** Seven columns in this order: Maybe?, Not now, Todo, In progress, On hold,
+- [ ] **Board.** Seven columns in this order: Untriaged, Not now, Todo, In progress, On hold,
       In review, Done — the wall is the records pane, with the rail still on the left and
       the record pane still on the right. A column is at least 232px and the pane scrolls
       sideways; a click on a card selects it in the pane and the card is drawn selected; a

@@ -92,7 +92,7 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
         state: form.state === "closed" ? "closed" : "open",
         // The form carries the complete set, so an empty field clears the value (0094).
         priority: String(form.priority ?? "") || null,
-        // An empty choice is `Maybe?`: 0114's absence of a status, never a stored word.
+        // An empty choice is `Untriaged`: 0114's absence of a status, never a stored word.
         status: String(form.status ?? "") || null,
         start_on: String(form.start_on ?? "") || null,
         due_on: String(form.due_on ?? "") || null,
@@ -206,7 +206,7 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
   });
 
   // The board's one write (0114): a card moving between columns is its issue's status, and
-  // `Maybe?` is the absence of one, so an empty field clears it rather than storing a word
+  // `Untriaged` is the absence of one, so an empty field clears it rather than storing a word
   // the vocabulary does not have. `Done` never posts here — closing the issue moves a card.
   web.post("/:owner/:repo/issues/:number/status", async (c) => {
     if (!(await viewer(c))) return c.redirect("/login", 303);

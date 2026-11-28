@@ -9,7 +9,7 @@ import type { RepoSummary } from "./visibility";
  * start and a due date, and the parent that makes the issue a subtask (0093).
  *
  * The status is here because it is a field on the issue (0114), not a column of a board:
- * the board's drag writes exactly this field, and an empty choice is `Maybe?`.
+ * the board's drag writes exactly this field, and an empty choice is `Untriaged`.
  */
 
 export function IssueEditPage(props: {

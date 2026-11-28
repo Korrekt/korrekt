@@ -32,7 +32,7 @@ export interface IssueSummary {
   updated_at: string;
   /** When the issue closed; a closed card's age is read from here, not from `updated_at`. */
   closed_at?: string | null;
-  /** The stage of work (0114). Absent is Maybe?, because the word is never stored. */
+  /** The stage of work (0114). Absent is Untriaged, because the word is never stored. */
   status?: string | null;
   /** GitHub's `reactions` object (0081). */
   reactions?: Record<string, number>;
@@ -82,7 +82,7 @@ export function StatusField(props: { value?: string | null }) {
     <label class="field">
       <span class="field__label">Status</span>
       <select class="select" name="status">
-        <option value="">Maybe? — no status yet</option>
+        <option value="">Untriaged — no status yet</option>
         {ISSUE_STATUSES.map((word) => (
           <option value={word} selected={props.value === word}>
             {STATUS_LABELS[word] ?? word}

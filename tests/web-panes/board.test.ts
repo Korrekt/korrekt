@@ -109,17 +109,23 @@ function column(html: string, label: string): string {
 }
 
 describe("the board over every repository (0114)", () => {
-  test("seven columns in the order a person reads them, with Maybe? holding no status", async () => {
+  test("seven columns in the order a person reads them, Untriaged first", async () => {
     const { status, html } = await page("/board");
     expect(status).toBe(200);
-    const order = ["Maybe?", "Not now", "Todo", "In progress", "On hold", "In review", "Done"].map(
-      (label) => html.indexOf(`<span>${label}`),
-    );
+    const order = [
+      "Untriaged",
+      "Not now",
+      "Todo",
+      "In progress",
+      "On hold",
+      "In review",
+      "Done",
+    ].map((label) => html.indexOf(`<span>${label}`));
     expect(order.every((index) => index > 0)).toBe(true);
     expect(order).toEqual([...order].sort((left, right) => left - right));
 
-    expect(column(html, "Maybe?")).toContain("Untriaged bug");
-    expect(column(html, "Maybe?")).toContain('<span class="board__auto">default</span>');
+    expect(column(html, "Untriaged")).toContain("Untriaged bug");
+    expect(column(html, "Untriaged")).toContain('<span class="board__auto">default</span>');
     expect(column(html, "Done")).toContain('<span class="board__auto">auto</span>');
     // A status names its column, and only its column.
     expect(column(html, "On hold")).toContain("Held work");
@@ -138,13 +144,13 @@ describe("the board over every repository (0114)", () => {
     expect(done).not.toContain("data-board-form");
     expect(done).not.toContain("draggable");
     // A moveable card carries the write path, addressed at its own repository.
-    expect(column(html, "Maybe?")).toContain('action="/acme/widgets/issues/1/status"');
-    expect(column(html, "Maybe?")).toContain('name="return_to" value="/board"');
+    expect(column(html, "Untriaged")).toContain('action="/acme/widgets/issues/1/status"');
+    expect(column(html, "Untriaged")).toContain('name="return_to" value="/board"');
   });
 
   test("a card is a mouse handle and a keyboard handle, and Done is neither", async () => {
     const { html } = await page("/board");
-    const maybe = column(html, "Maybe?");
+    const maybe = column(html, "Untriaged");
     expect(maybe).toContain('tabindex="0"');
     expect(maybe).toContain('draggable="true"');
     // The instruction is on the page, so a keyboard reader is told the arrows move a card.
@@ -168,7 +174,7 @@ describe("the board over every repository (0114)", () => {
     const moved = await move("todo", "/board?q=topic%3Aplatform");
     expect(moved.status).toBe(303);
     expect(moved.location).toBe("/board?q=topic%3Aplatform");
-    // Maybe? is the absence of a status, so its drop clears the field rather than naming it.
+    // Untriaged is the absence of a status, so its drop clears the field rather than naming it.
     expect((await move("", "/board")).location).toBe("/board");
     expect(options.issuePatches).toEqual([{ status: "todo" }, { status: null }]);
   });
@@ -198,8 +204,8 @@ describe("the board over every repository (0114)", () => {
     expect(html).toContain("ignored 20 d");
     expect(html).toContain("board__neglect");
     // Three days old is an age, not a warning.
-    expect(column(html, "Maybe?")).toContain("3 d");
-    expect(column(html, "Maybe?")).not.toContain("ignored");
+    expect(column(html, "Untriaged")).toContain("3 d");
+    expect(column(html, "Untriaged")).not.toContain("ignored");
   });
 
   test("a repository the reader cannot read contributes nothing", async () => {
@@ -221,11 +227,11 @@ describe("the board over every repository (0114)", () => {
 });
 
 describe("the issue's own status field (0114)", () => {
-  test("the edit form carries the status, and its empty choice is Maybe?", async () => {
+  test("the edit form carries the status, and its empty choice is Untriaged", async () => {
     const { html } = await page("/acme/widgets/issues/1/edit", { issue: { status: "todo" } });
     expect(html).toContain('name="status"');
     expect(html).toContain('<option value="todo" selected');
-    expect(html).toContain("Maybe? — no status yet");
+    expect(html).toContain("Untriaged — no status yet");
   });
 
   test("saving the form writes the chosen status, and the empty choice clears it", async () => {
@@ -277,11 +283,11 @@ describe("the repository console's board (0114)", () => {
     expect(status).toBe(200);
     expect(html).toMatch(/class="console[^"]*console--views/);
     expect(html).toContain('id="view-board"');
-    expect(column(html, "Maybe?")).toContain("Open and untriaged");
+    expect(column(html, "Untriaged")).toContain("Open and untriaged");
     expect(column(html, "Done")).toContain("Closed already");
-    expect(column(html, "Maybe?")).toContain("board__card--mine");
+    expect(column(html, "Untriaged")).toContain("board__card--mine");
     // The card's write returns to this page, filters and all.
-    expect(column(html, "Maybe?")).toContain(
+    expect(column(html, "Untriaged")).toContain(
       'name="return_to" value="/acme/widgets/issues?view=board"',
     );
   });
@@ -290,6 +296,5 @@ describe("the repository console's board (0114)", () => {
     const { status, html } = await page("/acme/widgets/issues?view=board", { issues: rows });
     expect(status).toBe(200);
     expect(html).toContain('class="board board--dense board--wall board--pane"');
-    expect(html).not.toContain("has no board yet");
   });
 });

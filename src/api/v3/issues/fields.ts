@@ -49,7 +49,7 @@ export function readPriority(value: unknown): FieldValue<IssuePriority | null | 
 }
 
 /**
- * The status ladder (0114). `null` or `""` clears it back to Maybe?, which is the absence
+ * The status ladder (0114). `null` or `""` clears it back to Untriaged, which is the absence
  * of a status rather than a word the store may hold.
  */
 export function readStatus(value: unknown): FieldValue<IssueStatus | null | undefined> {
