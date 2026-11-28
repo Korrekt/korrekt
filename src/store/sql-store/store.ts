@@ -72,6 +72,7 @@ import { auditStatement } from "./audit";
 import { repositorySearch } from "./documents";
 import { LeaseTable } from "./leases";
 import { createSqlRepoFactory } from "./repo-store";
+import { SqlRelations } from "./relations";
 import type { SearchHit, SqlRepoStore, SqlStore, SqlStoreOptions } from "./types";
 
 export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore> {
@@ -103,6 +104,9 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
   // Strong for anything that decides access, so a follower's lag cannot grant it (0007).
   const repositories = globalCollection<RepositoryMeta>("repositories", repositorySearch, true);
   const revocations = globalCollection<RevocationRecord>("revocations", undefined, true);
+  // Not a collection: both ends are indexed columns, and the row belongs to neither
+  // repository (0110).
+  const relations = new SqlRelations(driver);
   const notifications = globalCollection<NotificationRecord>("notifications");
   const users = globalCollection<UserRecord>("users", undefined, true);
   const groups = globalCollection<GroupRecord>("groups", undefined, true);
@@ -156,6 +160,7 @@ export async function createSqlStore(options: SqlStoreOptions): Promise<SqlStore
     objects,
     repositories,
     revocations,
+    relations,
     notifications,
     users,
     groups,

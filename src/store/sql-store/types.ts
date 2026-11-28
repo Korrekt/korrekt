@@ -43,6 +43,7 @@ import type {
   ReactionRecord,
   ReleaseRecord,
   RepositoryMeta,
+  RelationTable,
   ReviewCommentRecord,
   ReviewRecord,
   RevocationRecord,
@@ -153,6 +154,11 @@ export interface SqlStore {
   readonly collaborators: AsyncCollection<CollaboratorRecord>;
   readonly repositories: AsyncCollection<RepositoryMeta>;
   readonly revocations: AsyncCollection<RevocationRecord>;
+  /**
+   * Relations between two issues, either end possibly in another repository (0110).
+   * Deployment-wide because the row belongs to neither end's repository.
+   */
+  readonly relations: RelationTable;
   readonly notifications: AsyncCollection<NotificationRecord>;
   readonly users: AsyncCollection<UserRecord>;
   readonly groups: AsyncCollection<GroupRecord>;

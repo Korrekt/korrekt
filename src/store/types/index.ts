@@ -33,6 +33,8 @@ export type {
   MilestoneRecord,
 } from "./issues";
 export { PRIORITIES, parentId } from "./issues";
+export type { RelationKind, RelationRecord, RelationTable } from "./relations";
+export { relationId } from "./relations";
 export type {
   MergeQueueRecord,
   ProtectionRecord,

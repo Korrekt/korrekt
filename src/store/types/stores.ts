@@ -45,6 +45,7 @@ import type {
 } from "./pulls";
 import type { ReleaseRecord } from "./releases";
 import type { RepositoryMeta } from "./repository";
+import type { RelationTable } from "./relations";
 import type { TokenRegistry } from "./tokens";
 import type { ApiUsageStore } from "./usage";
 import type {
@@ -136,6 +137,13 @@ export interface RepoStore {
 export interface Store {
   readonly repositories: Collection<RepositoryMeta>;
   readonly revocations: Collection<RevocationRecord>;
+  /**
+   * Relations between two issues, either end possibly in another repository (0110).
+   *
+   * Deployment-wide because the row belongs to neither end's repository: kept in one, the
+   * other side would have to scan every repository it can see to answer its half.
+   */
+  readonly relations: RelationTable;
   readonly notifications: Collection<NotificationRecord>;
   readonly users: Collection<UserRecord>;
   readonly groups: Collection<GroupRecord>;

@@ -49,10 +49,12 @@ import type {
   WebhookDeliveryRecord,
   GroupWebhookDeliveryRecord,
   GroupWebhookRecord,
+  RelationRecord,
   WebhookRecord,
 } from "../types";
 import { repoDir } from "./paths";
 import { createRepoFactory } from "./repo";
+import { JsonlRelations } from "./relations";
 import { acquireWriterLock } from "./writer-lock";
 
 /**
@@ -130,7 +132,12 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     "groupWebhookDeliveries",
     "group-webhook-deliveries.jsonl",
   );
+  // A relation belongs to neither end's repository, so it sits with the global records
+  // (0110).
+  const relationRecords = global.add<RelationRecord>("relations", "relations.jsonl");
   global.load();
+
+  const relations = new JsonlRelations(relationRecords);
 
   const repos = new Map<string, RepoStore>();
 
@@ -171,6 +178,7 @@ export function createJsonlStore(options: JsonlStoreOptions): Store {
     objects,
     repositories,
     revocations,
+    relations,
     notifications,
     users,
     groups,
