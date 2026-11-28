@@ -38,22 +38,23 @@ commit that closes it.
 
 Each of these has a silent failure mode. They are not stylistic.
 
-| #   | Rule                                                                                              | Why                                                                                |
-| --- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| 1   | Never install Enroute on the host. Containers only, tag pinned in `compose.yaml`, never `latest`. | `latest` moves; a minor version can change the storage format                      |
-| 2   | Never publish Enroute's ports `8080` or `50051`.                                                  | It terminates no TLS and authenticates no API caller                               |
-| 3   | Read the hook body **once** as bytes: `new Uint8Array(await c.req.arrayBuffer())`                 | The signature covers the exact bytes that arrived; re-encoding breaks every call   |
-| 4   | Never `c.req.json()` on the hook route                                                            | Same reason, and it fails as a 400 with no clue                                    |
-| 5   | Verify signatures against `ENROUTE_HOOKS_URL`, never the arriving `Host`/path                     | A proxy rewrites those; Enroute signed the configured string                       |
-| 6   | Verify the `Content-Digest` against the bytes yourself                                            | The signature covers the _header_, never the body                                  |
-| 7   | Refuse any covered-component list except `("@method" "@authority" "@path" "content-digest")`      | Otherwise a caller drops `content-digest` and signs nothing about the body         |
-| 8   | Take the algorithm from the key, never from `alg` in the message                                  | A caller who picks `alg` picks something it can forge                              |
-| 9   | Every hook failure fails closed                                                                   | A failing hook fails the Git request. That is correct                              |
-| 10  | Merges are commits Korrekt pushes, never `UpdateRefs`                                             | `UpdateRefs` does not run `pre_receive`, so it bypasses all policy                 |
-| 11  | A push may not create a repository                                                                | Answer `DENIAL_NOT_FOUND` for unknown keys, or anyone can mint repos               |
-| 12  | No replica may hold unique state                                                                  | Any node serves any request; the store orders writes, and work is claimed by lease |
-| 13  | An audit record is written in the same transaction as the mutation                                | A successful mutation with no record does not exist                                |
-| 14  | Push only to `origin` — `Korrekt/korrekt`, which is **private** — and never force-push `main`     | Anything else publishes unreviewed work or rewrites shared history                 |
+| #   | Rule                                                                                              | Why                                                                                                     |
+| --- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 1   | Never install Enroute on the host. Containers only, tag pinned in `compose.yaml`, never `latest`. | `latest` moves; a minor version can change the storage format                                           |
+| 2   | Never publish Enroute's ports `8080` or `50051`.                                                  | It terminates no TLS and authenticates no API caller                                                    |
+| 3   | Read the hook body **once** as bytes: `new Uint8Array(await c.req.arrayBuffer())`                 | The signature covers the exact bytes that arrived; re-encoding breaks every call                        |
+| 4   | Never `c.req.json()` on the hook route                                                            | Same reason, and it fails as a 400 with no clue                                                         |
+| 5   | Verify signatures against `ENROUTE_HOOKS_URL`, never the arriving `Host`/path                     | A proxy rewrites those; Enroute signed the configured string                                            |
+| 6   | Verify the `Content-Digest` against the bytes yourself                                            | The signature covers the _header_, never the body                                                       |
+| 7   | Refuse any covered-component list except `("@method" "@authority" "@path" "content-digest")`      | Otherwise a caller drops `content-digest` and signs nothing about the body                              |
+| 8   | Take the algorithm from the key, never from `alg` in the message                                  | A caller who picks `alg` picks something it can forge                                                   |
+| 9   | Every hook failure fails closed                                                                   | A failing hook fails the Git request. That is correct                                                   |
+| 10  | Merges are commits Korrekt pushes, never `UpdateRefs`                                             | `UpdateRefs` does not run `pre_receive`, so it bypasses all policy                                      |
+| 11  | A push may not create a repository                                                                | Answer `DENIAL_NOT_FOUND` for unknown keys, or anyone can mint repos                                    |
+| 12  | No replica may hold unique state                                                                  | Any node serves any request; the store orders writes, and work is claimed by lease                      |
+| 13  | An audit record is written in the same transaction as the mutation                                | A successful mutation with no record does not exist                                                     |
+| 14  | Push only to `origin` — `Korrekt/korrekt`, which is **private** — and never force-push `main`     | Anything else publishes unreviewed work or rewrites shared history                                      |
+| 15  | Never credit an AI tool or agent anywhere — commit message or trailer, code comment, doc, PR text | A tool is not an author. A commit credit survives a force-push; only deleting the repository removes it |
 
 ## Toolchain
 
@@ -185,7 +186,7 @@ is the index of one-sitting cards for the part only eyes can verify.
 - Conventional-commit prefixes (`feat`, `fix`, `docs`, `chore`, `test`).
 - The body explains the reasoning and the trade-off, not the diff.
 - Push to `origin` when a task is complete. Never force-push `main`.
-- Never credit a tool in a commit. No `Co-authored-by: Copilot`, no
+- Rule 15: never credit a tool in a commit. No `Co-authored-by: Copilot`, no
   `Generated with Claude`: tools are not authors, GitHub keeps an old commit
   reachable by SHA after a rewrite, and a credit can then only be removed by
   deleting the repository. `.githooks/commit-msg` refuses such a message.
