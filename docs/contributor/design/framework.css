@@ -1052,6 +1052,14 @@ svg {
   border-color: transparent;
   font-variant-numeric: tabular-nums;
 }
+/* A badge at row size. A dense card carries four facts, and the 24px pill is a page's
+   badge: at that height four of them are the whole card. */
+.pill--sm {
+  height: 18px;
+  padding: 0 var(--s1);
+  font-size: 11.5px;
+  font-weight: 600;
+}
 /* The visibility ladder (0073). Four rungs, four hues, so the reach of a repository is
    answered by colour before the word is read: open to the world, open to this instance,
    open to its group, open to nobody who was not named. */
@@ -4156,6 +4164,10 @@ span.reaction {
   padding: var(--s2) var(--s3);
   font-size: 14px;
   line-height: 1.4;
+  /* The card is the containing block for its own clipped "Yours" label. Positioned against
+     the page instead, that hidden pixel escapes the board's scroll container and widens the
+     document by the width of whichever column happens to hold the card. */
+  position: relative;
 }
 .board__card a {
   color: var(--ink);
@@ -4185,11 +4197,288 @@ span.reaction {
   min-width: 0;
 }
 
+/* ---- a card that came from somewhere: the global board (0113) -------------------------
+
+   One board over every repository means the repository is a fact on the card, so it gets a
+   part of its own rather than a sentence. The title is the card; everything under it is
+   read only when the title has earned the second look. */
+
+.board__card-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+.board__card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin-top: var(--s2);
+  font-size: 13px;
+  color: var(--muted);
+}
+/* `owner/name` is an identifier, so it keeps the mono face the app gives hashes. It is the
+   one fact on a global card that is never optional: without it the card names no place. */
+.board__repo {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* The age sits at the far edge so a column can be scanned down one vertical: how long each
+   card has waited is the number the board exists to show. */
+.board__age {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* Weeks of nobody looking is a state, so it takes the warning ink and no other emphasis:
+   it is the one fact on the card the reader is meant to act on. */
+.board__age--old {
+  color: var(--warn);
+  font-weight: 650;
+}
+/* "Yours" is a ring, drawn inside the card so it never changes its size, and the ring is
+   ink: the palette already means status and priority, so identity has to be a shape, as it
+   is on the radar's balls (0106). */
+.board__card--mine {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+/* A — airy: wide lanes, one card at a time, the title at reading size. */
+.board--airy {
+  grid-auto-columns: minmax(300px, 1fr);
+  gap: var(--s5);
+}
+.board--airy .board__column {
+  padding: var(--s4);
+  background: var(--surface);
+}
+.board--airy .board__cards {
+  gap: var(--s3);
+}
+.board--airy .board__card {
+  padding: var(--s3) var(--s4);
+}
+
+/* B — dense: narrow lanes, a card is a clipped title and one line of badges. The strip is
+   wider than the page on purpose: a clipped eighth column is how a strip says "there is
+   more to the right". */
+.board--dense {
+  grid-auto-columns: minmax(188px, 1fr);
+  gap: var(--s2);
+}
+.board--dense .board__column {
+  padding: var(--s2);
+}
+.board--dense .board__cards {
+  gap: var(--s1);
+}
+.board--dense .board__card {
+  padding: var(--s1) var(--s2);
+}
+/* A wrapped title makes two cards of different heights in the same column, which is what
+   the dense reading cannot afford; the truncated title is the whole trade. */
+.board--dense .board__card-title {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.board--dense .board__card-facts {
+  margin-top: var(--s1);
+  gap: var(--s1);
+}
+/* The badges are the line, so the age joins them rather than being pushed to the far edge
+   and left alone on a third line of a card that is meant to be short. */
+.board--dense .board__age {
+  margin-left: 0;
+}
+
+/* C — lanes: the same ladder repeated per repository at the page's own width, so a status
+   column sits directly under the same status in the lane above and each row answers "what
+   is this repository's next thing". */
+.lane + .lane {
+  margin-top: var(--s5);
+}
+.lane__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+  font-size: 15px;
+  font-weight: 650;
+}
+/* The lane head already owns the air above the strip. */
+.lane .board {
+  margin-top: 0;
+}
+@media (min-width: 721px) {
+  /* A lane fits the page: the comparison between repositories is the point, and a strip
+     that scrolls on its own would let one lane's columns slide out from under the next.
+     Below 721 a lane behaves like any other strip, one column at a time. */
+  .lane .board {
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
+
+/* D — one stream per column, ordered by neglect. A card nobody has touched grows to
+   reading size and its age takes the warning ink; a card that arrived this week is drawn
+   as a line at the bottom. Size and ink carry the order because hue is already the
+   status's (0059). */
+.board--rise {
+  grid-auto-columns: minmax(240px, 1fr);
+}
+.board__card--rising {
+  padding: var(--s3);
+  border-color: var(--line-strong);
+}
+.board__card--rising .board__card-title {
+  font-size: 16px;
+}
+.board__card--fresh {
+  padding: var(--s1) var(--s2);
+  border-color: transparent;
+  background: transparent;
+}
+.board__card--fresh .board__card-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* ---- a board that is a wall (0114) -----------------------------------------------------
+
+   Seven columns fill the viewport instead of scrolling as a strip, because the whole state
+   of the work at once is what a board exists to show; a wall with a margin is a poster.
+   `minmax(0, 1fr)` is what keeps the wall honest: a long title wraps inside its card and
+   a long repository name truncates, rather than either widening its column and pushing the
+   last one off the screen. */
+
+.board--wall {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--s2);
+  overflow-x: visible;
+  padding: 0 var(--s3) var(--s3);
+  margin-top: var(--s4);
+}
+.board--airy.board--wall {
+  gap: var(--s3);
+}
+/* At seven columns a repository name is wider than its card, so the identifier the card
+   exists to name truncates rather than spilling over the wall. */
+.board--wall .board__repo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+/* Below this width seven columns cannot hold a word: the wall becomes the strip every other
+   board is and scrolls sideways rather than squeezing each column to a letter. */
+@media (max-width: 1100px) {
+  .board--wall {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(232px, 1fr);
+    grid-template-columns: none;
+    overflow-x: auto;
+  }
+  /* A lane's shared columns are the point of lanes, but only while they fit: a lane of
+     seven squeezed to 99px compares nothing, so it scrolls like any other strip and keeps
+     its column order. */
+  .lane .board--wall {
+    grid-auto-columns: minmax(232px, 1fr);
+  }
+}
+
+/* The card's first line is its title and, on a card a person can move, the grip. The grip is
+   the whole drag affordance, so `Done` carrying none is the visible half of "only closing
+   the issue moves this card" (0114). */
+.board__card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+.board__card-head .board__card-title {
+  flex: 1;
+  min-width: 0;
+}
+.board__grip {
+  flex: none;
+  margin-top: var(--s0);
+  color: var(--faint);
+  cursor: grab;
+}
+/* A marker on a column head: `default` for the column a status-less issue lands in, `auto`
+   for the only column the forge fills. The word is quiet because neither is a warning, and
+   `auto` is also the half of the sentence the missing grip finishes. */
+.board__auto {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* On hold must name why (0114): the reason is a sentence under the facts, read only after
+   the card itself has been picked. */
+.board__note {
+  margin-top: var(--s1);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* ---- a sheet of options: several answers to one screen on one page (a mock, not a page) --
+   A design sheet is read top to bottom, so each answer is its own section and the rule
+   between two answers is the section's edge; the heading owns the space under it. */
+.variant + .variant {
+  margin-top: var(--s7);
+  padding-top: var(--s6);
+  border-top: 1px solid var(--line);
+}
+.variant__title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.variant__note {
+  margin-top: var(--s2);
+  max-width: 78ch;
+  color: var(--muted);
+  font-size: 15px;
+}
+/* A sheet of walls runs edge to edge, so the headings carry the inset the page gutter would
+   have given them and the boards under them keep none: the wall is the statement. */
+.sheet {
+  padding-bottom: var(--s7);
+}
+.sheet .variant__title,
+.sheet .variant__note,
+.sheet .lane__head {
+  padding-left: var(--s3);
+  padding-right: var(--s3);
+}
+/* A lane's first heading follows the note above it, so it needs the air a page head would
+   have given the board that usually precedes a lane. */
+.sheet .lane__head {
+  margin-top: var(--s4);
+}
+
 @media (max-width: 720px) {
   /* One lane at a time on a phone: a half-column shows a truncated title and hides the
      move form, and the strip still scrolls to the next lane. */
   .board {
     grid-auto-columns: minmax(0, 86%);
+  }
+  /* A wall cannot use that rule: `86%` of a scroll container whose width its own tracks
+     decide resolves to a fraction of nothing, leaving seven columns a word wide. It keeps
+     the fixed lane width the strip has below the wall's breakpoint and scrolls instead. */
+  .board--wall {
+    grid-auto-columns: minmax(232px, 1fr);
   }
 }
 

@@ -70,6 +70,11 @@ Three rules follow, and they decide the list rather than taste doing it:
   the question "who is on it" keeps an answer. Being blocked is the dependency relation, drawn
   as a badge and offered as a filter.
 
+**The stored vocabulary is five words, because `Maybe?` is absence.** `not_now`, `todo`,
+`in_progress`, `on_hold`, `in_review` — and an issue with no status at all is drawn in
+`Maybe?`. `Done` is `state: "closed"`. Nothing stores the word "maybe", so there is no way
+for a record to claim to be untriaged and triaged at once.
+
 ## Consequences
 
 - Dragging a card writes the issue's status, which is the one field (0113's store shape still
