@@ -179,7 +179,7 @@ of the four: the Gantt is the tracker's single time axis.
 
 Not in the chosen subset (differences, not promises):
 
-- first-class workflow states; Korrekt keeps open/closed plus board columns
+- configurable workflow states; Korrekt's stage is one fixed ladder of five words on the issue
 - cycles and analytics
 - custom fields, custom roles and time tracking; JIRA's data model is refused
 - duplicate/related relation types; dependencies are blocked-by/blocking plus the subtask
