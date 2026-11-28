@@ -24,14 +24,26 @@ export const SDL_PART_6 = /* GraphQL */ `
 
   type PullRequestReviewThreadConnection {
     nodes: [PullRequestReviewThread]
+    edges: [PullRequestReviewThreadEdge]
     totalCount: Int!
     pageInfo: PageInfo!
   }
 
+  type PullRequestReviewThreadEdge {
+    cursor: String!
+    node: PullRequestReviewThread
+  }
+
   type PullRequestReviewCommentConnection {
     nodes: [PullRequestReviewComment]
+    edges: [PullRequestReviewCommentEdge]
     totalCount: Int!
     pageInfo: PageInfo!
+  }
+
+  type PullRequestReviewCommentEdge {
+    cursor: String!
+    node: PullRequestReviewComment
   }
 
   enum PullRequestReviewCommentState {

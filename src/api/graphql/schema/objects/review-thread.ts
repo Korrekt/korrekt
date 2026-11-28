@@ -227,8 +227,13 @@ export function threadConnection(
 ): Record<string, unknown> {
   const pageItems = page(threads, args);
   const offset = offsetOf(args.after);
+  const objects = () =>
+    pageItems.map((thread) => threadObject(ctx, key, pullNumber, thread, viewerCanWrite));
   return {
-    nodes: pageItems.map((thread) => threadObject(ctx, key, pullNumber, thread, viewerCanWrite)),
+    nodes: objects(),
+    // The extension reads threads through `edges`, so a connection without them fails
+    // validation and the client loses the whole query, not just the cursor.
+    edges: objects().map((node, index) => ({ cursor: cursorOf(offset + index), node })),
     totalCount: threads.length,
     pageInfo: {
       hasNextPage: offset + pageItems.length < threads.length,
@@ -249,8 +254,11 @@ export function reviewCommentConnection(
 ): Record<string, unknown> {
   const pageItems = page(comments, args);
   const offset = offsetOf(args.after);
+  const objects = () =>
+    pageItems.map((comment) => reviewCommentObject(ctx, key, comment, root, viewerCanWrite));
   return {
-    nodes: pageItems.map((comment) => reviewCommentObject(ctx, key, comment, root, viewerCanWrite)),
+    nodes: objects(),
+    edges: objects().map((node, index) => ({ cursor: cursorOf(offset + index), node })),
     totalCount: comments.length,
     pageInfo: {
       hasNextPage: offset + pageItems.length < comments.length,

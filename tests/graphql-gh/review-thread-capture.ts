@@ -9,9 +9,8 @@ import { fixture, run } from "./fixtures";
  * literal, and the selection sets are the capture's. The query below is the extension's
  * read, spreading the same fragments.
  *
- * The enclosing `PullRequestComments` query also asks for `comments { edges { … } }`, which
- * this schema does not declare; the fragment text is the capture, and the seam that does not
- * validate is left out so the rest is exercised.
+ * The enclosing `PullRequestComments` query reads both connections through `edges`; that is
+ * what the connection shapes here were given them for, and the fields test covers it.
  */
 
 export const REVIEW_THREAD_FRAGMENTS = /* GraphQL */ `

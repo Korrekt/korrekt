@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { NOW, fixture } from "./fixtures";
+import { NOW, fixture, run } from "./fixtures";
 import { rest, seed, threads } from "./review-thread-capture";
 
 /**
@@ -157,5 +157,35 @@ describe("the thread fragment's fields", () => {
       // The hunk is not stored either, and it is what a position indexes into.
       diffHunk: "",
     });
+  });
+
+  test("both connections answer through edges, which is how the extension reads them", async () => {
+    const context = await fixture();
+    await seed(context, { body: "Through an edge." });
+
+    // The extension's own `PullRequestComments` query selects `comments { edges { node } }`;
+    // a connection without edges does not fail that field, it fails the whole document.
+    const answered = await run(
+      `query($owner: String!, $name: String!, $number: Int!) {
+        repository(owner: $owner, name: $name) {
+          pullRequest(number: $number) {
+            reviewThreads(first: 10) {
+              edges { cursor node { id } }
+              nodes { id comments(first: 10) { edges { cursor node { id body } } } }
+            }
+          }
+        }
+      }`,
+      context,
+      context.claims,
+      { owner: "acme", name: "widgets", number: 7 },
+    );
+
+    const connection = answered.repository.pullRequest.reviewThreads;
+    expect(connection.edges).toHaveLength(1);
+    expect(connection.edges[0].cursor).toBeString();
+    // An edge's node is the same thread as the matching `nodes` entry, not a second read.
+    expect(connection.edges[0].node.id).toBe(connection.nodes[0].id);
+    expect(connection.nodes[0].comments.edges[0].node.body).toBe("Through an edge.");
   });
 });
