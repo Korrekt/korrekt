@@ -1,6 +1,6 @@
 # 0082 — A dependency is one row with both ends on it
 
-- **Status:** Accepted
+- **Status:** Accepted; the same-repository clause is lifted by [0110](./0110-a-relation-names-both-repositories.md)
 - **Date:** 2026-11-25
 
 ## Context
@@ -23,8 +23,8 @@ a filter over that collection.
   and `GET …/dependencies/blocking`, plus `GET …/dependencies` for the pane, which draws
   both lists from one read. A blocker is named by `issue_id` (GitHub's numeric id) or by
   `number`, because a person has the number in front of them.
-- Same repository only. A cross-repository dependency would need write in the other
-  repository, which this route does not hold.
+- Same repository only, as first written. [0110](./0110-a-relation-names-both-repositories.md)
+  lifted that: a relation names both repositories and needs read on the far end, not write.
 - An issue may not depend on itself, and a blocker that does not exist is refused by
   number.
 - Every change is audited (`issue.dependency`) in the same write as the row.

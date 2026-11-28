@@ -1,6 +1,6 @@
 # 0093 — A subtask is a normal issue with a parent reference
 
-- **Status:** Accepted
+- **Status:** Accepted; the same-repository clause is lifted by [0110](./0110-a-relation-names-both-repositories.md)
 - **Date:** 2026-11-26
 
 ## Context
@@ -28,8 +28,9 @@ permission path, and a parent could not be read by the same query as its childre
 
 - Search, boards, notifications and the API keep one record shape. A query that finds an
   issue also finds its subtasks.
-- The parent and child must be in the same repository: a cross-repository edge would need
-  write access there, which the parent does not have.
+- The parent and child must be in the same repository, as first written.
+  [0110](./0110-a-relation-names-both-repositories.md) lifted that: a subtask may live where
+  the code it concerns does, and the relation names both repositories.
 - The UI can show a subtask count and progress from one relation, and a child can link back
   to its parent without a second lookup.
 - This is a model decision; views and fields can grow without changing the record kind.
