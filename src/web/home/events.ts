@@ -12,7 +12,7 @@ import type { Store } from "../../store/types";
  * the window then cuts by time. A repository with nothing in the window keeps its lane and
  * loses its balls: the lane is the map, the balls are what happened on it.
  */
-export type EventKind = "issue" | "pull" | "comment" | "review";
+export type EventKind = "issue" | "pull" | "comment" | "review" | "push";
 
 export interface HomeEvent {
   at: number;
@@ -39,6 +39,11 @@ const PER_REPO = 40;
 
 export interface HomeDeps {
   store: Store;
+  /**
+   * A repository's branch tips, as the substrate reports them. Injected rather than read
+   * from a client here, so the read is testable and the caller decides which client.
+   */
+  branches?: (repo: string) => Promise<Array<{ name: string; at?: number }>>;
   /** The repositories the viewer may read, already decided by the API. */
   repos: string[];
   now: number;
@@ -134,6 +139,32 @@ export async function homeEvents(
         title,
         actor: comment.author.login,
         mine: involves([comment.author.login]),
+      });
+    }
+
+    // A push is a ref, not a record, so it is the one kind read from the substrate. One
+    // ball per repository per minute: a mirror sync moves two hundred branches in one
+    // breath, and two hundred balls would say "something happened" two hundred times.
+    const tips = (await deps.branches?.(repo).catch(() => [])) ?? [];
+    const pushed = tips.filter(
+      (ref) => ref.at !== undefined && ref.at >= deps.since && ref.at <= deps.now,
+    );
+    const byMinute = new Map<number, string[]>();
+    for (const ref of pushed) {
+      const minute = Math.floor((ref.at as number) / 60);
+      byMinute.set(minute, [...(byMinute.get(minute) ?? []), ref.name]);
+    }
+    for (const [minute, names] of byMinute) {
+      const first = names[0] ?? "";
+      events.push({
+        at: minute * 60,
+        kind: "push",
+        repo,
+        number: 0,
+        title: names.length === 1 ? first : `${names.length} branches`,
+        // A ref carries no author: the substrate keeps the tip, not who moved it.
+        actor: "",
+        mine: false,
       });
     }
 

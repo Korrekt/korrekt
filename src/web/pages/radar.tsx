@@ -33,6 +33,7 @@ const KIND_CLASS: Record<string, string> = {
   pull: "ball--pull",
   comment: "ball--comment",
   review: "ball--review",
+  push: "ball--push",
 };
 
 /** The axis: five labels from the start of the window to now. */
@@ -133,7 +134,7 @@ export function RadarHome(props: RadarProps) {
                         }`}
                         style={`left:${spot.left.toFixed(2)}%; top:${rise(index)}%`}
                         href={`/${event.repo}/${event.kind === "pull" ? "pull" : "issues"}/${event.number}`}
-                        title={`${event.kind} · ${event.title} · ${event.actor} · ${clock(event.at)}`}
+                        title={`${event.kind} · ${event.title}${event.actor ? ` · ${event.actor}` : ""} · ${clock(event.at)}`}
                       />
                     );
                   })}
@@ -157,6 +158,10 @@ export function RadarHome(props: RadarProps) {
               <span>
                 <i class="ball ball--review" />
                 review
+              </span>
+              <span>
+                <i class="ball ball--push" />
+                push
               </span>
               <span>
                 <i class="ball ball--issue ball--mine" />

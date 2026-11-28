@@ -4656,6 +4656,10 @@ span.reaction {
 .ball--review {
   background: var(--warn);
 }
+/* A push is a ref moving, not a person speaking: grey, so it never reads as a record. */
+.ball--push {
+  background: var(--muted);
+}
 .ball--mine {
   box-shadow: 0 0 0 2px var(--primary);
 }

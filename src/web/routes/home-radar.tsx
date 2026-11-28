@@ -30,6 +30,12 @@ export function registerRadarHome(web: Hono, rt: WebRuntime): void {
 
     const { lanes, events } = await homeEvents({
       store: deps.deps.store,
+      branches: async (repo) => {
+        const answer = await deps.deps.enroute.listRefs(repo, ["refs/heads/"]);
+        return answer.refs
+          .filter((ref) => ref.name.startsWith("refs/heads/"))
+          .map((ref) => ({ name: ref.name.slice("refs/heads/".length), at: ref.updatedAt }));
+      },
       repos,
       now,
       since,
