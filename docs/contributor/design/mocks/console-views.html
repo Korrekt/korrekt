@@ -230,10 +230,18 @@
                cancelled, so one gesture never does both. No heading or note sits above the
                columns: the console bar already carries the switcher and the grouping. -->
           <section class="view" id="view-board">
-            <div class="board board--dense board--wall board--pane">
-              <section class="board__column">
+            <div class="board board--dense board--wall board--pane" data-board-script>
+              <section
+                class="board__column"
+                data-board-column="maybe"
+                data-board-key="acme-widgets/maybe"
+                data-board-default="open"
+              >
                 <h2 class="board__title">
-                  <span>Untriaged <span class="muted num">2</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">Untriaged <span class="muted num">2</span></span>
+                  </button>
                   <span class="board__auto">default</span>
                 </h2>
                 <ul class="board__cards">
@@ -269,9 +277,17 @@
                   </li>
                 </ul>
               </section>
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="not_now"
+                data-board-key="acme-widgets/not_now"
+                data-board-default="open"
+              >
                 <h2 class="board__title">
-                  <span>Not now <span class="muted num">1</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">Not now <span class="muted num">1</span></span>
+                  </button>
                 </h2>
                 <ul class="board__cards">
                   <li class="board__card">
@@ -291,9 +307,17 @@
                   </li>
                 </ul>
               </section>
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="todo"
+                data-board-key="acme-widgets/todo"
+                data-board-default="open"
+              >
                 <h2 class="board__title">
-                  <span>Todo <span class="muted num">2</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">Todo <span class="muted num">2</span></span>
+                  </button>
                 </h2>
                 <ul class="board__cards">
                   <li class="board__card">
@@ -332,9 +356,17 @@
                   </li>
                 </ul>
               </section>
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="in_progress"
+                data-board-key="acme-widgets/in_progress"
+                data-board-default="open"
+              >
                 <h2 class="board__title">
-                  <span>In progress <span class="muted num">2</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">In progress <span class="muted num">2</span></span>
+                  </button>
                 </h2>
                 <ul class="board__cards">
                   <li class="board__card">
@@ -373,9 +405,17 @@
                   </li>
                 </ul>
               </section>
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="on_hold"
+                data-board-key="acme-widgets/on_hold"
+                data-board-default="open"
+              >
                 <h2 class="board__title">
-                  <span>On hold <span class="muted num">1</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">On hold <span class="muted num">1</span></span>
+                  </button>
                 </h2>
                 <ul class="board__cards">
                   <li class="board__card">
@@ -397,9 +437,17 @@
                   </li>
                 </ul>
               </section>
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="in_review"
+                data-board-key="acme-widgets/in_review"
+                data-board-default="open"
+              >
                 <h2 class="board__title">
-                  <span>In review <span class="muted num">1</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">In review <span class="muted num">1</span></span>
+                  </button>
                 </h2>
                 <ul class="board__cards">
                   <li class="board__card">
@@ -419,9 +467,17 @@
                   </li>
                 </ul>
               </section>
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="done"
+                data-board-key="acme-widgets/done"
+                data-board-default="open"
+              >
                 <h2 class="board__title">
-                  <span>Done <span class="muted num">1</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">Done <span class="muted num">1</span></span>
+                  </button>
                   <span class="board__auto">auto</span>
                 </h2>
                 <ul class="board__cards">

@@ -3,11 +3,16 @@
  * own form submit, so nothing here posts. A click is the card's link — in a console that is
  * the selection, on `/board` the issue — and a drag that started before it came cancels it,
  * so one gesture cannot do both.
+ *
+ * The reader's fold of a column is kept in `localStorage`, per view, per lane, per stage.
+ * It is comfort and not a write: without the script the board is seven open columns of
+ * links, which is what it was before any of this existed.
  */
 export const BOARD_SCRIPT = `(function () {
   var board = document.querySelector("[data-board]");
   if (!board) return;
   var hint = document.querySelector("[data-board-hint]");
+  var FOLD_KEY = "korrekt-board-fold";
   var dragged = null;
   var moving = false;
   function say(message) { if (hint) hint.textContent = message; }
@@ -19,6 +24,44 @@ export const BOARD_SCRIPT = `(function () {
       column.classList.remove("board__column--over", "board__column--refused");
     });
   }
+  // ---- the reader's fold ------------------------------------------------------------
+  function readFold() {
+    try { return JSON.parse(window.localStorage.getItem(FOLD_KEY) || "{}") || {}; }
+    catch (error) { return {}; }
+  }
+  function foldKey(column) {
+    // Per view, per lane, per stage: two walls on one page never steal each other's rails,
+    // and the same stage on another page is a different reading.
+    return window.location.pathname + " " + (column.getAttribute("data-board-key") ||
+      column.getAttribute("data-board-column"));
+  }
+  function fold(column, closed, remember) {
+    column.classList.toggle("board__column--collapsed", closed);
+    var toggle = column.querySelector("[data-board-toggle]");
+    if (toggle) toggle.setAttribute("aria-expanded", closed ? "false" : "true");
+    var list = column.querySelector(".board__cards");
+    if (list) list.hidden = closed;
+    if (!remember) return;
+    try {
+      var map = readFold();
+      map[foldKey(column)] = closed ? "closed" : "open";
+      window.localStorage.setItem(FOLD_KEY, JSON.stringify(map));
+    } catch (error) { /* storage refused: the fold lasts for this page, which is still true */ }
+  }
+  // Each column arrives open — that is the whole no-script board — so the first thing the
+  // script does is apply what the reader last chose, and the second is to offer the button.
+  board.setAttribute("data-board-script", "");
+  var saved = readFold();
+  Array.prototype.forEach.call(columns(), function (column) {
+    var choice = saved[foldKey(column)];
+    fold(column, choice ? choice === "closed" : column.getAttribute("data-board-default") === "closed", false);
+    var toggle = column.querySelector("[data-board-toggle]");
+    if (!toggle) return;
+    toggle.addEventListener("click", function () {
+      fold(column, !column.classList.contains("board__column--collapsed"), true);
+    });
+  });
+
   function move(card, target) {
     if (!target) return false;
     if (target.hasAttribute("data-board-done")) {

@@ -92,10 +92,18 @@
             </div>
           </div>
 
-          <div class="board board--dense board--wall">
-            <section class="board__column">
+          <div class="board board--dense board--wall" data-board-script>
+            <section
+              class="board__column"
+              data-board-column="maybe"
+              data-board-key="maybe"
+              data-board-default="open"
+            >
               <h3 class="board__title">
-                <span>Untriaged <span class="muted num">3</span></span>
+                <button class="board__toggle" type="button" aria-expanded="true">
+                  <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                  <span class="board__name">Untriaged <span class="muted num">3</span></span>
+                </button>
                 <span class="board__auto">default</span>
               </h3>
               <ul class="board__cards">
@@ -157,9 +165,17 @@
               </ul>
             </section>
 
-            <section class="board__column">
+            <section
+              class="board__column"
+              data-board-column="not_now"
+              data-board-key="not_now"
+              data-board-default="open"
+            >
               <h3 class="board__title">
-                <span>Not now <span class="muted num">1</span></span>
+                <button class="board__toggle" type="button" aria-expanded="true">
+                  <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                  <span class="board__name">Not now <span class="muted num">1</span></span>
+                </button>
               </h3>
               <ul class="board__cards">
                 <li class="board__card">
@@ -182,9 +198,17 @@
               </ul>
             </section>
 
-            <section class="board__column">
+            <section
+              class="board__column"
+              data-board-column="todo"
+              data-board-key="todo"
+              data-board-default="open"
+            >
               <h3 class="board__title">
-                <span>Todo <span class="muted num">2</span></span>
+                <button class="board__toggle" type="button" aria-expanded="true">
+                  <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                  <span class="board__name">Todo <span class="muted num">2</span></span>
+                </button>
               </h3>
               <ul class="board__cards">
                 <li class="board__card">
@@ -228,9 +252,17 @@
               </ul>
             </section>
 
-            <section class="board__column">
+            <section
+              class="board__column"
+              data-board-column="in_progress"
+              data-board-key="in_progress"
+              data-board-default="open"
+            >
               <h3 class="board__title">
-                <span>In progress <span class="muted num">2</span></span>
+                <button class="board__toggle" type="button" aria-expanded="true">
+                  <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                  <span class="board__name">In progress <span class="muted num">2</span></span>
+                </button>
               </h3>
               <ul class="board__cards">
                 <!-- The ring, never a colour alone (0106): identity is a shape, because the
@@ -273,9 +305,17 @@
               </ul>
             </section>
 
-            <section class="board__column">
+            <section
+              class="board__column"
+              data-board-column="on_hold"
+              data-board-key="on_hold"
+              data-board-default="open"
+            >
               <h3 class="board__title">
-                <span>On hold <span class="muted num">1</span></span>
+                <button class="board__toggle" type="button" aria-expanded="true">
+                  <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                  <span class="board__name">On hold <span class="muted num">1</span></span>
+                </button>
               </h3>
               <ul class="board__cards">
                 <li class="board__card">
@@ -301,9 +341,17 @@
               </ul>
             </section>
 
-            <section class="board__column">
+            <section
+              class="board__column"
+              data-board-column="in_review"
+              data-board-key="in_review"
+              data-board-default="open"
+            >
               <h3 class="board__title">
-                <span>In review <span class="muted num">2</span></span>
+                <button class="board__toggle" type="button" aria-expanded="true">
+                  <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                  <span class="board__name">In review <span class="muted num">2</span></span>
+                </button>
               </h3>
               <ul class="board__cards">
                 <!-- 0114: a support ticket waits here for the reporter to confirm, with no pull
@@ -350,9 +398,17 @@
               </ul>
             </section>
 
-            <section class="board__column">
+            <section
+              class="board__column"
+              data-board-column="done"
+              data-board-key="done"
+              data-board-default="open"
+            >
               <h3 class="board__title">
-                <span>Done <span class="muted num">2</span></span>
+                <button class="board__toggle" type="button" aria-expanded="true">
+                  <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                  <span class="board__name">Done <span class="muted num">2</span></span>
+                </button>
                 <span class="board__auto">auto</span>
               </h3>
               <ul class="board__cards">
@@ -416,10 +472,18 @@
               <span class="mono">korrekt/korrekt</span>
               <span class="muted num">8 open</span>
             </h3>
-            <div class="board board--dense board--wall">
-              <section class="board__column">
+            <div class="board board--dense board--wall" data-board-script>
+              <section
+                class="board__column"
+                data-board-column="maybe"
+                data-board-key="maybe"
+                data-board-default="open"
+              >
                 <h4 class="board__title">
-                  <span>Untriaged <span class="muted num">2</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">Untriaged <span class="muted num">2</span></span>
+                  </button>
                   <span class="board__auto">default</span>
                 </h4>
                 <ul class="board__cards">
@@ -462,9 +526,17 @@
                 </ul>
               </section>
 
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="not_now"
+                data-board-key="not_now"
+                data-board-default="open"
+              >
                 <h4 class="board__title">
-                  <span>Not now <span class="muted num">1</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">Not now <span class="muted num">1</span></span>
+                  </button>
                 </h4>
                 <ul class="board__cards">
                   <li class="board__card">
@@ -489,9 +561,17 @@
                 </ul>
               </section>
 
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="todo"
+                data-board-key="todo"
+                data-board-default="open"
+              >
                 <h4 class="board__title">
-                  <span>Todo <span class="muted num">2</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">Todo <span class="muted num">2</span></span>
+                  </button>
                 </h4>
                 <ul class="board__cards">
                   <li class="board__card">
@@ -535,9 +615,17 @@
                 </ul>
               </section>
 
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="in_progress"
+                data-board-key="in_progress"
+                data-board-default="open"
+              >
                 <h4 class="board__title">
-                  <span>In progress <span class="muted num">1</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">In progress <span class="muted num">1</span></span>
+                  </button>
                 </h4>
                 <ul class="board__cards">
                   <li class="board__card board__card--mine">
@@ -563,9 +651,17 @@
                 </ul>
               </section>
 
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="on_hold"
+                data-board-key="on_hold"
+                data-board-default="open"
+              >
                 <h4 class="board__title">
-                  <span>On hold <span class="muted num">1</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">On hold <span class="muted num">1</span></span>
+                  </button>
                 </h4>
                 <ul class="board__cards">
                   <li class="board__card">
@@ -591,9 +687,17 @@
                 </ul>
               </section>
 
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="in_review"
+                data-board-key="in_review"
+                data-board-default="open"
+              >
                 <h4 class="board__title">
-                  <span>In review <span class="muted num">1</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">In review <span class="muted num">1</span></span>
+                  </button>
                 </h4>
                 <ul class="board__cards">
                   <li class="board__card">
@@ -618,9 +722,17 @@
                 </ul>
               </section>
 
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="done"
+                data-board-key="done"
+                data-board-default="open"
+              >
                 <h4 class="board__title">
-                  <span>Done <span class="muted num">1</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">Done <span class="muted num">1</span></span>
+                  </button>
                   <span class="board__auto">auto</span>
                 </h4>
                 <ul class="board__cards">
@@ -648,10 +760,18 @@
               <span class="mono">korrekt/web</span>
               <span class="muted num">3 open</span>
             </h3>
-            <div class="board board--dense board--wall">
-              <section class="board__column">
+            <div class="board board--dense board--wall" data-board-script>
+              <section
+                class="board__column"
+                data-board-column="maybe"
+                data-board-key="maybe"
+                data-board-default="open"
+              >
                 <h4 class="board__title">
-                  <span>Untriaged <span class="muted num">1</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">Untriaged <span class="muted num">1</span></span>
+                  </button>
                   <span class="board__auto">default</span>
                 </h4>
                 <ul class="board__cards">
@@ -677,21 +797,47 @@
                 </ul>
               </section>
 
-              <section class="board__column">
+              <section
+                class="board__column board__column--collapsed"
+                data-board-column="not_now"
+                data-board-key="not_now"
+                data-board-default="closed"
+                data-board-empty="true"
+              >
                 <h4 class="board__title">
-                  <span>Not now <span class="muted num">0</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="false">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">Not now <span class="muted num">0</span></span>
+                  </button>
                 </h4>
               </section>
 
-              <section class="board__column">
+              <section
+                class="board__column board__column--collapsed"
+                data-board-column="todo"
+                data-board-key="todo"
+                data-board-default="closed"
+                data-board-empty="true"
+              >
                 <h4 class="board__title">
-                  <span>Todo <span class="muted num">0</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="false">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">Todo <span class="muted num">0</span></span>
+                  </button>
                 </h4>
               </section>
 
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="in_progress"
+                data-board-key="in_progress"
+                data-board-default="open"
+              >
                 <h4 class="board__title">
-                  <span>In progress <span class="muted num">1</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">In progress <span class="muted num">1</span></span>
+                  </button>
                 </h4>
                 <ul class="board__cards">
                   <li class="board__card">
@@ -714,15 +860,32 @@
                 </ul>
               </section>
 
-              <section class="board__column">
+              <section
+                class="board__column board__column--collapsed"
+                data-board-column="on_hold"
+                data-board-key="on_hold"
+                data-board-default="closed"
+                data-board-empty="true"
+              >
                 <h4 class="board__title">
-                  <span>On hold <span class="muted num">0</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="false">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">On hold <span class="muted num">0</span></span>
+                  </button>
                 </h4>
               </section>
 
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="in_review"
+                data-board-key="in_review"
+                data-board-default="open"
+              >
                 <h4 class="board__title">
-                  <span>In review <span class="muted num">1</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">In review <span class="muted num">1</span></span>
+                  </button>
                 </h4>
                 <ul class="board__cards">
                   <li class="board__card">
@@ -748,9 +911,17 @@
                 </ul>
               </section>
 
-              <section class="board__column">
+              <section
+                class="board__column"
+                data-board-column="done"
+                data-board-key="done"
+                data-board-default="open"
+              >
                 <h4 class="board__title">
-                  <span>Done <span class="muted num">1</span></span>
+                  <button class="board__toggle" type="button" aria-expanded="true">
+                    <span class="board__chev" data-icon="chevron-down" data-icon-size="12"></span>
+                    <span class="board__name">Done <span class="muted num">1</span></span>
+                  </button>
                   <span class="board__auto">auto</span>
                 </h4>
                 <ul class="board__cards">

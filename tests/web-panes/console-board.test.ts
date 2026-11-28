@@ -90,7 +90,7 @@ function recordsPane(html: string): string {
 
 /** The markup of one column, so a card can be asserted to be in it and not merely on the page. */
 function column(html: string, label: string): string {
-  const start = html.indexOf(`<span>${label}`);
+  const start = html.indexOf(`<span class="board__name">${label}`);
   if (start < 0) return "";
   const end = html.indexOf("</section>", start);
   return html.slice(start, end < 0 ? undefined : end);

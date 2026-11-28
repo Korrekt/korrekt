@@ -70,6 +70,19 @@
   --stage-in-review: #a047ae;
   --stage-done: #4f8767;
 
+  /* One hue per stage of the board (0114), in the order the work moves: the untriaged
+     neutral, then indigo, blue, teal, amber, violet, and a muting sage for the closed
+     column. Adjacent columns are at least 30° apart, every value clears 4:1 on paper and
+     on the column's surface, and none of them is a state colour doing a second job — the
+     card still names its column, because colour is never the only carrier. */
+  --stage-maybe: #667085;
+  --stage-not-now: #5e47b8;
+  --stage-todo: #2a70c0;
+  --stage-in-progress: #28867f;
+  --stage-on-hold: #b66b16;
+  --stage-in-review: #a047ae;
+  --stage-done: #4f8767;
+
   /* Optical only: aligns a glyph, icon or checkbox; never a gap between components (0091). */
   --s0: 2px;
   --s1: 4px;
@@ -156,6 +169,15 @@
   --warn-wash: #3a2400;
   --info: #00b8ff;
   --info-wash: #002a3d;
+  /* Dusk's stage hues are the bright ones at the same wheel positions, so a card's edge
+     clears 3:1 on the dark surface without becoming a light source of its own. */
+  --stage-maybe: #8a97a6;
+  --stage-not-now: #9f8ee1;
+  --stage-todo: #74b3f1;
+  --stage-in-progress: #70cdc0;
+  --stage-on-hold: #f1b355;
+  --stage-in-review: #db94e6;
+  --stage-done: #7cc09e;
   /* Dusk's stage hues are the bright ones at the same wheel positions, so a card's edge
      clears 3:1 on the dark surface without becoming a light source of its own. */
   --stage-maybe: #8a97a6;
@@ -4637,6 +4659,146 @@ span.reaction {
 }
 .board--dense .board__card {
   padding-left: calc(var(--s2) - var(--s0));
+}
+
+/* ---- a column's stage, and the card that carries it (0114) ------------------------------
+
+   Seven columns of one colour each would be a rainbow; seven columns of one colour would
+   be a wall nobody can read across. So each stage owns one hue, set once here by the
+   column's own id, and the card inherits it: a 3px bar on the leading edge and a tint of
+   the same hue at 6% on the surface. The label still names the column and the count still
+   says how much — the hue is a second reading of a fact that is already written, never the
+   only one. `Untriaged` stays neutral and `Done` is muted, because one is an absence and
+   the other is not work the reader can move. */
+
+.board__column[data-board-column="maybe"] {
+  --stage: var(--stage-maybe);
+}
+.board__column[data-board-column="not_now"] {
+  --stage: var(--stage-not-now);
+}
+.board__column[data-board-column="todo"] {
+  --stage: var(--stage-todo);
+}
+.board__column[data-board-column="in_progress"] {
+  --stage: var(--stage-in-progress);
+}
+.board__column[data-board-column="on_hold"] {
+  --stage: var(--stage-on-hold);
+}
+.board__column[data-board-column="in_review"] {
+  --stage: var(--stage-in-review);
+}
+.board__column[data-board-column="done"] {
+  --stage: var(--stage-done);
+}
+.board__card {
+  border-left: 3px solid var(--stage, var(--line-strong));
+  background: color-mix(in oklab, var(--stage, var(--line-strong)) 6%, var(--surface));
+  /* The bar is a step wider than the border it replaced; the title keeps the axis it had. */
+  padding-left: calc(var(--s3) - var(--s0));
+}
+.board--dense .board__card {
+  padding-left: calc(var(--s2) - var(--s0));
+}
+
+/* A column folds to a rail: the stage's name set down the rail, its count, and one button
+   that opens it. The button is a real button with `aria-expanded`, and it is drawn only
+   once the script has claimed the board — without scripting every column is open, which is
+   the board as it was, and a toggle that cannot toggle would be a control that lies. */
+.board__toggle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s1);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.board__toggle[aria-expanded="true"] .board__chev {
+  transform: rotate(0deg);
+}
+.board__toggle .board__chev {
+  display: none;
+  flex: none;
+  color: var(--muted);
+  transform: rotate(-90deg);
+}
+.board[data-board-script] .board__toggle .board__chev {
+  display: block;
+}
+.board__name {
+  min-width: 0;
+}
+.board .board__column--collapsed {
+  flex: 0 0 auto;
+  width: 44px;
+  min-width: 44px;
+  padding: var(--s2) var(--s1);
+  border-left: 3px solid var(--stage, var(--line-strong));
+  background: color-mix(in oklab, var(--stage, var(--line-strong)) 5%, var(--surface-2));
+}
+.board .board__column--collapsed .board__title {
+  border-bottom: 0;
+  padding-bottom: 0;
+  align-items: flex-start;
+  justify-content: center;
+  height: 100%;
+}
+.board .board__column--collapsed .board__auto {
+  display: none;
+}
+/* The rail is as tall as the tallest column beside it, so a long stage name has the room
+   to be read down it instead of being clipped at the fold. */
+.board:has(> .board__column--collapsed) > .board__column--collapsed {
+  align-self: stretch;
+}
+.board .board__column--collapsed .board__toggle {
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  gap: var(--s2);
+}
+.board .board__column--collapsed .board__name {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.board .board__column--collapsed .board__cards {
+  display: none;
+}
+/* A collapsed column needs a narrow track, and no grid can size one track from one item.
+   So the collapsed state — and only it — lays the board out as a flex row: the open
+   columns share what is left, the rail keeps its 44px, and the wall's default geometry is
+   untouched because this rule only matches when a rail exists. */
+.board:has(> .board__column--collapsed) {
+  display: flex;
+  align-items: start;
+}
+.board:has(> .board__column--collapsed) > .board__column {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.board--pane:has(> .board__column--collapsed) > .board__column {
+  flex-basis: 232px;
+  min-width: 232px;
+}
+@media (max-width: 1100px) {
+  .board--wall:has(> .board__column--collapsed) > .board__column {
+    flex-basis: 232px;
+    min-width: 232px;
+  }
+}
+/* After the open columns, so a rail is never handed their width back. */
+.board:has(> .board__column--collapsed) > .board__column--collapsed {
+  flex: 0 0 auto;
+  min-width: 44px;
 }
 
 /* The card is its own link: the title's box stretches over the whole card, so a click
