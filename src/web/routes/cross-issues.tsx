@@ -8,8 +8,7 @@ import {
 } from "../../lib/search-query";
 import { mentionsOf } from "../../policy/mentions";
 import { CrossIssueConsolePage, consoleView } from "../console";
-import type { ConsoleViewLink } from "../console/cross-issues";
-import type { ScopeCount } from "../console/cross-issue-rail";
+import type { ConsoleViewLink, ScopeCount } from "../console";
 import type { IssueSummary } from "../pages";
 import type { IssuePaneRead } from "../runtime/issue-pane";
 import type { RepoJson } from "../runtime/types";

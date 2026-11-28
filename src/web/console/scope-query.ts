@@ -1,7 +1,7 @@
 import {
-  joinQuery,
   parseSearchQuery,
   queryTokens,
+  type QueryToken,
   type SearchQualifier,
 } from "../../lib/search-query";
 
@@ -17,16 +17,16 @@ function clause(qualifier: SearchQualifier, value: string): string {
   return `${qualifier}:${/\s/.test(value) ? `"${value}"` : value}`;
 }
 
-/** The reader's query with the tokens they still want, and one clause appended. */
-function append(
-  raw: string,
-  extra: string,
-  drop: (token: ReturnType<typeof queryTokens>[0]) => boolean,
-) {
+/**
+ * The reader's query with some tokens dropped and one clause added, kept in their own
+ * spelling: `-foo` stays `-foo` and `label:"a b"` stays one phrase. This is the only way the
+ * rail changes a query — it never rebuilds one from the parse.
+ */
+function rewrite(raw: string, drop: (token: QueryToken) => boolean, extra?: string): string {
   const kept = queryTokens(raw)
     .filter((token) => !drop(token))
     .map((token) => token.text);
-  return [...kept, extra].join(" ");
+  return [...kept, ...(extra ? [extra] : [])].join(" ").trim();
 }
 
 /**
@@ -35,8 +35,11 @@ function append(
  * replaces the first, because two of them would mean "in neither".
  */
 export function setFacet(raw: string, qualifier: SearchQualifier, value?: string): string {
-  const rest = joinQuery(queryTokens(raw).filter((token) => token.clause?.qualifier !== qualifier));
-  return value ? `${rest} ${clause(qualifier, value)}`.trim() : rest;
+  return rewrite(
+    raw,
+    (token) => token.clause?.qualifier === qualifier,
+    value ? clause(qualifier, value) : undefined,
+  );
 }
 
 /**
@@ -50,16 +53,15 @@ export function toggleFacet(
   on: boolean,
 ): string {
   const wanted = value.toLowerCase();
-  const rest = append(
+  return rewrite(
     raw,
-    on ? clause(qualifier, value) : "",
     (token) =>
       token.clause !== undefined &&
       !token.clause.negated &&
       token.clause.qualifier === qualifier &&
       token.clause.value.toLowerCase() === wanted,
+    on ? clause(qualifier, value) : undefined,
   );
-  return rest.trim();
 }
 
 /**
@@ -68,13 +70,11 @@ export function toggleFacet(
  * because the page, not the dialect, is where "open unless asked" lives.
  */
 export function setState(raw: string, state: "open" | "closed" | "all"): string {
-  const rest = joinQuery(
-    queryTokens(raw).filter(
-      (token) => token.clause?.qualifier !== "is" && token.clause?.qualifier !== "state",
-    ),
+  return rewrite(
+    raw,
+    (token) => token.clause?.qualifier === "is" || token.clause?.qualifier === "state",
+    state === "all" ? undefined : clause("is", state),
   );
-  if (state === "all") return rest;
-  return `${rest} ${clause("is", state)}`.trim();
 }
 
 /** The state the address asks for: the clause when it names one, otherwise the default. */
@@ -89,15 +89,6 @@ export function stateOf(raw: string): "open" | "closed" | "all" {
     }
   }
   return "open";
-}
-
-/** The query without its state clause: what the counts are taken over (0097). */
-export function withoutState(raw: string): string {
-  return joinQuery(
-    queryTokens(raw).filter(
-      (token) => token.clause?.qualifier !== "is" && token.clause?.qualifier !== "state",
-    ),
-  );
 }
 
 /** Whether the address already holds this clause, so the rail can mark its row. */

@@ -143,11 +143,6 @@ export function queryTokens(raw: string): QueryToken[] {
   });
 }
 
-/** The tokens written back as one query string, which is what a link carries. */
-export function joinQuery(tokens: readonly QueryToken[]): string {
-  return tokens.map((token) => token.text).join(" ");
-}
-
 export function queryValues(
   query: SearchQuery,
   qualifier: SearchQualifier,

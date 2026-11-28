@@ -11,7 +11,7 @@ export { type CheckRow } from "./checks";
 export { CommitConsolePage } from "./commit";
 export { CommitsConsolePage, type CommitSummaryRow } from "./commits";
 export { CrossIssueConsolePage, type ConsoleViewLink } from "./cross-issues";
-export { CrossIssueRail, type ScopeCount } from "./cross-issue-rail";
+export { type ScopeCount } from "./cross-issue-rail";
 export { DependencyFacts, type DependencyRow } from "./dependency";
 export { DirectoryConsolePage } from "./directory";
 export { EditFileConsolePage } from "./edit-file";

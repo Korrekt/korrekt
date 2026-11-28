@@ -24,7 +24,6 @@ export {
 } from "./types";
 export {
   hasQualifier,
-  joinQuery,
   parseSearchQuery,
   queryTokens,
   queryValues,
