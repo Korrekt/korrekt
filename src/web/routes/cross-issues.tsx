@@ -196,6 +196,8 @@ export function registerCrossIssues(web: Hono, rt: WebRuntime): void {
     // The selection names its repository, because two repositories number their issues
     // independently: `?selected=owner/name#12`. The short form is a repository console's,
     // where the repository is the page; here it would be ambiguous, so it selects nothing.
+    // A number this page cannot resolve leaves the console unselected rather than failing
+    // it: one stale link among rows from a hundred repositories is not a broken page.
     const choice = /^([^#\s]+)#(\d+)$/.exec(c.req.query("selected")?.trim() ?? "");
     // A repository this reader cannot read is not in `/user/repos` and has no selection —
     // the address is not an oracle for what exists.

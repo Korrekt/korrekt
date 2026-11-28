@@ -9,22 +9,21 @@ import type { RepoJson, WebContext } from "./types";
 export function dashboardRuntime(rt: Stage6) {
   const { deps, apiJson } = rt;
   /**
-   * The personal dashboards (P14). Read from the store rather than by looping over the
-   * REST issue list: the visible repositories come from the API (one access decision per
-   * repository), and then a projection read is cheaper and can see comments, which the
-   * list endpoint does not include.
+   * The personal dashboard for pull requests (P14). `/issues` is the console over every
+   * repository the reader can read (0112), so this is the only page left that is a
+   * dashboard rather than a console.
+   *
+   * Read from the store rather than by looping over the REST issue list: the visible
+   * repositories come from the API (one access decision per repository), and then a
+   * projection read is cheaper and can see comments, which the list endpoint does not
+   * include.
    */
-  async function dashboard(
-    c: WebContext,
-    kind: "issues" | "pulls",
-    login: string,
-  ): Promise<Response | undefined> {
+  async function dashboard(c: WebContext, login: string): Promise<Response | undefined> {
     const repos =
       (await apiJson<RepoJson[]>(c, "/user/repos?per_page=100"))?.map((repo) => repo.full_name) ??
       [];
     const state = c.req.query("state") === "closed" ? "closed" : "open";
-    const defaultView = kind === "issues" ? "assigned" : "review";
-    const view = c.req.query("view") ?? defaultView;
+    const view = c.req.query("view") ?? "review";
     // The same parser the API uses (src/lib/search-query/), so a qualifier means one
     // thing everywhere rather than drifting into a second, weaker dialect here.
     const query = parseSearchQuery(c.req.query("q") ?? "");
@@ -40,10 +39,6 @@ export function dashboardRuntime(rt: Stage6) {
 
     for (const repoKey of repos) {
       const repo = deps.deps.store.repo(repoKey);
-      const labels = new Map((await repo.labels.list()).map((label) => [label.name, label.color]));
-      const milestones = new Map(
-        (await repo.milestones.list()).map((item) => [item.number, item.title]),
-      );
       const comments = await repo.comments.list();
       const reviewedBy = new Map<number, string[]>();
       for (const review of await repo.reviews.list()) {
@@ -58,7 +53,7 @@ export function dashboardRuntime(rt: Stage6) {
         reviewComments.set(comment.pullNumber, bodies);
       }
 
-      const thread = (subjectType: "issue" | "pull", number: number) => {
+      const thread = (number: number) => {
         const texts: string[] = [];
         const mentions: string[] = [];
         const record = (body: string, author: string) => {
@@ -71,93 +66,53 @@ export function dashboardRuntime(rt: Stage6) {
         };
 
         for (const comment of comments) {
-          if (comment.subjectType !== subjectType || comment.subjectNumber !== number) continue;
+          if (comment.subjectType !== "pull" || comment.subjectNumber !== number) continue;
           record(comment.body, comment.author.login);
         }
         // Review comments are comments on the pull request, so a mention there is a
         // mention here as well.
-        if (subjectType === "pull") {
-          for (const comment of reviewComments.get(number) ?? [])
-            record(comment.body, comment.login);
-        }
+        for (const comment of reviewComments.get(number) ?? []) record(comment.body, comment.login);
         return { texts, mentions };
       };
 
-      const entries =
-        kind === "issues"
-          ? (await repo.issues.list()).map((issue) => {
-              const discussion = thread("issue", issue.number);
-              const subject: SearchSubject = {
-                kind: "issue",
-                repo: repoKey,
-                title: issue.title,
-                body: issue.body,
-                comments: discussion.texts,
-                state: issue.state,
-                author: issue.author.login,
-                assignees: issue.assignees,
-                labels: issue.labels,
-                milestone:
-                  issue.milestone === undefined ? "" : (milestones.get(issue.milestone) ?? ""),
-                milestoneNumber: issue.milestone ?? 0,
-                mentions: discussion.mentions,
-                createdAt: issue.createdAt,
-                updatedAt: issue.updatedAt,
-                commentCount: discussion.texts.length,
-              };
-              return {
-                number: issue.number,
-                title: issue.title,
-                state: issue.state as string,
-                author: issue.author.login,
-                assignees: issue.assignees,
-                labels: issue.labels.map((name) => ({
-                  name,
-                  color: labels.get(name) ?? "888888",
-                })),
-                updatedAt: issue.updatedAt,
-                subject,
-              };
-            })
-          : (await repo.pulls.list()).map((pull) => {
-              const discussion = thread("pull", pull.number);
-              const subject: SearchSubject = {
-                kind: "pull",
-                repo: repoKey,
-                title: pull.title,
-                body: pull.body,
-                comments: discussion.texts,
-                state: pull.state,
-                draft: pull.draft,
-                author: pull.author.login,
-                requestedReviewers: pull.requestedReviewers ?? [],
-                reviewedBy: reviewedBy.get(pull.number) ?? [],
-                mentions: discussion.mentions,
-                createdAt: pull.createdAt,
-                updatedAt: pull.updatedAt,
-                commentCount: discussion.texts.length,
-              };
-              return {
-                number: pull.number,
-                title: pull.title,
-                state: pull.state as string,
-                author: pull.author.login,
-                assignees: pull.requestedReviewers ?? [],
-                labels: [] as Array<{ name: string; color: string }>,
-                updatedAt: pull.updatedAt,
-                subject,
-              };
-            });
+      const entries = (await repo.pulls.list()).map((pull) => {
+        const discussion = thread(pull.number);
+        const subject: SearchSubject = {
+          kind: "pull",
+          repo: repoKey,
+          title: pull.title,
+          body: pull.body,
+          comments: discussion.texts,
+          state: pull.state,
+          draft: pull.draft,
+          author: pull.author.login,
+          requestedReviewers: pull.requestedReviewers ?? [],
+          reviewedBy: reviewedBy.get(pull.number) ?? [],
+          mentions: discussion.mentions,
+          createdAt: pull.createdAt,
+          updatedAt: pull.updatedAt,
+          commentCount: discussion.texts.length,
+        };
+        return {
+          number: pull.number,
+          title: pull.title,
+          state: pull.state as string,
+          author: pull.author.login,
+          assignees: pull.requestedReviewers ?? [],
+          labels: [] as Array<{ name: string; color: string }>,
+          updatedAt: pull.updatedAt,
+          subject,
+        };
+      });
 
       for (const entry of entries) {
         const matches: Record<string, boolean> = {
-          assigned: entry.assignees.some((login_) => login_.toLowerCase() === login.toLowerCase()),
+          review: entry.assignees.some((login_) => login_.toLowerCase() === login.toLowerCase()),
           created: entry.author.toLowerCase() === login.toLowerCase(),
           mentioned: (entry.subject.mentions ?? []).some(
             (login_) => login_.toLowerCase() === login.toLowerCase(),
           ),
         };
-        if (kind === "pulls") matches.review = matches.assigned === true;
 
         // Counts are for the current state filter, so a tab never promises more than it
         // shows.
@@ -182,7 +137,7 @@ export function dashboardRuntime(rt: Stage6) {
           number: entry.number,
           title: entry.title,
           state: entry.state,
-          kind: kind === "issues" ? "issue" : "pull",
+          kind: "pull",
           labels: entry.labels,
           updatedAt: entry.updatedAt,
         });
@@ -191,41 +146,29 @@ export function dashboardRuntime(rt: Stage6) {
 
     items.sort((left, right) => right.updatedAt - left.updatedAt);
 
-    const tabs =
-      kind === "issues"
-        ? [
-            { id: "assigned", label: "Assigned", count: counts.assigned ?? 0 },
-            { id: "created", label: "Created", count: counts.created ?? 0 },
-            { id: "mentioned", label: "Mentioned", count: counts.mentioned ?? 0 },
-          ]
-        : [
-            { id: "review", label: "Review requested", count: counts.review ?? 0 },
-            { id: "created", label: "Created", count: counts.created ?? 0 },
-            { id: "mentioned", label: "Mentioned", count: counts.mentioned ?? 0 },
-          ];
+    const tabs = [
+      { id: "review", label: "Review requested", count: counts.review ?? 0 },
+      { id: "created", label: "Created", count: counts.created ?? 0 },
+      { id: "mentioned", label: "Mentioned", count: counts.mentioned ?? 0 },
+    ];
 
     const filter = (
-      <form
-        class="search search--page dashboard-search"
-        role="search"
-        method="get"
-        action={`/${kind}`}
-      >
+      <form class="search search--page dashboard-search" role="search" method="get" action="/pulls">
         <input
           type="search"
           name="q"
           value={query.raw}
-          placeholder={kind === "issues" ? "Search your issues" : "Search your pull requests"}
+          placeholder="Search your pull requests"
           aria-label="Search"
         />
-        {view !== defaultView ? <input type="hidden" name="view" value={view} /> : null}
+        {view !== "review" ? <input type="hidden" name="view" value={view} /> : null}
         {state === "closed" ? <input type="hidden" name="state" value="closed" /> : null}
       </form>
     );
 
     return c.render(
       <DashboardPage
-        kind={kind}
+        kind="pulls"
         tabs={tabs}
         active={view}
         state={state}
@@ -233,7 +176,7 @@ export function dashboardRuntime(rt: Stage6) {
         viewer={login}
         filter={filter}
       />,
-      { title: kind === "issues" ? "Your issues" : "Your pull requests", viewer: { login } },
+      { title: "Your pull requests", viewer: { login } },
     );
   }
 

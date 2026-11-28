@@ -91,6 +91,8 @@ export function CrossIssueConsolePage(props: {
       }`;
 
   return (
+    // No change feed here: a watermark is a repository's revision (0098), and this page
+    // spans them, so there is no one revision a reload could be out of date with.
     <ConsoleShell
       views
       reading={props.reading === true}
