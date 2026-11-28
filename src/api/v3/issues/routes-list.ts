@@ -1,14 +1,10 @@
 import type { Hono } from "hono";
 
-import { notifyMentions } from "../../../policy/mentions";
-import { notify } from "../../../policy/notifications";
-import { issuePayload } from "../../../webhooks/payloads";
 import { filterInSql } from "../../../store/sql-collection";
 import type { IssueRecord } from "../../../store/types";
 import {
   accessOf,
   actorFromClaims,
-  htmlUrl,
   loadRepo,
   newJsonCache,
   paginate,
@@ -19,6 +15,7 @@ import {
   type ApiDeps,
   type ApiEnv,
 } from "../helpers";
+import { announceIssueOpened } from "../../announce";
 import { deadlineProblem, readDate, readPriority, readStatus } from "./fields";
 import { issueJson, type IssueListCache } from "./json";
 import { resolveParent, writeParent } from "./parents";
@@ -141,33 +138,7 @@ export function registerIssueListRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void 
 
     await repo.issues.put(issue, 0);
     await writeParent(c, deps, { scope: loaded.key, number }, parent.parent, actor.login);
-    deps.webhooks?.emit({
-      repo: loaded.key,
-      event: "issues",
-      action: "opened",
-      actor,
-      data: { issue: issuePayload(issue) },
-    });
-    await notify(deps, {
-      logins: assignees,
-      actor: actor.login,
-      repo: loaded.key,
-      subjectType: "issue",
-      subjectNumber: number,
-      reason: "assign",
-      title,
-      url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
-    });
-    // A mention in the body is a claim somebody should read it (0105).
-    await notifyMentions(deps, {
-      text: issue.body,
-      actor: actor.login,
-      repo: loaded.key,
-      subjectType: "issue",
-      subjectNumber: number,
-      title,
-      url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
-    });
+    await announceIssueOpened(deps, loaded.key, issue, actor);
 
     return sendJson(
       c,

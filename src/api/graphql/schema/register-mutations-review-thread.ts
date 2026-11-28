@@ -1,14 +1,14 @@
 import { type GraphQLSchema } from "graphql";
 
 import type { ReviewCommentRecord, RepoStore } from "../../../store/types";
-import { actorFromClaims, canWrite } from "../../v3/helpers";
+import { actorFromClaims } from "../../v3/helpers";
 import {
   announceReviewComment,
   mutateComment,
   newReviewComment,
   rangeRefusal,
 } from "../../v3/pulls/thread-writes";
-import { contextAccess, field, type GraphQLContext } from "./core";
+import { field, requireWrite, type GraphQLContext } from "./core";
 import { findPullAsync } from "./objects/records";
 import {
   decodeThreadId,
@@ -17,9 +17,6 @@ import {
   threadObject,
   type ReviewThreadObject,
 } from "./objects/review-thread";
-
-/** The refusal the REST route's `loadRepo(…, "write")` gives, in GraphQL's error channel. */
-const NO_WRITE = "You do not have write access to this repository.";
 
 interface NamedThread {
   key: string;
@@ -37,7 +34,7 @@ interface NamedThread {
 async function namedThread(ctx: GraphQLContext, id: unknown): Promise<NamedThread> {
   const decoded = decodeThreadId(String(id ?? ""));
   if (!decoded) throw new Error("Not Found");
-  if (!canWrite(await contextAccess(ctx), decoded.key)) throw new Error(NO_WRITE);
+  await requireWrite(ctx, decoded.key);
   const repo = ctx.deps.store.repo(decoded.key);
   const root = await repo.reviewComments.get(decoded.rootId);
   if (!root) throw new Error("Not Found");
@@ -126,7 +123,7 @@ export function registerReviewThreadMutations(schema: GraphQLSchema): void {
     const input = args.input;
     const found = await findPullAsync(ctx, String(input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
-    if (!canWrite(await contextAccess(ctx), found.key)) throw new Error(NO_WRITE);
+    await requireWrite(ctx, found.key);
 
     const path = typeof input.path === "string" ? input.path : "";
     if (path === "") throw new Error("path is required.");

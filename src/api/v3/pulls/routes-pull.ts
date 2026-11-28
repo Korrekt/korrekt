@@ -1,6 +1,5 @@
 import type { Hono } from "hono";
 
-import { pullPayload } from "../../../webhooks/payloads";
 import { diffText, patchText, renderChanges, sendDiff } from "../diffs";
 import { deleteProposalBranch, isProposalRef } from "../../../policy/proposals";
 import { normaliseLabels, stringList } from "../issues";
@@ -12,6 +11,7 @@ import {
   type ApiDeps,
   type ApiEnv,
 } from "../helpers";
+import { announcePullEdited } from "../../announce";
 import { mergeability } from "./gate";
 import { crossRepositoryRefusal } from "./head";
 import { pullJson } from "./json";
@@ -135,18 +135,13 @@ export function registerPullReadRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void {
       await deleteProposalBranch(deps.enroute, loaded.key, updated);
     }
 
-    deps.webhooks?.emit({
-      repo: loaded.key,
-      event: "pull_request",
-      action:
-        body.state === "closed" && current.state !== "closed"
-          ? "closed"
-          : body.state === "open" && current.state === "closed"
-            ? "reopened"
-            : "edited",
-      actor: actorFromClaims(loaded.claims, deps.publicUrl),
-      data: { pull_request: pullPayload(updated) },
-    });
+    announcePullEdited(
+      deps,
+      loaded.key,
+      updated,
+      actorFromClaims(loaded.claims, deps.publicUrl),
+      current,
+    );
     return sendJson(c, await pullJson(deps, loaded.key, updated, repo, { fillStats: true }));
   });
 }

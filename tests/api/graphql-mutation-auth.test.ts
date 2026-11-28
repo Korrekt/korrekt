@@ -113,6 +113,13 @@ describe("a reader cannot write through GraphQL (0005)", () => {
         },
       ),
     );
+    refuse(
+      await gql(
+        reader,
+        "mutation($input: AddCommentInput!){addComment(input:$input){commentEdge{node{body}}}}",
+        { input: { subjectId: issueId, body: "Nope" } },
+      ),
+    );
 
     const stored = await json<{ title: string; state: string }>(
       await request("/api/v3/repos/acme/widgets/issues/1"),
@@ -159,6 +166,21 @@ describe("a reader cannot write through GraphQL (0005)", () => {
         reader,
         "mutation($input: MergePullRequestInput!){mergePullRequest(input:$input){pullRequest{state}}}",
         { input: { pullRequestId, mergeMethod: "SQUASH" } },
+      ),
+    );
+    // A review can satisfy a requirement, so it takes the gate the REST route takes.
+    refuse(
+      await gql(
+        reader,
+        "mutation($input: AddPullRequestReviewInput!){addPullRequestReview(input:$input){pullRequestReview{state}}}",
+        { input: { pullRequestId, event: "APPROVE", body: "LGTM" } },
+      ),
+    );
+    refuse(
+      await gql(
+        reader,
+        "mutation($input: AddPullRequestReviewCommentInput!){addPullRequestReviewComment(input:$input){comment{id}}}",
+        { input: { pullRequestId, path: "src/a.ts", body: "Nope" } },
       ),
     );
 

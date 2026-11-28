@@ -7,6 +7,8 @@ import { createApp } from "../../src/app";
 import type { ApiDeps } from "../../src/api/v3/helpers";
 import { createSessionService } from "../../src/auth/session";
 import type { EnrouteClient } from "../../src/enroute/api/client";
+import type { ApprovalRuleStore } from "../../src/policy/approval-rules";
+import type { WebhookDispatcher } from "../../src/webhooks/deliver/types";
 import { mintToken } from "../../src/enroute/hooks/token";
 import type { ObjectStore } from "../../src/store/objects";
 import { createJsonlStore } from "../../src/store/store";
@@ -100,7 +102,11 @@ export class MemoryObjects implements ObjectStore {
 }
 
 export async function fixture(
-  options: Parameters<typeof fakeEnroute>[0] & { objects?: ObjectStore } = {},
+  options: Parameters<typeof fakeEnroute>[0] & {
+    objects?: ObjectStore;
+    webhooks?: WebhookDispatcher;
+    approvalRules?: ApprovalRuleStore;
+  } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), "korrekt-api-"));
   dirs.push(dir);
@@ -140,6 +146,8 @@ export async function fixture(
     ghesVersion: "3.13.0",
     tokenSecret: "test-secret",
     now: () => NOW,
+    ...(options.webhooks ? { webhooks: options.webhooks } : {}),
+    ...(options.approvalRules ? { approvalRules: options.approvalRules } : {}),
   };
 
   const session = createSessionService({

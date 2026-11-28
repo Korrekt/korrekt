@@ -1,8 +1,6 @@
 import type { Hono } from "hono";
 
-import { notifyMentions } from "../../../policy/mentions";
-import { notify } from "../../../policy/notifications";
-import { pullPayload } from "../../../webhooks/payloads";
+import { announcePullOpened } from "../../announce";
 import { createPullRequestTrigger } from "../../../ci/trigger";
 import { isProposalRef } from "../../../policy/proposals";
 import type { PullRecord } from "../../../store/types";
@@ -160,33 +158,7 @@ export function registerPullCreateRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void
       ...(stats ? { stats } : {}),
     };
     await repo.pulls.put(pull, 0);
-    deps.webhooks?.emit({
-      repo: loaded.key,
-      event: "pull_request",
-      action: "opened",
-      actor,
-      data: { pull_request: pullPayload(pull) },
-    });
-
-    await notify(deps, {
-      logins: [loaded.meta.createdBy.login],
-      actor: actor.login,
-      repo: loaded.key,
-      subjectType: "pull",
-      subjectNumber: number,
-      reason: "review_requested",
-      title,
-      url: htmlUrl(deps, `/${loaded.key}/pull/${number}`),
-    });
-    await notifyMentions(deps, {
-      text: pull.body,
-      actor: actor.login,
-      repo: loaded.key,
-      subjectType: "pull",
-      subjectNumber: number,
-      title,
-      url: htmlUrl(deps, `/${loaded.key}/pull/${number}`),
-    });
+    await announcePullOpened(deps, loaded.key, pull, actor, [loaded.meta.createdBy.login]);
 
     // A pipeline that declares `on: pull_request` is tested now, at the head this pull
     // request proposes, so the check a reviewer gates on exists before the first review

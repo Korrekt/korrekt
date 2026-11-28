@@ -9,20 +9,17 @@
 
 import type { Hono } from "hono";
 
-import { notifyMentions } from "../../../policy/mentions";
-import { notify } from "../../../policy/notifications";
 import type { IssueRecord, IssueStatus } from "../../../store/types";
-import { issuePayload } from "../../../webhooks/payloads";
 import {
   accessOf,
   actorFromClaims,
-  htmlUrl,
   loadRepo,
   sendJson,
   unprocessable,
   type ApiDeps,
   type ApiEnv,
 } from "../helpers";
+import { announceIssueEdited } from "../../announce";
 import { deadlineProblem, readDate, readPriority, readStatus, statusDetail } from "./fields";
 import { issueJson } from "./json";
 import { resolveParent, writeParent } from "./parents";
@@ -43,8 +40,6 @@ export function registerIssuePatchRoute(api: Hono<ApiEnv>, deps: ApiDeps): void 
     const previous = await findIssueByKey(repo, String(number));
     const actor = actorFromClaims(loaded.claims, deps.publicUrl);
     const now = deps.now();
-    let assignedNow: string[] = [];
-    let closedNow = false;
 
     // Korrekt's own fields (0094), read before the write: a value that is neither a date
     // nor one of the four words is refused, never dropped in favour of the old one.
@@ -82,20 +77,13 @@ export function registerIssuePatchRoute(api: Hono<ApiEnv>, deps: ApiDeps): void 
         if (typeof body.body === "string") next.body = body.body;
         if (body.state === "open" || body.state === "closed") {
           next.state = body.state;
-          if (body.state === "closed" && issue.state !== "closed") {
-            next.closedAt = now;
-            closedNow = true;
-          }
+          if (body.state === "closed" && issue.state !== "closed") next.closedAt = now;
           if (body.state === "open") delete next.closedAt;
         }
         if (body.labels !== undefined) {
           next.labels = await normaliseLabels(deps, repo, loaded.key, stringList(body.labels));
         }
-        if (body.assignees !== undefined) {
-          const assignees = stringList(body.assignees);
-          assignedNow = assignees.filter((login) => !issue.assignees.includes(login));
-          next.assignees = assignees;
-        }
+        if (body.assignees !== undefined) next.assignees = stringList(body.assignees);
         if (typeof body.milestone === "number" || body.milestone === null) {
           if (body.milestone === null) delete next.milestone;
           else next.milestone = body.milestone;
@@ -133,54 +121,7 @@ export function registerIssuePatchRoute(api: Hono<ApiEnv>, deps: ApiDeps): void 
     if (!updated) return c.json({ message: "Not Found" }, 404);
     await writeParent(c, deps, { scope: loaded.key, number }, parent.parent, actor.login);
 
-    deps.webhooks?.emit({
-      repo: loaded.key,
-      event: "issues",
-      action:
-        body.state === "closed" && closedNow
-          ? "closed"
-          : body.state === "open" && previous?.state === "closed"
-            ? "reopened"
-            : "edited",
-      actor,
-      data: { issue: issuePayload(updated) },
-    });
-
-    await notify(deps, {
-      logins: assignedNow,
-      actor: actor.login,
-      repo: loaded.key,
-      subjectType: "issue",
-      subjectNumber: number,
-      reason: "assign",
-      title: updated.title,
-      url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
-    });
-    if (closedNow) {
-      await notify(deps, {
-        logins: [updated.author.login],
-        actor: actor.login,
-        repo: loaded.key,
-        subjectType: "issue",
-        subjectNumber: number,
-        reason: "state_change",
-        title: updated.title,
-        url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
-      });
-    }
-    // Only the words the edit changed: re-notifying a mention on every status change would
-    // make the notification a copy of the issue (0105).
-    if (typeof body.body === "string" && body.body !== previous?.body) {
-      await notifyMentions(deps, {
-        text: body.body,
-        actor: actor.login,
-        repo: loaded.key,
-        subjectType: "issue",
-        subjectNumber: number,
-        title: updated.title,
-        url: htmlUrl(deps, `/${loaded.key}/issues/${number}`),
-      });
-    }
+    if (previous) await announceIssueEdited(deps, loaded.key, updated, actor, previous);
 
     return sendJson(
       c,

@@ -4,6 +4,7 @@ import { createPullRequestTrigger } from "../../../ci/trigger";
 import { deleteProposalBranch, isProposalRef, proposalRef } from "../../../policy/proposals";
 import { type PullRecord } from "../../../store/types";
 import { actorFromClaims, canWrite } from "../../v3/helpers";
+import { announcePullEdited, announcePullOpened } from "../../announce";
 import { resolvePullHead } from "../../v3/pulls";
 import { contextAccess, field, requireWrite, type GraphQLContext } from "./core";
 import { branchShaFor, pullObject } from "./objects/pull";
@@ -81,6 +82,8 @@ export function registerPullMutations(schema: GraphQLSchema): void {
       updatedAt: now,
     };
     await repoStore.pulls.put(pull, 0);
+    const meta = await ctx.deps.store.repositories.get(repo.key);
+    await announcePullOpened(ctx.deps, repo.key, pull, actor, [meta?.createdBy.login]);
 
     // `gh pr create` comes through here, not through the REST route, so a `pull_request`
     // pipeline has to start from this path too or the command every reviewer uses would
@@ -125,6 +128,13 @@ export function registerPullMutations(schema: GraphQLSchema): void {
     // takes. The branch and the pull request are closed together, or the 1:1 mapping
     // (0054) leaves a branch nobody owns and a quota slot nobody freed.
     await deleteProposalBranch(ctx.deps.enroute, found.key, updated);
+    announcePullEdited(
+      ctx.deps,
+      found.key,
+      updated,
+      actorFromClaims(ctx.claims, ctx.deps.publicUrl),
+      found.pull,
+    );
     return {
       pullRequest: await pullObject(ctx, found.repo, updated),
       clientMutationId: args.input.clientMutationId ?? null,
@@ -155,6 +165,13 @@ export function registerPullMutations(schema: GraphQLSchema): void {
       updatedAt: ctx.deps.now(),
     }));
     if (!updated) throw new Error("Not Found");
+    announcePullEdited(
+      ctx.deps,
+      found.key,
+      updated,
+      actorFromClaims(ctx.claims, ctx.deps.publicUrl),
+      found.pull,
+    );
     return {
       pullRequest: await pullObject(ctx, found.repo, updated),
       clientMutationId: args.input.clientMutationId ?? null,
@@ -177,6 +194,13 @@ export function registerPullMutations(schema: GraphQLSchema): void {
       updatedAt: ctx.deps.now(),
     }));
     if (!updated) throw new Error("Not Found");
+    announcePullEdited(
+      ctx.deps,
+      found.key,
+      updated,
+      actorFromClaims(ctx.claims, ctx.deps.publicUrl),
+      found.pull,
+    );
     return {
       pullRequest: await pullObject(ctx, found.repo, updated),
       clientMutationId: args.input.clientMutationId ?? null,
@@ -199,6 +223,13 @@ export function registerPullMutations(schema: GraphQLSchema): void {
       updatedAt: ctx.deps.now(),
     }));
     if (!updated) throw new Error("Not Found");
+    announcePullEdited(
+      ctx.deps,
+      found.key,
+      updated,
+      actorFromClaims(ctx.claims, ctx.deps.publicUrl),
+      found.pull,
+    );
     return {
       pullRequest: await pullObject(ctx, found.repo, updated),
       clientMutationId: args.input.clientMutationId ?? null,

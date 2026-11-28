@@ -22,6 +22,13 @@ export type { MergeOutcome, MergeRequestOptions } from "./merge";
 export { mergePullRequest } from "./merge";
 export type { PullListQuery } from "./list";
 export { pullListQuery, selectPulls } from "./list";
+export type {
+  ReviewCommentInput,
+  ReviewState,
+  SubmitReviewInput,
+  SubmitReviewOutcome,
+} from "./submit-review";
+export { submitPullReview } from "./submit-review";
 
 /**
  * Pull requests, their reviews and their comments.

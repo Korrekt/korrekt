@@ -61,6 +61,7 @@ export function decodeNode(id: string): { kind: string; rest: string } | undefin
     // Longer kinds first: `PullRequestReviewThread` starts with `PullRequest`, and the
     // prefix match would otherwise decode a thread as a pull.
     "PullRequestReviewThread",
+    "PullRequestReviewComment",
     "Repository",
     "IssueComment",
     "PullRequest",

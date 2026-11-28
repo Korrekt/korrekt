@@ -1,8 +1,8 @@
 import { type GraphQLSchema } from "graphql";
 
-import { notify } from "../../../policy/notifications";
 import { type IssueRecord, type IssueStatus } from "../../../store/types";
-import { actorFromClaims, canWrite, htmlUrl } from "../../v3/helpers";
+import { actorFromClaims, canWrite } from "../../v3/helpers";
+import { announceIssueComment, announceIssueEdited, announceIssueOpened } from "../../announce";
 import { statusDetail } from "../../v3/issues/fields";
 import { contextAccess, field, requireWrite, type GraphQLContext } from "./core";
 import { commentObject } from "./objects/issue";
@@ -54,17 +54,7 @@ export function registerIssueMutations(schema: GraphQLSchema): void {
       updatedAt: now,
     };
     await storeRepo.issues.put(issue, 0);
-
-    notify(ctx.deps, {
-      logins: issue.assignees,
-      actor: actor.login,
-      repo: repo.key,
-      subjectType: "issue",
-      subjectNumber: number,
-      reason: "assign",
-      title: issue.title,
-      url: htmlUrl(ctx.deps, `/${repo.key}/issues/${number}`),
-    });
+    await announceIssueOpened(ctx.deps, repo.key, issue, actor);
 
     return {
       issue: await issueObject(ctx, repo, issue, storeRepo),
@@ -81,6 +71,7 @@ export function registerIssueMutations(schema: GraphQLSchema): void {
     const input = args.input;
     const found = await findIssueAsync(ctx, String(input.subjectId ?? ""));
     if (!found) throw new Error("Not Found");
+    await requireWrite(ctx, found.key);
 
     const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
     const now = ctx.deps.now();
@@ -95,17 +86,7 @@ export function registerIssueMutations(schema: GraphQLSchema): void {
       updatedAt: now,
     };
     await ctx.deps.store.repo(found.key).comments.put(comment, 0);
-
-    notify(ctx.deps, {
-      logins: [found.issue.author.login, ...found.issue.assignees],
-      actor: actor.login,
-      repo: found.key,
-      subjectType: "issue",
-      subjectNumber: found.issue.number,
-      reason: "comment",
-      title: found.issue.title,
-      url: htmlUrl(ctx.deps, `/${found.key}/issues/${found.issue.number}`),
-    });
+    await announceIssueComment(ctx.deps, found.key, found.issue, comment, actor);
 
     return {
       commentEdge: {
@@ -128,6 +109,13 @@ export function registerIssueMutations(schema: GraphQLSchema): void {
       updatedAt: now,
     }));
     if (!updated) throw new Error("Not Found");
+    await announceIssueEdited(
+      ctx.deps,
+      found.key,
+      updated,
+      actorFromClaims(ctx.claims, ctx.deps.publicUrl),
+      found.issue,
+    );
     return issueObject(ctx, found.repo, updated, repo);
   };
 
@@ -245,6 +233,7 @@ export function registerIssueMutations(schema: GraphQLSchema): void {
         : undefined,
     );
     if (!updated) throw new Error("Not Found");
+    await announceIssueEdited(ctx.deps, found.key, updated, actor, found.issue);
     return {
       issue: await issueObject(ctx, found.repo, updated, repo),
       clientMutationId: input.clientMutationId ?? null,

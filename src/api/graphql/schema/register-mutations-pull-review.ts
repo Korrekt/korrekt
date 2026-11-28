@@ -1,9 +1,16 @@
 import { type GraphQLSchema } from "graphql";
 
-import { type ReviewRecord } from "../../../store/types";
+import type { ReviewCommentRecord } from "../../../store/types";
 import { actorFromClaims, commitMessage, iso, nodeId, numericId } from "../../v3/helpers";
-import { mergePullRequest } from "../../v3/pulls";
+import {
+  mergePullRequest,
+  submitPullReview,
+  type ReviewCommentInput,
+  type ReviewState,
+} from "../../v3/pulls";
 import { decodeNode, field, requireWrite, type GraphQLContext } from "./core";
+import { announcePullEdited } from "../../announce";
+import { announceReviewComment, newReviewComment } from "../../v3/pulls/thread-writes";
 import { reactionGroups } from "./objects/issue";
 import { branchShaFor, pullObject } from "./objects/pull";
 import {
@@ -132,6 +139,13 @@ export function registerPullReviewMutations(schema: GraphQLSchema): void {
       updatedAt: ctx.deps.now(),
     }));
     if (!updated) throw new Error("Not Found");
+    announcePullEdited(
+      ctx.deps,
+      found.key,
+      updated,
+      actorFromClaims(ctx.claims, ctx.deps.publicUrl),
+      found.pull,
+    );
     return {
       pullRequest: await pullObject(ctx, found.repo, updated),
       clientMutationId: input.clientMutationId ?? null,
@@ -147,61 +161,51 @@ export function registerPullReviewMutations(schema: GraphQLSchema): void {
     const input = args.input;
     const found = await findPullAsync(ctx, String(input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
-    const repo = ctx.deps.store.repo(found.key);
-    const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
-    const state =
+    await requireWrite(ctx, found.key);
+
+    const state: ReviewState =
       input.event === "APPROVE"
         ? "approved"
         : input.event === "REQUEST_CHANGES"
           ? "changes_requested"
           : "commented";
-    const now = ctx.deps.now();
-    const review: ReviewRecord = {
-      id: crypto.randomUUID(),
-      version: 1,
-      pullNumber: found.pull.number,
-      author: actor,
-      state,
-      body: String(input.body ?? ""),
-      commitId: found.pull.headSha,
-      submittedAt: now,
-    };
-    await repo.reviews.put(review, 0);
-
+    const comments: ReviewCommentInput[] = [];
     if (Array.isArray(input.comments)) {
       for (const comment of input.comments) {
         if (!comment || typeof comment.path !== "string" || typeof comment.body !== "string")
           continue;
-        await repo.reviewComments.put(
-          {
-            id: crypto.randomUUID(),
-            version: 1,
-            pullNumber: found.pull.number,
-            reviewId: review.id,
-            author: actor,
-            path: comment.path,
-            ...(typeof comment.line === "number" ? { line: comment.line } : {}),
-            ...(comment.side === "LEFT" || comment.side === "RIGHT" ? { side: comment.side } : {}),
-            body: comment.body,
-            createdAt: now,
-          },
-          0,
-        );
+        comments.push({
+          path: comment.path,
+          body: comment.body,
+          ...(typeof comment.line === "number" ? { line: comment.line } : {}),
+          ...(comment.side === "LEFT" || comment.side === "RIGHT" ? { side: comment.side } : {}),
+        });
       }
     }
+
+    // The record, the requirement it satisfies, the waiting list it clears, the audit row
+    // and the announcement are the REST route's, not a second implementation (0030, 0115).
+    const outcome = await submitPullReview(ctx.deps, found.key, found.pull, {
+      claims: ctx.claims,
+      state,
+      body: String(input.body ?? ""),
+      ...(comments.length > 0 ? { comments } : {}),
+    });
+    if (!outcome.ok) throw new Error(outcome.message);
+    const review = outcome.review;
 
     return {
       pullRequestReview: {
         id: nodeId("PullRequestReview", review.id),
         databaseId: numericId(review.id),
-        author: ownerObject(ctx, actor.login),
+        author: ownerObject(ctx, review.author.login),
         authorAssociation: "MEMBER",
-        submittedAt: iso(now),
+        submittedAt: iso(review.submittedAt),
         body: review.body,
         state:
-          state === "approved"
+          review.state === "approved"
             ? "APPROVED"
-            : state === "changes_requested"
+            : review.state === "changes_requested"
               ? "CHANGES_REQUESTED"
               : "COMMENTED",
         commitSha: review.commitId,
@@ -221,19 +225,44 @@ export function registerPullReviewMutations(schema: GraphQLSchema): void {
     const input = args.input;
     const found = await findPullAsync(ctx, String(input.pullRequestId ?? ""));
     if (!found) throw new Error("Not Found");
+    await requireWrite(ctx, found.key);
+
+    const repo = ctx.deps.store.repo(found.key);
+    // A reply names the comment it answers; the write lands in that thread, as it does on
+    // the REST route (`in_reply_to`), and the anchor is the thread's (0100).
+    let parent: ReviewCommentRecord | undefined;
+    if (input.inReplyTo !== undefined && input.inReplyTo !== null) {
+      const decoded = decodeNode(String(input.inReplyTo));
+      parent =
+        decoded?.kind === "PullRequestReviewComment"
+          ? await repo.reviewComments.get(decoded.rest)
+          : undefined;
+      if (!parent || parent.pullNumber !== found.pull.number) {
+        throw new Error("inReplyTo names no comment on this pull request");
+      }
+    }
+
     const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
-    const comment = {
-      id: crypto.randomUUID(),
-      version: 1,
+    const comment = newReviewComment({
       pullNumber: found.pull.number,
       author: actor,
       path: String(input.path ?? ""),
       ...(typeof input.line === "number" ? { line: input.line } : {}),
       ...(input.side === "LEFT" || input.side === "RIGHT" ? { side: input.side } : {}),
+      ...(parent ? { parent } : {}),
       body: String(input.body ?? ""),
-      createdAt: ctx.deps.now(),
-    };
-    await ctx.deps.store.repo(found.key).reviewComments.put(comment, 0);
+      now: ctx.deps.now(),
+    });
+    await repo.reviewComments.put(comment, 0);
+    await announceReviewComment(
+      ctx.deps,
+      found.key,
+      found.pull,
+      actor.login,
+      parent?.author.login,
+      comment.body,
+    );
+
     return {
       // The same object a thread read answers, so the fields this comment type declares are
       // the ones a client gets back rather than a partial shape that fails on bodyHTML.
