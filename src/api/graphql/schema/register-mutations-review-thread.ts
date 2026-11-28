@@ -198,7 +198,7 @@ export function registerReviewThreadMutations(schema: GraphQLSchema): void {
       );
     }
     return {
-      comment: reviewCommentObject(ctx, named.key, comment, parent),
+      comment: reviewCommentObject(ctx, named.key, comment, parent, true),
       clientMutationId: input.clientMutationId ?? null,
     };
   };

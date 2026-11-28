@@ -11,9 +11,12 @@ export function registerUsers(schema: GraphQLSchema): void {
   };
 
   // The pull-request extension reads `author { avatarUrl }` beside every comment, so the
-  // field has to answer rather than relying on the object carrying one.
-  field(schema, "User", "avatarUrl").resolve = (source, _args, context) =>
-    avatarUrl((context as GraphQLContext).deps, (source as { login: string }).login);
+  // field has to answer rather than relying on the object carrying one — on both account
+  // types, because a comment's author is typed as `Actor` and may be either.
+  for (const type of ["User", "Organization"]) {
+    field(schema, type, "avatarUrl").resolve = (source, _args, context) =>
+      avatarUrl((context as GraphQLContext).deps, (source as { login: string }).login);
+  }
 
   field(schema, "User", "organizations").resolve = async (
     source,

@@ -9,6 +9,22 @@ describe("reaction groups (0081)", () => {
       issue(number: 11) { reactionGroups { content users { totalCount } } }
     }
   }`;
+  // The extension's Reactable fragment: who chose it, whether the viewer did, and the page
+  // of people beside the count.
+  const REACTORS_QUERY = `query {
+    repository(owner: "acme", name: "widgets") {
+      pullRequest(number: 7) {
+        reactionGroups {
+          content
+          viewerHasReacted
+          reactors(first: 1) {
+            nodes { ... on User { login } ... on Actor { login } }
+            totalCount
+          }
+        }
+      }
+    }
+  }`;
   const PULL_QUERY = `query {
     repository(owner: "acme", name: "widgets") {
       pullRequest(number: 7) { reactionGroups { content users { totalCount } } }
@@ -93,5 +109,34 @@ describe("reaction groups (0081)", () => {
     expect((await run(PULL_QUERY, context)).repository.pullRequest.reactionGroups).toEqual([
       { content: "ROCKET", users: { totalCount: 1 } },
     ]);
+  });
+
+  test("the Reactable fragment's reactors and the viewer's own choice are real", async () => {
+    const context = await fixture();
+    for (const login of ["alice", "bob"]) {
+      await context.deps.store.repo("acme/widgets").reactions.put(
+        {
+          id: `issue:7:${login}:+1`,
+          version: 1,
+          subjectKind: "issue",
+          subjectNumber: 7,
+          login,
+          content: "+1",
+          createdAt: NOW,
+        },
+        0,
+      );
+    }
+
+    const groups = (await run(REACTORS_QUERY, context)).repository.pullRequest.reactionGroups;
+    expect(groups).toHaveLength(1);
+    expect(groups[0].content).toBe("THUMBS_UP");
+    // The viewer is octocat, who did not react.
+    expect(groups[0].viewerHasReacted).toBe(false);
+    // `first` caps the page, and the total still counts everybody.
+    expect(groups[0].reactors).toEqual({
+      nodes: [{ login: "alice" }],
+      totalCount: 2,
+    });
   });
 });

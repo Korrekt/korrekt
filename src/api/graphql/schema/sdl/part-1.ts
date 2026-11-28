@@ -67,7 +67,15 @@ export const SDL_PART_1 = /* GraphQL */ `
     ): RepositoryConnection!
   }
 
-  type User implements Node & RepositoryOwner {
+  # What a review comment's author is typed as, because the extension spreads both the User
+  # and the Organization fragment on it: a login Korrekt knows only as an account is either.
+  interface Actor {
+    login: String!
+    avatarUrl(size: Int): URI!
+    url: URI!
+  }
+
+  type User implements Node & RepositoryOwner & Actor {
     id: ID!
     login: String!
     name: String
@@ -94,10 +102,13 @@ export const SDL_PART_1 = /* GraphQL */ `
     pageInfo: PageInfo!
   }
 
-  type Organization implements Node & RepositoryOwner {
+  type Organization implements Node & RepositoryOwner & Actor {
     id: ID!
     login: String!
     name: String
+    # Asked for by the same fragments; an organisation has nobody's address, so this is
+    # null unless the reader is that account.
+    email: String
     avatarUrl(size: Int): URI!
     url: URI!
     resourcePath: String!

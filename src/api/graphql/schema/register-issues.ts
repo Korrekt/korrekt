@@ -65,6 +65,15 @@ export function registerIssues(schema: GraphQLSchema): void {
   field(schema, "Issue", "viewerDidAuthor").resolve = (source, _args, context) =>
     (source as IssueObject).authorLogin === (context as GraphQLContext).claims.login;
 
+  field(schema, "ReactionGroup", "reactors").resolve = (
+    source,
+    args: { first?: number | null },
+  ) => {
+    const reactors = (source as { reactors: { nodes: unknown[]; totalCount: number } }).reactors;
+    // Ten is GitHub's default page for reactors, which is the page the extension asks for.
+    const first = Math.min(100, Math.max(0, args.first ?? 10));
+    return { nodes: reactors.nodes.slice(0, first), totalCount: reactors.totalCount };
+  };
   field(schema, "IssueComment", "author").resolve = (source, _args, context) =>
     ownerObject(context as GraphQLContext, (source as CommentObject).authorLogin);
   field(schema, "IssueComment", "authorAssociation").resolve = () => "MEMBER";

@@ -1,6 +1,6 @@
 import { type GraphQLSchema } from "graphql";
 
-import { iso, nodeId } from "../../v3/helpers";
+import { iso, nodeId, numericId } from "../../v3/helpers";
 import { field, type GraphQLContext } from "./core";
 import {
   commitObject,
@@ -115,6 +115,9 @@ export function registerPulls(schema: GraphQLSchema): void {
     return {
       nodes: page.map((review) => ({
         id: nodeId("PullRequestReview", review.id),
+        // The number REST prints for the same review, so a comment's `pullRequestReview`
+        // and this row agree on the id a client keeps.
+        databaseId: numericId(review.id),
         author: ownerObject(ctx, review.author.login),
         authorAssociation: "MEMBER",
         submittedAt: iso(review.submittedAt),

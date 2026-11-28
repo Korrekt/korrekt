@@ -3,10 +3,27 @@ export const SDL_PART_3 = /* GraphQL */ `
     totalCount: Int!
   }
 
+  # What a subject may carry reactions, which is the interface the extension's Reactable
+  # fragment is declared on; every type below that has reactionGroups implements it.
+  interface Reactable {
+    reactionGroups: [ReactionGroup!]!
+  }
+
   type ReactionGroup {
     content: ReactionContent!
     users: ReactionGroupUsers!
+    viewerHasReacted: Boolean!
+    reactors(first: Int): ReactorConnection!
   }
+
+  type ReactorConnection {
+    nodes: [Reactor]
+    totalCount: Int!
+  }
+
+  # The accounts a reaction may belong to here. GitHub also names Bot and Mannequin; Korrekt
+  # has no such records (0003).
+  union Reactor = User | Organization
 
   type Project {
     name: String!
@@ -84,7 +101,7 @@ export const SDL_PART_3 = /* GraphQL */ `
     name: String
   }
 
-  type IssueComment implements Node {
+  type IssueComment implements Node & Reactable {
     id: ID!
     url: URI!
     viewerDidAuthor: Boolean!
@@ -121,7 +138,7 @@ export const SDL_PART_3 = /* GraphQL */ `
     activeLockReason: LockReason
   }
 
-  type Issue implements Node & Lockable {
+  type Issue implements Node & Lockable & Reactable {
     id: ID!
     number: Int!
     title: String!
@@ -186,7 +203,7 @@ export const SDL_PART_3 = /* GraphQL */ `
     UNSTABLE
   }
 
-  type PullRequest implements Node & Lockable {
+  type PullRequest implements Node & Lockable & Reactable {
     id: ID!
     number: Int!
     title: String!

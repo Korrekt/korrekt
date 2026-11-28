@@ -45,6 +45,7 @@ export function registerReviewThreads(schema: GraphQLSchema): void {
       thread.members,
       thread.root,
       args,
+      thread.viewerCanWrite,
     );
   };
 }

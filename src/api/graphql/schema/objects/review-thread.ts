@@ -30,10 +30,28 @@ export interface ReviewCommentObject {
   startLine: number | null;
   originalLine: number | null;
   originalStartLine: number | null;
+  /** Not answered: a diff-hunk index needs the hunk, which is not stored (0101). */
+  position: null;
+  originalPosition: null;
+  /** Not answered: the commit a comment was written against is not stored either. */
+  commit: null;
+  originalCommit: null;
   diffHunk: string;
   state: "PENDING" | "SUBMITTED";
-  replyTo: { __typename: "PullRequestReviewComment"; id: string } | null;
-  pullRequestReview: { __typename: "PullRequestReview"; id: string } | null;
+  replyTo: {
+    __typename: "PullRequestReviewComment";
+    id: string;
+    databaseId: number;
+  } | null;
+  pullRequestReview: {
+    __typename: "PullRequestReview";
+    id: string;
+    databaseId: number;
+  } | null;
+  /** Empty: a review comment is not a subject the reactions route addresses (0081). */
+  reactionGroups: [];
+  viewerCanUpdate: boolean;
+  viewerCanDelete: boolean;
 }
 
 export interface ReviewThreadObject {
@@ -49,10 +67,16 @@ export interface ReviewThreadObject {
   path: string;
   line: number | null;
   startLine: number | null;
+  /** The anchor does not move, so the original line is the line (0100). */
+  originalLine: number | null;
+  originalStartLine: number | null;
+  subjectType: "LINE";
   diffSide: "LEFT" | "RIGHT";
   viewerCanResolve: boolean;
   viewerCanUnresolve: boolean;
   viewerCanReply: boolean;
+  /** The rule the REST write routes enforce; a comment's delete control reads it. */
+  viewerCanWrite: boolean;
   resolvedBy: OwnerObject | null;
 }
 
@@ -90,13 +114,15 @@ export function reviewCommentObject(
   key: string,
   comment: ReviewCommentRecord,
   root: ReviewCommentRecord = comment,
+  viewerCanWrite = false,
 ): ReviewCommentObject {
   const anchor = anchorOf(comment, root);
+  const id = numericId(comment.id);
   return {
     __typename: "PullRequestReviewComment",
     id: nodeId("PullRequestReviewComment", comment.id),
-    databaseId: numericId(comment.id),
-    url: apiUrl(ctx.deps, `/repos/${key}/pulls/comments/${numericId(comment.id)}`),
+    databaseId: id,
+    url: apiUrl(ctx.deps, `/repos/${key}/pulls/comments/${id}`),
     body: comment.body,
     // The same renderer the rest of the schema and the web console use: escaped first, with
     // links allowlisted, because a review comment is user content.
@@ -113,6 +139,10 @@ export function reviewCommentObject(
     // position re-resolved against a newer head (0100), so "original" is the same number.
     originalLine: anchor.line,
     originalStartLine: anchor.startLine,
+    position: null,
+    originalPosition: null,
+    commit: null,
+    originalCommit: null,
     // A hunk is the diff the comment was written against. Korrekt stores the anchor and not
     // the diff, and reading one per comment would be a substrate call per field; an empty
     // string says "not answered" rather than inventing context.
@@ -122,11 +152,19 @@ export function reviewCommentObject(
       ? {
           __typename: "PullRequestReviewComment",
           id: nodeId("PullRequestReviewComment", comment.inReplyTo),
+          databaseId: numericId(comment.inReplyTo),
         }
       : null,
     pullRequestReview: comment.reviewId
-      ? { __typename: "PullRequestReview", id: nodeId("PullRequestReview", comment.reviewId) }
+      ? {
+          __typename: "PullRequestReview",
+          id: nodeId("PullRequestReview", comment.reviewId),
+          databaseId: numericId(comment.reviewId),
+        }
       : null,
+    reactionGroups: [],
+    viewerCanUpdate: false,
+    viewerCanDelete: viewerCanWrite,
   };
 }
 
@@ -159,12 +197,16 @@ export function threadObject(
     path: thread.root.path,
     line: thread.root.line ?? null,
     startLine: thread.root.startLine ?? null,
+    originalLine: thread.root.line ?? null,
+    originalStartLine: thread.root.startLine ?? null,
+    subjectType: "LINE",
     // GitHub defaults a comment's side to RIGHT when the client names none; the REST JSON
     // omits the field for the same records.
     diffSide: thread.root.side ?? "RIGHT",
     viewerCanResolve: viewerCanWrite && !resolved,
     viewerCanUnresolve: viewerCanWrite && resolved,
     viewerCanReply: viewerCanWrite,
+    viewerCanWrite,
     resolvedBy: thread.root.resolvedBy ? ownerObject(ctx, thread.root.resolvedBy.login) : null,
   };
 }
@@ -203,11 +245,12 @@ export function reviewCommentConnection(
   comments: ReviewCommentRecord[],
   root: ReviewCommentRecord,
   args: { first?: number | null; after?: string | null },
+  viewerCanWrite = false,
 ): Record<string, unknown> {
   const pageItems = page(comments, args);
   const offset = offsetOf(args.after);
   return {
-    nodes: pageItems.map((comment) => reviewCommentObject(ctx, key, comment, root)),
+    nodes: pageItems.map((comment) => reviewCommentObject(ctx, key, comment, root, viewerCanWrite)),
     totalCount: comments.length,
     pageInfo: {
       hasNextPage: offset + pageItems.length < comments.length,

@@ -2,47 +2,15 @@ import { describe, expect, test } from "bun:test";
 
 import { nodeId } from "../../src/api/v3/helpers";
 import { NOW, fixture, run } from "./fixtures";
+import { rest, seed, threads } from "./review-thread-capture";
 
 /**
  * What the GitHub Pull Requests extension for VS Code sends for review conversations
- * (0100, 0101): the `pullRequestReviewThreads` query and the four thread mutations, captured
- * from the client rather than guessed. The shapes below are the capture verbatim; the tests
- * read the same threads back over REST, because resolving one way and reading the other is
- * the fact a second implementation would break.
+ * (0100, 0101): the thread fragments and the four thread mutations, captured from the client
+ * rather than guessed (see `review-thread-capture.ts`). The tests read the same threads back
+ * over REST, because resolving one way and reading the other is the fact a second
+ * implementation would break.
  */
-
-const THREADS_QUERY = `query pullRequestReviewThreads($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) {
-      id
-      reviewThreads(first: 100) {
-        nodes {
-          id
-          isResolved
-          isOutdated
-          path
-          line
-          startLine
-          diffSide
-          viewerCanResolve
-          viewerCanUnresolve
-          viewerCanReply
-          resolvedBy { login }
-          comments(first: 100) {
-            nodes {
-              id databaseId body bodyHTML author { login avatarUrl } createdAt updatedAt
-              path line startLine originalLine originalStartLine diffHunk state
-              replyTo { id }
-              pullRequestReview { id }
-            }
-            pageInfo { hasNextPage endCursor }
-          }
-        }
-        pageInfo { hasNextPage endCursor }
-      }
-    }
-  }
-}`;
 
 const RESOLVE = `mutation resolveReviewThread($input: ResolveReviewThreadInput!) {
   resolveReviewThread(input: $input) { thread { id isResolved resolvedBy { login } } }
@@ -61,37 +29,6 @@ const ADD_THREAD = `mutation addPullRequestReviewThread($input: AddPullRequestRe
 const ADD_REPLY = `mutation addPullRequestReviewThreadReply($input: AddPullRequestReviewThreadReplyInput!) {
   addPullRequestReviewThreadReply(input: $input) { comment { id body } }
 }`;
-
-const VARIABLES = { owner: "acme", name: "widgets", number: 7 };
-const BASE = "/api/v3/repos/acme/widgets/pulls";
-
-type Context = Awaited<ReturnType<typeof fixture>>;
-
-async function rest(context: Context, path: string, init?: RequestInit) {
-  return await context.app.request(`${BASE}${path}`, {
-    ...init,
-    headers: {
-      authorization: `Bearer ${context.token}`,
-      ...(init?.body ? { "content-type": "application/json" } : {}),
-      ...init?.headers,
-    },
-  });
-}
-
-/** A comment through the REST route, which is how a real reviewer leaves one. */
-async function seed(context: Context, body: Record<string, unknown>) {
-  const response = await rest(context, "/7/comments", {
-    method: "POST",
-    body: JSON.stringify({ path: "src/hooks/reasons.ts", line: 9, side: "RIGHT", ...body }),
-  });
-  expect(response.status).toBe(201);
-  return (await response.json()) as { id: number; node_id: string };
-}
-
-async function threads(context: Context, claims?: Record<string, unknown>) {
-  return (await run(THREADS_QUERY, context, claims ?? context.claims, VARIABLES)).repository
-    .pullRequest.reviewThreads;
-}
 
 describe("a review thread is a conversation that closes (0100)", () => {
   test("the captured thread query reads the root, its replies and the controls", async () => {
@@ -114,8 +51,6 @@ describe("a review thread is a conversation that closes (0100)", () => {
       diffSide: "RIGHT",
       viewerCanResolve: true,
       viewerCanUnresolve: false,
-      viewerCanReply: true,
-      resolvedBy: null,
     });
 
     const [first, second] = thread.comments.nodes;
@@ -129,21 +64,19 @@ describe("a review thread is a conversation that closes (0100)", () => {
     expect(first.bodyHTML).not.toContain("<script>");
     expect(first.author.login).toBe("octocat");
     expect(first.author.avatarUrl).toBe("http://github.localhost/avatars/octocat");
+    // The fragment asks no `line` on a comment — the thread carries the anchor — so the
+    // answer is checked where it is asked (0101's range is a REST fact, read below).
+    expect(second).toMatchObject({ path: "src/hooks/reasons.ts", position: null });
     expect(first).toMatchObject({
-      line: 9,
-      startLine: null,
-      originalLine: 9,
-      originalStartLine: null,
       // Not answered: a hunk needs the diff the comment was written against.
       diffHunk: "",
       state: "SUBMITTED",
       replyTo: null,
     });
-    // A reply reads on its thread's anchor even though only the root carries the line.
     expect(second.body).toBe("Agreed.");
-    expect(second.line).toBe(9);
-    expect(second.replyTo.id).toBe(first.id);
-    expect(thread.comments.pageInfo.hasNextPage).toBe(false);
+    // The fragment names the reply's parent by its database id, which is the same number
+    // REST prints for that comment.
+    expect(second.replyTo.databaseId).toBe(first.databaseId);
     // Both comments are in the thread, and a thread is one level, so the reply names the
     // root rather than the comment above it.
     expect(thread.comments.nodes).toHaveLength(2);
@@ -253,7 +186,7 @@ describe("a review thread is a conversation that closes (0100)", () => {
       "Because the guard is early.",
     ]);
     // The reply reads on the thread's anchor, and REST answers it as a reply to the root.
-    expect(read.nodes[0].comments.nodes[1].line).toBe(9);
+    expect(read.nodes[0].comments.nodes[1].path).toBe("src/hooks/reasons.ts");
     const listed = (await (await rest(context, "/7/comments")).json()) as Array<{
       id: number;
       in_reply_to_id?: number;
@@ -274,11 +207,9 @@ describe("a review thread is a conversation that closes (0100)", () => {
     };
 
     const read = await threads(context, reader);
-    expect(read.nodes[0]).toMatchObject({
-      viewerCanResolve: false,
-      viewerCanUnresolve: false,
-      viewerCanReply: false,
-    });
+    expect(read.nodes[0]).toMatchObject({ viewerCanResolve: false, viewerCanUnresolve: false });
+    // The delete control is the writer's rule, which a reader does not hold (0100).
+    expect(read.nodes[0].comments.nodes[0].viewerCanDelete).toBe(false);
 
     const refused = (await run(RESOLVE, context, reader, { input: { threadId } }).catch(
       (error: Error) => error,

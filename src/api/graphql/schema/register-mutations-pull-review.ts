@@ -1,7 +1,7 @@
 import { type GraphQLSchema } from "graphql";
 
 import { type ReviewRecord } from "../../../store/types";
-import { actorFromClaims, commitMessage, iso, nodeId } from "../../v3/helpers";
+import { actorFromClaims, commitMessage, iso, nodeId, numericId } from "../../v3/helpers";
 import { mergePullRequest } from "../../v3/pulls";
 import { field, type GraphQLContext } from "./core";
 import { reactionGroups } from "./objects/issue";
@@ -13,6 +13,7 @@ import {
   mutatePullRecord,
 } from "./objects/records";
 import { ownerObject } from "./objects/repository";
+import { reviewCommentObject } from "./objects/review-thread";
 
 export function registerPullReviewMutations(schema: GraphQLSchema): void {
   /**
@@ -159,6 +160,7 @@ export function registerPullReviewMutations(schema: GraphQLSchema): void {
     return {
       pullRequestReview: {
         id: nodeId("PullRequestReview", review.id),
+        databaseId: numericId(review.id),
         author: ownerObject(ctx, actor.login),
         authorAssociation: "MEMBER",
         submittedAt: iso(now),
@@ -200,16 +202,9 @@ export function registerPullReviewMutations(schema: GraphQLSchema): void {
     };
     await ctx.deps.store.repo(found.key).reviewComments.put(comment, 0);
     return {
-      comment: {
-        id: nodeId("PullRequestReviewComment", comment.id),
-        url: `${ctx.deps.publicUrl}/${found.key}/pull/${found.pull.number}`,
-        body: comment.body,
-        path: comment.path,
-        ...(comment.line !== undefined ? { line: comment.line } : {}),
-        ...(comment.side ? { side: comment.side } : {}),
-        author: ownerObject(ctx, actor.login),
-        createdAt: iso(comment.createdAt),
-      },
+      // The same object a thread read answers, so the fields this comment type declares are
+      // the ones a client gets back rather than a partial shape that fails on bodyHTML.
+      comment: reviewCommentObject(ctx, found.key, comment, comment, true),
       clientMutationId: input.clientMutationId ?? null,
     };
   };

@@ -9,6 +9,11 @@ export const SDL_PART_6 = /* GraphQL */ `
     path: String!
     line: Int
     startLine: Int
+    # The anchor does not move (0100), so the original line is the line.
+    originalLine: Int
+    originalStartLine: Int
+    # Every thread here is a line comment: Korrekt has no file-level review comment (0100).
+    subjectType: PullRequestReviewThreadSubjectType!
     diffSide: DiffSide!
     viewerCanResolve: Boolean!
     viewerCanUnresolve: Boolean!
@@ -32,6 +37,14 @@ export const SDL_PART_6 = /* GraphQL */ `
   enum PullRequestReviewCommentState {
     PENDING
     SUBMITTED
+  }
+
+  # GitHub's two thread anchors. FILE exists so a client reading the enum finds the value
+  # it compares against; nothing here produces it, because a comment without a line is
+  # refused (0101).
+  enum PullRequestReviewThreadSubjectType {
+    FILE
+    LINE
   }
 
   input AddPullRequestReviewThreadInput {

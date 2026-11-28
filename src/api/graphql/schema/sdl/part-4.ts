@@ -16,8 +16,9 @@ export const SDL_PART_4 = /* GraphQL */ `
     slug: String!
   }
 
-  type PullRequestReview {
+  type PullRequestReview implements Reactable {
     id: ID!
+    databaseId: Int!
     author: User
     authorAssociation: CommentAuthorAssociation!
     submittedAt: DateTime
@@ -42,7 +43,7 @@ export const SDL_PART_4 = /* GraphQL */ `
     totalCount: Int!
   }
 
-  type PullRequestReviewComment {
+  type PullRequestReviewComment implements Reactable {
     id: ID!
     databaseId: Int!
     url: URI!
@@ -54,13 +55,28 @@ export const SDL_PART_4 = /* GraphQL */ `
     originalLine: Int
     originalStartLine: Int
     side: DiffSide
+    # Not answered: a position is an index into the diff hunk the comment was written
+    # against, and Korrekt stores the anchor rather than the hunk (0101). Null says so.
+    position: Int
+    originalPosition: Int
+    # Not answered: the commit a comment was written against is not stored either, and the
+    # review's head is not it for a comment posted outside a review.
+    commit: Commit
+    originalCommit: Commit
     # Not answered: a hunk needs the diff the comment was written against, and Korrekt
     # stores the anchor instead. Empty says so rather than inventing context.
     diffHunk: String!
     state: PullRequestReviewCommentState!
     replyTo: PullRequestReviewComment
     pullRequestReview: PullRequestReview
-    author: User
+    # A review comment cannot be reacted to: the reactions route addresses issue comments
+    # (0081), so this is empty rather than a query that would always find nothing.
+    reactionGroups: [ReactionGroup!]!
+    # No route edits a comment's body; the PATCH route this API has answers resolution only.
+    viewerCanUpdate: Boolean!
+    # The DELETE route's rule: repository write access, not authorship (0100).
+    viewerCanDelete: Boolean!
+    author: Actor
     createdAt: DateTime!
     updatedAt: DateTime!
   }

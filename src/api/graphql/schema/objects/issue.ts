@@ -159,13 +159,24 @@ export async function reactionGroups(
   const summary = summariseReactions(rows);
   return Object.entries(summary)
     .filter(([content, count]) => content !== "total_count" && count > 0)
-    .map(([content, count]) => ({
-      content: REACTION_ENUM[content],
-      users: { totalCount: count },
-      viewerHasReacted: rows.some(
-        (row) => row.login === ctx.claims.login && row.content === content,
-      ),
-    }));
+    .map(([content, count]) => {
+      const choosers = rows.filter((row) => row.content === content);
+      return {
+        content: REACTION_ENUM[content],
+        users: { totalCount: count },
+        viewerHasReacted: choosers.some((row) => row.login === ctx.claims.login),
+        // The people, for the extension's `reactors(first: 10)`; the page is cut by the
+        // field resolver, because the argument names the group's field and not this one.
+        reactors: {
+          nodes: choosers.map((row) => ({
+            __typename: "User",
+            id: nodeId("User", row.login),
+            login: row.login,
+          })),
+          totalCount: choosers.length,
+        },
+      };
+    });
 }
 
 export function commentObject(

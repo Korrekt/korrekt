@@ -48,6 +48,16 @@ export function createGraphQLSchema(): GraphQLSchema {
   const nodeInterface = schema.getType("Node") as GraphQLInterfaceType;
   nodeInterface.resolveType = (value) => (value as { __typename?: string }).__typename ?? undefined;
 
+  // `Actor` is what a review comment's author is typed as, so the extension's User and
+  // Organization fragments can both be spread on it.
+  const actorInterface = schema.getType("Actor") as GraphQLInterfaceType;
+  actorInterface.resolveType = (value) =>
+    (value as { __typename?: string }).__typename ?? undefined;
+
+  const reactableInterface = schema.getType("Reactable") as GraphQLInterfaceType;
+  reactableInterface.resolveType = (value) =>
+    (value as { __typename?: string }).__typename ?? undefined;
+
   const issueOrPull = schema.getType("IssueOrPullRequest") as GraphQLUnionType;
   issueOrPull.resolveType = (value) => (value as { __typename?: string }).__typename ?? undefined;
 
