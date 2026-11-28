@@ -1,6 +1,7 @@
 import { FileIcon, FolderIcon } from "../file-icon";
 import { Icon } from "../icons";
 import { Avatar } from "./labels";
+import { RepoAvatar } from "./repo-avatar";
 import { Empty, Markdown } from "./markdown";
 import { RelativeTime } from "./time";
 import { RepoFacts } from "./repo-facts";
@@ -37,15 +38,22 @@ export function RepoPage(props: {
   return (
     <>
       <div class="page__head">
-        <div>
-          <h1 class="crumbs crumbs--lg">
-            <a href={`/${owner}`}>{owner}</a>
-            <span class="crumbs__sep">/</span>
-            <span>{props.repo.name}</span>
-          </h1>
-          <div class="cluster row-gap">
-            <VisibilityPill visibility={props.repo.visibility} private={props.repo.private} />
-            {props.repo.archived ? <span class="pill pill--draft">Archived</span> : null}
+        {/* The icon leads the name, the way a face leads a person's (0108). Absent, the
+            head is exactly what it was before an icon was possible. */}
+        <div class="repo-head">
+          {props.repo.avatar ? (
+            <RepoAvatar repo={props.repo.full_name} version={props.repo.avatar} size={40} />
+          ) : null}
+          <div>
+            <h1 class="crumbs crumbs--lg">
+              <a href={`/${owner}`}>{owner}</a>
+              <span class="crumbs__sep">/</span>
+              <span>{props.repo.name}</span>
+            </h1>
+            <div class="cluster row-gap">
+              <VisibilityPill visibility={props.repo.visibility} private={props.repo.private} />
+              {props.repo.archived ? <span class="pill pill--draft">Archived</span> : null}
+            </div>
           </div>
         </div>
 

@@ -61,6 +61,14 @@ You can create under your own handle without belonging to any group, and the rep
 is yours: private by default, widenable to internal or public, and administrative through
 its settings page.
 
+## Icon
+
+A repository can carry its own icon — the picture beside its name in the repository list,
+on its page and in the masthead's repository switch. An owner or admin uploads one under
+**Settings → General → Repository icon**; the instance squares it and stores a 256×256
+JPEG beside the avatars it already keeps for people and groups. The same card removes it,
+and every surface goes back to the mark the repository had before.
+
 ## Releases
 
 A release is a tag plus notes plus assets. Assets are stored on the instance's data

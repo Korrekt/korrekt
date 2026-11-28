@@ -20,6 +20,8 @@ export interface ShellContext {
   /** The leaf inside the owner, e.g. the repository name. */
   leaf?: string;
   href: string;
+  /** The repository's icon hash (0108); absent means the shell draws its glyph. */
+  avatar?: string;
 }
 
 /**
@@ -40,6 +42,8 @@ export interface ScopeChoice {
   current?: boolean;
   /** Private repositories are named as such: the lock is the reason to look twice. */
   locked?: boolean;
+  /** The icon's version, so the panel draws the repository's face rather than a glyph. */
+  avatar?: string;
 }
 
 /** The most a header menu should list before it becomes a page of its own. */
@@ -58,6 +62,7 @@ export function scopeChoices(
     visibility?: Visibility;
     private?: boolean;
     updatedAt: number;
+    avatar?: string;
   }>,
   access: Access,
   currentKey?: string,
@@ -85,6 +90,7 @@ export function scopeChoices(
       icon: "repo" as IconName,
       ...(meta.key === currentKey ? { current: true } : {}),
       ...(visibilityOf(meta) === "public" ? {} : { locked: true }),
+      ...(meta.avatar ? { avatar: meta.avatar } : {}),
     })),
   ];
 }
@@ -105,9 +111,15 @@ export interface ChromeRepo {
   permissions?: { admin?: boolean; push?: boolean };
 }
 
-export function repoContext(repo: ChromeRepo): ShellContext {
+export function repoContext(repo: ChromeRepo, avatar?: string): ShellContext {
   const owner = repo.full_name.split("/")[0] ?? repo.name;
-  return { icon: "repo", owner, leaf: repo.name, href: `/${repo.full_name}` };
+  return {
+    icon: "repo",
+    owner,
+    leaf: repo.name,
+    href: `/${repo.full_name}`,
+    ...(avatar ? { avatar } : {}),
+  };
 }
 
 /**

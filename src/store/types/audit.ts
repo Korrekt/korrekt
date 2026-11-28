@@ -35,6 +35,7 @@ export const AUDIT_ACTIONS = [
   "repo.create",
   "repo.update",
   "repo.delete",
+  "repo.icon",
   "protection.update",
   "protection.delete",
   "approval_rules.update",

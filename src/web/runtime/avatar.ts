@@ -2,18 +2,40 @@ import type { Stage5 } from "./chain";
 import { AvatarImageError, fetchProviderAvatar, normaliseAvatar } from "../../lib/avatar-image";
 import { log } from "../../lib/logger";
 import { avatarKey } from "../../store/objects";
+import type { WebContext } from "./types";
 
 export function avatarRuntime(rt: Stage5) {
-  const { deps } = rt;
+  const { deps, avatarVersionsByRequest } = rt;
+
   /**
-   * Avatar upload. The type is decided by the bytes, not the filename or the declared
+   * Every avatar version this request needs, from one read of the collection (0061).
+   *
+   * The same collection holds a person's face, a group's and a repository's icon under
+   * `owner/name` (0108). The shell and the page it frames ask about different subjects on
+   * the same request, so the answer is remembered against the request rather than scanned
+   * again — a list of a hundred repositories must not be a hundred reads.
+   */
+  async function avatarsFor(c: WebContext): Promise<Map<string, string>> {
+    const cached = avatarVersionsByRequest.get(c.req.raw);
+    if (cached) return cached;
+    const versions = new Map<string, string>();
+    try {
+      for (const record of await deps.deps.store.avatars.list()) {
+        versions.set(record.id, record.hash);
+      }
+    } catch {
+      // A page with generated faces is better than a page that will not render.
+    }
+    avatarVersionsByRequest.set(c.req.raw, versions);
+    return versions;
+  }
+
+  /**
+   * Stores an uploaded avatar under any key — a login, a group's key, or a repository's
+   * `owner/name` (0108). The type is decided by the bytes, not the filename or the declared
    * type: a browser that says "image/png" for something else is the ordinary case, and an
    * SVG served from this origin would be a script-execution surface, so SVG is refused
    * rather than sanitised.
-   */
-  /**
-   * Stores an uploaded avatar under any key — a login, or a group's key. The bytes are
-   * sniffed rather than trusted: an `image/svg+xml` is refused, not sanitised.
    */
   async function storeAvatar(
     owner: string,
@@ -98,7 +120,7 @@ export function avatarRuntime(rt: Stage5) {
     }
   }
 
-  return { storeAvatar, refillAvatarFromProvider };
+  return { storeAvatar, refillAvatarFromProvider, avatarsFor };
 }
 
 export type AvatarRuntime = ReturnType<typeof avatarRuntime>;

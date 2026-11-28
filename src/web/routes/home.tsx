@@ -12,7 +12,7 @@ import type { RepoJson } from "../runtime/types";
  * setting to consult, so they get the public repository list, which needs no account.
  */
 export function registerHome(web: Hono, rt: WebRuntime): void {
-  const { deps, apiJson, viewer } = rt;
+  const { deps, apiJson, viewer, avatarsFor } = rt;
 
   web.get("/", async (c) => {
     const login = await viewer(c);
@@ -26,11 +26,16 @@ export function registerHome(web: Hono, rt: WebRuntime): void {
   web.get("/repositories", async (c) => {
     const login = await viewer(c);
     // A visitor sees the public repositories; a signed-in person sees what they may read.
-    const repos =
-      (await apiJson<RepoJson[]>(
-        c,
-        login ? "/user/repos?per_page=100" : "/repositories?per_page=100",
-      )) ?? [];
+    const [rows, versions] = await Promise.all([
+      apiJson<RepoJson[]>(c, login ? "/user/repos?per_page=100" : "/repositories?per_page=100"),
+      avatarsFor(c),
+    ]);
+    // The icon rides with the row rather than being fetched from the same page once per
+    // row (0061, 0108): one read of the collection covers the whole list.
+    const repos = (rows ?? []).map((repo) => {
+      const avatar = versions.get(repo.full_name);
+      return avatar ? { ...repo, avatar } : repo;
+    });
     return c.render(<HomePage repos={repos} viewer={login} />, {
       title: "Repositories",
       viewer: login ? { login } : null,

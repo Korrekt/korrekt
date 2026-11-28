@@ -1372,6 +1372,31 @@ svg {
 .person .avatar {
   flex: none;
 }
+/* A repository's icon beside its name (0108). Wider than `.person`'s gap because the
+   avatar is 40px: at the name's 4px it reads as a bullet rather than a mark. The `div`
+   inside is the title block, so the icon and the name sit on one line when there is one
+   and the title keeps the head when there is not. */
+.repo-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+.repo-head .avatar {
+  flex: none;
+}
+/* The icon's box on the repository settings card (0108): the glyph and an uploaded image
+   occupy the same square, so the form beside it does not move when one replaces the
+   other. */
+.repo-icon {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--faint);
+  flex: none;
+}
 
 /* ---------- misc ---------- */
 

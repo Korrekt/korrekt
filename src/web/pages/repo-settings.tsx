@@ -1,5 +1,6 @@
 import { repoSettingsItems } from "./approval-rules";
 import { MirrorCard } from "./mirrors";
+import { RepoIconCard } from "./repo-icon";
 import { RepoProtectionSettings } from "./repo-protection";
 import { SettingsCard, SettingsLayout } from "./page-layout";
 import { VisibilityField, visibilityNamed } from "./visibility";
@@ -23,6 +24,7 @@ export function RepoSettingsPage(props: {
   approvalRules: Array<{ teams: string[]; min_approvals: number }>;
   /** Absent means "not mirrored"; the API is the source of truth for the rest of it (D44). */
   mirror?: MirrorSummary | null;
+  iconStatus?: "saved" | "removed";
   section: "general" | "branches" | "webhooks" | "danger";
 }) {
   const base = `/${props.repo.full_name}`;
@@ -47,6 +49,12 @@ export function RepoSettingsPage(props: {
     >
       {props.section === "general" ? (
         <>
+          <RepoIconCard
+            repo={props.repo.full_name}
+            avatar={props.repo.avatar}
+            status={props.iconStatus}
+          />
+
           <SettingsCard title="Repository details">
             <form method="post" action={`${base}/settings`} class="form">
               <label class="field">

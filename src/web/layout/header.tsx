@@ -1,4 +1,5 @@
 import { Icon } from "../icons";
+import { RepoAvatar } from "../pages";
 import { HeaderNav } from "./nav";
 import { HeaderTools } from "./tools";
 import type { LayoutProps } from "./types";
@@ -23,7 +24,17 @@ export function ShellHeader(props: LayoutProps) {
         {props.scopes && props.scopes.length > 0 ? (
           <details class="menu scope">
             <summary class="menu__trigger context">
-              <Icon name={props.context?.icon ?? "globe"} size={17} />
+              {/* The place's own icon when it has one (0108); the glyph otherwise, so the
+                  pill does not change shape around a repository that never uploaded one. */}
+              {props.context?.avatar && props.context.leaf ? (
+                <RepoAvatar
+                  repo={`${props.context.owner}/${props.context.leaf}`}
+                  version={props.context.avatar}
+                  size={17}
+                />
+              ) : (
+                <Icon name={props.context?.icon ?? "globe"} size={17} />
+              )}
               {props.context ? (
                 <>
                   <span class="context__name">{props.context.owner}</span>
@@ -48,7 +59,11 @@ export function ShellHeader(props: LayoutProps) {
                     href={scope.href}
                     aria-current={scope.current ? "page" : undefined}
                   >
-                    <Icon name={scope.icon} size={16} />
+                    {scope.avatar ? (
+                      <RepoAvatar repo={scope.label} version={scope.avatar} size={16} />
+                    ) : (
+                      <Icon name={scope.icon} size={16} />
+                    )}
                     <span>{scope.label}</span>
                     {scope.locked ? (
                       <span class="scope__lock" aria-label="Private repository">

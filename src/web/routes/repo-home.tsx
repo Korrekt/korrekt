@@ -4,7 +4,7 @@ import { RepoPage } from "../pages";
 import type { RepoJson } from "../runtime/types";
 
 export function registerRepoHome(web: Hono, rt: WebRuntime): void {
-  const { apiJson, headChecks, viewer, fail, socialAction, readTreeLevel } = rt;
+  const { apiJson, headChecks, viewer, fail, socialAction, readTreeLevel, avatarsFor } = rt;
   web.get("/:owner/:repo", async (c) => {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
@@ -78,9 +78,11 @@ export function registerRepoHome(web: Hono, rt: WebRuntime): void {
         >(c, `/repos/${key}/releases?per_page=1`)
       )?.[0] ?? null;
 
+    const icon = (await avatarsFor(c)).get(key);
+
     return c.render(
       <RepoPage
-        repo={repo}
+        repo={icon ? { ...repo, avatar: icon } : repo}
         readme={readme}
         branches={refs}
         tags={tags ?? []}

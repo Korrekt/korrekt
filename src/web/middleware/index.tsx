@@ -23,6 +23,8 @@ export function registerMiddleware(web: Hono, rt: WebRuntime): void {
     assetVersion,
     apiJson,
     sessionClaims,
+    avatarsFor,
+    avatarVersionsByRequest,
   } = rt;
   web.use(
     "*",
@@ -39,6 +41,10 @@ export function registerMiddleware(web: Hono, rt: WebRuntime): void {
         // Same rule for the unread dot: absent means "no dot", never a failed page.
         const viewerUnread = props.viewer ? unreadByRequest.get(c.req.raw) === true : false;
         const repo = repoByRequest.get(c.req.raw);
+        // Read by the middleware below, where awaiting is legal; the renderer only asks.
+        const repoAvatar = repo
+          ? avatarVersionsByRequest.get(c.req.raw)?.get(repo.full_name)
+          : undefined;
         return (
           <Layout
             {...props}
@@ -50,7 +56,7 @@ export function registerMiddleware(web: Hono, rt: WebRuntime): void {
             // door that opens onto a 403.
             admin={isAdminAccess(accessByRequest.get(c.req.raw) ?? NO_ACCESS)}
             current={url.pathname}
-            context={repo ? repoContext(repo) : undefined}
+            context={repo ? repoContext(repo, repoAvatar) : undefined}
             scopes={scopeChoices(
               repositoriesByRequest.get(c.req.raw) ?? [],
               accessByRequest.get(c.req.raw) ?? NO_ACCESS,
@@ -92,14 +98,19 @@ export function registerMiddleware(web: Hono, rt: WebRuntime): void {
         accessByRequest.set(c.req.raw, await accessFromClaims(deps.deps.store, claims));
         // The scope picker's choices. Filtered by the same access answer the page uses, so
         // the header never offers a repository the caller cannot open.
+        const versions = await avatarsFor(c);
         repositoriesByRequest.set(
           c.req.raw,
-          (await deps.deps.store.repositories.list()).map((meta) => ({
-            key: meta.key,
-            visibility: visibilityOf(meta),
-            private: visibilityOf(meta) !== "public",
-            updatedAt: meta.updatedAt,
-          })),
+          (await deps.deps.store.repositories.list()).map((meta) => {
+            const avatar = versions.get(meta.key);
+            return {
+              key: meta.key,
+              visibility: visibilityOf(meta),
+              private: visibilityOf(meta) !== "public",
+              updatedAt: meta.updatedAt,
+              ...(avatar ? { avatar } : {}),
+            };
+          }),
         );
       } catch {
         // A page must still render when the policy cannot be read; it just shows no door.

@@ -83,6 +83,7 @@ export { StarsPage } from "./stars";
 export { GroupTeamsPage, TeamPage } from "./teams";
 export { CompactTime, Duration, RelativeTime } from "./time";
 export { TokensPage } from "./tokens";
+export { RepoAvatar } from "./repo-avatar";
 export type { RepoSummary } from "./visibility";
 export { VISIBILITY_HINTS, VisibilityField, VisibilityPill, visibilityNamed } from "./visibility";
 export type { ProtectionSummary, WebhookDeliverySummary, WebhookSummary } from "./webhooks";

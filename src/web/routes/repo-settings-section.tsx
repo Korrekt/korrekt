@@ -5,7 +5,7 @@ import type { MirrorSummary, WebhookSummary } from "../pages";
 import type { ApprovalRulesJson, RepoJson } from "../runtime/types";
 
 export function registerRepoSettingsSection(web: Hono, rt: WebRuntime): void {
-  const { apiJson, viewer, fail, accessSettingsPage } = rt;
+  const { apiJson, viewer, fail, accessSettingsPage, avatarsFor } = rt;
   web.get("/:owner/:repo/settings/:section", async (c) => {
     const login = await viewer(c);
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
@@ -103,12 +103,18 @@ export function registerRepoSettingsSection(web: Hono, rt: WebRuntime): void {
 
     const webhooks = (await apiJson<WebhookSummary[]>(c, `/repos/${key}/hooks`)) ?? [];
 
+    // The icon's version rides with the record, so the card draws the image without a
+    // second read and a re-upload is a new URL (0061, 0108).
+    const icon = (await avatarsFor(c)).get(key);
+    const status = c.req.query("status");
+
     // A 404 is the API saying "not mirrored", which is a state and not a failure (D44).
     const mirror = await apiJson<MirrorSummary>(c, `/repos/${key}/mirror`);
 
     return c.render(
       <RepoSettingsPage
-        repo={repo}
+        repo={icon ? { ...repo, avatar: icon } : repo}
+        iconStatus={status === "saved" || status === "removed" ? status : undefined}
         protections={protections}
         webhooks={webhooks}
         teams={teamOptions}

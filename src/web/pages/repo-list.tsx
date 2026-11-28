@@ -1,4 +1,5 @@
 import { Icon } from "../icons";
+import { RepoAvatar } from "./repo-avatar";
 import { RelativeTime } from "./time";
 import { VisibilityPill } from "./visibility";
 import type { RepoSummary } from "./visibility";
@@ -13,7 +14,13 @@ export function RepoList(props: { repos: RepoSummary[] }) {
       {props.repos.map((repo) => (
         <li class="list__row">
           <span class="list__icon">
-            <Icon name="repo" size={19} />
+            {/* An uploaded icon takes the glyph's slot rather than adding a column (0108):
+                the row keeps one starting line whether or not the repository has one. */}
+            {repo.avatar ? (
+              <RepoAvatar repo={repo.full_name} version={repo.avatar} size={20} />
+            ) : (
+              <Icon name="repo" size={19} />
+            )}
           </span>
           <div class="list__main">
             <div class="list__title">

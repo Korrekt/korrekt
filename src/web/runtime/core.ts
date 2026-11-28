@@ -52,8 +52,22 @@ export function coreRuntime(deps: WebDeps, web: Hono) {
    */
   const repositoriesByRequest = new WeakMap<
     Request,
-    Array<{ key: string; visibility?: Visibility; private?: boolean; updatedAt: number }>
+    Array<{
+      key: string;
+      visibility?: Visibility;
+      private?: boolean;
+      updatedAt: number;
+      avatar?: string;
+    }>
   >();
+
+  /**
+   * The avatar versions read for this page, keyed by whatever the image is stored under
+   * — a login, a group, or `owner/name` for a repository (0061, 0108). The shell and the
+   * page ask about different subjects at once, so the collection is read once per request
+   * and both read the answer from here.
+   */
+  const avatarVersionsByRequest = new WeakMap<Request, Map<string, string>>();
 
   function stateCookie(value: string, maxAge: number): string {
     return [
@@ -130,6 +144,7 @@ export function coreRuntime(deps: WebDeps, web: Hono) {
     accessByRequest,
     repoByRequest,
     repositoriesByRequest,
+    avatarVersionsByRequest,
     stateCookie,
     cssDir,
     frameworkFile,

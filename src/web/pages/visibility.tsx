@@ -26,6 +26,8 @@ export interface RepoSummary {
   topics?: string[];
   viewer_starred?: boolean;
   viewer_watching?: boolean;
+  /** The icon's content hash (0108); absent means the repository has none. */
+  avatar?: string;
   permissions?: { admin?: boolean; push?: boolean; pull?: boolean };
 }
 

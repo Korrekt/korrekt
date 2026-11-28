@@ -1,4 +1,4 @@
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import type { WebRuntime } from "../runtime/chain";
 import { avatarKey } from "../../store/objects";
 import { generatedAvatar } from "../avatar";
@@ -57,9 +57,9 @@ export function registerAssets(web: Hono, rt: WebRuntime): void {
     });
   });
 
-  web.get("/avatars/:login", async (c) => {
-    const login = c.req.param("login");
-    const stored = await deps.deps.store.avatars.get(login);
+  /** One reader for every subject the collection holds: a login, a group, `owner/name`. */
+  const serveAvatar = async (c: Context, key: string) => {
+    const stored = await deps.deps.store.avatars.get(key);
 
     if (stored) {
       const object = await deps.deps.store.objects.get(avatarKey(stored.file));
@@ -76,11 +76,19 @@ export function registerAssets(web: Hono, rt: WebRuntime): void {
 
     // No uploaded face: a generated one, the same for a login every time (D50). Nothing
     // from the login is interpolated into the markup, so there is no string to escape.
-    const svg = generatedAvatar(login);
+    const svg = generatedAvatar(key);
     return c.body(svg, 200, {
       "content-type": "image/svg+xml",
       // Same reasoning: the generated tile replaces an uploaded one at the same URL.
       "cache-control": "no-cache",
     });
-  });
+  };
+
+  web.get("/avatars/:login", (c) => serveAvatar(c, c.req.param("login")));
+
+  // A repository's icon is stored under `owner/name` (0108). The slash is a path
+  // separator, not something to percent-encode: two segments, one key.
+  web.get("/avatars/:owner/:repo", (c) =>
+    serveAvatar(c, `${c.req.param("owner")}/${c.req.param("repo")}`),
+  );
 }

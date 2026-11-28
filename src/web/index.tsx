@@ -51,6 +51,7 @@ import { registerRepoSettingsAccess } from "./routes/repo-settings-access";
 import { registerRepoSettingsSection } from "./routes/repo-settings-section";
 import { registerRepoApprovals } from "./routes/repo-approvals";
 import { registerRepoSettingsWrite } from "./routes/repo-settings-write";
+import { registerRepoSettingsIcon } from "./routes/repo-settings-icon";
 import { registerRepoReleases } from "./routes/repo-releases";
 import { registerRepoHome } from "./routes/repo-home";
 import { registerRepoFiles } from "./routes/repo-files";
@@ -121,6 +122,7 @@ export function createWeb(deps: WebDeps): Hono {
   registerRepoSettingsSection(web, rt);
   registerRepoApprovals(web, rt);
   registerRepoSettingsWrite(web, rt);
+  registerRepoSettingsIcon(web, rt);
   registerRepoReleases(web, rt);
   registerRepoHome(web, rt);
   registerRepoFiles(web, rt);

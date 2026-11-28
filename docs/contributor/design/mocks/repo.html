@@ -14,13 +14,24 @@
 
     <main class="wrap page">
       <div class="page__head">
-        <div>
-          <h1 class="crumbs crumbs--lg">
-            <a href="#">octocat</a><span class="crumbs__sep">/</span><span>enroute-041</span>
-          </h1>
-          <div class="cluster row-gap">
-            <span class="pill">Public</span>
-            <span class="muted small">Mirrored from <a href="#">enroute-sh/enroute</a></span>
+        <div class="repo-head">
+          <!-- The repository's icon (0108): the same image store as a person's avatar,
+               keyed owner/name, so a generated tile here stands for an upload the mock
+               does not have. A repository with no icon draws this head without one, which
+               is what it did before an icon was possible. -->
+          <span
+            class="avatar avatar--lg"
+            data-user="octocat/enroute-041"
+            style="width: 40px; height: 40px"
+          ></span>
+          <div>
+            <h1 class="crumbs crumbs--lg">
+              <a href="#">octocat</a><span class="crumbs__sep">/</span><span>enroute-041</span>
+            </h1>
+            <div class="cluster row-gap">
+              <span class="pill">Public</span>
+              <span class="muted small">Mirrored from <a href="#">enroute-sh/enroute</a></span>
+            </div>
           </div>
         </div>
         <!-- No Fork: Korrekt has no forks (0049), and a button that cannot do the thing
