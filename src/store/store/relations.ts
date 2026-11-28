@@ -2,9 +2,9 @@
  * The relation table on the JSONL double (0110).
  *
  * The double has no SQL, so the index is a map of ends to ids, built from the projection
- * the bucket loaded and kept in step by every write. The extra statements a mutation hands
- * over are ignored here, exactly as the JSONL collections ignore theirs: the double is for
- * logic, not for proving atomicity.
+ * the bucket loaded and kept in step by every write. It is deliberately not an
+ * `AtomicRelationTable`: it cannot run a statement, and offering `putWith` here would tell a
+ * caller its audit entry was written when nothing was.
  */
 
 import { NotFoundError, type JsonlCollection } from "../jsonl";
@@ -65,10 +65,7 @@ export class JsonlRelations implements RelationTable {
   }
 
   /** A repeated add is the same row, so it keeps the first one's attribution and time. */
-  async putWith(
-    record: RelationRecord,
-    _statements: readonly unknown[] = [],
-  ): Promise<RelationRecord> {
+  async put(record: RelationRecord): Promise<RelationRecord> {
     await this.#index();
     const existing = await this.#records.get(record.id);
     if (existing) return existing;
@@ -77,7 +74,7 @@ export class JsonlRelations implements RelationTable {
     return record;
   }
 
-  async deleteWith(id: string, _statements: readonly unknown[] = []): Promise<void> {
+  async delete(id: string): Promise<void> {
     await this.#index();
     const record = await this.#records.get(id);
     if (!record) throw new NotFoundError(`${id} does not exist`);

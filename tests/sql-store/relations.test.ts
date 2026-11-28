@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { auditStatement } from "../../src/store/sql-store";
 import { relationId } from "../../src/store/types";
-import type { RelationRecord } from "../../src/store/types";
+import type { AtomicRelationTable, RelationRecord } from "../../src/store/types";
 import { NOW, auditRecord, cleanup, harness } from "./fixtures";
 
 afterEach(cleanup);
@@ -49,9 +49,8 @@ describe("0038 — a relation and its audit row are one write", () => {
 
     // The audit id collides, so the batch fails; the insert in front of it must roll back
     // with it.
-    await expect(
-      store.relations.putWith(relation("blocks"), [auditStatement(existing)]),
-    ).rejects.toThrow();
+    const atomic = store.relations as AtomicRelationTable;
+    await expect(atomic.putWith(relation("blocks"), [auditStatement(existing)])).rejects.toThrow();
 
     expect(await store.relations.get(relation("blocks").id)).toBeUndefined();
     expect(await store.relations.touching("acme/widgets", 1)).toEqual([]);

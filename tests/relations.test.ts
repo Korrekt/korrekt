@@ -61,7 +61,7 @@ for (const [name, table] of stores) {
     test("a row is found from both of its ends", async () => {
       const relations = await table();
       const row = relation("blocks", ["acme/widgets", 1], ["other/repo", 2]);
-      await relations.putWith(row);
+      await relations.put(row);
 
       expect(await relations.touching("acme/widgets", 1)).toEqual([row]);
       expect(await relations.touching("other/repo", 2)).toEqual([row]);
@@ -71,8 +71,8 @@ for (const [name, table] of stores) {
     test("adding the same row twice is the same row", async () => {
       const relations = await table();
       const row = relation("blocks", ["acme/widgets", 1], ["other/repo", 2]);
-      await relations.putWith(row);
-      const again = await relations.putWith({ ...row, createdAt: 9_999 });
+      await relations.put(row);
+      const again = await relations.put({ ...row, createdAt: 9_999 });
 
       expect(again.id).toBe(row.id);
       // The first write stands: a second add is not a second relation.
@@ -85,8 +85,8 @@ for (const [name, table] of stores) {
       const relations = await table();
       const blocks = relation("blocks", ["acme/widgets", 1], ["other/repo", 2]);
       const subtask = relation("subtask", ["acme/widgets", 1], ["other/repo", 2]);
-      await relations.putWith(blocks);
-      await relations.putWith(subtask);
+      await relations.put(blocks);
+      await relations.put(subtask);
 
       expect(blocks.id).not.toBe(subtask.id);
       expect((await relations.touching("acme/widgets", 1)).map((row) => row.kind)).toEqual([
@@ -99,8 +99,8 @@ for (const [name, table] of stores) {
     test("a withdrawn row is gone from both sides", async () => {
       const relations = await table();
       const row = relation("subtask", ["acme/widgets", 4], ["other/repo", 5]);
-      await relations.putWith(row);
-      await relations.deleteWith(row.id);
+      await relations.put(row);
+      await relations.delete(row.id);
 
       expect(await relations.get(row.id)).toBeUndefined();
       expect(await relations.touching("acme/widgets", 4)).toEqual([]);
@@ -118,7 +118,7 @@ for (const [name, table] of stores) {
 
       const relations = await table();
       const row = relation("blocks", ["acme/widgets", 1], ["other/repo", 2]);
-      await relations.putWith(row);
+      await relations.put(row);
       expect(row.id).toBe("blocks:acme/widgets#1>other/repo#2");
       expect(await relations.get("blocks:acme/widgets#1>other/repo#2")).toEqual(row);
     });
@@ -131,7 +131,7 @@ describe("the jsonl double's index", () => {
     dirs.push(dir);
     const first = createJsonlStore({ dataDir: dir, lock: false });
     const row = relation("blocks", ["acme/widgets", 1], ["other/repo", 2]);
-    await first.relations.putWith(row);
+    await first.relations.put(row);
     await first.close();
 
     const second = createJsonlStore({ dataDir: dir, lock: false });

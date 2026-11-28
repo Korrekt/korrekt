@@ -13,7 +13,7 @@
 
 import { ConflictError, NotFoundError } from "../jsonl";
 import type { SqlDriver, SqlStatement } from "../sql";
-import type { RelationKind, RelationRecord, RelationTable } from "../types";
+import type { AtomicRelationTable, RelationKind, RelationRecord } from "../types";
 
 interface RelationRow {
   id: string;
@@ -44,11 +44,22 @@ function record(row: RelationRow): RelationRecord {
   };
 }
 
-export class SqlRelations implements RelationTable {
+export class SqlRelations implements AtomicRelationTable {
   readonly #driver: SqlDriver;
 
   constructor(driver: SqlDriver) {
     this.#driver = driver;
+  }
+
+  /** The plain shape, for a caller that records its own audit entry. */
+  async put(record: RelationRecord): Promise<RelationRecord> {
+    return await this.putWith(record);
+  }
+
+  async delete(id: string): Promise<void> {
+    // With no statements this is still one transaction: the read and the delete are the
+    // batch, so nothing can be withdrawn between them.
+    await this.deleteWith(id);
   }
 
   async get(id: string): Promise<RelationRecord | undefined> {

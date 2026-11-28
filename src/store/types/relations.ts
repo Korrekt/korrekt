@@ -36,7 +36,21 @@ export interface RelationTable {
   get(id: string): Promise<RelationRecord | undefined>;
   /** Every row with this issue on either end, in id order. One indexed read, both directions. */
   touching(scope: string, number: number): Promise<RelationRecord[]>;
-  /** Write the row and, atomically, whatever else the caller hands over (the audit row). */
+  /** Write the row, and nothing else: the caller records the audit entry itself. */
+  put(record: RelationRecord): Promise<RelationRecord>;
+  delete(id: string): Promise<void>;
+}
+
+/**
+ * A table that can carry the caller's statements into the same transaction as the row, which
+ * is how the audit entry lands with the mutation or not at all (0038, rule 13).
+ *
+ * Separate from `RelationTable` on purpose: the JSONL double cannot honour a statement, and a
+ * `putWith` it silently ignored would make every mutation there write no audit record while
+ * looking atomic. A caller asks which shape it has and writes the entry itself if it is the
+ * plain one — exactly as the collections are already treated.
+ */
+export interface AtomicRelationTable extends RelationTable {
   putWith(record: RelationRecord, statements?: readonly unknown[]): Promise<RelationRecord>;
   deleteWith(id: string, statements?: readonly unknown[]): Promise<void>;
 }
