@@ -1,6 +1,6 @@
 # 0113 — A status is a fact about the issue, not a column in a board
 
-- **Status:** Accepted
+- **Status:** Accepted; the ladder is superseded by [0114](./0114-a-column-is-a-decision.md)
 - **Supersedes:** the column model of [0085](./0085-a-board-is-a-strip-of-columns.md) and
   [0088](./0088-an-organisation-may-own-a-board.md)
 - **Date:** 2026-11-28
