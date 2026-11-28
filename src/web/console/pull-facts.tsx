@@ -70,7 +70,7 @@ export function PullFacts(props: {
                   method="post"
                   action={`${base}/pull/${selected.number}/reviewers`}
                 >
-                  <input type="hidden" name="next" value={props.href} />
+                  <input type="hidden" name="return_to" value={props.href} />
                   <div class="facts-panel__list">
                     <label class="field">
                       <span class="field__label">People</span>

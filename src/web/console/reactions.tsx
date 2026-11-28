@@ -34,7 +34,7 @@ export function ReactionStrip(props: {
         return props.viewer ? (
           <form method="post" action={props.action}>
             <input type="hidden" name="content" value={reaction.content} />
-            <input type="hidden" name="next" value={props.next} />
+            <input type="hidden" name="return_to" value={props.next} />
             <button class="pill reaction" type="submit" title={reaction.label}>
               <span aria-hidden="true">{reaction.glyph}</span>
               <span class="num">{count}</span>

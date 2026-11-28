@@ -35,7 +35,7 @@ export function SuggestionProposal(props: { suggestion: ThreadSuggestion }) {
       )}
       {props.suggestion.apply ? (
         <form method="post" action={props.suggestion.apply.action} class="form__actions">
-          <input type="hidden" name="next" value={props.suggestion.apply.next} />
+          <input type="hidden" name="return_to" value={props.suggestion.apply.next} />
           <button class="btn btn--sm btn--primary" type="submit">
             Apply suggestion
           </button>

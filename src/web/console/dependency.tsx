@@ -44,7 +44,7 @@ export function DependencyFacts(props: {
       {issue.state !== "open" ? <span class="pill">closed</span> : null}
       {action ? (
         <form method="post" action={action} style="margin-left: auto">
-          <input type="hidden" name="next" value={props.next} />
+          <input type="hidden" name="return_to" value={props.next} />
           <button class="btn btn--sm btn--quiet" type="submit">
             Remove
           </button>
@@ -86,7 +86,7 @@ export function DependencyFacts(props: {
                 action={`${props.base}/issues/${props.number}/dependencies`}
                 class="facts-panel"
               >
-                <input type="hidden" name="next" value={props.next} />
+                <input type="hidden" name="return_to" value={props.next} />
                 <div class="facts-panel__list">
                   <label class="field">
                     <span class="field__label">Issue</span>

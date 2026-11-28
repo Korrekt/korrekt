@@ -235,7 +235,7 @@ describe("repository routes", () => {
     expect(page).toContain('class="facts-picker"');
     expect(page).toContain('action="/acme/widgets/issues/1/labels"');
     expect(page).toContain('action="/acme/widgets/issues/1/assignees"');
-    expect(page).toContain('name="next" value="/acme/widgets/issues?selected=1"');
+    expect(page).toContain('name="return_to" value="/acme/widgets/issues?selected=1"');
     expect(page).not.toContain('id="issue-labels"');
   });
 

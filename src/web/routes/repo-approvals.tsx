@@ -168,6 +168,6 @@ export function registerRepoApprovals(web: Hono, rt: WebRuntime): void {
         viewer: { login },
       });
     }
-    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/pulls?selected=${number}`, form.return_to ?? form.next), 303);
   });
 }

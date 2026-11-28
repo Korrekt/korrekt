@@ -17,7 +17,7 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: String(form.state ?? "open") }),
     });
-    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.return_to ?? form.next), 303);
   });
 
   web.get("/:owner/:repo/issues/:number/edit", async (c) => {
@@ -113,7 +113,7 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
     if (!response.ok) {
       return c.newResponse("Could not update labels\n", response.status as never);
     }
-    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.return_to ?? form.next), 303);
   });
 
   web.post("/:owner/:repo/issues/:number/dependencies", async (c) => {
@@ -134,7 +134,7 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
         viewer: null,
       });
     }
-    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.return_to ?? form.next), 303);
   });
 
   web.post("/:owner/:repo/issues/:number/dependencies/:blocking/remove", async (c) => {
@@ -151,7 +151,7 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
       `/repos/${key}/issues/${number}/dependencies/blocked_by/${c.req.param("blocking")}${scoped}`,
       { method: "DELETE" },
     );
-    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.return_to ?? form.next), 303);
   });
 
   // The facts rail's three pickers (0094, 0093). Each one patches the record and comes back
@@ -173,7 +173,7 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
       const error = (await response.json().catch(() => ({}))) as { message?: string };
       return fail(c, response.status, error.message ?? refusal, { title: "Issues", viewer: null });
     }
-    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.return_to ?? form.next), 303);
   };
 
   web.post("/:owner/:repo/issues/:number/priority", async (c) => {
@@ -228,6 +228,6 @@ export function registerRepoIssueActions(web: Hono, rt: WebRuntime): void {
     if (!response.ok) {
       return c.newResponse("Could not update assignees\n", response.status as never);
     }
-    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.return_to ?? form.next), 303);
   });
 }

@@ -98,7 +98,7 @@ describe("the approvals UI", () => {
     expect(page).toContain('action="/repos/acme/widgets/proposals/1"');
     expect(page).toContain("Mark ready for review");
     // Every one of them returns to this pane rather than to the record's retired page.
-    expect(page).toContain('name="next" value="/acme/widgets/pulls?selected=1"');
+    expect(page).toContain('name="return_to" value="/acme/widgets/pulls?selected=1"');
   });
 
   test("a queued pull offers the way out of the queue, and it comes back to the pane", async () => {
@@ -110,7 +110,7 @@ describe("the approvals UI", () => {
     ).text();
     expect(page).toContain('action="/acme/widgets/pull/1/dequeue"');
     expect(page).toContain("Remove from queue");
-    expect(page).toContain('name="next" value="/acme/widgets/pulls?selected=1"');
+    expect(page).toContain('name="return_to" value="/acme/widgets/pulls?selected=1"');
     // While it is queued there is nothing to enqueue, so that form is not offered.
     expect(page).not.toContain('action="/acme/widgets/pull/1/enqueue"');
 

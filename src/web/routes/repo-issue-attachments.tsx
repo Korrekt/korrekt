@@ -39,7 +39,7 @@ export function registerRepoIssueAttachments(web: Hono, rt: WebRuntime): void {
         viewer: null,
       });
     }
-    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.return_to ?? form.next), 303);
   });
 
   web.get("/:owner/:repo/issues/:number/attachments/:id", async (c) => {
@@ -82,7 +82,7 @@ export function registerRepoIssueAttachments(web: Hono, rt: WebRuntime): void {
         viewer: null,
       });
     }
-    return c.redirect(backTo(c, `/${key}/issues`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/issues`, form.return_to ?? form.next), 303);
   });
 
   web.get("/:owner/:repo/issues/comments/:comment/attachments/:id", async (c) => {
@@ -107,7 +107,7 @@ export function registerRepoIssueAttachments(web: Hono, rt: WebRuntime): void {
       `/repos/${key}/issues/comments/${c.req.param("comment")}/attachments/${c.req.param("id")}`,
       { method: "DELETE" },
     );
-    return c.redirect(backTo(c, `/${key}/issues`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/issues`, form.return_to ?? form.next), 303);
   });
 
   web.post("/:owner/:repo/issues/:number/attachments/:id/delete", async (c) => {
@@ -118,6 +118,6 @@ export function registerRepoIssueAttachments(web: Hono, rt: WebRuntime): void {
     await apiCall(c, `/repos/${key}/issues/${number}/attachments/${c.req.param("id")}`, {
       method: "DELETE",
     });
-    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/issues?selected=${number}`, form.return_to ?? form.next), 303);
   });
 }

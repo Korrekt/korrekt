@@ -55,7 +55,7 @@ describe("a console pane fails on its own", () => {
     expect(page).toContain('action="/acme/widgets/issues/1/assignees"');
     expect(page).toContain('name="labels" value="bug"');
     expect(page).toContain('name="assignees" value="octocat"');
-    expect(page).toContain('name="next" value="/acme/widgets/issues?selected=1"');
+    expect(page).toContain('name="return_to" value="/acme/widgets/issues?selected=1"');
     // The state form is still the pane's own, and returns there too.
     expect(page).toContain('action="/acme/widgets/issues/1/state"');
 

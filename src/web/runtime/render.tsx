@@ -1,5 +1,6 @@
 import type { Stage2 } from "./chain";
 import { ErrorPage, TokensPage } from "../pages";
+import { returnPath } from "../../lib/return-to";
 import { cookieValue } from "./cookies";
 import { errorCopy } from "./copy";
 import type { SessionClaims } from "../../auth/session";
@@ -62,13 +63,20 @@ export function renderRuntime(rt: Stage2) {
   // Send the browser back where the button was, but never to another host: an open
   // redirect on a POST route is a phishing primitive.
   //
-  // A console pane names its own address in a `next` field, because the referer of a form
-  // post is the page the form is on — and the pane is part of that page, so a reply would
-  // come back to the record's full page and throw the reader out of the console. Only a
-  // path on this site is followed; anything else falls through to the referer.
-  function backTo(c: WebContext, fallback: string, next?: unknown): string {
-    const wanted = typeof next === "string" ? next.trim() : "";
-    if (wanted.startsWith("/") && !wanted.startsWith("//")) return wanted;
+  // `return_to` is the console's name for the page a write came from (0112), and it is
+  // read here so every action route honours it by asking this one question. The same
+  // address arrives as `next` in the forms written before that decision, so both are
+  // accepted, and both go through `returnPath`: a path on this site or nothing.
+  //
+  // The address is needed because the referer of a form post is the page the form is on
+  // — and the pane is part of that page, so a reply would come back to the record's full
+  // page and throw the reader out of the console. Anything that is not a path on this
+  // site falls through to the referer, and then to the route's own answer.
+  function backTo(c: WebContext, fallback: string, ...candidates: unknown[]): string {
+    for (const candidate of [...candidates, c.req.query("return_to")]) {
+      const path = returnPath(candidate);
+      if (path) return path;
+    }
     const referer = c.req.header("referer");
     if (!referer) return fallback;
     try {

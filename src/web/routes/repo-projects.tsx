@@ -132,6 +132,6 @@ export function registerRepoProjects(web: Hono, rt: WebRuntime): void {
         viewer: null,
       });
     }
-    return c.redirect(backTo(c, `/${key}/projects/${projectId}`, form.next), 303);
+    return c.redirect(backTo(c, `/${key}/projects/${projectId}`, form.return_to ?? form.next), 303);
   });
 }

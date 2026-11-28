@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import type { TokenClaims } from "../../../enroute/hooks/token";
 import { clientIp } from "../../../lib/audit";
 import { log } from "../../../lib/logger";
+import { returnPath } from "../../../lib/return-to";
 import { IdentityError } from "../../../identity/service";
 import { identityFor } from "../../../identity/registry";
 import type { Store, UserRecord } from "../../../store/types";
@@ -75,8 +76,7 @@ export function cookieValue(header: string | null | undefined, name: string): st
 }
 
 export function safeNext(next: string | undefined): string | undefined {
-  if (!next || !next.startsWith("/") || next.startsWith("//")) return undefined;
-  return next;
+  return returnPath(next);
 }
 
 /**

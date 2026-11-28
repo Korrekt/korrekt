@@ -121,7 +121,7 @@ export function RecordThread(props: { items: ThreadItem[]; empty?: string }) {
                   ) : null}
                   {item.resolution ? (
                     <form method="post" action={item.resolution.action}>
-                      <input type="hidden" name="next" value={item.resolution.next} />
+                      <input type="hidden" name="return_to" value={item.resolution.next} />
                       <input
                         type="hidden"
                         name="resolved"
@@ -170,7 +170,7 @@ export function RecordThread(props: { items: ThreadItem[]; empty?: string }) {
               <details class="con__reply-inline">
                 <summary>Reply</summary>
                 <form method="post" action={item.replyTo.action}>
-                  <input type="hidden" name="next" value={item.replyTo.next} />
+                  <input type="hidden" name="return_to" value={item.replyTo.next} />
                   <MarkdownEditor
                     id={item.replyTo.id}
                     name="body"
@@ -196,9 +196,9 @@ export function RecordThread(props: { items: ThreadItem[]; empty?: string }) {
 /**
  * The reply, in the column of the comments it follows.
  *
- * `next` is the console's own address so the post comes back here and not to the record's
- * full page: replying must not throw the reader out of the console, which was the whole
- * reason the pane grew a reply.
+ * The form carries the console's own address as `return_to` (0112) so the post comes back
+ * here and not to the record's full page: replying must not throw the reader out of the
+ * console, which was the whole reason the pane grew a reply.
  */
 export function RecordReply(props: {
   action: string;
@@ -224,7 +224,7 @@ export function RecordReply(props: {
       action={props.action}
       {...(props.files ? { enctype: "multipart/form-data" } : {})}
     >
-      <input type="hidden" name="next" value={props.next} />
+      <input type="hidden" name="return_to" value={props.next} />
       <MarkdownEditor
         id={props.id}
         name="body"

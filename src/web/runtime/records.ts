@@ -17,7 +17,7 @@ export function recordsRuntime(rt: Stage10) {
     const number = c.req.param("number");
     const form = await c.req.parseBody();
     const content = String(form.content ?? "");
-    const next = String(form.next ?? `/${key}/${subject}?selected=${number}`);
+    const next = String(form.return_to ?? form.next ?? `/${key}/${subject}?selected=${number}`);
 
     const listed = await apiAnswer<
       Array<{ id: number; content: string; user?: { login: string } }>

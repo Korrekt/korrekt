@@ -68,7 +68,7 @@ describe("a console pane fails on its own", () => {
     // And the reply is a form in the same pane, naming the address it returns to.
     expect(page).toContain('class="con__reply"');
     expect(page).toContain('action="/acme/widgets/issues/1/comments"');
-    expect(page).toContain('name="next" value="/acme/widgets/issues?selected=1"');
+    expect(page).toContain('name="return_to" value="/acme/widgets/issues?selected=1"');
     // Markdown is written here, so the editor the record's own page uses is the one here.
     expect(page).toContain("data-markdown-editor");
   });

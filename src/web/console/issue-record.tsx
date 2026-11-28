@@ -95,7 +95,7 @@ export function IssueRecord(props: {
                   value={selected.state === "open" ? "closed" : "open"}
                 />
                 {/* Back to this pane, not to the record's own page. */}
-                <input type="hidden" name="next" value={props.href} />
+                <input type="hidden" name="return_to" value={props.href} />
                 <button class="btn btn--sm" type="submit">
                   {selected.state === "open" ? "Close issue" : "Reopen issue"}
                 </button>

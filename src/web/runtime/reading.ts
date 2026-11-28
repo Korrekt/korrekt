@@ -1,4 +1,5 @@
 import type { Stage3 } from "./chain";
+import { returnPath } from "../../lib/return-to";
 import { LIST_PAGE_SIZE } from "./cookies";
 import type { LinkedRecord } from "../console";
 import type { WebContext } from "./types";
@@ -107,8 +108,7 @@ export function readingRuntime(rt: Stage3) {
   // A return path is a local path or nothing: a login that redirects off-site is a
   // phishing primitive.
   function safeNext(value: string | undefined): string | undefined {
-    if (!value || !value.startsWith("/") || value.startsWith("//")) return undefined;
-    return value;
+    return returnPath(value);
   }
 
   /**

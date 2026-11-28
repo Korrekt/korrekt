@@ -66,7 +66,7 @@ export function AttachmentFacts(props: {
                   action={`${files}/${attachment.id}/delete`}
                   style="margin-left: auto"
                 >
-                  <input type="hidden" name="next" value={props.next} />
+                  <input type="hidden" name="return_to" value={props.next} />
                   <button class="btn btn--sm btn--quiet" type="submit">
                     Remove
                   </button>
@@ -76,7 +76,7 @@ export function AttachmentFacts(props: {
           ))}
           {props.canWrite ? (
             <form method="post" action={files} enctype="multipart/form-data" class="cluster">
-              <input type="hidden" name="next" value={props.next} />
+              <input type="hidden" name="return_to" value={props.next} />
               <input class="input" type="file" name="file" required aria-label="Attach a file" />
               <button class="btn btn--sm" type="submit">
                 Upload
@@ -117,7 +117,7 @@ export function ThreadFiles(props: { files: ThreadFile[] }) {
           <span class="muted">{sizeLabel(file.size)}</span>
           {file.remove ? (
             <form method="post" action={file.remove.action}>
-              <input type="hidden" name="next" value={file.remove.next} />
+              <input type="hidden" name="return_to" value={file.remove.next} />
               <button class="btn btn--sm btn--quiet" type="submit">
                 Remove
               </button>

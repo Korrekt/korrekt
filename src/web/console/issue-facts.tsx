@@ -43,7 +43,7 @@ export function IssueFacts(props: {
                   method="post"
                   action={`${base}/issues/${selected.number}/labels`}
                 >
-                  <input type="hidden" name="next" value={props.href} />
+                  <input type="hidden" name="return_to" value={props.href} />
                   <div class="facts-panel__list">
                     {repoLabels.map((label) => (
                       <label class="check-row">
@@ -87,7 +87,7 @@ export function IssueFacts(props: {
                   method="post"
                   action={`${base}/issues/${selected.number}/assignees`}
                 >
-                  <input type="hidden" name="next" value={props.href} />
+                  <input type="hidden" name="return_to" value={props.href} />
                   <div class="facts-panel__list">
                     {(props.assignees ?? []).map((user) => (
                       <label class="check-row">

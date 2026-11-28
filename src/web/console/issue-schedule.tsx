@@ -70,7 +70,7 @@ export function IssueScheduleFacts(props: {
                 method="post"
                 action={`${props.base}/issues/${props.number}/priority`}
               >
-                <input type="hidden" name="next" value={next} />
+                <input type="hidden" name="return_to" value={next} />
                 <select class="select select--narrow" name="priority" aria-label="Priority">
                   <option value="" selected={!props.priority}>
                     No priority
@@ -115,7 +115,7 @@ export function IssueScheduleFacts(props: {
                 method="post"
                 action={`${props.base}/issues/${props.number}/dates`}
               >
-                <input type="hidden" name="next" value={next} />
+                <input type="hidden" name="return_to" value={next} />
                 <div class="facts-panel__list">
                   <label class="cluster">
                     <span class="muted">Start</span>
@@ -160,7 +160,7 @@ export function IssueScheduleFacts(props: {
                 method="post"
                 action={`${props.base}/issues/${props.number}/parent`}
               >
-                <input type="hidden" name="next" value={next} />
+                <input type="hidden" name="return_to" value={next} />
                 <div class="facts-panel__list">
                   <label class="field">
                     <span class="field__label">Parent issue</span>

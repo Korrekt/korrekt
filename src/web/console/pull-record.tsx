@@ -83,7 +83,7 @@ export function PullRecord(props: {
                   method="post"
                   action={`${base}/pull/${selected.number}/reviews/${hold.id}/dismiss`}
                 >
-                  <input type="hidden" name="next" value={props.href} />
+                  <input type="hidden" name="return_to" value={props.href} />
                   <input
                     class="input"
                     name="message"
@@ -125,7 +125,7 @@ export function PullRecord(props: {
             action={`/repos/${props.repo.full_name}/proposals/${selected.number}`}
           >
             <input type="hidden" name="draft" value={props.proposal.draft ? "0" : "1"} />
-            <input type="hidden" name="next" value={props.href} />
+            <input type="hidden" name="return_to" value={props.href} />
             <button class="btn btn--sm" type="submit">
               {props.proposal.draft ? "Mark ready for review" : "Convert to draft"}
             </button>
@@ -135,7 +135,7 @@ export function PullRecord(props: {
           props.queue ? (
             props.queue.state === "queued" || props.queue.state === "failed" ? (
               <form method="post" action={`${base}/pull/${selected.number}/dequeue`}>
-                <input type="hidden" name="next" value={props.href} />
+                <input type="hidden" name="return_to" value={props.href} />
                 <button class="btn btn--sm" type="submit">
                   Remove from queue
                 </button>
@@ -144,7 +144,7 @@ export function PullRecord(props: {
           ) : (
             <form method="post" action={`${base}/pull/${selected.number}/enqueue`}>
               <input type="hidden" name="sha" value={selected.head.sha} />
-              <input type="hidden" name="next" value={props.href} />
+              <input type="hidden" name="return_to" value={props.href} />
               <button class="btn btn--sm" type="submit" disabled={!props.mergeable}>
                 Add to merge queue
               </button>
@@ -154,7 +154,7 @@ export function PullRecord(props: {
         {selected.state === "open" && props.viewer ? (
           <form method="post" action={`${base}/pull/${selected.number}/merge`}>
             <input type="hidden" name="merge_method" value="squash" />
-            <input type="hidden" name="next" value={props.href} />
+            <input type="hidden" name="return_to" value={props.href} />
             <button
               class="btn btn--sm btn--primary"
               type="submit"
@@ -167,7 +167,7 @@ export function PullRecord(props: {
         {selected.state === "open" && props.viewer ? (
           <form method="post" action={`${base}/pull/${selected.number}/state`}>
             <input type="hidden" name="state" value="closed" />
-            <input type="hidden" name="next" value={props.href} />
+            <input type="hidden" name="return_to" value={props.href} />
             <button class="btn btn--sm" type="submit">
               Close pull request
             </button>
