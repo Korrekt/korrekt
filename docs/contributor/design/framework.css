@@ -62,13 +62,13 @@
      column. Adjacent columns are at least 30° apart, every value clears 4:1 on paper and
      on the column's surface, and none of them is a state colour doing a second job — the
      card still names its column, because colour is never the only carrier. */
-  --stage-maybe: #667085;
-  --stage-not-now: #5e47b8;
-  --stage-todo: #2a70c0;
-  --stage-in-progress: #28867f;
-  --stage-on-hold: #b66b16;
-  --stage-in-review: #a047ae;
-  --stage-done: #4f8767;
+  --stage-maybe: #64748b;
+  --stage-not-now: #7c3aed;
+  --stage-todo: #2563eb;
+  --stage-in-progress: #0e7490;
+  --stage-on-hold: #b45309;
+  --stage-in-review: #be185d;
+  --stage-done: #15803d;
 
   /* Optical only: aligns a glyph, icon or checkbox; never a gap between components (0091). */
   --s0: 2px;
@@ -158,13 +158,13 @@
   --info-wash: #002a3d;
   /* Dusk's stage hues are the bright ones at the same wheel positions, so a card's edge
      clears 3:1 on the dark surface without becoming a light source of its own. */
-  --stage-maybe: #8a97a6;
-  --stage-not-now: #9f8ee1;
-  --stage-todo: #74b3f1;
-  --stage-in-progress: #70cdc0;
-  --stage-on-hold: #f1b355;
-  --stage-in-review: #db94e6;
-  --stage-done: #7cc09e;
+  --stage-maybe: #64748b;
+  --stage-not-now: #a855f7;
+  --stage-todo: #3b82f6;
+  --stage-in-progress: #06b6d4;
+  --stage-on-hold: #f59e0b;
+  --stage-in-review: #ec4899;
+  --stage-done: #22c55e;
   --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 18px 48px -24px rgb(0 0 0 / 70%);
 }
 
@@ -4774,6 +4774,23 @@ span.reaction {
   border-radius: 0;
   padding: 0 var(--s1);
 }
+/* An open column is a territory (0114): the stage hue at 42% over the page, a border in the
+   full hue, and cards a shade of the same colour so the column reads as one place.
+   The first attempt tinted at 5% and drew hairlines; on the dusk surface that is grey, which
+   is what the owner saw and called weak. Colour has to be present to mean anything. */
+.board--pane .board__column:not(.board__column--collapsed) {
+  background: color-mix(in oklab, var(--stage, var(--line)) 42%, var(--paper));
+  border: 1px solid var(--stage, var(--line));
+  border-radius: var(--radius);
+  padding: 0 var(--s1) var(--s1);
+}
+.board--pane .board__column:not(.board__column--collapsed) .board__card {
+  background: color-mix(in oklab, var(--stage, var(--line)) 10%, var(--paper));
+}
+.board--pane .board__column:not(.board__column--collapsed) .board__title {
+  color: var(--stage, var(--ink));
+  border-bottom: 1px solid color-mix(in oklab, var(--stage, var(--line)) 60%, transparent);
+}
 /* The head is what separates one run of cards from the next now that the panel is gone. */
 .board--pane .board__title {
   border-bottom: 1px solid var(--line);
@@ -5633,4 +5650,23 @@ span.reaction {
 }
 .ribbon--bad {
   background: var(--fail);
+}
+
+/* A board with nothing selected gives the record pane's width to the wall, at every size.
+   Three classes deep and last in the file, because the console's own width and pane rules
+   set the same properties at the same specificity further up: being right is not enough,
+   the rule has to win. Below 1180 there is no rail column to keep — the rail has already
+   stepped into the bar — and below 900 the view is the page. */
+.console.console--views.console--wide-records .console-side {
+  display: none;
+}
+@media (min-width: 1181px) {
+  .console.console--views.console--wide-records {
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  }
+}
+@media (max-width: 1180px) {
+  .console.console--views.console--wide-records {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
