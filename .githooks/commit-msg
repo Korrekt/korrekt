@@ -1,0 +1,13 @@
+#!/bin/sh
+# Tools are not authors.
+#
+# A commit that credits an AI tool puts that tool in the contributor list, and the
+# credit cannot be removed from GitHub without deleting the repository. Refuse it
+# here, before it exists. The owner's rule; see AGENTS.md.
+msg=$(cat "$1")
+if printf '%s\n' "$msg" | grep -Eiq \
+  '(^|[[:space:]])(co-authored-by|signed-off-by|assisted-by):.*(copilot|claude|anthropic|openai|chatgpt|gemini|codex)|(generated|made|written) (with|by).*(copilot|claude|anthropic|openai|chatgpt|gemini|codex)|223556219\+copilot@users\.noreply\.github\.com|🤖'; then
+  echo "commit-msg: this message credits an AI tool. Tools are not authors; remove the line." >&2
+  exit 1
+fi
+exit 0

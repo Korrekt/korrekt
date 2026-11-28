@@ -186,6 +186,7 @@ suite; the live test is skipped and nothing needs Docker.
 Bun only. No npm, pnpm, yarn or Node.
 
 ```sh
+git config core.hooksPath .githooks   # refuses a commit that credits a tool
 bun install
 bun test          # must pass before every commit
 bun check         # tsc --noEmit plus checks; must be clean

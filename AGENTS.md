@@ -185,5 +185,9 @@ is the index of one-sitting cards for the part only eyes can verify.
 - Conventional-commit prefixes (`feat`, `fix`, `docs`, `chore`, `test`).
 - The body explains the reasoning and the trade-off, not the diff.
 - Push to `origin` when a task is complete. Never force-push `main`.
+- Never credit a tool in a commit. No `Co-authored-by: Copilot`, no
+  `Generated with Claude`: tools are not authors, GitHub keeps an old commit
+  reachable by SHA after a rewrite, and a credit can then only be removed by
+  deleting the repository. `.githooks/commit-msg` refuses such a message.
 - Nothing secret is ever committed. `.env` is local; `.env.example` carries the
   keys with empty values.
