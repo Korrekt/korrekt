@@ -2910,6 +2910,20 @@ svg {
   font-size: 12.5px;
   color: var(--muted);
 }
+/* A console that spans repositories names each row's own in the number column (0112):
+   `owner/name#12` instead of `#12`. A name is longer than a number and may be longer than
+   the column can hold, so the column takes a fixed share of the row and the name truncates
+   rather than pushing the title out of it. */
+.crow--scoped {
+  grid-template-columns: 22px 176px minmax(0, 1fr) auto auto;
+}
+.crow--scoped .num {
+  display: block;
+  align-self: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .crow-title {
   color: var(--ink);
   font-weight: 550;

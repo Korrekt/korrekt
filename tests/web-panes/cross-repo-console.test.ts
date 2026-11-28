@@ -65,7 +65,9 @@ function seeded(options: Parameters<typeof fixture>[0] = {}) {
   // Held in the store but absent from `/user/repos`, which is where access is decided: the
   // page must not read it, and nothing of it may reach the list.
   store.repositories.put({ ...meta("secret/thing"), private: true, visibility: "private" }, 0);
-  store.repo("acme/widgets").issues.put(issue("acme/widgets", 1, "Nearby bug"), 0);
+  store
+    .repo("acme/widgets")
+    .issues.put(issue("acme/widgets", 1, "Nearby bug", { assignees: ["octocat"] }), 0);
   store.repo("other/lib").issues.put(issue("other/lib", 3, "Far away bug", { updatedAt: NOW }), 0);
   store.repo("secret/thing").issues.put(issue("secret/thing", 7, "Unreadable bug"), 0);
   return built;
@@ -137,6 +139,24 @@ describe("the console over every repository the reader can read (0112)", () => {
     const narrowed = await page("/issues?q=repo%3Aother%2Flib");
     expect(narrowed.html).toContain("Far away bug");
     expect(narrowed.html).not.toContain("Nearby bug");
+
+    // `@me` is the viewer, resolved the way every other search resolves it.
+    const mine = await page("/issues?q=assignee%3A%40me");
+    expect(mine.html).toContain("Nearby bug");
+    expect(mine.html).not.toContain("Far away bug");
+  });
+
+  test("every arrangement it offers draws, and a signed-out reader signs in first", async () => {
+    for (const view of ["backlog", "gantt"]) {
+      const { status, html } = await page(`/issues?view=${view}`);
+      expect(status).toBe(200);
+      expect(html).toContain(`id="view-${view}"`);
+    }
+
+    const { web } = seeded();
+    const response = await web.request("/issues");
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/login");
   });
 
   test("a write returns to return_to, and a hostile one falls back", async () => {

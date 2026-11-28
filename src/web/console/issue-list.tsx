@@ -49,7 +49,7 @@ export function IssueList(props: {
       const glyph = stateGlyph(issue.state);
       return (
         <a
-          class="crow"
+          class={issue.repo ? "crow crow--scoped" : "crow"}
           href={issueHref({
             base,
             list: props.list,
