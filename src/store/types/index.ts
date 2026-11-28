@@ -27,10 +27,11 @@ export type {
   IssueLink,
   IssuePriority,
   IssueRecord,
+  IssueStatus,
   LabelRecord,
   MilestoneRecord,
 } from "./issues";
-export { PRIORITIES } from "./issues";
+export { ISSUE_STATUSES, PRIORITIES } from "./issues";
 export type { AtomicRelationTable, RelationKind, RelationRecord, RelationTable } from "./relations";
 export { relationId } from "./relations";
 export type {

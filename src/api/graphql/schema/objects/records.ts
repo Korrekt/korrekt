@@ -5,6 +5,8 @@ import {
   type PullRecord,
   type RepoStore,
 } from "../../../../store/types";
+import type { AuditInput } from "../../../../lib/audit";
+import { putWithAuditInput } from "../../../v3/helpers";
 import { cursorOf, decodeNode, field, offsetOf, type GraphQLContext } from "../core";
 import { pullObject } from "./pull";
 import { repositoryObject, type RepoObject } from "./repository";
@@ -34,13 +36,24 @@ export async function mutateIssueRecord(
   repo: RepoStore,
   number: number,
   change: (issue: IssueRecord) => IssueRecord | Promise<IssueRecord>,
+  /**
+   * The audit entry the write pairs with (0013: one transaction). Absent means a plain
+   * compare-and-set, which is what a change nothing audits has to pair with.
+   */
+  audited?: {
+    deps: Pick<GraphQLContext["deps"], "store">;
+    audit: (next: IssueRecord) => AuditInput | undefined;
+  },
 ): Promise<IssueRecord | undefined> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const current = await repo.issues.get(String(number));
     if (!current) return undefined;
     const next = { ...(await change(current)), version: current.version + 1 };
     try {
-      return await repo.issues.put(next, current.version);
+      const entry = audited?.audit(next);
+      return audited && entry
+        ? await putWithAuditInput(audited.deps, repo.issues, next, current.version, entry)
+        : await repo.issues.put(next, current.version);
     } catch (error) {
       if (error instanceof ConflictError) continue;
       throw error;

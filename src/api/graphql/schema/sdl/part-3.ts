@@ -146,6 +146,7 @@ export const SDL_PART_3 = /* GraphQL */ `
     url: URI!
     state: IssueState!
     stateReason: IssueStateReason
+    status: IssueStatus
     createdAt: DateTime!
     updatedAt: DateTime!
     closedAt: DateTime

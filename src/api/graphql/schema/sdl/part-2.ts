@@ -167,6 +167,16 @@ export const SDL_PART_2 = /* GraphQL */ `
     REOPENED
   }
 
+  # The stage of work (0114), in board order. Null is Maybe?: an issue nobody has judged,
+  # and it is absence rather than a value, so the word is not in this enum either.
+  enum IssueStatus {
+    NOT_NOW
+    TODO
+    IN_PROGRESS
+    ON_HOLD
+    IN_REVIEW
+  }
+
   enum IssueOrderField {
     CREATED_AT
     UPDATED_AT

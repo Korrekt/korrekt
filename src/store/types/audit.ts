@@ -47,6 +47,7 @@ export const AUDIT_ACTIONS = [
   "review.suggestion",
   "issue.delete",
   "issue.lock",
+  "issue.status",
   "issue.dependency",
   "issue.attachment",
   "comment.attachment",

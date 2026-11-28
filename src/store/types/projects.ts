@@ -35,6 +35,11 @@ export interface ProjectRecord extends Versioned {
  */
 export interface ProjectCardRecord extends Versioned {
   projectId: string;
+  /**
+   * The column this card was filed in, which 0114 turns into a projection: from now on the
+   * column is the issue's `status`, and a card is an ordering (`position`) on a board. The
+   * field survives until the next slice migrates the rows; nothing new may read it.
+   */
   columnId: string;
   subjectKind: "issue" | "pull";
   subjectNumber: number;

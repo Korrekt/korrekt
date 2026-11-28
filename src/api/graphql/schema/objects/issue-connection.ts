@@ -28,6 +28,7 @@ export async function issueObject(
     url: `${ctx.deps.publicUrl}/${repo.key}/issues/${issue.number}`,
     state: issue.state === "closed" ? "CLOSED" : "OPEN",
     stateReason: null,
+    status: issue.status ? issue.status.toUpperCase() : null,
     createdAt: iso(issue.createdAt),
     updatedAt: iso(issue.updatedAt),
     closedAt: issue.closedAt ? iso(issue.closedAt) : null,

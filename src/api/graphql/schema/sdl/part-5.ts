@@ -159,6 +159,8 @@ export const SDL_PART_5 = /* GraphQL */ `
     body: String
     state: IssueState
     stateReason: IssueStateReason
+    # Null is Maybe? (0114): it clears the status, because absence is the untriaged column.
+    status: IssueStatus
     assigneeIds: [ID!]
     labelIds: [ID!]
     milestoneId: ID

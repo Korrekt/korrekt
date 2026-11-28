@@ -1,8 +1,9 @@
 import { type GraphQLSchema } from "graphql";
 
 import { notify } from "../../../policy/notifications";
-import { type IssueRecord } from "../../../store/types";
+import { type IssueRecord, type IssueStatus } from "../../../store/types";
 import { actorFromClaims, canWrite, htmlUrl } from "../../v3/helpers";
+import { statusDetail } from "../../v3/issues/fields";
 import { contextAccess, field, type GraphQLContext } from "./core";
 import { commentObject } from "./objects/issue";
 import { issueObject } from "./objects/issue-connection";
@@ -186,29 +187,61 @@ export function registerIssueMutations(schema: GraphQLSchema): void {
 
     const repo = ctx.deps.store.repo(found.key);
     const now = ctx.deps.now();
-    const updated = await mutateIssueRecord(repo, found.issue.number, async (issue) => {
-      const next = { ...issue };
-      if (typeof input.title === "string") next.title = input.title;
-      if (typeof input.body === "string") next.body = input.body;
-      if (input.state === "OPEN" || input.state === "CLOSED") {
-        next.state = input.state === "CLOSED" ? "closed" : "open";
-        if (next.state === "closed") next.closedAt = now;
-        else delete next.closedAt;
-      }
-      if (Array.isArray(input.labelIds)) {
-        next.labels = await labelNamesFromIds(ctx, found.key, input.labelIds);
-      }
-      if (Array.isArray(input.assigneeIds)) {
-        next.assignees = loginsFromIds(input.assigneeIds);
-      }
-      if (input.milestoneId !== undefined) {
-        const number = milestoneFromId(input.milestoneId);
-        if (number === undefined) delete next.milestone;
-        else next.milestone = number;
-      }
-      next.updatedAt = now;
-      return next;
-    });
+    const actor = actorFromClaims(ctx.claims, ctx.deps.publicUrl);
+    // The wire spells the ladder in upper case; the record keeps the words 0114 names.
+    const nextStatus =
+      input.status === undefined || input.status === null
+        ? undefined
+        : (String(input.status).toLowerCase() as IssueStatus);
+    const statusChanges = input.status !== undefined && nextStatus !== found.issue.status;
+    let statusFrom: IssueStatus | undefined;
+    const updated = await mutateIssueRecord(
+      repo,
+      found.issue.number,
+      async (issue) => {
+        const next = { ...issue };
+        if (typeof input.title === "string") next.title = input.title;
+        if (typeof input.body === "string") next.body = input.body;
+        if (input.state === "OPEN" || input.state === "CLOSED") {
+          next.state = input.state === "CLOSED" ? "closed" : "open";
+          if (next.state === "closed") next.closedAt = now;
+          else delete next.closedAt;
+        }
+        if (Array.isArray(input.labelIds)) {
+          next.labels = await labelNamesFromIds(ctx, found.key, input.labelIds);
+        }
+        if (Array.isArray(input.assigneeIds)) {
+          next.assignees = loginsFromIds(input.assigneeIds);
+        }
+        if (input.milestoneId !== undefined) {
+          const number = milestoneFromId(input.milestoneId);
+          if (number === undefined) delete next.milestone;
+          else next.milestone = number;
+        }
+        if (input.status !== undefined) {
+          statusFrom = issue.status;
+          if (nextStatus === undefined) delete next.status;
+          else next.status = nextStatus;
+        }
+        next.updatedAt = now;
+        return next;
+      },
+      // A status change is audited beside the write (0013), exactly as the REST patch
+      // does it, so the two APIs cannot disagree about what was recorded.
+      statusChanges
+        ? {
+            deps: ctx.deps,
+            audit: (next: IssueRecord) => ({
+              at: now,
+              actor,
+              action: "issue.status",
+              scope: found.key,
+              target: `${found.key}#${found.issue.number}`,
+              detail: statusDetail(statusFrom, next.status),
+            }),
+          }
+        : undefined,
+    );
     if (!updated) throw new Error("Not Found");
     return {
       issue: await issueObject(ctx, found.repo, updated, repo),

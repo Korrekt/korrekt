@@ -10,6 +10,7 @@ import type {
   Actor,
   IssuePriority,
   IssueRecord,
+  IssueStatus,
   MilestoneRecord,
   PullRecord,
   RepoStore,
@@ -53,6 +54,8 @@ interface IssueSubject {
   milestone?: number;
   /** Korrekt's own fields (0094); a pull request carries none of them. */
   priority?: IssuePriority;
+  /** The stage of work (0114); absent is Maybe?, and a pull request carries none. */
+  status?: IssueStatus;
   startOn?: number;
   dueOn?: number;
   createdAt: number;
@@ -191,6 +194,9 @@ async function issueSubjectJson(
     // Korrekt's own fields (0094). GitHub sends none of these, and a client that does not
     // know them ignores unknown keys, so the shape `gh` reads is unchanged (0009).
     priority: issue.priority ?? null,
+    // Absent is Maybe? (0114): the word is never sent and never null, so a client that
+    // looks for the key sees the untriaged default rather than a value the ladder lacks.
+    ...(issue.status ? { status: issue.status } : {}),
     start_on: dateJson(issue.startOn),
     due_on: dateJson(issue.dueOn),
     // `parent` stays the number when the parent is in this repository, which is the shape

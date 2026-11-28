@@ -1,12 +1,19 @@
 /**
- * Priority and the two dates, as the issue routes read and write them (0094).
+ * Priority, the two dates and the status, as the issue routes read and write them (0094,
+ * 0114).
  *
  * GitHub has no such fields on an issue, so their grammar is Korrekt's own: a date is a
- * date (`2026-12-01`), never a timestamp, and a priority is one of four words. A value
- * that is neither is refused with a sentence a person can act on, not silently dropped.
+ * date (`2026-12-01`), never a timestamp, a priority is one of four words, and a status is
+ * one of the five on the ladder. A value that is none of those is refused with a sentence a
+ * person can act on, not silently dropped.
  */
 
-import { PRIORITIES, type IssuePriority } from "../../../store/types";
+import {
+  ISSUE_STATUSES,
+  PRIORITIES,
+  type IssuePriority,
+  type IssueStatus,
+} from "../../../store/types";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -39,6 +46,27 @@ export function readPriority(value: unknown): FieldValue<IssuePriority | null | 
     return { ok: true, value: value as IssuePriority };
   }
   return { ok: false, message: `priority must be one of ${PRIORITIES.join(", ")}.` };
+}
+
+/**
+ * The status ladder (0114). `null` or `""` clears it back to Maybe?, which is the absence
+ * of a status rather than a word the store may hold.
+ */
+export function readStatus(value: unknown): FieldValue<IssueStatus | null | undefined> {
+  if (value === undefined) return { ok: true, value: undefined };
+  if (value === null || value === "") return { ok: true, value: null };
+  if (typeof value === "string" && (ISSUE_STATUSES as readonly string[]).includes(value)) {
+    return { ok: true, value: value as IssueStatus };
+  }
+  return { ok: false, message: `status must be one of ${ISSUE_STATUSES.join(", ")}.` };
+}
+
+/**
+ * The audit detail of a status change. An absent end is omitted rather than written as a
+ * word: `maybe` is not in the vocabulary, so no record — audit included — stores it.
+ */
+export function statusDetail(from?: IssueStatus, to?: IssueStatus): Record<string, string> {
+  return { ...(from ? { from } : {}), ...(to ? { to } : {}) };
 }
 
 /** The same facts on the way out: a date, or null, and never a midnight the reader sorts by. */

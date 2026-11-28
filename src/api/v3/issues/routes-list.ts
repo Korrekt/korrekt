@@ -19,7 +19,7 @@ import {
   type ApiDeps,
   type ApiEnv,
 } from "../helpers";
-import { deadlineProblem, readDate, readPriority } from "./fields";
+import { deadlineProblem, readDate, readPriority, readStatus } from "./fields";
 import { issueJson, type IssueListCache } from "./json";
 import { resolveParent, writeParent } from "./parents";
 import { issueListQuery, selectIssues } from "./query";
@@ -98,6 +98,8 @@ export function registerIssueListRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void 
     // date is a refusal rather than an issue created without it.
     const priority = readPriority(body.priority);
     if (!priority.ok) return unprocessable(c, priority.message);
+    const status = readStatus(body.status);
+    if (!status.ok) return unprocessable(c, status.message);
     const startOn = readDate("start_on", body.start_on);
     if (!startOn.ok) return unprocessable(c, startOn.message);
     const dueOn = readDate("due_on", body.due_on);
@@ -129,6 +131,7 @@ export function registerIssueListRoutes(api: Hono<ApiEnv>, deps: ApiDeps): void 
       labels,
       ...(milestone !== undefined ? { milestone } : {}),
       ...(priority.value ? { priority: priority.value } : {}),
+      ...(status.value ? { status: status.value } : {}),
       ...(startOn.value ? { startOn: startOn.value } : {}),
       ...(dueOn.value ? { dueOn: dueOn.value } : {}),
       commentCount: 0,
