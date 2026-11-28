@@ -4890,6 +4890,10 @@ span.reaction {
   gap: var(--s2);
 }
 .board .board__column--collapsed .board__name {
+  /* A folded column is 44px of a wall full of text: the hue is the only thing that says
+     which stage it is without reading the name down its side. */
+  color: var(--stage, var(--ink));
+  font-weight: 600;
   writing-mode: vertical-rl;
   text-orientation: mixed;
   white-space: nowrap;
