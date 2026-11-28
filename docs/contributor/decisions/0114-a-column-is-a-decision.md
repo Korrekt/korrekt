@@ -23,17 +23,26 @@ Three rules follow, and they decide the list rather than taste doing it:
 
 ## Decision
 
-**Five columns a person moves a card between, and two the system fills.**
+**Six columns a person moves a card between, and one the system fills.**
 
-| Column          | Moved by                     | Why it exists                     |
-| --------------- | ---------------------------- | --------------------------------- |
-| **Maybe?**      | nobody; the default          | filed, not judged                 |
-| **Not now**     | a person, deciding against   | kept, not lost                    |
-| **Committed**   | a person, saying yes         | someone owns it, work not started |
-| **In progress** | the owner                    | being worked                      |
-| **On hold**     | the owner, with a reason     | paused, and the reason shows      |
-| _In review_     | derived: an open pull exists | the forge already knows           |
-| _Done_          | derived: the issue is closed | one answer to "finished"          |
+> **Corrected the same day, before any of it was built.** This record first derived
+> `In review` from an open pull request. Not every issue has one: a support ticket goes into
+> review when a person asks someone to confirm the outcome, and an ops task or a design
+> decision is reviewed with no code anywhere. Deriving the column therefore hid the column
+> from exactly the work that most needs it — so `In review` is the sixth decision, and only
+> `Done` remains derived. The correction strengthens the first rule instead of bending it:
+> a column is a decision, and "this is done, please confirm" is one of the most human
+> decisions there is.
+
+| Column          | Moved by                       | Why it exists                      |
+| --------------- | ------------------------------ | ---------------------------------- |
+| **Maybe?**      | nobody; the default            | filed, not judged                  |
+| **Not now**     | a person, deciding against     | kept, not lost                     |
+| **Committed**   | a person, saying yes           | someone owns it, work not started  |
+| **In progress** | the owner                      | being worked                       |
+| **On hold**     | the owner, with a reason       | paused, and the reason shows       |
+| **In review**   | a person: "done, please check" | confirmation, with or without code |
+| _Done_          | derived: the issue is closed   | one answer to "finished"           |
 
 - **`Maybe?` is the untriaged default**, and there is no separate "untriaged" column. An issue
   with no status is drawn in `Maybe?`, because that is what having no status means.
@@ -41,9 +50,17 @@ Three rules follow, and they decide the list rather than taste doing it:
   decided against, for now". Deleting the difference loses the reason a Maybe pile survives.
 - **`Investigating` is not a column.** Nothing observable separates it from In progress — both
   mean one person is looking — so it is a label.
-- **`QA` is not a column.** A fix under test has an open pull request with a review state; a
-  column would be a second copy of a fact the pull request already records. `In review` is
-  derived from that pull and is read-only: a card leaves it by the pull being merged or closed.
+- **`In review` is one column for every kind of work.** For a code issue it holds a card whose
+  pull request is under review; for a support ticket it holds one waiting for the reporter's
+  confirmation; for an ops task, for a decision. One word, because the decision is the same in
+  all three cases: _the work is done and someone else must confirm it_.
+- **`QA` is not a separate column**, and neither is "awaiting review" as distinct from review.
+  Two columns would split the same question — "has someone confirmed this?" — by which tool
+  the work happens to live in.
+- **The forge may move a card into `In review` when a pull request opens, and may not do it
+  instead of the field.** A pull is a hint that the column is the likely truth; the field
+  stays the record, so an issue without a pull can be in review and a pull can be open on an
+  issue that is not yet ready to be checked.
 - **On hold must name why.** The reason is a note or an existing dependency (0110); a card may
   not sit there silently.
 - **`Blocked` is not a column either.** A blocked card is still Committed or In progress, so
@@ -54,8 +71,7 @@ Three rules follow, and they decide the list rather than taste doing it:
 
 - Dragging a card writes the issue's status, which is the one field (0113's store shape still
   stands: a fixed vocabulary on the record, boards as filters, cards as ordering).
-- Two columns cannot be dragged into or out of by hand, and the UI must say why rather than
-  letting the drag fail. A derived column that accepts a drag would immediately contradict the
-  pull request or the closed state.
-- The vocabulary is five words, not seven, and adding a sixth needs an argument that it is a
+- One column cannot be dragged into or out of by hand — `Done` — and the UI must say why
+  rather than letting the drag fail: closing the issue is what puts a card there.
+- The vocabulary is six words, not seven, and adding a sixth needs an argument that it is a
   decision a person makes and the forge does not already record.
