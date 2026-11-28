@@ -38,12 +38,15 @@ Three rules follow, and they decide the list rather than taste doing it:
 | --------------- | ------------------------------ | ---------------------------------- |
 | **Maybe?**      | nobody; the default            | filed, not judged                  |
 | **Not now**     | a person, deciding against     | kept, not lost                     |
-| **Committed**   | a person, saying yes           | someone owns it, work not started  |
+| **Todo**        | a person, saying yes           | someone owns it, work not started  |
 | **In progress** | the owner                      | being worked                       |
 | **On hold**     | the owner, with a reason       | paused, and the reason shows       |
 | **In review**   | a person: "done, please check" | confirmation, with or without code |
 | _Done_          | derived: the issue is closed   | one answer to "finished"           |
 
+- **The third column is `Todo`**, not "Committed": the owner's word, and the one a reader of
+  this forge has already met. It is the only column every issue passes through, so it should
+  need no definition.
 - **`Maybe?` is the untriaged default**, and there is no separate "untriaged" column. An issue
   with no status is drawn in `Maybe?`, because that is what having no status means.
 - **`Not now` is not a variant of `Maybe?`.** Maybe? is "we have not decided"; Not now is "we
@@ -63,7 +66,7 @@ Three rules follow, and they decide the list rather than taste doing it:
   issue that is not yet ready to be checked.
 - **On hold must name why.** The reason is a note or an existing dependency (0110); a card may
   not sit there silently.
-- **`Blocked` is not a column either.** A blocked card is still Committed or In progress, so
+- **`Blocked` is not a column either.** A blocked card is still Todo or In progress, so
   the question "who is on it" keeps an answer. Being blocked is the dependency relation, drawn
   as a badge and offered as a filter.
 
