@@ -53,7 +53,7 @@ Each of these has a silent failure mode. They are not stylistic.
 | 11  | A push may not create a repository                                                                | Answer `DENIAL_NOT_FOUND` for unknown keys, or anyone can mint repos                                    |
 | 12  | No replica may hold unique state                                                                  | Any node serves any request; the store orders writes, and work is claimed by lease                      |
 | 13  | An audit record is written in the same transaction as the mutation                                | A successful mutation with no record does not exist                                                     |
-| 14  | Push only to `origin` — `Korrekt/korrekt`, which is **private** — and never force-push `main`     | Anything else publishes unreviewed work or rewrites shared history                                      |
+| 14  | Push only to `origin` — `Korrekt/korrekt`, private — and work on `main` only; never force-push it | Another remote publishes unreviewed work; another branch splits work the owner cannot see               |
 | 15  | Never credit an AI tool or agent anywhere — commit message or trailer, code comment, doc, PR text | A tool is not an author. A commit credit survives a force-push; only deleting the repository removes it |
 
 ## Toolchain
@@ -182,13 +182,15 @@ is the index of one-sitting cards for the part only eyes can verify.
 
 ## Commits
 
+- One branch: `main`. Commit and push there; no feature branches until the owner asks for one.
 - Commit continuously; do not leave work uncommitted across tasks.
 - Conventional-commit prefixes (`feat`, `fix`, `docs`, `chore`, `test`).
 - The body explains the reasoning and the trade-off, not the diff.
 - Push to `origin` when a task is complete. Never force-push `main`.
-- Rule 15: never credit a tool in a commit. No `Co-authored-by: Copilot`, no
-  `Generated with Claude`: tools are not authors, GitHub keeps an old commit
-  reachable by SHA after a rewrite, and a credit can then only be removed by
-  deleting the repository. `.githooks/commit-msg` refuses such a message.
+- Rule 15: never credit a tool in a commit. No co-author, sign-off or
+  generated-with line naming an AI tool: tools are not authors, GitHub keeps an
+  old commit reachable by SHA after a rewrite, and a credit can then only be
+  removed by deleting the repository. `.githooks/commit-msg` refuses such a
+  message, and `bun lint` refuses the same credit in a tracked file.
 - Nothing secret is ever committed. `.env` is local; `.env.example` carries the
   keys with empty values.
