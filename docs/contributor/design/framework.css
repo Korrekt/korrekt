@@ -2601,7 +2601,12 @@ svg {
   min-height: 0;
 }
 .console--wide-records {
-  grid-template-columns: 244px minmax(0, 1fr) 0;
+  grid-template-columns: 244px minmax(0, 1fr);
+}
+/* Three classes deep on purpose: `.console--views` sets the same property one qualifier
+   shallower, and a board with nothing selected has to win the argument. */
+.console--views.console--wide-records {
+  grid-template-columns: 244px minmax(0, 1fr);
 }
 .console--wide-records .console-side {
   display: none;
@@ -2682,7 +2687,9 @@ svg {
 .console-rail {
   border-right: 1px solid var(--line);
   overflow: auto;
-  padding: var(--s2) 0;
+  /* A rail touching the window edge reads as a panel that was cut off: the first group's
+     heading and the filter field both start with no margin against the screen. */
+  padding: var(--s2) var(--s3);
   background: var(--surface);
 }
 /* The same rail, placed inside the records column for the narrow console: it opens under
@@ -4246,7 +4253,12 @@ span.reaction {
    read only when the title has earned the second look. */
 
 .board__card-title {
-  display: block;
+  /* Two lines, not one: a column in the console is 232px, and a title clipped to "Blame is
+     slow on a 10k-line ..." tells a reader nothing they can act on. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   font-size: 15px;
   font-weight: 650;
   line-height: 1.35;
@@ -4323,14 +4335,18 @@ span.reaction {
 .board--dense .board__card {
   padding: var(--s1) var(--s2);
 }
-/* A wrapped title makes two cards of different heights in the same column, which is what
-   the dense reading cannot afford; the truncated title is the whole trade. */
+/* Two lines, and cards of different heights. The first sheet traded that away to keep the
+   dense reading flat, which is a bad trade: at 232px a single line fits about twenty-eight
+   characters, so most titles become "Compare view loses the base ..." — a card that names
+   nothing a reader can act on. A ragged column is cheaper than an unreadable one. */
 .board--dense .board__card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   font-size: 13px;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.35;
 }
 .board--dense .board__card-facts {
   margin-top: var(--s1);
@@ -4537,6 +4553,17 @@ span.reaction {
    nothing; scrolling keeps the column readable and the filters visible at the cost of
    seeing the last two columns only by scrolling. At a window wide enough to hold the rail,
    the pane and seven readable columns the `1fr` maximum lets the wall fill it. */
+.board--pane .board__column {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0 var(--s1);
+}
+/* The head is what separates one run of cards from the next now that the panel is gone. */
+.board--pane .board__title {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--s2);
+}
 .board--pane {
   grid-auto-flow: row;
   grid-template-columns: repeat(7, minmax(232px, 1fr));
