@@ -99,6 +99,16 @@ Enroute, the store and the proxy at the tags `compose.yaml` pins, and `tests/dep
 fails when the two disagree. Do not add a second packaging shape or move one component's
 tag on its own; an operator upgrades by moving the image tag, and nothing else.
 
+A release is a tag of the form `v0.0.YYMMDDHHMMSS` in UTC, one per image:
+
+```sh
+git tag "v0.0.$(date -u +%y%m%d%H%M%S)" && git push origin --tags
+```
+
+Pushing it runs `.github/workflows/image.yaml`, which tests, then publishes
+`ghcr.io/korrekt/korrekt` and `ghcr.io/korrekt/korrekt-runner` under that same version.
+There is no `latest`; the tag is the version, and it sorts in time order.
+
 `curl -s http://github.localhost/healthz` reports the fingerprint of the running
 code (`build`), and every page carries the same value in
 `<meta name="korrekt-build">`. Compare it with

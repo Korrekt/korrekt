@@ -50,6 +50,12 @@ describe("the image's pins", () => {
     }
   });
 
+  test("the runner image runs the same Bun as the forge", () => {
+    const runnerPin = /^ARG BUN_VERSION=(\S+)$/m.exec(read("Dockerfile"));
+    expect(runnerPin).not.toBeNull();
+    expect(pin("BUN_VERSION")).toBe(runnerPin?.[1] ?? "");
+  });
+
   test("only the proxy's ports are published", () => {
     expect(dockerfile).toMatch(/^EXPOSE 80 443$/m);
     expect(dockerfile).not.toMatch(/^EXPOSE .*\b(8080|50051|4001|3000)\b/m);

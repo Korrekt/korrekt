@@ -33,12 +33,15 @@ docker run -d --name korrekt \
   -v korrekt:/data \
   -e KORREKT_PUBLIC_URL=https://git.example.com \
   -e KORREKT_TLS_EMAIL=ops@example.com \
-  ghcr.io/korrekt/korrekt:v0.1.0
+  ghcr.io/korrekt/korrekt:0.0.261130215000
 ```
 
 `KORREKT_PUBLIC_URL` is the address people type. It is the only required variable: it
 builds every clone URL, every cookie and the link `gh` derives its API calls from.
 `KORREKT_TLS_EMAIL` is Caddy's ACME contact and is optional.
+
+The tag is the version: `0.0.YYMMDDHHMMSS` in UTC, so it sorts in time order and never
+repeats. There is no `latest`; the newest release is the largest tag.
 
 Before the first release is published, build the image from a checkout and use that tag:
 
@@ -110,7 +113,7 @@ URL, for a deployment behind a load balancer or another reverse proxy:
 ```sh
 docker run -d -p 8080:8080 -v korrekt:/data \
   -e KORREKT_PUBLIC_URL=http://git.internal.example:8080 \
-  ghcr.io/korrekt/korrekt:v0.1.0
+  ghcr.io/korrekt/korrekt:0.0.261130215000
 ```
 
 The proxy in front must send the original `Host` header and allow push bodies of the size
@@ -148,11 +151,12 @@ whether the page you are looking at is the code you just wrote.
 
 ## Upgrades
 
-Pull the next image tag and start a container on the same volume:
+Pull the next tag and start a container on the same volume. Tags are timestamps in UTC, so
+the next one is the largest one:
 
 ```sh
 docker rm -f korrekt
-docker run -d --name korrekt ... ghcr.io/korrekt/korrekt:v0.2.0
+docker run -d --name korrekt ... ghcr.io/korrekt/korrekt:0.0.261201090000
 ```
 
 The app migrates on boot under a store-side lock, and it refuses to serve a store a newer
@@ -165,17 +169,30 @@ a consistent copy needs.
 
 ## CI
 
-The forge does not run jobs itself. A runner mounts the Docker socket, needs `git`, and is
-a separate image built from the same repository:
+Korrekt does not run jobs itself, and the forge image carries neither `git` nor the Docker
+CLI. A runner is a second container, the way `gitlab-runner` is separate from `gitlab-ce`:
 
 ```sh
-docker build --target runner -t korrekt/runner:dev .
-docker run -d -v /var/run/docker.sock:/var/run/docker.sock \
+docker run -d --name korrekt-runner \
+  -v /var/run/docker.sock:/var/run/docker.sock \
   -e KORREKT_URL=https://git.example.com \
   -e KORREKT_RUNNER_REPO=acme/widgets \
-  -e KORREKT_RUNNER_TOKEN=<runner credential> korrekt/runner:dev
+  -e KORREKT_RUNNER_TOKEN=<runner credential> \
+  ghcr.io/korrekt/korrekt-runner:0.0.261130215000
 ```
+
+Use the same tag as the forge: the two are released together, so they cannot disagree about
+the lease protocol. The runner needs the Docker socket because each step runs in its own
+container on the host's daemon, and that is exactly the access the forge must not have.
 
 Mint the credential with `POST /api/v3/repos/<owner>/<repo>/runner/token` from an
 administrator session. A runner token can read and lease jobs and nothing else, and it
-names exactly one repository, which is why `KORREKT_RUNNER_REPO` is required beside it.
+names exactly one repository, which is why `KORREKT_RUNNER_REPO` is required beside it:
+one runner container serves one repository.
+
+Before the first release is published, build both images from a checkout:
+
+```sh
+docker build -f deploy/Dockerfile -t korrekt/korrekt:dev .
+docker build --target runner -t korrekt/korrekt-runner:dev .
+```

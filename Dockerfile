@@ -1,4 +1,9 @@
-FROM oven/bun:1 AS base
+# The release images pin the runtime; deploy/Dockerfile must name the same version, and
+# tests/deploy.test.ts fails when the two disagree. A worker that ran a different Bun from
+# the app it leases work from would be a second runtime to debug.
+ARG BUN_VERSION=1.4.5
+
+FROM oven/bun:${BUN_VERSION} AS base
 
 WORKDIR /app
 
@@ -14,10 +19,10 @@ COPY dev ./dev
 COPY tests ./tests
 
 ENV NODE_ENV=production
-EXPOSE 3000
 
 # No framework CLI in between, so Bun is the runtime by construction (D15).
 FROM base AS app
+EXPOSE 3000
 CMD ["bun", "src/index.ts"]
 
 # The worker needs `git` to check a commit out; the app does not, and a forge that ships

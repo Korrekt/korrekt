@@ -1,8 +1,16 @@
 # Publishes the release image on a version tag.
 #
 # The image is the upgrade unit (0116), so the tag is the version: there is no `latest`,
-# because a floating tag is the silent upgrade the design exists to prevent. A push of
-# `v0.1.0` publishes `ghcr.io/korrekt/korrekt:v0.1.0` and the matching runner.
+# because a floating tag is the silent upgrade the design exists to prevent.
+#
+# A version is `0.0.YYMMDDHHMMSS` in UTC, tagged with a leading `v`. The scheme sorts in
+# time order and claims nothing about compatibility while the storage format is still
+# moving: every image is a distinct build, and its date is in its name.
+#
+#   git tag "v0.0.$(date -u +%y%m%d%H%M%S)"
+#   git push origin --tags
+#
+# The tag publishes `ghcr.io/korrekt/korrekt:0.0.YYMMDDHHMMSS` and the matching runner.
 name: image
 
 on:
@@ -44,6 +52,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The image tag carries the version without the `v`, so the string in `docker run`
+      # is the string in `versions.json`.
+      - name: Read the version from the tag
+        id: version
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=dev" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build the forge image
         uses: docker/build-push-action@v6
         with:
@@ -51,11 +70,11 @@ jobs:
           file: deploy/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: ${{ startsWith(github.ref, 'refs/tags/v') }}
-          tags: ghcr.io/korrekt/korrekt:${{ github.ref_name }}
-          build-args: KORREKT_VERSION=${{ github.ref_name }}
+          tags: ghcr.io/korrekt/korrekt:${{ steps.version.outputs.version }}
+          build-args: KORREKT_VERSION=${{ steps.version.outputs.version }}
           labels: |
             org.opencontainers.image.source=https://github.com/Korrekt/korrekt
-            org.opencontainers.image.version=${{ github.ref_name }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
 
       # The runner is a second image on purpose: it mounts the Docker socket and needs
       # `git`, neither of which the forge carries (D1, 0116).
@@ -66,7 +85,7 @@ jobs:
           target: runner
           platforms: linux/amd64,linux/arm64
           push: ${{ startsWith(github.ref, 'refs/tags/v') }}
-          tags: ghcr.io/korrekt/korrekt-runner:${{ github.ref_name }}
+          tags: ghcr.io/korrekt/korrekt-runner:${{ steps.version.outputs.version }}
           labels: |
             org.opencontainers.image.source=https://github.com/Korrekt/korrekt
-            org.opencontainers.image.version=${{ github.ref_name }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}

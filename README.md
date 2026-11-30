@@ -174,7 +174,7 @@ waiting to be filled.
 ```sh
 docker run -d --name korrekt -p 80:80 -p 443:443 -v korrekt:/data \
   -e KORREKT_PUBLIC_URL=https://git.example.com \
-  ghcr.io/korrekt/korrekt:v0.1.0
+  ghcr.io/korrekt/korrekt:0.0.261130215000
 ```
 
 One container carries the app, the Git server, the store and the proxy. Nothing else is
