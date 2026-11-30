@@ -19,7 +19,9 @@
 ## Backup
 
 Three things are stateful: the store, Enroute's objects and Korrekt's own bucket (or the
-app's data volume, when no bucket is configured).
+app's data volume, when no bucket is configured). In the single image all three are on
+`/data`, so a snapshot of that volume taken while the container is stopped is a complete
+backup; the commands below are the consistent copy you can take while it runs.
 
 **The store** is rqlite. A backup is rqlite's own consistent copy of the SQLite
 database at one point in time — answered by the leader for
@@ -29,7 +31,7 @@ database cannot be opened read-only unless a `-shm` file can be written beside i
 which a verified snapshot mount is not.
 
 ```sh
-docker compose exec -T app bun scripts/backup.ts --out /data/backups/2026-11-21
+docker exec korrekt bun scripts/backup.ts --out /data/backups/2026-11-21
 ```
 
 The script writes `store.db` and `manifest.json` (size and sha256 of every file).
@@ -88,33 +90,35 @@ replica that booted anyway would serve half-understood data.
 
 ## Upgrades
 
-1. Read the release notes; check whether the Enroute tag moved. The two tags behave
-   differently, and only one of them is a restart.
-2. Change pinned tags in `compose.yaml`. Never `latest`.
-   - **Korrekt's tag** is the schema version. The steps below are its upgrade.
-   - **Enroute's tag** is a restart only when its notes say the storage format did not
-     change (0.4.0 → 0.4.1 was such a release). Any Enroute `0.x` release may change the
-     format, and one that did cannot read what the earlier release wrote
-     ([0002](../contributor/decisions/0002-containers-pinned.md)). That is not a restart:
-     it is a migration into a new deployment that copies every repository over Git while
-     the old one keeps serving. The bucket's `cluster/format` object names the release that
-     created it, and a node refuses to start on one a later release created. Follow
-     Enroute's own upgrade notes for that move; production packaging for it is not defined
-     here.
-3. Pull, then restart one replica at a time.
-4. Watch the store: the first replica applies migrations under a lock and gates on
-   the schema version; the others wait for it.
-5. Once a new replica is serving, fill in pull-request sizes and commit counts for
-   records written by the previous version. The backfill is idempotent, only rewrites a
-   record whose stored size is missing, describes a different head/base, or has no commit
-   count, and is safe while replicas serve.
-   It reads the store through the app's own environment, so run it where the app runs —
-   from a checkout on the host the store address is the compose service name and is not
-   reachable:
+The image is the unit. Pull the next tag, remove the container and start it on the same
+volume:
+
+```sh
+docker rm -f korrekt
+docker run -d --name korrekt ... ghcr.io/korrekt/korrekt:v0.2.0
+```
+
+Migrations run on boot under a store-side lock, and an image whose schema version does not
+match the store refuses to serve rather than serving half-understood data. A rollback is a
+restore of the volume from the backup taken before the upgrade; a downgrade is not
+supported.
+
+A multi-node deployment moves one replica at a time instead: change the pinned tags in
+`compose.yaml`, pull, and restart a replica, watching the store between them. That is the
+only shape in which a substrate tag can move on its own, and the reason the image carries
+the substrate ([0116](../contributor/decisions/0116-one-image-is-the-deployment.md)).
+
+After an upgrade, two backfills may be owed. Both are idempotent and safe while the
+instance serves.
+
+1. Fill in pull-request sizes and commit counts for records written by the previous
+   version. It only rewrites a record whose stored size is missing, describes a different
+   head/base, or has no commit count. It reads the store through the app's own environment,
+   so run it inside the container:
 
    ```sh
-   docker compose exec -T app bun scripts/backfill-pull-stats.ts --dry-run
-   docker compose exec -T app bun scripts/backfill-pull-stats.ts
+   docker exec korrekt bun scripts/backfill-pull-stats.ts --dry-run
+   docker exec korrekt bun scripts/backfill-pull-stats.ts
    ```
 
    It prints a per-repository summary (`uncounted` counts pull requests whose sizes are
@@ -123,15 +127,15 @@ replica that booted anyway would serve half-understood data.
    answer `0`. A pull with more than 300 commits stays uncounted: the walk is bounded, and
    a capped number is not reported as a total.
 
-6. Derive the issue and pull search index if you are upgrading from a version before it.
+2. Derive the issue and pull search index if you are upgrading from a version before it.
    The migration creates the tables and marks the index incomplete when the store already
    holds records; until the backfill runs, search scans and is correct but slow. It is not
    run at boot because a real instance's backfill exceeds the store client's timeout, and a
    boot that fails is worse than a search that is slow until the command is run.
 
    ```sh
-   docker compose exec -T app bun scripts/backfill-search.ts --dry-run
-   docker compose exec -T app bun scripts/backfill-search.ts
+   docker exec korrekt bun scripts/backfill-search.ts --dry-run
+   docker exec korrekt bun scripts/backfill-search.ts
    ```
 
    A fresh install needs no backfill: it starts complete, and every later write maintains

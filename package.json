@@ -16,7 +16,8 @@
     "restore": "bun scripts/restore.ts",
     "mail": "bun scripts/mail-sink.ts",
     "idp": "bun dev/idp/index.ts",
-    "runner": "bun src/runner/index.ts"
+    "runner": "bun src/runner/index.ts",
+    "image": "docker build -f deploy/Dockerfile -t korrekt/korrekt:dev ."
   },
   "dependencies": {
     "graphql": "^17.1.0",

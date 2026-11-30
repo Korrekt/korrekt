@@ -5,6 +5,14 @@ export const config = {
   port: Number(process.env.PORT ?? 3000),
 
   /**
+   * Where the HTTP listener binds.
+   *
+   * The single image sets loopback, so a published port is the proxy's and nothing
+   * else's; development leaves the default, because a container network has to reach it.
+   */
+  bind: process.env.KORREKT_BIND ?? "0.0.0.0",
+
+  /**
    * Exactly the `hooks.endpoint_url` Enroute is configured with.
    *
    * The signature is verified against this string, never against the arriving

@@ -8,11 +8,25 @@ lifetimes, passkeys) and every review rule are rows in the store,
 changed through the API and audited. They are settings because changing them is a
 mutation someone should be able to see, not a restart.
 
+## The single image
+
+The container reads one required variable, `KORREKT_PUBLIC_URL`, and derives the rest.
+`KORREKT_TLS_EMAIL` and `KORREKT_DATA_DIR` are the only other settings that belong to the
+container itself; the identity, mail, bucket and retention variables below are passed
+through and work as documented.
+
+Everything named `ENROUTE_*` is written by the entrypoint from the configuration it
+generates, and the app is given those values rather than the ones in its environment. They
+are not an operator surface: setting one does not change what the container runs, and the
+hook URL cannot drift from the string the substrate signs
+([0116](../contributor/decisions/0116-one-image-is-the-deployment.md)).
+
 ## Core
 
 | Variable                 | Meaning                                                                                            |
 | ------------------------ | -------------------------------------------------------------------------------------------------- |
 | `PORT`                   | the port the app listens on (default `3000`); the proxy terminates TLS in front of it              |
+| `KORREKT_BIND`           | the interface the app listens on (default `0.0.0.0`); the single image sets `127.0.0.1`            |
 | `KORREKT_PUBLIC_URL`     | the browser-visible URL, used for cookies, clone URLs and every rendered link                      |
 | `KORREKT_API_HOST`       | the host `gh` uses for REST and GraphQL (default `api.github.localhost`)                           |
 | `KORREKT_STORE_URL`      | rqlite endpoint, e.g. `http://rqlite:4001`                                                         |
@@ -66,6 +80,9 @@ there is no self-registration setting.
 An empty `ENROUTE_HOOKS_FLAGS` leaves hooks off: every Git request succeeds and anyone who
 can reach the proxy can read or push. Enable `authorize`, `visible_refs`, `pre_receive` and
 `post_receive` together — `authorize` alone silently disables branch protection.
+
+The single image enables all four and does not offer the flag; the table describes the
+development stack, which leaves the choice to `.env`.
 
 Getting `ENROUTE_HOOKS_URL` wrong does not fail loudly at boot: every hook arrives
 signed for a different string and is refused, so every Git request fails with a 401. It must equal the URL in Enroute's configuration, byte for byte.

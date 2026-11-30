@@ -18,13 +18,14 @@ If a task looks like pack negotiation, it is already solved by Enroute.
 
 ## Where the truth lives
 
-| Path                               | Contains                                                    |
-| ---------------------------------- | ----------------------------------------------------------- |
-| `docs/contributor/architecture.md` | The system shape, request path, trust boundaries            |
-| `docs/contributor/decisions/`      | One file per decision, numbered, with rejected alternatives |
-| `docs/contributor/roadmap.md`      | **What is owed**, parity matrix, phases, divergences        |
-| `docs/contributor/design/`         | The visual contract and its reference implementation        |
-| `docs/user/`, `docs/admin/`        | Published documentation, served at `/docs`                  |
+| Path                               | Contains                                                      |
+| ---------------------------------- | ------------------------------------------------------------- |
+| `docs/contributor/architecture.md` | The system shape, request path, trust boundaries              |
+| `docs/contributor/decisions/`      | One file per decision, numbered, with rejected alternatives   |
+| `docs/contributor/roadmap.md`      | **What is owed**, parity matrix, phases, divergences          |
+| `docs/contributor/design/`         | The visual contract and its reference implementation          |
+| `docs/user/`, `docs/admin/`        | Published documentation, served at `/docs`                    |
+| `deploy/`                          | The one-container release: image, entrypoint, generated files |
 
 A decision is cited by number (`0007`). Changing one means a new record that
 supersedes the old, not an edit and not a code comment that disagrees.
@@ -92,8 +93,11 @@ flag to get it. `compose.ha.yaml` is the one exception, and it is an **override*
 for the multi-replica drill only: its project name, ports and containers are its
 own. `--build` is for dependency changes only.
 
-This file describes the development stack. Production packaging is a separate,
-later concern and must not be invented piecemeal.
+This file describes the development stack. The release is the one container in `deploy/`
+([0116](./docs/contributor/decisions/0116-one-image-is-the-deployment.md)): it carries
+Enroute, the store and the proxy at the tags `compose.yaml` pins, and `tests/deploy.test.ts`
+fails when the two disagree. Do not add a second packaging shape or move one component's
+tag on its own; an operator upgrades by moving the image tag, and nothing else.
 
 `curl -s http://github.localhost/healthz` reports the fingerprint of the running
 code (`build`), and every page carries the same value in

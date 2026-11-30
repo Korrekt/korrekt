@@ -240,8 +240,9 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
  */
 export default {
   port: config.port,
+  hostname: config.bind,
   fetch: app.fetch,
   idleTimeout: 60,
 };
 
-log.info("listening", { port: config.port });
+log.info("listening", { port: config.port, bind: config.bind });

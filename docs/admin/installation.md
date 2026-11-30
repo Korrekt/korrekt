@@ -1,73 +1,126 @@
 # Installation
 
-Korrekt runs as a container next to Enroute, a proxy, and optionally an identity
-provider, a mail sink and runners. Nothing runs on the host.
+Korrekt ships as one container. It carries the application, the Git server, the store and
+the proxy, and an operator runs it with one command and one address. Nothing runs on the
+host, and nothing underneath is configured, pinned or upgraded separately: the image tag
+is the unit.
 
-> **This page describes the shape a deployment will take, not one that ships
-> yet.** The `compose.yaml` in the repository is the **development** stack: one
-> rqlite node, plain HTTP on `github.localhost`, a development IdP and a mail
-> sink. It comes up with one command — `docker compose up -d` — and the app runs
-> the checkout rather than an image. Production packaging (TLS, three store
-> nodes, an object store, no development services) is not defined yet, and the
-> steps below are the intent to build against. See
-> [Developing Korrekt](../contributor/development.md) for the stack that exists.
+> **Korrekt is under development.** The store's schema and the Git substrate's storage
+> format are not stable, and a later image may refuse a volume an earlier one wrote. Use it
+> to evaluate, to develop against, or on data you can afford to lose. See
+> [Developing Korrekt](../contributor/development.md) for the stack the maintainers run, and
+> [0116](../contributor/decisions/0116-one-image-is-the-deployment.md) for why the
+> container is shaped this way.
 
 ## Requirements
 
-- Docker or Podman with Compose v2
-- An S3-compatible bucket for uploads (avatars, release assets, run artifacts), and
-  credentials that may create it or reach one an operator created
-  ([0024](../contributor/decisions/0024-file-storage.md)). Without one, uploads fall back
-  to a durable volume for the app's data directory, and every replica that serves a
-  download needs that volume
-- A hostname and a TLS certificate for the proxy
-- Roughly 1 GB of RAM for the app, plus whatever runners need
+- Docker or Podman with a working `docker run`
+- One volume for the whole instance. Docker creates it on the first run
+- A hostname that resolves to the host, and ports 80 and 443 reachable from the
+  internet if you want Caddy to obtain a certificate
+- Roughly 1 GB of RAM
 
-## The stack
+No bucket, no second container and no certificate file are required. Uploads fall back to
+the volume, which is the single-node shape
+([0024](../contributor/decisions/0024-file-storage.md)); with a bucket configured, a
+replica owns no file state, and nothing in this image needs that.
 
-| Service   | Purpose                              | Notes                         |
-| --------- | ------------------------------------ | ----------------------------- |
-| `app`     | Korrekt: REST, GraphQL, pages, hooks | one process, replicas allowed |
-| `enroute` | Git smart HTTP, objects, refs        | ports never published         |
-| `rqlite`  | Korrekt's store                      | 3 nodes for availability      |
-| `proxy`   | TLS termination, routing             | the only published port       |
-| `idp`     | optional OIDC provider               | not needed to run             |
-| `mail`    | optional development sink            | loopback only                 |
+## Run it
 
-Enroute's API port `50051` and its Git port `8080` stay on the compose network.
-It terminates no TLS and authenticates no caller; publishing either one exposes a
-Git server that will answer anyone.
+```sh
+docker run -d --name korrekt \
+  -p 80:80 -p 443:443 \
+  -v korrekt:/data \
+  -e KORREKT_PUBLIC_URL=https://git.example.com \
+  -e KORREKT_TLS_EMAIL=ops@example.com \
+  ghcr.io/korrekt/korrekt:v0.1.0
+```
 
-## Steps
+`KORREKT_PUBLIC_URL` is the address people type. It is the only required variable: it
+builds every clone URL, every cookie and the link `gh` derives its API calls from.
+`KORREKT_TLS_EMAIL` is Caddy's ACME contact and is optional.
 
-1. Copy `.env.example` to `.env` and fill it in. The variables are described in
-   [Configuration](./configuration.md).
-2. Bring the stack up. In the development stack this is one command:
+Before the first release is published, build the image from a checkout and use that tag:
 
-   ```sh
-   docker compose up -d
-   ```
+```sh
+docker build -f deploy/Dockerfile -t korrekt/korrekt:dev .
+```
 
-   A deployment with a separate store would start rqlite first, then Enroute,
-   then the app and the proxy, so that a boot that cannot reach the store fails
-   visibly instead of retrying in a loop.
+## What the container runs
 
-3. Confirm the app is up: `curl -fsS https://HOST/api/v3/meta` should answer with
-   the advertised enterprise version.
-4. Sign in. An account is created by an administrator — **Admin → Identity**, or
-   `POST /api/v3/admin/identity/accounts` — or by an identity-provider sign-in when that
-   provider has auto-provisioning on ([0079](../contributor/decisions/0079-an-account-is-created-by-an-administrator.md)).
-   Administration is membership of the `korrekt:admin` group in the provider's groups
-   claim, so with no provider and no account yet, a token minted inside the container can
-   act as the first administrator deliberately:
+| Inside         | Does                                     |
+| -------------- | ---------------------------------------- |
+| the app        | REST, GraphQL, pages, the hook endpoint  |
+| the Git server | smart HTTP, objects, refs                |
+| the store      | review state, one rqlite node            |
+| the proxy      | TLS and routing, the only published port |
 
-   ```sh
-   docker compose exec -T app bun scripts/mint-token.ts \
-     --name bootstrap --sub <your-subject> --login <you> --groups korrekt:admin
-   ```
+The three substrate processes are not configured by the operator, and their ports are not
+published. They bind loopback, and so does the app: the proxy is the only thing a client
+can reach. Their configuration and the Caddyfile are written into `/data` on every start
+and overwritten, so an edit there is not a setting.
 
-5. Create your first repository. A push cannot create one; the repository is
-   created explicitly, then you push to it.
+## The first sign-in
+
+The first boot mints one administrator token and writes it to
+`/data/secrets/admin-token` with mode `0600`. It is not printed to the log, because logs
+are usually shipped somewhere:
+
+```sh
+docker exec korrekt cat /data/secrets/admin-token
+```
+
+Use it as a bearer token, or hand it to `gh`:
+
+```sh
+docker exec korrekt cat /data/secrets/admin-token |
+  gh auth login --with-token --hostname git.example.com
+```
+
+It expires after 30 days and can be revoked like any other access token. Create a real
+account under **Admin → Identity** and mint yourself a token under **Settings → Access
+tokens**, then revoke the bootstrap one. An identity provider configured with
+`KORREKT_OIDC_ISSUER` and its client credentials offers a sign-in button on the same page.
+
+## The volume
+
+One volume, mounted at `/data`, holds everything that is not in Git:
+
+| Path       | Contains                                            |
+| ---------- | --------------------------------------------------- |
+| `rqlite/`  | the store: issues, pulls, reviews, accounts, policy |
+| `enroute/` | Git objects, refs and the substrate's own state     |
+| `app/`     | uploads when no bucket is configured                |
+| `caddy/`   | certificates and their renewal state                |
+| `secrets/` | the generated keys listed below                     |
+
+Secrets are created once and reused, so a restart never invalidates a session, a runner
+token or a hook: `token-secret`, `session-secret`, `hooks-signing-key.pem` with its public
+half, and `oidc-signing-key.pem` for CI job tokens. Back up the whole volume; the backup
+procedure in [Operations](./operations.md) covers what a consistent copy needs.
+
+## TLS
+
+`https://` in `KORREKT_PUBLIC_URL` means Caddy obtains and renews the certificate, and
+redirects HTTP to HTTPS. Ports 80 and 443 must reach the container.
+
+`http://` in `KORREKT_PUBLIC_URL` means the container serves plain HTTP on the port in the
+URL, for a deployment behind a load balancer or another reverse proxy:
+
+```sh
+docker run -d -p 8080:8080 -v korrekt:/data \
+  -e KORREKT_PUBLIC_URL=http://git.internal.example:8080 \
+  ghcr.io/korrekt/korrekt:v0.1.0
+```
+
+The proxy in front must send the original `Host` header and allow push bodies of the size
+you expect. Everything else the app needs, it takes from `KORREKT_PUBLIC_URL`.
+
+## Your first repository
+
+A push cannot create a repository. Create it in the web interface under your account, or
+with `POST /api/v3/user/repos`, then push to the key it was given. A push to a key that
+does not exist is refused rather than quietly creating one.
 
 ## Importing an existing instance
 
@@ -77,7 +130,7 @@ administrator-run CLI, and the first run should be a dry run: it lists every aut
 that has no entry in your map and writes nothing.
 
 ```sh
-docker compose exec -T app bun scripts/import.ts \
+docker exec -i korrekt bun scripts/import.ts \
   --from https://git.example.com --token "$SOURCE_TOKEN" \
   --repository acme/widgets --dry-run
 ```
@@ -95,13 +148,34 @@ whether the page you are looking at is the code you just wrote.
 
 ## Upgrades
 
-Change the pinned tags in `compose.yaml`, then restart. Migrations run on boot
-under a store-side lock, and a replica refuses to serve if its binary's schema
-version does not match what the store holds — so a half-rolled-out deployment
-stops rather than corrupting data.
+Pull the next image tag and start a container on the same volume:
 
-That describes Korrekt's own tag. Enroute's is not always the same move: any Enroute
-`0.x` release may change its storage format, and a release that did cannot read the
-bucket it finds — the way to it is a migration that copies every repository over Git
-into a new deployment, not a restart. Read Enroute's release notes before its tag
-moves. See [Operations](./operations.md#upgrades).
+```sh
+docker rm -f korrekt
+docker run -d --name korrekt ... ghcr.io/korrekt/korrekt:v0.2.0
+```
+
+The app migrates on boot under a store-side lock, and it refuses to serve a store a newer
+image wrote rather than guessing. That is the whole procedure: the image carries the store
+and the Git server, so there is no second tag to move and no compatibility matrix to read.
+
+A rollback is a downgrade, and a downgrade is not supported. Restore the volume from the
+backup taken before the upgrade instead; [Operations](./operations.md#upgrades) says what
+a consistent copy needs.
+
+## CI
+
+The forge does not run jobs itself. A runner mounts the Docker socket, needs `git`, and is
+a separate image built from the same repository:
+
+```sh
+docker build --target runner -t korrekt/runner:dev .
+docker run -d -v /var/run/docker.sock:/var/run/docker.sock \
+  -e KORREKT_URL=https://git.example.com \
+  -e KORREKT_RUNNER_REPO=acme/widgets \
+  -e KORREKT_RUNNER_TOKEN=<runner credential> korrekt/runner:dev
+```
+
+Mint the credential with `POST /api/v3/repos/<owner>/<repo>/runner/token` from an
+administrator session. A runner token can read and lease jobs and nothing else, and it
+names exactly one repository, which is why `KORREKT_RUNNER_REPO` is required beside it.

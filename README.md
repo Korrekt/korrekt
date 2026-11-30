@@ -172,17 +172,25 @@ waiting to be filled.
 ## Try it
 
 ```sh
-cp .env.example .env        # fill in the hostname and secrets
-docker compose up -d
+docker run -d --name korrekt -p 80:80 -p 443:443 -v korrekt:/data \
+  -e KORREKT_PUBLIC_URL=https://git.example.com \
+  ghcr.io/korrekt/korrekt:v0.1.0
 ```
 
-Then open `https://HOST` and sign in through your identity provider; that sign-in is what
-creates the account. Administration is membership of the `korrekt:admin` group in the
-provider's groups claim — there is no local signup yet. A push cannot create a
-repository; create one, then push to it.
+One container carries the app, the Git server, the store and the proxy. Nothing else is
+installed and nothing underneath is configured: the address is the only setting it needs,
+and the image tag is the only thing an upgrade moves. The first start writes an
+administrator token to `/data/secrets/admin-token`; read it with
+`docker exec korrekt cat /data/secrets/admin-token`, create an account under
+**Admin → Identity**, then revoke it.
 
-Local development uses `github.localhost`, the only host `gh` will accept over
-plain HTTP.
+Korrekt is **under development**: the store's schema and the Git substrate's storage
+format are not stable, so a later image may refuse a volume an earlier one wrote. Use it
+on data you can lose.
+
+[Installation](docs/admin/installation.md) covers TLS behind your own proxy, the volume,
+and CI runners. Local development uses `github.localhost`, the only host `gh` will accept
+over plain HTTP; `docker compose up -d` brings that stack up.
 
 ## Documentation
 

@@ -34,7 +34,7 @@ is how to run it.
 ## Run a dry run first
 
 ```sh
-docker compose exec -T app bun scripts/import.ts \
+docker exec -i korrekt bun scripts/import.ts \
   --from https://git.example.com \
   --token "$SOURCE_TOKEN" \
   --repository acme/widgets \
@@ -121,7 +121,7 @@ resolves once that person signs in.
 ## Run the import
 
 ```sh
-docker compose exec -T app bun scripts/import.ts \
+docker exec -i korrekt bun scripts/import.ts \
   --from https://git.example.com \
   --token "$SOURCE_TOKEN" \
   --repository acme/widgets \
