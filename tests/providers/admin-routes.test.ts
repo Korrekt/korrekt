@@ -8,6 +8,7 @@ import type { EnrouteClient } from "../../src/enroute/api/client";
 import type { RepositoryRegistry } from "../../src/enroute/api/registry";
 import { attachIdentity } from "../../src/identity/registry";
 import { createIdentityService } from "../../src/identity/service";
+import { accessFromClaims } from "../../src/policy/access";
 import type { Store } from "../../src/store/types";
 import { NOW, ORIGIN, provider, setup } from "./fixtures";
 
@@ -31,13 +32,17 @@ describe("providers: admin routes", () => {
     };
     const api = new Hono<ApiEnv>();
     api.use("*", async (c, next) => {
-      c.set("claims", {
+      const claims = {
         sub: "admin-1",
         login: "root",
         groups,
         iat: NOW,
         exp: NOW + 3600,
-      });
+      };
+      c.set("claims", claims);
+      // The real router resolves access from the store for every request before a route
+      // runs; a harness that skipped it would reach the routes with nothing resolved.
+      c.set("access", await accessFromClaims(store, claims));
       await next();
     });
     registerIdentityRoutes(api, deps);
