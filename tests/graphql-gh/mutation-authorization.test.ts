@@ -71,10 +71,7 @@ describe("gh graphql mutations respect write access", () => {
     await seedOneIssue(context);
 
     const userId = btoa("Userhubot");
-    for (const assignableId of [
-      btoa("Issueacme/widgets#1"),
-      btoa("PullRequestacme/widgets#7"),
-    ]) {
+    for (const assignableId of [btoa("Issueacme/widgets#1"), btoa("PullRequestacme/widgets#7")]) {
       await expect(
         run(
           `mutation { addAssigneesToAssignable(input: { assignableId: "${assignableId}", assigneeIds: ["${userId}"] }) { assignable { ... on Issue { id } ... on PullRequest { id } } } }`,
