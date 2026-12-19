@@ -37,8 +37,12 @@ export function createPublicKeyLoader(path: string): () => Promise<string | unde
     // Not generated yet. Retried on the next call.
     if (!(await file.exists())) return undefined;
 
-    cached = await file.text();
-    return cached;
+    const text = await file.text();
+    // Only a complete PEM is remembered. A read that lands while Enroute is still writing
+    // the file sees a prefix or nothing at all, and caching that would fail every hook
+    // verification until the process restarted — the very race this loader exists for.
+    if (text.includes("-----END PUBLIC KEY-----")) cached = text;
+    return text;
   };
 }
 

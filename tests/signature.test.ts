@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { loadHookKey } from "../src/enroute/hooks/keys";
+import { createPublicKeyLoader, loadHookKey } from "../src/enroute/hooks/keys";
 import { verifyHookSignature } from "../src/enroute/hooks/signature";
 
 /**
@@ -63,6 +66,21 @@ const VECTOR_2 = {
 describe("loadHookKey", () => {
   test("derives the keyid Enroute publishes for the test key", async () => {
     expect((await loadHookKey(VECTOR.publicKeyPem)).thumbprint).toBe(VECTOR.keyid);
+  });
+});
+
+describe("createPublicKeyLoader", () => {
+  test("a half-written key is not cached, so the next read picks up the rest", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "korrekt-hook-key-"));
+    const path = join(dir, "public.pem");
+    const loader = createPublicKeyLoader(path);
+
+    const half = VECTOR.publicKeyPem.slice(0, 40);
+    await Bun.write(path, half);
+    expect(await loader()).toBe(half);
+
+    await Bun.write(path, VECTOR.publicKeyPem);
+    expect(await loader()).toBe(VECTOR.publicKeyPem);
   });
 });
 
