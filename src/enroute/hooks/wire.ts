@@ -73,6 +73,10 @@ export class Reader {
   /** The next field number and wire type. */
   tag(): { field: number; wire: number } {
     const value = this.#varint();
+    // A field tag is at most 2^32 - 1: field numbers stop at 2^29 - 1 and three bits are
+    // the wire type. `>>>` wraps anything larger to 32 bits, which would alias an invalid
+    // tag onto a real field instead of refusing the message.
+    if (value > 0xffffffff) throw new Error("field tag exceeds 32 bits");
     return { field: value >>> 3, wire: value & 0b111 };
   }
 

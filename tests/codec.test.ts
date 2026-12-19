@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { concat, lengthDelimited, objectId, text, varintField } from "./proto";
+import { concat, lengthDelimited, objectId, text, varint, varintField } from "./proto";
 
 import { decodeHookRequest } from "../src/enroute/hooks/codec";
+import { Reader } from "../src/enroute/hooks/wire";
 
 const HEAD = "9f2c1b7e4a8d3c5f6b0e2a1d4c7f8b3e5a6d9c0f";
 const TIP = "2d4f6a8c0e1b3d5f7a9c2e4b6d8f0a1c3e5b7d9f";
@@ -138,5 +139,19 @@ describe("decodeHookRequest", () => {
     if (call.kind !== "authorize") return;
     expect(call.repoPath).toBe("acme/widgets.git");
     expect(call.access).toBe("ACCESS_READ");
+  });
+});
+
+describe("Reader.tag", () => {
+  test("a tag that does not fit 32 bits is refused, not aliased onto a real field", () => {
+    // 2^32 + 8 wraps to field 1, wire 0 under a 32-bit `>>>`, which would make an invalid
+    // tag indistinguishable from a valid one.
+    const reader = new Reader(Uint8Array.from(varint(0x100000008)));
+    expect(() => reader.tag()).toThrow("field tag exceeds 32 bits");
+  });
+
+  test("an ordinary tag still decodes", () => {
+    const reader = new Reader(Uint8Array.from(varint((3 << 3) | 2)));
+    expect(reader.tag()).toEqual({ field: 3, wire: 2 });
   });
 });
