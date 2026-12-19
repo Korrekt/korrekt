@@ -162,5 +162,9 @@ describe("the web tier keeps the status the API gave it", () => {
     expect(page).toMatch(/<h1[^>]*>\s*(?:<span>)?429(?:<\/span>)?\s*<\/h1>/);
     expect(page).toContain("request budget");
     expect(page).not.toContain("Repository not found");
+    // The route answers 404 with the repository's name in the title; the reader is
+    // looking at the refusal, so the tab must not still say the repository is missing.
+    expect(page).toMatch(/<title>429 · Korrekt<\/title>/);
+    expect(page).not.toContain("Not found · Korrekt");
   });
 });

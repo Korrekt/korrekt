@@ -57,7 +57,13 @@ export function renderRuntime(rt: Stage2) {
           },
     );
 
-    return renderError(c, page.status, page.message, props);
+    // The route asked for a 404 and the reader is getting the refusal instead. The title
+    // it passed describes the missing thing, so the tab would still say "Not found" over
+    // a page that says otherwise; the status of the page that is actually drawn is the
+    // honest title.
+    const title = refused ? String(page.status) : props.title;
+
+    return renderError(c, page.status, page.message, { ...props, title });
   }
 
   // Send the browser back where the button was, but never to another host: an open
