@@ -1,0 +1,37 @@
+# Runs the checks on every pull request and every push to main.
+#
+# `image.yaml` runs the same commands before a tag may publish the image, so this is
+# not a new gate on a release. It puts the answer on the pull request, where the
+# contribution is read, instead of on the tag, where the release is already being cut.
+# Nothing here publishes and nothing needs a secret, so a fork gets the same result.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A second push to the same pull request makes the first run's answer stale; stop it
+# rather than pay for a result nobody reads.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          # The same version image.yaml tests with: the two jobs must not disagree
+          # about whether the code passes.
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun check
+      - run: bun lint
+      - run: bun fmt --check
+      - run: bun test
