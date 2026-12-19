@@ -1,6 +1,5 @@
 // Access answers live in one module (D36); these are the shapes the routes already use.
 import {
-  accessFromClaims,
   canAdminister as canAdministerAccess,
   canRead as canReadAccess,
   canWrite as canWriteAccess,
@@ -44,11 +43,16 @@ export const isAdmin = isAdminAccess;
  * The caller's resolved access. The authentication middleware computes it once per
  * request from the claims and the store, because a Korrekt-managed group's roster can
  * change while a token is still valid.
+ *
+ * A route reached without it is a routing fault, not a claims-only caller: resolving
+ * from claims alone would skip every Korrekt-managed roster and drop team and
+ * collaborator grants (D36), so the answer would be wrong in both directions. Refuse
+ * instead, and the 500 says the middleware was skipped.
  */
 export async function accessOf(c: ApiContext): Promise<Access> {
   const resolved = c.get("access");
   if (resolved) return await resolved;
-  return await accessFromClaims(undefined, c.get("claims"));
+  throw new Error("access was not resolved for this request");
 }
 
 export function actorFromClaims(claims: TokenClaims, publicUrl: string): Actor {
