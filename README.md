@@ -218,17 +218,18 @@ inside the image, so it matches the version you run.
 
 ## Where it stands
 
-Usable and tested: over 900 tests, `bun check` clean. Git over HTTPS with authorization
+Usable and tested: over 1,300 tests, `bun check` clean. Git over HTTPS with authorization
 on fetch and push; REST and GraphQL subsets `gh` uses; issues, pull requests,
 reviews, per-path approvals, checks and statuses; branch protection; releases and
 assets; webhooks; proposal branches instead of forks; pipelines with a leased
 runner; notifications and opt-in mail; audit log; backup and restore; the
 documentation site this README points at.
 
-Not done: uploads still live on the data volume rather than in object storage
-([0024](docs/contributor/decisions/0024-file-storage.md)), and the import carries
-no webhooks, organisations or teams. `docs/contributor/roadmap.md` keeps the list
-honest.
+Uploads live in object storage when `KORREKT_S3_*` is configured and on the data
+volume otherwise ([0024](docs/contributor/decisions/0024-file-storage.md)). The import
+carries organisations, teams and repository webhooks, but never webhook secrets or
+delivery history ([import](docs/admin/import.md)). `docs/contributor/roadmap.md`
+keeps the list honest.
 
 ## The rules we do not bend
 
