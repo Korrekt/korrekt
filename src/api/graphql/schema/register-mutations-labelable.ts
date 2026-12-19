@@ -1,7 +1,7 @@
 import { type GraphQLSchema } from "graphql";
 
 import { canWrite } from "../../v3/helpers";
-import { contextAccess, decodeNode, field, type GraphQLContext } from "./core";
+import { contextAccess, decodeNode, field, requireWrite, type GraphQLContext } from "./core";
 import { issueObject } from "./objects/issue-connection";
 import { pullObject } from "./objects/pull";
 import {
@@ -90,6 +90,7 @@ export function registerLabelableMutations(schema: GraphQLSchema): void {
   ) => {
     const found = await findIssueAsync(ctx, labelableId);
     if (found) {
+      await requireWrite(ctx, found.key);
       const repo = ctx.deps.store.repo(found.key);
       const names = await labelNamesFromIds(ctx, found.key, labelIds);
       const updated = await mutateIssueRecord(repo, found.issue.number, (issue) => ({
@@ -108,6 +109,7 @@ export function registerLabelableMutations(schema: GraphQLSchema): void {
     // is what gh uses for `gh pr edit --add-label` after its updatePullRequest call.
     const pull = await findPullAsync(ctx, labelableId);
     if (!pull) throw new Error("Not Found");
+    await requireWrite(ctx, pull.key);
     const repo = ctx.deps.store.repo(pull.key);
     const names = await labelNamesFromIds(ctx, pull.key, labelIds);
     const updated = await mutatePullRecord(repo, pull.pull.number, (record) => ({
@@ -160,6 +162,7 @@ export function registerLabelableMutations(schema: GraphQLSchema): void {
   ) => {
     const found = await findIssueAsync(ctx, assignableId);
     if (found) {
+      await requireWrite(ctx, found.key);
       const repo = ctx.deps.store.repo(found.key);
       const logins = loginsFromIds(assigneeIds);
       const updated = await mutateIssueRecord(repo, found.issue.number, (issue) => ({
@@ -176,6 +179,7 @@ export function registerLabelableMutations(schema: GraphQLSchema): void {
 
     const pull = await findPullAsync(ctx, assignableId);
     if (!pull) throw new Error("Not Found");
+    await requireWrite(ctx, pull.key);
     const repo = ctx.deps.store.repo(pull.key);
     const logins = loginsFromIds(assigneeIds);
     const updated = await mutatePullRecord(repo, pull.pull.number, (record) => ({
