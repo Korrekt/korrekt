@@ -121,7 +121,7 @@ export async function listTreeBlobs(
 ): Promise<Map<string, string> | undefined> {
   const maxEntries = options.maxEntries ?? 20_000;
 
-  const listing = await client.listTree(key, commitId);
+  const listing = await client.listTree(key, commitId, { maxEntries });
   if (listing.truncated) return undefined;
 
   const blobs = new Map<string, string>();

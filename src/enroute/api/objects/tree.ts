@@ -27,11 +27,7 @@ export interface ListTreeResult {
   truncated: boolean;
 }
 
-export function encodeListTreeRequest(
-  key: string,
-  objectId: string,
-  pageToken = "",
-): Uint8Array {
+export function encodeListTreeRequest(key: string, objectId: string, pageToken = ""): Uint8Array {
   const writer = new Writer().message(1, encodeRepoKey(key)).message(2, encodeObjectId(objectId));
   // A token names the tree itself, so `object_id` is not read on a later page; sending it
   // keeps every page the same request with one field added.
@@ -79,17 +75,24 @@ export async function collectListTree(
   maxEntries: number,
 ): Promise<ListTreeResult> {
   const entries: TreeEntry[] = [];
+  const seen = new Set<string>();
   let pageToken = "";
-  let done = false;
 
-  while (!done) {
+  for (;;) {
     const page = await fetchPage(pageToken);
     entries.push(...page.entries);
-    pageToken = page.nextPageToken;
-    done = pageToken === "" || entries.length >= maxEntries;
-  }
 
-  return { entries, truncated: pageToken !== "" };
+    if (page.nextPageToken === "") return { entries, truncated: false };
+
+    // A token already asked for is a server that will not finish the walk; the answer
+    // stops there, and it is a prefix.
+    if (seen.has(page.nextPageToken) || entries.length >= maxEntries) {
+      return { entries, truncated: true };
+    }
+
+    seen.add(page.nextPageToken);
+    pageToken = page.nextPageToken;
+  }
 }
 
 /**

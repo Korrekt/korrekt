@@ -94,4 +94,15 @@ describe("collectListTree", () => {
     expect(result.entries).toHaveLength(1);
     expect(result.truncated).toBe(true);
   });
+
+  test("a token that comes back a second time ends the walk", async () => {
+    let asked = 0;
+    const result = await collectListTree(async () => {
+      asked += 1;
+      return { entries: [{ path: "a", kind: "blob", objectId: ID }], nextPageToken: "p1" };
+    }, 10);
+
+    expect(asked).toBe(2);
+    expect(result.truncated).toBe(true);
+  });
 });
