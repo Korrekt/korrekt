@@ -56,9 +56,10 @@ projection heavier for a field only a page draws.
 - The API's repository document does not gain an icon field. GitHub has none for a
   repository, so there is no wire field to imitate, and the web decorates its own rows from
   the store it already reads.
-- Deleting a repository does not yet remove its icon, the same gap the person's object has
-  when an account goes. A prefix delete over `avatars/` is the follow-up, and it is one
-  change for all three subjects.
+- Deleting a repository removes its icon, and deleting a group or an account removes that
+  subject's avatar too: `removeAvatar` deletes the record and the object it named, one
+  change for all three subjects. A removal asked for by a person still leaves the bytes
+  unnamed and collectable, as 0061 says.
 - The settings card is the fifth surface this record introduces: it shows the current
   picture, the form that replaces it and the form that removes it, so the state the header
   draws can be changed where the rest of the repository is.

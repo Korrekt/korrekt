@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 
 import type { GroupRecord } from "../../../store/types";
 import { auditCsv, selectAudit } from "../../../lib/audit";
+import { removeAvatar } from "../../../store/avatars";
 import { isGroupAdmin, membershipSource } from "../../../policy/access";
 import { queryFrom } from "../admin";
 import {
@@ -124,6 +125,9 @@ export function registerGroupSettings(api: Hono<ApiEnv>, deps: ApiDeps): void {
     const teams = (await deps.store.teams.list()).filter((team) => team.group === group);
     for (const team of teams) await deps.store.teams.delete(team.id, team.version);
     await deps.store.groups.delete(group, record.version);
+    // 0108: the group's picture is its own record in the avatars collection, and nothing
+    // would ever read it again.
+    await removeAvatar(deps.store, group);
 
     await auditRequest(c, deps, {
       action: "group.delete",
