@@ -1,7 +1,21 @@
 import { Icon } from "../icons";
 import type { AccessTokenRecord } from "../../store/types";
+import { TOKEN_SCOPES, type TokenScope } from "../../auth/scopes";
 import { SETTINGS_NAV, SettingsCard, SettingsLayout, StatusMessage } from "./page-layout";
 import { RelativeTime } from "./time";
+
+/**
+ * What each scope grants, in the words `docs/user/api.md` uses for the same list. The
+ * vocabulary is the code's (`src/auth/scopes.ts`); only the sentence is the page's.
+ */
+const SCOPE_HINTS: Record<TokenScope, string> = {
+  repo: "Repository data: private reads, all writes, issues, pulls, releases, search, checks and Git.",
+  "read:org": "Reading organisations, their members and their teams, and /user/orgs.",
+  "admin:repo_hook": "Repository and organisation webhooks, deliveries and test pings.",
+  workflow: "Starting, cancelling and re-running a pipeline.",
+  delete_repo: "Deleting a repository. Deleting a hook or a branch is not this scope.",
+  user: "Your own profile, emails, passkeys, follows, stars and notification preferences.",
+};
 
 /** Unix seconds as a relative time; `—` when the fact has not happened. */
 function TokenTime(props: { at?: number }) {
@@ -158,6 +172,22 @@ export function TokensPage(props: {
             />
             <span class="field__hint">Days from today. One year at most.</span>
           </label>
+          <fieldset class="field field--group">
+            <legend class="field__label">Scopes</legend>
+            {TOKEN_SCOPES.map((scope) => (
+              <label class="check-row">
+                <input type="checkbox" name="scope" value={scope} checked />
+                <span>
+                  <code class="mono">{scope}</code> — {SCOPE_HINTS[scope]}
+                </span>
+              </label>
+            ))}
+            <p class="field__hint">
+              All six unless you untick one. A token is a ceiling under your account, never a grant:
+              a scope narrows what the token reaches, and your own access still decides the rest.
+              Pick at least one.
+            </p>
+          </fieldset>
           <div class="form__actions">
             <button class="btn btn--primary" type="submit">
               Create token

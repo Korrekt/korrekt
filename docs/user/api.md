@@ -36,11 +36,13 @@ what the account may do, and the scope list narrows it further.
 | `delete_repo`     | Deleting a repository. Deleting a hook or a branch is not this scope.                                    |
 | `user`            | Your own profile, emails, passkeys, follows, stars and notification preferences.                         |
 
-A token minted from the Access tokens page or by `gh auth login` carries all six, so it
-behaves like your account. A token minted before enforcement existed carries the full set
-too; its `read:user`/`user:email` entries identify such a row and gate nothing by
-themselves. Narrow it only if you are minting the row yourself; a token
-missing `repo` cannot read a private repository or push, and a token missing
+A token minted by `gh auth login` carries all six, so it behaves like your account. The
+Access tokens page offers the same six as checkboxes, all ticked: untick what a script
+does not need and the token is narrowed to what is left. At least one scope must stay
+ticked, because an empty list is what a token minted before enforcement carries. A token
+minted before enforcement existed carries the full set too; its
+`read:user`/`user:email` entries identify such a row and gate nothing by themselves. A
+token missing `repo` cannot read a private repository or push, and a token missing
 `admin:repo_hook`, `workflow`, `delete_repo` or `user` is refused on those operations.
 
 A browser session is your account and is not scope-limited: signing in to the web

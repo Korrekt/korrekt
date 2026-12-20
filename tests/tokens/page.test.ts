@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { TOKEN_SCOPES } from "../../src/auth/scopes";
 import { NOW, cleanup, create, web } from "./fixtures";
 
 afterEach(cleanup);
@@ -13,7 +14,11 @@ describe("the Access tokens page", () => {
     const created = await app.request("/settings/tokens", {
       method: "POST",
       headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "laptop", days: "30" }).toString(),
+      body: new URLSearchParams([
+        ["name", "laptop"],
+        ["days", "30"],
+        ...TOKEN_SCOPES.map((scope) => ["scope", scope] as [string, string]),
+      ]).toString(),
     });
     expect(created.status).toBe(200);
     const html = await created.text();
@@ -62,5 +67,61 @@ describe("the Access tokens page", () => {
     });
     expect(again.status).toBe(303);
     expect(again.headers.get("location")).toContain("status=already");
+  });
+
+  test("the create form offers every scope, ticked", async () => {
+    const { app, cookie } = await web();
+    const html = await (await app.request("/settings/tokens", { headers: { cookie } })).text();
+    for (const scope of TOKEN_SCOPES) {
+      expect(html).toContain(`name="scope" value="${scope}"`);
+    }
+    expect(html.match(/name="scope"/g)?.length).toBe(TOKEN_SCOPES.length);
+    expect(html).not.toContain('name="scope" value=""');
+  });
+
+  test("a token minted from the page carries the scopes ticked and no others", async () => {
+    const { app, cookie, store } = await web();
+    const created = await app.request("/settings/tokens", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams([
+        ["name", "reader"],
+        ["days", "30"],
+        ["scope", "user"],
+        ["scope", "read:org"],
+      ]).toString(),
+    });
+    expect(created.status).toBe(200);
+    const [record] = await store.tokens.listFor("user-1");
+    // The vocabulary's order, not the order the browser posted them in.
+    expect(record?.scopes).toEqual(["read:org", "user"]);
+  });
+
+  test("an empty or unknown scope list is refused instead of minted", async () => {
+    const { app, cookie, store } = await web();
+    const post = (body: URLSearchParams) =>
+      app.request("/settings/tokens", {
+        method: "POST",
+        headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+      });
+
+    // Nothing ticked: an empty stored list is what a pre-0069 row carries, and it is read
+    // as the whole vocabulary, so it cannot be the way to say "no scopes".
+    const none = await post(new URLSearchParams({ name: "empty", days: "30" }));
+    expect(none.status).toBe(422);
+    expect(await none.text()).toContain("Pick at least one scope");
+
+    const unknown = await post(
+      new URLSearchParams([
+        ["name", "bogus"],
+        ["days", "30"],
+        ["scope", "repo"],
+        ["scope", "gist"],
+      ]),
+    );
+    expect(unknown.status).toBe(422);
+    expect(await unknown.text()).toContain("Unknown scope: gist");
+    expect(await store.tokens.listFor("user-1")).toHaveLength(0);
   });
 });
