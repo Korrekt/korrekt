@@ -104,5 +104,4 @@ anyone who can reach the proxy can read or push. Enable `authorize`,
 silently disables branch protection.
 
 Getting `ENROUTE_HOOKS_URL` wrong does not fail loudly at boot: every hook arrives
-signed for a different string and is refused, so every Git request fails with a
-401. It must equal the URL in Enroute's configuration, byte for byte.
+signed for a different string and is refused, so every Git request fails with a 401. It must equal the URL in Enroute's configuration, byte for byte.
