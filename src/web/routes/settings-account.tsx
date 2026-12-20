@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 import type { WebRuntime } from "../runtime/chain";
 import { visibilityOf } from "../../store/types";
+import { removeAvatar } from "../../store/avatars";
 import { DeleteAccountPage } from "../pages";
 import { auditWeb } from "../runtime/audit-web";
 
@@ -151,8 +152,7 @@ export function registerSettingsAccount(web: Hono, rt: WebRuntime): void {
         await deps.deps.store.follows.delete(edge.id, edge.version);
       }
     }
-    const avatar = await deps.deps.store.avatars.get(claims.login);
-    if (avatar) await deps.deps.store.avatars.delete(avatar.id, avatar.version);
+    await removeAvatar(deps.deps.store, claims.login);
 
     for (const session of await deps.deps.store.sessions.list()) {
       if (session.login !== claims.login || session.endedAt !== undefined) continue;

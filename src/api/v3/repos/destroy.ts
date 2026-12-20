@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 
 import { log } from "../../../lib/logger";
+import { removeAvatar } from "../../../store/avatars";
 import { visibilityOf } from "../../../store/types";
 import { removeRepositoryDirectory } from "../../../store/store";
 import { actorFromClaims, deleteWithAudit, loadRepo, type ApiDeps, type ApiEnv } from "../helpers";
@@ -45,6 +46,14 @@ export function registerRepositoryDeletion(api: Hono<ApiEnv>, deps: ApiDeps): vo
       await deps.store.objects.deletePrefix(`${loaded.key}/`);
     } catch (error) {
       log.warn("could not remove repository objects", { repo: loaded.key, error });
+    }
+    try {
+      // 0108: the icon is its own record in the avatars collection, keyed by `owner/name`.
+      // Left behind, a repository created later under the same name would inherit a face
+      // nobody uploaded for it.
+      await removeAvatar(deps.store, loaded.key);
+    } catch (error) {
+      log.warn("could not remove repository icon", { repo: loaded.key, error });
     }
     deps.registry.noteDeleted(loaded.key);
 
