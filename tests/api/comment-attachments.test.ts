@@ -198,6 +198,30 @@ describe("a file on a comment is the same ledger on another record (0099)", () =
     expect(objects.items.size).toBe(0);
   });
 
+  test("the pane posts every file chosen, not only the last one", async () => {
+    const { app } = await withComment();
+    const cookie = await sessionCookie(app);
+    const next = "/acme/widgets/issues?selected=1";
+
+    const form = new FormData();
+    form.set("body", "Two traces");
+    form.set("next", next);
+    form.append("file", new File(["first"], "one.log", { type: "text/plain" }));
+    form.append("file", new File(["second"], "two.log", { type: "text/plain" }));
+    const posted = await app.request("/acme/widgets/issues/1/comments", {
+      method: "POST",
+      headers: { cookie },
+      body: form,
+    });
+    expect(posted.status).toBe(303);
+
+    const page = await (
+      await app.request("/acme/widgets/issues?selected=1", { headers: { cookie } })
+    ).text();
+    expect(page).toContain("one.log");
+    expect(page).toContain("two.log");
+  });
+
   test("the pane posts a reply with a file, and draws the file under the words", async () => {
     const { app } = await withComment();
     const cookie = await sessionCookie(app);

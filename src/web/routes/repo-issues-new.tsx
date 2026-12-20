@@ -146,8 +146,10 @@ export function registerRepoIssuesNew(web: Hono, rt: WebRuntime): void {
     const key = `${c.req.param("owner")}/${c.req.param("repo")}`;
     const number = c.req.param("number");
     // Multipart, because the reply can carry files (0099). `parseBody` reads both shapes,
-    // so the same form still works with the file input left empty.
-    const form = await c.req.parseBody();
+    // so the same form still works with the file input left empty. `all` is what keeps
+    // every chosen file: the input is `multiple`, and without it the parser keeps only
+    // the last one.
+    const form = await c.req.parseBody({ all: true });
     const response = await apiCall(c, `/repos/${key}/issues/${number}/comments`, {
       method: "POST",
       headers: { "content-type": "application/json" },
