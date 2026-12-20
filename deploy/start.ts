@@ -58,7 +58,7 @@ async function main(): Promise<number> {
   const hooksUrl = `http://127.0.0.1:${PORTS.app}/api/enroute/hooks`;
 
   writeFileSync(
-    paths.enrouteConfig,
+    paths.gitConfig,
     enrouteConfig({
       dataDir: deployment.dataDir,
       hooksUrl,
@@ -130,7 +130,7 @@ async function main(): Promise<number> {
 
     supervisor.start({
       name: "git",
-      cmd: ["enroute", "--config", `file://${paths.enrouteConfig}`],
+      cmd: ["enroute", "--config", `file://${paths.gitConfig}`],
       env: base,
     });
     await gate({

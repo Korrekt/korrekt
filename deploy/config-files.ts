@@ -30,8 +30,8 @@ export interface EnrouteInput {
 }
 
 export function enrouteConfig(input: EnrouteInput): string {
-  const objects = `file://${input.dataDir}/enroute/objects`;
-  const nodeDir = `${input.dataDir}/enroute/data`;
+  const objects = `file://${input.dataDir}/git/objects`;
+  const nodeDir = `${input.dataDir}/git/data`;
   return `# Written by the container at every boot. An edit is overwritten.
 [bucket]
 uri = ${tomlString(objects)}
