@@ -11,8 +11,9 @@
 
 </div>
 
-_Korrekt_ is Swedish for _correct_. It is a self-hosted Git forge with an API that
-`git`, `gh` and editors talk to unmodified, and a web interface of its own.
+_Korrekt_ is Swedish for _correct_. It is a self-hosted Git forge with a GitHub
+Enterprise-compatible API that `git`, `gh` and editors talk to unmodified, and a web
+interface of its own.
 
 It is also a statement about how software should be built — [that part is in CONTRIBUTING](CONTRIBUTING.md#why-korrekt-exists).
 

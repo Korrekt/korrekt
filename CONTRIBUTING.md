@@ -1,7 +1,5 @@
 # Contributing
 
-Open a pull request against `main`.
-
 ## The policy
 
 We judge the patch, not the author:
@@ -20,14 +18,49 @@ ask, because the answer does not change the result. The compiler does not care. 
 tests do not care. Your users certainly do not care. What matters is whether the code
 is right.
 
-**This puts us directly against Forgejo.** Forgejo has moved toward asking
-contributors to disclose, restrict or forgo AI assistance, treating the tool as
-a suspect rather than the work as the evidence. We think that is a category
-error, and a fatal one: it optimises for the comfort of the reviewer at the
-expense of the thing reviewers exist to produce. A project that distrusts every
-fast contribution will be out-innovated by one that merely checks them.
+## Before you open one
+
+Open a pull request against `main`.
+
+The toolchain is Bun 1.4.5. `bun.lock` is the one lockfile; npm, pnpm, yarn and Node
+are not used.
+
+```sh
+bun install
+bun test            # must pass
+bun check           # tsc --noEmit, built in
+bun lint            # the 300-line budget and the attribution rule
+bun fmt             # must leave no diff
+```
+
+Those commands are what CI runs on every pull request. `docker compose up -d`
+brings up the development stack at `http://github.localhost` when you want to try the
+change in the product; the tests do not need it.
+
+## Rules that change a patch's shape
+
+- **The decisions are binding.** Read `docs/contributor/decisions/` before changing a
+  behaviour one of them covers. Changing a decision means a new numbered record that
+  supersedes the old one, never an edit to the old record and never a comment that
+  disagrees with it.
+- **No tracked text file over 300 lines.** Migrations, `proto/` and the design mocks
+  are exempt because their length is their format. Split by responsibility, not by
+  line number.
+- **Comments explain why.** Not what the code does.
+- **No AI credit anywhere.** No co-author, sign-off or generated-with line, no bot
+  mention, in a commit message, a comment, a doc or a pull request description. A tool
+  is not an author. `.githooks/commit-msg` and `bun lint` refuse it.
+- **Design lands in `docs/contributor/design/` first**, as a mock, in the same change
+  as the markup that uses it.
+- **Conventional commits** (`feat`, `fix`, `docs`, `chore`, `test`), with a body that
+  gives the reasoning and the trade-off rather than restating the diff.
+
+`AGENTS.md` and `docs/contributor/development.md` are the long form.
 
 ## Why Korrekt exists
+
+Software has never been cheaper to produce, and it has never been more thoroughly
+locked up. These two facts are now incompatible, and something has to give.
 
 ### Code is free now
 
@@ -52,6 +85,13 @@ That has a hard consequence: every hour spent deciding _who is allowed to
 write_ is an hour not spent shipping. Every contribution rejected for its
 provenance is time handed to a competitor who does not care. Gatekeeping
 authorship is not rigour. It is self-harm at speed.
+
+**This puts us directly against Forgejo.** Forgejo has moved toward asking
+contributors to disclose, restrict or forgo AI assistance, treating the tool as
+a suspect rather than the work as the evidence. We think that is a category
+error, and a fatal one: it optimises for the comfort of the reviewer at the
+expense of the thing reviewers exist to produce. A project that distrusts every
+fast contribution will be out-innovated by one that merely checks them.
 
 ### Free means free
 
@@ -89,43 +129,6 @@ alternative — a forge that distrusts fast work and charges for basic controls 
 is a place we do not want to build software in.
 
 The beliefs above are load-bearing. They are why the project exists at all.
-
-## Before you open one
-
-The toolchain is Bun 1.4.5. `bun.lock` is the one lockfile; npm, pnpm, yarn and Node
-are not used.
-
-```sh
-bun install
-bun test            # must pass
-bun check           # tsc --noEmit, built in
-bun lint            # the 300-line budget and the attribution rule
-bun fmt             # must leave no diff
-```
-
-Those four commands are what CI runs on every pull request. `docker compose up -d`
-brings up the development stack at `http://github.localhost` when you want to try the
-change in the product; the tests do not need it.
-
-## Rules that change a patch's shape
-
-- **The decisions are binding.** Read `docs/contributor/decisions/` before changing a
-  behaviour one of them covers. Changing a decision means a new numbered record that
-  supersedes the old one, never an edit to the old record and never a comment that
-  disagrees with it.
-- **No tracked text file over 300 lines.** Migrations, `proto/` and the design mocks
-  are exempt because their length is their format. Split by responsibility, not by
-  line number.
-- **Comments explain why.** Not what the code does.
-- **No AI credit anywhere.** No co-author, sign-off or generated-with line, no bot
-  mention, in a commit message, a comment, a doc or a pull request description. A tool
-  is not an author. `.githooks/commit-msg` and `bun lint` refuse it.
-- **Design lands in `docs/contributor/design/` first**, as a mock, in the same change
-  as the markup that uses it.
-- **Conventional commits** (`feat`, `fix`, `docs`, `chore`, `test`), with a body that
-  gives the reasoning and the trade-off rather than restating the diff.
-
-`AGENTS.md` and `docs/contributor/development.md` are the long form.
 
 ## License
 
