@@ -92,9 +92,9 @@ export function readDeployment(env: Record<string, string | undefined> = process
 export function layout(dataDir: string) {
   return {
     app: `${dataDir}/app`,
-    enrouteObjects: `${dataDir}/enroute/objects`,
-    enrouteData: `${dataDir}/enroute/data`,
-    enrouteConfig: `${dataDir}/enroute/enroute.toml`,
+    gitObjects: `${dataDir}/git/objects`,
+    gitData: `${dataDir}/git/data`,
+    gitConfig: `${dataDir}/git/config.toml`,
     rqlite: `${dataDir}/rqlite`,
     caddy: `${dataDir}/caddy`,
     caddyfile: `${dataDir}/caddy/Caddyfile`,

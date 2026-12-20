@@ -92,7 +92,7 @@ One volume, mounted at `/data`, holds everything that is not in Git:
 | Path       | Contains                                            |
 | ---------- | --------------------------------------------------- |
 | `rqlite/`  | the store: issues, pulls, reviews, accounts, policy |
-| `enroute/` | Git objects, refs and the substrate's own state     |
+| `git/`     | Git objects, refs and the storage's own state       |
 | `app/`     | uploads when no bucket is configured                |
 | `caddy/`   | certificates and their renewal state                |
 | `secrets/` | the generated keys listed below                     |

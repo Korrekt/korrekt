@@ -27,8 +27,8 @@ export interface Secrets {
 export function ensureLayout(dataDir: string): void {
   for (const dir of [
     `${dataDir}/app`,
-    `${dataDir}/enroute/objects`,
-    `${dataDir}/enroute/data`,
+    `${dataDir}/git/objects`,
+    `${dataDir}/git/data`,
     `${dataDir}/rqlite`,
     `${dataDir}/caddy/data`,
     `${dataDir}/caddy/config`,
