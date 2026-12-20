@@ -4,17 +4,21 @@ import { Icon } from "../icons";
 import { ConfirmPage } from "../pages";
 
 export function registerGroupsHooks(web: Hono, rt: WebRuntime): void {
-  const { apiCall, apiJson, viewer, loadGroup } = rt;
+  const { apiCall, apiJson, viewer, loadGroup, formList } = rt;
   web.post("/groups/:group/settings/hooks", async (c) => {
     if (!(await viewer(c))) return c.redirect("/login", 303);
     const group = (c.req.param("group") ?? "").toLowerCase();
-    const form = await c.req.parseBody();
-    const events =
-      form.events === undefined
-        ? ["push"]
-        : Array.isArray(form.events)
-          ? form.events.map(String)
-          : [String(form.events)];
+    // `all` is what keeps every ticked `events` box: without it the parser keeps only the
+    // last one, and a hook someone asked to see three events for saw one.
+    const form = await c.req.parseBody({ all: true });
+    const picked = formList(form.events);
+    const events = picked.length > 0 ? picked : ["push"];
+    const field = (value: unknown): string => {
+      const raw = Array.isArray(value) ? value[0] : value;
+      return String(raw ?? "").trim();
+    };
+    const url = field(form.url);
+    const secret = field(form.secret);
 
     const response = await apiCall(c, `/orgs/${group}/hooks`, {
       method: "POST",
@@ -23,9 +27,9 @@ export function registerGroupsHooks(web: Hono, rt: WebRuntime): void {
         events,
         active: true,
         config: {
-          url: String(form.url ?? "").trim(),
+          url,
           content_type: "json",
-          ...(String(form.secret ?? "") ? { secret: String(form.secret) } : {}),
+          ...(secret ? { secret } : {}),
         },
       }),
     });
