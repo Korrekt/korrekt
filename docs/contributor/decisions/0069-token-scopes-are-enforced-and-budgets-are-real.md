@@ -143,10 +143,12 @@ budget; every deployment that serves people has the SQL store and injects its `u
 
 ## Consequences
 
-- **Default tokens carry all six scopes.** The Access tokens page and the device flow mint
-  `ACCESS_TOKEN_SCOPES`, which is the vocabulary, so `gh auth login` keeps working and a
-  fresh token behaves as it did before enforcement. Narrowing is a property of a row
-  minted with fewer scopes; the UI does not yet offer a picker.
+- **Default tokens carry all six scopes.** The Access tokens page offers the vocabulary as
+  checkboxes, all ticked, and the device flow mints `ACCESS_TOKEN_SCOPES`, so `gh auth
+  login` keeps working and a fresh token behaves as it did before enforcement. Unticking
+  one narrows the row to what is left. An empty selection is refused rather than stored:
+  an empty list is what a pre-0069 row carries, and `effectiveTokenScopes` reads it as the
+  whole vocabulary, so "no scopes" has no spelling and the page says "pick at least one".
 - **Old rows are not bricked.** A token minted before 0069 is normalised to the full
   vocabulary at verification, so it keeps the reach it had when it was minted. A token
   minted with a modern, narrower list is enforced exactly. `read:user` and `user:email`
