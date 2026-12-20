@@ -40,7 +40,7 @@ const PER_REPO = 40;
 export interface HomeDeps {
   store: Store;
   /**
-   * A repository's branch tips, as the substrate reports them. Injected rather than read
+   * A repository's branch tips, as Git storage reports them. Injected rather than read
    * from a client here, so the read is testable and the caller decides which client.
    */
   branches?: (repo: string) => Promise<Array<{ name: string; at?: number }>>;
@@ -142,7 +142,7 @@ export async function homeEvents(
       });
     }
 
-    // A push is a ref, not a record, so it is the one kind read from the substrate. One
+    // A push is a ref, not a record, so it is the one kind read from Git storage. One
     // ball per repository per minute: a mirror sync moves two hundred branches in one
     // breath, and two hundred balls would say "something happened" two hundred times.
     const tips = (await deps.branches?.(repo).catch(() => [])) ?? [];
@@ -162,7 +162,7 @@ export async function homeEvents(
         repo,
         number: 0,
         title: names.length === 1 ? first : `${names.length} branches`,
-        // A ref carries no author: the substrate keeps the tip, not who moved it.
+        // A ref carries no author: Git storage keeps the tip, not who moved it.
         actor: "",
         mine: false,
       });

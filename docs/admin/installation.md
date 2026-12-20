@@ -5,8 +5,8 @@ the proxy, and an operator runs it with one command and one address. Nothing run
 host, and nothing underneath is configured, pinned or upgraded separately: the image tag
 is the unit.
 
-> **Korrekt is under development.** The store's schema and the Git substrate's storage
-> format are not stable, and a later image may refuse a volume an earlier one wrote. Use it
+> **Korrekt is under development.** The store's schema and the Git storage format are not
+> stable, and a later image may refuse a volume an earlier one wrote. Use it
 > to evaluate, to develop against, or on data you can afford to lose. See
 > [Developing Korrekt](../contributor/development.md) for the stack the maintainers run, and
 > [0116](../contributor/decisions/0116-one-image-is-the-deployment.md) for why the
@@ -58,9 +58,9 @@ docker build -f deploy/Dockerfile -t korrekt/korrekt:dev .
 | the store      | review state, one rqlite node            |
 | the proxy      | TLS and routing, the only published port |
 
-The three substrate processes are not configured by the operator, and their ports are not
-published. They bind loopback, and so does the app: the proxy is the only thing a client
-can reach. Their configuration and the Caddyfile are written into `/data` on every start
+The Git server, the store and the proxy are not configured by the operator, and their ports
+are not published. They bind loopback, and so does the app: the proxy is the only thing a
+client can reach. Their configuration and the Caddyfile are written into `/data` on every start
 and overwritten, so an edit there is not a setting.
 
 ## The first sign-in
