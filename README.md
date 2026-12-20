@@ -14,7 +14,7 @@
 _Korrekt_ is Swedish for _correct_. It is a self-hosted Git forge with an API that
 `git`, `gh` and editors talk to unmodified, and a web interface of its own.
 
-It is also a statement about how software should be built — [that part is below](#-why-korrekt-exists).
+It is also a statement about how software should be built — [that part is in CONTRIBUTING](CONTRIBUTING.md#why-korrekt-exists).
 
 ## 🚀 Quick start
 
@@ -130,26 +130,8 @@ git / gh / editor
 ```
 
 Local development uses `github.localhost`, the only host `gh` will accept over plain
-HTTP; `docker compose up -d` brings that stack up. For contributors, `src/` is laid
-out like this:
-
-| Path                        | Contains                                                       |
-| --------------------------- | -------------------------------------------------------------- |
-| `src/app.ts`                | `createApp(...)` and the route table                           |
-| `src/enroute/hooks/`        | Hook route, signature verification, protobuf decoder           |
-| `src/enroute/grpc/`         | Hand-rolled HTTP/2 gRPC client                                 |
-| `src/enroute/api/`          | Typed Enroute calls, repository registry                       |
-| `src/store/`                | The store and its schema                                       |
-| `src/policy/`               | Access, approvals, checks, merge, merge queue                  |
-| `src/api/v3/`               | REST tier                                                      |
-| `src/api/graphql/`          | The GraphQL subset `gh` asks for                               |
-| `src/auth/`                 | OIDC, sessions, tokens, passkeys                               |
-| `src/ci/`, `src/runner/`    | Pipelines, scheduler, runner                                   |
-| `src/web/`                  | Server-rendered pages, console view, avatars                   |
-| `docs/user/`, `docs/admin/` | Published documentation                                        |
-| `docs/contributor/`         | Architecture, development, roadmap, design contract, decisions |
-| `proto/`                    | Enroute's protos, vendored from the pinned tag                 |
-| `tests/`                    | `bun test` unit and route tests                                |
+HTTP; `docker compose up -d` brings that stack up. How `src/` is laid out is in
+[development.md](docs/contributor/development.md).
 
 ## 📍 Where it stands
 
@@ -186,107 +168,9 @@ Each exists because getting it wrong fails silently.
 
 ## 🤝 Contributing
 
-The manifesto below is the contribution policy: tests, review, scope. Meet those
-three and it goes in, whoever or whatever wrote it. Start with
-`docs/contributor/development.md`.
-
-## 💬 Why Korrekt exists
-
-### Code should be free
-
-Software has never been cheaper to produce, and it has never been more
-thoroughly locked up. These two facts are now incompatible, and something has to
-give.
-
-#### Code is free now
-
-For most of computing history, source code was expensive because writing it
-cost human hours. That constraint is gone. A model can produce a working
-implementation of a routine that took a week in an afternoon. It can port a
-library, write the tests, translate a codebase, or produce five candidate
-designs before lunch. Code is becoming effectively infinite and effectively
-free.
-
-When a resource becomes infinite, guarding it becomes pointless. You cannot
-build a moat out of sand.
-
-#### The only race that matters is innovation
-
-If anyone can generate code, then code is not the advantage. What remains is
-**the speed at which you turn an idea into something that works**. Whoever
-innovates faster wins, and everyone else is renting their position from
-someone faster.
-
-That has a hard consequence: every hour spent deciding _who is allowed to
-write_ is an hour not spent shipping. Every contribution rejected for its
-provenance is time handed to a competitor who does not care. Gatekeeping
-authorship is not rigour. It is self-harm at speed.
-
-#### Who wrote the code does not matter
-
-A human wrote it, a machine wrote it, a human and a machine argued about it —
-we do not ask, because the answer does not change the result. The compiler does
-not care. The tests do not care. Your users certainly do not care.
-
-What matters is whether the code is right.
-
-So we judge the patch, not the author:
-
-- ✅ **It has tests.** Behaviour this change introduces or fixes is covered by
-  tests that would fail without it. The hook path is security-critical; it is
-  never exempt.
-- 👀 **It was reviewed.** Someone looked at the diff and the reasoning and is
-  willing to put their name on it. Review is where judgement enters, and it is
-  the only place it needs to.
-- 🎯 **It is in scope.** It belongs in a forge. We are not shipping a database
-  engine, a container orchestrator or a machine-learning framework, however
-  good the patch is.
-
-Meet those three and it goes in. Every other criterion is a distraction.
-
-**This puts us directly against Forgejo.** Forgejo has moved toward asking
-contributors to disclose, restrict or forgo AI assistance, treating the tool as
-a suspect rather than the work as the evidence. We think that is a category
-error, and a fatal one: it optimises for the comfort of the reviewer at the
-expense of the thing reviewers exist to produce. A project that distrusts every
-fast contribution will be out-innovated by one that merely checks them.
-
-#### Free means free
-
-If code is free, then the features built from it should not be rescued behind a
-licence key the moment they become useful.
-
-We are against the GitLab model: ship a feature that is plainly part of running
-a forge, then make it an "Ultimate" checkbox. Advanced merge-request approval
-workflows are not a premium product — they are the difference between a review
-process that works and one that pretends. Extensive issue fields, built-in
-service-management forms, custom roles and security policies belong in the
-product, in every installation, for everyone.
-
-We are against the Grafana model, which puts OIDC group synchronisation behind
-an Enterprise licence. Synchronising groups from the identity provider is not a
-luxury; it is how you avoid maintaining two sources of truth about who your
-colleagues are. Charging for it is charging for not having a security hole.
-
-**Especially security.** There is no honest business case for withholding a
-security control from the people who cannot afford it. A paywalled audit log,
-approval rule, role model or vulnerability check is not a feature tier. It is a
-liability sold to the next customer as an upgrade. If a control exists in
-Korrekt, it exists for every installation, in the free build, with no seat
-count and no "contact sales".
-
-That business model is not merely outdated. It is unethical, and it depends on
-the customer not noticing what it is doing. We are not going to pretend
-otherwise to fit in.
-
-#### This is a manifesto, not a slogan
-
-Korrekt is a hobby project, built in spare time, on personal hardware, at
-personal expense. It is small. It is opinionated. It exists because the
-alternative — a forge that distrusts fast work and charges for basic controls —
-is a place we do not want to build software in.
-
-The beliefs above are load-bearing. They are why the project exists at all.
+The policy is three lines — tests, review, scope — and who wrote the patch never enters
+into it. Why the project exists, and the rest of the rules, are in
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

@@ -1,18 +1,94 @@
 # Contributing
 
-The policy is three lines, and it is the same one the README opens with:
+Open a pull request against `main`.
+
+## The policy
+
+We judge the patch, not the author:
 
 - **It has tests.** The behaviour a change introduces or fixes is covered by a test
-  that would fail without it.
+  that would fail without it. The hook path is security-critical; it is never exempt.
 - **It was reviewed.** Someone read the diff and the reasoning and will put their name
-  on it.
+  on it. Review is where judgement enters, and it is the only place it needs to.
 - **It is in scope.** It belongs in a forge. "What it deliberately does not do" in the
   README is a list of decisions, not a list of gaps.
 
-Who wrote the patch does not matter. A human, a machine, or both: the compiler and the
-tests do not ask, and neither do we.
+Meet those three and it goes in. Every other criterion is a distraction.
 
-Open a pull request against `main`.
+A human wrote it, a machine wrote it, a human and a machine argued about it — we do not
+ask, because the answer does not change the result. The compiler does not care. The
+tests do not care. Your users certainly do not care. What matters is whether the code
+is right.
+
+**This puts us directly against Forgejo.** Forgejo has moved toward asking
+contributors to disclose, restrict or forgo AI assistance, treating the tool as
+a suspect rather than the work as the evidence. We think that is a category
+error, and a fatal one: it optimises for the comfort of the reviewer at the
+expense of the thing reviewers exist to produce. A project that distrusts every
+fast contribution will be out-innovated by one that merely checks them.
+
+## Why Korrekt exists
+
+### Code is free now
+
+For most of computing history, source code was expensive because writing it
+cost human hours. That constraint is gone. A model can produce a working
+implementation of a routine that took a week in an afternoon. It can port a
+library, write the tests, translate a codebase, or produce five candidate
+designs before lunch. Code is becoming effectively infinite and effectively
+free.
+
+When a resource becomes infinite, guarding it becomes pointless. You cannot
+build a moat out of sand.
+
+### The only race that matters is innovation
+
+If anyone can generate code, then code is not the advantage. What remains is
+**the speed at which you turn an idea into something that works**. Whoever
+innovates faster wins, and everyone else is renting their position from
+someone faster.
+
+That has a hard consequence: every hour spent deciding _who is allowed to
+write_ is an hour not spent shipping. Every contribution rejected for its
+provenance is time handed to a competitor who does not care. Gatekeeping
+authorship is not rigour. It is self-harm at speed.
+
+### Free means free
+
+If code is free, then the features built from it should not be rescued behind a
+licence key the moment they become useful.
+
+We are against the GitLab model: ship a feature that is plainly part of running
+a forge, then make it an "Ultimate" checkbox. Advanced merge-request approval
+workflows are not a premium product — they are the difference between a review
+process that works and one that pretends. Extensive issue fields, built-in
+service-management forms, custom roles and security policies belong in the
+product, in every installation, for everyone.
+
+We are against the Grafana model, which puts OIDC group synchronisation behind
+an Enterprise licence. Synchronising groups from the identity provider is not a
+luxury; it is how you avoid maintaining two sources of truth about who your
+colleagues are. Charging for it is charging for not having a security hole.
+
+**Especially security.** There is no honest business case for withholding a
+security control from the people who cannot afford it. A paywalled audit log,
+approval rule, role model or vulnerability check is not a feature tier. It is a
+liability sold to the next customer as an upgrade. If a control exists in
+Korrekt, it exists for every installation, in the free build, with no seat
+count and no "contact sales".
+
+That business model is not merely outdated. It is unethical, and it depends on
+the customer not noticing what it is doing. We are not going to pretend
+otherwise to fit in.
+
+### This is a manifesto, not a slogan
+
+Korrekt is a hobby project, built in spare time, on personal hardware, at
+personal expense. It is small. It is opinionated. It exists because the
+alternative — a forge that distrusts fast work and charges for basic controls —
+is a place we do not want to build software in.
+
+The beliefs above are load-bearing. They are why the project exists at all.
 
 ## Before you open one
 
