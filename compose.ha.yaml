@@ -115,7 +115,7 @@ services:
   # `enroute` is inherited unchanged: same pinned tag, still no `ports:`. Named here only
   # so a reader does not have to open two files to see that D2 still holds.
   enroute:
-    image: ghcr.io/enroute-sh/enroute:0.4.1
+    image: ghcr.io/enroute-sh/enroute:0.4.2
 
   # Three rqlite voters behind the proxy's `:4001` site (Caddyfile.ha). Losing one is
   # survivable: two of three still form a quorum, which is exactly the property the

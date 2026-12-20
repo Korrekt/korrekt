@@ -6,16 +6,15 @@ import {
   decodeFindMergeBasesResponse,
   decodeGetObjectResponse,
   decodeListCommitsResponse,
-  decodeListTreeResponse,
   encodeDiffCommitRequest,
   encodeFindMergeBasesRequest,
   encodeGetObjectRequest,
   encodeListCommitsRequest,
   encodeListTreeRequest,
+  listTreePages,
   type EnrouteCommit,
   type FileChange,
   type ObjectHeader,
-  type TreeEntry,
 } from "../objects";
 import {
   decodeCreateRepositoryResponse,
@@ -195,22 +194,16 @@ export function createEnrouteClient(options: {
       return { header, data };
     },
 
-    async listTree(key, objectId) {
-      const entries: TreeEntry[] = [];
-      let truncated = false;
-
-      await channel.stream(
-        `${PREFIX}.ObjectService/ListTree`,
-        encodeListTreeRequest(key, objectId),
-        (message) => {
-          const page = decodeListTreeResponse(message);
-          entries.push(...page.entries);
-          truncated ||= page.truncated;
-        },
-        call,
-      );
-
-      return { entries, truncated };
+    async listTree(key, objectId, options = {}) {
+      // Enroute 0.4.2 answers `ListTree` a page at a time; the walk follows the tokens.
+      return listTreePages(async (pageToken, collect) => {
+        await channel.stream(
+          `${PREFIX}.ObjectService/ListTree`,
+          encodeListTreeRequest(key, objectId, pageToken),
+          collect,
+          call,
+        );
+      }, options.maxEntries ?? 50_000);
     },
 
     async listCommits(key, commitId, options = {}) {

@@ -10,8 +10,11 @@ export {
   type ObjectKind,
 } from "./object";
 export {
+  collectListTree,
   decodeListTreeResponse,
   encodeListTreeRequest,
+  listTreePages,
+  type ListTreePage,
   type ListTreeResult,
   type TreeEntry,
   type TreeKind,
