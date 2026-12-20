@@ -13,7 +13,7 @@ import { Reader } from "../src/enroute/hooks/wire";
 const ID = "9f2c1b7e4a8d3c5f6b0e2a1d4c7f8b3e5a6d9c0f";
 
 /** A `TreeEntry`: path=1, kind=2 (3 is a blob), object_id=3. */
-function entry(path: string): number[] {
+function entry(path: string): Uint8Array {
   return concat(text(1, path), varintField(2, 3), objectId(3, ID));
 }
 
@@ -74,11 +74,13 @@ describe("collectListTree", () => {
     },
   };
 
+  const emptyPage: ListTreePage = { entries: [], nextPageToken: "" };
+
   test("walks every page before calling the listing complete", async () => {
     const asked: string[] = [];
     const result = await collectListTree(async (token) => {
       asked.push(token);
-      return pages[token] ?? { entries: [], nextPageToken: "" };
+      return pages[token] ?? emptyPage;
     }, 10);
 
     expect(asked).toEqual(["", "p2"]);
@@ -87,7 +89,7 @@ describe("collectListTree", () => {
   });
 
   test("stopping at the ceiling means the answer is a prefix", async () => {
-    const result = await collectListTree(async (token) => pages[token] ?? pages[""], 1);
+    const result = await collectListTree(async (token) => pages[token] ?? emptyPage, 1);
 
     expect(result.entries).toHaveLength(1);
     expect(result.truncated).toBe(true);
