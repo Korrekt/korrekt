@@ -18,7 +18,7 @@
 
 ## Backup
 
-Three things are stateful: the store, Enroute's objects and Korrekt's own bucket (or the
+Three things are stateful: the store, the Git objects and Korrekt's own bucket (or the
 app's data volume, when no bucket is configured). In the single image all three are on
 `/data`, so a snapshot of that volume taken while the container is stopped is a complete
 backup; the commands below are the consistent copy you can take while it runs.
@@ -51,9 +51,9 @@ replica that serves a download.
 no replica has to share a volume to serve a run page. A deployment with no bucket keeps
 them on the volume with everything else.
 
-The Enroute volume is stateful too. It holds Git objects and refs, it is not in the
+The Git storage volume is stateful too. It holds Git objects and refs, it is not in the
 store snapshot, and restoring one without the other gives you a forge whose issue
-history points at commits nobody has. Back it up with Enroute's own procedure.
+history points at commits nobody has. Back it up with the storage's own procedure.
 
 ## Restore
 
@@ -187,7 +187,7 @@ same proxy. The store's one address is the proxy's own `:4001` site,
 `http://rqlite.cluster:4001`, which round-robins over the voters; rqlite forwards a
 follower's write to the leader, so every step in the drill also goes through Raft, not
 just the two that kill a store node. The proxy publishes on loopback 18080/18443 so it can
-run beside the development stack, Enroute still publishes nothing, and the project name is
+run beside the development stack, the Git storage still publishes nothing, and the project name is
 `korrekt-ha`, so it cannot touch development containers or volumes. A run takes about
 two and a half minutes; the long steps are lease timeouts, not waits-for-nothing.
 
@@ -221,10 +221,10 @@ quorum and the store is unavailable until a node returns. It does not cover a
 whole-cluster outage, the loss of a data directory in place (the snapshot drill restores
 into a fresh node; it does not survive a lost volume), or split-brain under a network
 partition: the three voters share one Docker network, and killing a container is not a
-partition. It runs one Enroute container, so it does not cover Enroute availability; and
-it does not run SSO, mail or a CI worker. The merge step proves the lease around the
-merge, not a merge through Enroute — that path is covered by unit tests with a fake
-Enroute client. The webhook step kills the replica while its HTTP request is open; it
+partition. It runs one storage container, so it does not cover Git storage availability;
+and it does not run SSO, mail or a CI worker. The merge step proves the lease around the
+merge, not a merge through the storage — that path is covered by unit tests with a fake
+storage client. The webhook step kills the replica while its HTTP request is open; it
 does not kill one in the middle of a store write, because a write is one request and
 leaves no half-state to observe.
 
@@ -258,7 +258,7 @@ store.
 
 **What the snapshot does not contain.** Release assets, avatars and run artifacts live
 on the app's data volume; their recovery point is the volume backup, not this file. Git
-objects and refs live in Enroute's volume with their own procedure. A store restored
+objects and refs live in the storage volume with their own procedure. A store restored
 without them describes repositories whose code is gone.
 
 **Queues after a restore.** Lease rows are restored as they were written, so a webhook

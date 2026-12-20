@@ -137,8 +137,8 @@ What it does, in order:
 1. Creates the Korrekt repository with the source's default branch, visibility,
    description, homepage, topics and archived flag. An existing repository is used
    as-is; none of its metadata is rewritten.
-2. Fetches `refs/heads/` and `refs/tags/` through Enroute's `FetchFromRemote`. Korrekt
-   does not speak the Git protocol itself. The fetch happens only when the import
+2. Fetches `refs/heads/` and `refs/tags/` through the Git storage. Korrekt does not
+   speak the Git protocol itself. The fetch happens only when the import
    created the repository: importing into a repository that was already here never
    moves its refs.
 3. Imports labels, then milestones, then issues and their comments, then pulls with
@@ -249,7 +249,7 @@ This is the honest list; none of it is imported today.
   explicit through `--users`.
 - Git LFS objects. A repository that depends on LFS needs a different migration;
   Korrekt does not implement LFS.
-- A different Git object format. The target repository uses Enroute's default (SHA-1
+- A different Git object format. The target repository uses the storage's default (SHA-1
   unless the deployment says otherwise), so a SHA-256 source is refused by the fetch
   instead of being converted.
 - A pull whose head lives in another repository is recorded with that source head,

@@ -31,13 +31,7 @@ export function LoginPage(props: {
                 build
               </em>
             </h2>
-            <p>
-              A self-hosted secure Git forge built on{" "}
-              <a href="https://enroute.sh" rel="noreferrer noopener">
-                Enroute
-              </a>
-              .
-            </p>
+            <p>A self-hosted secure Git forge.</p>
           </div>
         </section>
 

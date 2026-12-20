@@ -115,9 +115,8 @@ export function RepoSettingsPage(props: {
               ) : null}
             </dl>
             <p class="muted">
-              Renaming is not supported: Enroute keys a repository by its path, and moving a key
-              would break every clone URL. Create a new repository and push to it if the name
-              mattered.
+              Renaming is not supported: a repository is keyed by its path, and moving it would
+              break every clone URL. Create a new repository and push to it if the name mattered.
             </p>
           </SettingsCard>
 
@@ -230,8 +229,8 @@ export function RepoSettingsPage(props: {
       {props.section === "danger" ? (
         <SettingsCard title="Delete this repository">
           <p class="muted">
-            Deleting removes Korrekt's review state and asks Enroute to drop the repository and its
-            objects. It cannot be undone.
+            Deleting removes Korrekt's review state and the repository's Git objects. It cannot be
+            undone.
           </p>
           <form method="post" action={`${base}/settings/delete`} class="form">
             <label class="field">

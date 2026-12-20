@@ -83,3 +83,26 @@ path from a page into the store.
 Webhook deliveries, email, merge-queue entries and job leases are tables with
 leases. Any replica may claim any row; an expired lease is reclaimed. There is no
 leader election in the application and no in-memory queue that matters.
+
+## Enroute's hook settings
+
+The compose stack leaves the choice of hooks to `.env`; the release image turns
+all four on and does not offer the flag. `docs/admin/configuration.md` documents
+what an operator sets, so these live here rather than there.
+
+| Variable              | Meaning                                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `ENROUTE_HOOKS_FLAGS` | the flags Compose passes to Enroute; `--enable authorize,visible_refs,pre_receive,post_receive` turns policy on |
+| `ENROUTE_HOOKS_URL`   | the endpoint URL Enroute signed; verification uses exactly this string, never the arriving host                 |
+| `ENROUTE_HOOK_PUBKEY` | path to the signing key's SPKI PEM (default `/keys/hooks-signing-key.pub.pem`)                                  |
+| `ENROUTE_GRPC`        | Enroute's gRPC listener (default `enroute:50051`); never published                                              |
+| `KORREKT_GIT_URL`     | Enroute's Git listener as this process reaches it (default `http://enroute:8080`), on the private network       |
+
+An empty `ENROUTE_HOOKS_FLAGS` leaves hooks off: every Git request succeeds and
+anyone who can reach the proxy can read or push. Enable `authorize`,
+`visible_refs`, `pre_receive` and `post_receive` together — `authorize` alone
+silently disables branch protection.
+
+Getting `ENROUTE_HOOKS_URL` wrong does not fail loudly at boot: every hook arrives
+signed for a different string and is refused, so every Git request fails with a
+401. It must equal the URL in Enroute's configuration, byte for byte.

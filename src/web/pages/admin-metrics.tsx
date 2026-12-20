@@ -57,7 +57,7 @@ export function AdminMetrics(props: {
           <div class="stat">
             <div class="stat__n">{overview.enroute.reachable ? "yes" : "no"}</div>
             <div class="stat__k">
-              Enroute reachable
+              Git storage reachable
               {overview.enroute.reachable && overview.enroute.latency_ms !== null
                 ? ` · ${overview.enroute.latency_ms} ms`
                 : ""}
@@ -228,12 +228,8 @@ export function AdminMetrics(props: {
         ) : null}
       </SettingsCard>
 
-      <SettingsCard title="Enroute">
+      <SettingsCard title="Git storage">
         <dl class="fact-list">
-          <dt>Endpoint</dt>
-          <dd>
-            <code>{overview.enroute.endpoint}</code>
-          </dd>
           <dt>Reachable</dt>
           <dd>{overview.enroute.reachable ? "yes" : "no"}</dd>
           <dt>Latency</dt>
@@ -244,8 +240,8 @@ export function AdminMetrics(props: {
           <dd>{overview.enroute.error ?? "none"}</dd>
         </dl>
         <p class="muted">
-          Enroute serves Git and holds the refs; this panel only asks whether it answers, because
-          the registry's own cache can be older than that answer.
+          Git storage serves Git and holds the refs; this panel only asks whether it answers,
+          because the registry's own cache can be older than that answer.
         </p>
       </SettingsCard>
 
