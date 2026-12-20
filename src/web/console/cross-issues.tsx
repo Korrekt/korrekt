@@ -86,6 +86,7 @@ export function CrossIssueConsolePage(props: {
     ...(props.grouped ? { group: "repo" } : {}),
   };
   const visible = props.issues.slice(0, props.limit);
+  const readCount = props.read.repositories;
   const selected = props.selected;
   // The pane's own repository, from the document the record was read with: the selected
   // record may be the API's, which does not carry its repository in the body.
@@ -119,9 +120,8 @@ export function CrossIssueConsolePage(props: {
       : undefined;
   const count = props.recordsFailure
     ? ""
-    : ` · ${props.issues.length} ${props.issues.length === 1 ? "record" : "records"} across ${props.read.repositories} ${
-        props.read.repositories === 1 ? "repository" : "repositories"
-      }`;
+    : ` · ${props.issues.length} ${props.issues.length === 1 ? "record" : "records"} across ${readCount}` +
+      (readCount === 1 ? " repository" : " repositories");
 
   return (
     // No change feed here: a watermark is a repository's revision (0098), and this page
@@ -278,7 +278,7 @@ export function CrossIssueConsolePage(props: {
               repositories, and a reader whose forge holds more is told so here. */}
               <span>
                 {props.read.capped ? "first " : ""}
-                {props.read.repositories} repositories read
+                {readCount} {readCount === 1 ? "repository" : "repositories"} read
               </span>
             </span>
           )}

@@ -120,6 +120,14 @@ describe("the console over every repository the reader can read (0112)", () => {
     expect(html).toContain('aria-label="Record"');
   });
 
+  test("the board's scope line says one repository in the singular", async () => {
+    expect((await page("/board")).html).toContain(">2 repos</span>");
+    const one = await page("/board", {
+      userRepos: [{ full_name: "acme/widgets", private: false, permissions: { push: true } }],
+    });
+    expect(one.html).toContain(">1 repo</span>");
+  });
+
   test("a row opens the selected issue's own pane, whose forms point at its repository", async () => {
     const { html } = await page("/issues?selected=other%2Flib%233");
     expect(html).toContain("Far away bug");
