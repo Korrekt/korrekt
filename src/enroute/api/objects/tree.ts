@@ -1,7 +1,13 @@
 import { expectWire, Reader, Writer } from "../../hooks/wire";
 import { decodeObjectId, encodeObjectId, encodeRepoKey } from "../common";
 
-/** `ListTree`: one flattened directory listing, possibly truncated. */
+/**
+ * `ListTree`: one flattened directory listing, answered in pages since Enroute 0.4.2.
+ *
+ * A page says whether another follows with `next_page_token`, and the caller sends it back
+ * in `page_token`; the token names the tree that was listed, so a listing cannot change
+ * halfway through a walk when the branch moves.
+ */
 
 export type TreeKind = "blob" | "tree";
 
@@ -21,17 +27,27 @@ export interface ListTreeResult {
   truncated: boolean;
 }
 
-export function encodeListTreeRequest(key: string, objectId: string): Uint8Array {
-  return new Writer().message(1, encodeRepoKey(key)).message(2, encodeObjectId(objectId)).finish();
+export function encodeListTreeRequest(
+  key: string,
+  objectId: string,
+  pageToken = "",
+): Uint8Array {
+  const writer = new Writer().message(1, encodeRepoKey(key)).message(2, encodeObjectId(objectId));
+  // A token names the tree itself, so `object_id` is not read on a later page; sending it
+  // keeps every page the same request with one field added.
+  if (pageToken !== "") writer.string(7, pageToken);
+  return writer.finish();
 }
 
-export function decodeListTreeResponse(bytes: Uint8Array): {
+export interface ListTreePage {
   entries: TreeEntry[];
-  truncated: boolean;
-} {
+  nextPageToken: string;
+}
+
+export function decodeListTreeResponse(bytes: Uint8Array): ListTreePage {
   const reader = new Reader(bytes);
   const entries: TreeEntry[] = [];
-  let truncated = false;
+  let nextPageToken = "";
 
   while (!reader.done) {
     const { field, wire } = reader.tag();
@@ -39,15 +55,60 @@ export function decodeListTreeResponse(bytes: Uint8Array): {
     if (field === 1) {
       expectWire(wire, 2, "ListTreeResponse.entries");
       entries.push(decodeTreeEntry(reader.bytes()));
-    } else if (field === 2) {
-      expectWire(wire, 0, "ListTreeResponse.truncated");
-      truncated = reader.bool();
+    } else if (field === 3) {
+      expectWire(wire, 2, "ListTreeResponse.next_page_token");
+      nextPageToken = reader.string();
     } else {
+      // `truncated` and `resolved` are the server's own account of this page; the walk is
+      // complete when no token comes back, not when the flag is clear.
       reader.skip(wire);
     }
   }
 
-  return { entries, truncated };
+  return { entries, nextPageToken };
+}
+
+/**
+ * Walk the pages until the listing ends or `maxEntries` is passed.
+ *
+ * `truncated` is the caller's ceiling rather than the server's: stopping here means the
+ * answer is a prefix, and a prefix is not a tree.
+ */
+export async function collectListTree(
+  fetchPage: (pageToken: string) => Promise<ListTreePage>,
+  maxEntries: number,
+): Promise<ListTreeResult> {
+  const entries: TreeEntry[] = [];
+  let pageToken = "";
+  let done = false;
+
+  while (!done) {
+    const page = await fetchPage(pageToken);
+    entries.push(...page.entries);
+    pageToken = page.nextPageToken;
+    done = pageToken === "" || entries.length >= maxEntries;
+  }
+
+  return { entries, truncated: pageToken !== "" };
+}
+
+/**
+ * The same walk over Enroute's stream: `run` sends one request and feeds every message it
+ * answers into `collect`, and the token on the last one asks for the page after it.
+ */
+export async function listTreePages(
+  run: (pageToken: string, collect: (message: Uint8Array) => void) => Promise<void>,
+  maxEntries: number,
+): Promise<ListTreeResult> {
+  return collectListTree(async (pageToken) => {
+    const page: ListTreePage = { entries: [], nextPageToken: "" };
+    await run(pageToken, (message) => {
+      const decoded = decodeListTreeResponse(message);
+      page.entries.push(...decoded.entries);
+      page.nextPageToken = decoded.nextPageToken || page.nextPageToken;
+    });
+    return page;
+  }, maxEntries);
 }
 
 function decodeTreeEntry(bytes: Uint8Array): TreeEntry {

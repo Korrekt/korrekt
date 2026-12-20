@@ -147,7 +147,7 @@ It is gitignored. Recreate with:
 
 ```sh
 # The branch is the tag `compose.yaml` pins; bump both together.
-git clone --depth 1 --branch v0.4.1 \
+git clone --depth 1 --branch v0.4.2 \
   https://github.com/enroute-sh/enroute.git .reference/enroute
 ```
 

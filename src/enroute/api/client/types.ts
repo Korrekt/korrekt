@@ -55,7 +55,11 @@ export interface EnrouteClient {
     objectId: string,
     options?: { maxBytes?: number; signal?: AbortSignal },
   ): Promise<GetObjectResult>;
-  listTree(key: string, objectId: string): Promise<ListTreeResult>;
+  listTree(
+    key: string,
+    objectId: string,
+    options?: { maxEntries?: number },
+  ): Promise<ListTreeResult>;
   listCommits(
     key: string,
     commitId: string,
