@@ -15,11 +15,12 @@ The container reads one required variable, `KORREKT_PUBLIC_URL`, and derives the
 container itself; the identity, mail, bucket and retention variables below are passed
 through and work as documented.
 
-Everything named `ENROUTE_*` is written by the entrypoint from the configuration it
-generates, and the app is given those values rather than the ones in its environment. They
-are not an operator surface: setting one does not change what the container runs, and the
-hook URL cannot drift from the string the substrate signs
-([0116](../contributor/decisions/0116-one-image-is-the-deployment.md)).
+The entrypoint writes the Git storage's configuration and the app's hook settings itself,
+and the app is given those values rather than the ones in its environment. They are not an
+operator surface: setting one does not change what the container runs, and the hook URL
+cannot drift from the string the substrate signs
+([0116](../contributor/decisions/0116-one-image-is-the-deployment.md)). The compose stack's
+own variables are in [Developing Korrekt](../contributor/development.md).
 
 ## Core
 
@@ -66,26 +67,6 @@ session idle and absolute lifetimes (default 7 and 30 days) and the passkey poli
 An account is created by an identity-provider sign-in or by an administrator
 ([0079](../contributor/decisions/0079-an-account-is-created-by-an-administrator.md));
 there is no self-registration setting.
-
-## Hooks
-
-| Variable              | Meaning                                                                                                         |
-| --------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `ENROUTE_HOOKS_FLAGS` | the flags Compose passes to Enroute; `--enable authorize,visible_refs,pre_receive,post_receive` turns policy on |
-| `ENROUTE_HOOKS_URL`   | the endpoint URL Enroute signed; verification uses exactly this string, never the arriving host                 |
-| `ENROUTE_HOOK_PUBKEY` | path to the signing key's SPKI PEM (default `/keys/hooks-signing-key.pub.pem`)                                  |
-| `ENROUTE_GRPC`        | Enroute's gRPC listener (default `enroute:50051`); never published                                              |
-| `KORREKT_GIT_URL`     | Enroute's Git listener as this process reaches it (default `http://enroute:8080`), on the private network       |
-
-An empty `ENROUTE_HOOKS_FLAGS` leaves hooks off: every Git request succeeds and anyone who
-can reach the proxy can read or push. Enable `authorize`, `visible_refs`, `pre_receive` and
-`post_receive` together — `authorize` alone silently disables branch protection.
-
-The single image enables all four and does not offer the flag; the table describes the
-development stack, which leaves the choice to `.env`.
-
-Getting `ENROUTE_HOOKS_URL` wrong does not fail loudly at boot: every hook arrives
-signed for a different string and is refused, so every Git request fails with a 401. It must equal the URL in Enroute's configuration, byte for byte.
 
 ## Identity providers
 

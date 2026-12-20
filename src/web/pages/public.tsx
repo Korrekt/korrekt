@@ -86,8 +86,8 @@ export function SecurityPage(props: { contactUrl: string }) {
           <li>Rendered user content: markdown, avatars, and uploaded files.</li>
         </ul>
         <p>
-          Out of scope: a Git implementation of our own (there is none — Enroute serves Git), and
-          anything that requires an already-compromised host.
+          Out of scope: a Git implementation of our own (there is none — Git is served by a separate
+          storage component), and anything that requires an already-compromised host.
         </p>
       </div>
     </>

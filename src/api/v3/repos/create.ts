@@ -83,7 +83,7 @@ export async function createRepositoryRecord(
       return {
         ok: false,
         status: 422,
-        message: `Enroute refused the repository: ${error.message}`,
+        message: `Git storage refused the repository: ${error.message}`,
       };
     }
     throw error;
