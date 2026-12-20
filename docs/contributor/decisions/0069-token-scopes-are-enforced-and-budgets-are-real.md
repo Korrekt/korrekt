@@ -144,10 +144,10 @@ budget; every deployment that serves people has the SQL store and injects its `u
 ## Consequences
 
 - **Default tokens carry all six scopes.** The Access tokens page offers the vocabulary as
-  checkboxes, all ticked, and the device flow mints `ACCESS_TOKEN_SCOPES`, so `gh auth
-  login` keeps working and a fresh token behaves as it did before enforcement. Unticking
-  one narrows the row to what is left. An empty selection is refused rather than stored:
-  an empty list is what a pre-0069 row carries, and `effectiveTokenScopes` reads it as the
+  checkboxes, all ticked, and the device flow mints `ACCESS_TOKEN_SCOPES`, so the device
+  flow and every untouched form behave as they did before enforcement. Unticking one
+  narrows the row to what is left. An empty selection is refused rather than stored: an
+  empty list is what a pre-0069 row carries, and `effectiveTokenScopes` reads it as the
   whole vocabulary, so "no scopes" has no spelling and the page says "pick at least one".
 - **Old rows are not bricked.** A token minted before 0069 is normalised to the full
   vocabulary at verification, so it keeps the reach it had when it was minted. A token
