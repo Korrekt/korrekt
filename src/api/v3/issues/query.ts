@@ -30,7 +30,7 @@ const ISSUE_LIST_PARAMS = new Set([
  * does not know keeps the question open, so the answer comes from the scan rather than
  * from a filter that quietly dropped it.
  */
-export function issueListQuery(query: Record<string, string>): IssueListQuery {
+export function issueListQuery(query: Record<string, string | undefined>): IssueListQuery {
   const state = query.state ?? "open";
   const labels = (query.labels ?? "")
     .split(",")

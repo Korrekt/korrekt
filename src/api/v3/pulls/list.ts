@@ -18,7 +18,7 @@ const PULL_LIST_PARAMS = new Set([
   "per_page",
 ]);
 
-export function pullListQuery(query: Record<string, string>): PullListQuery {
+export function pullListQuery(query: Record<string, string | undefined>): PullListQuery {
   const state = query.state ?? "open";
   // GitHub's `closed` bucket also holds merged pulls, and the list route has always read
   // it that way — "not open", not "state equals closed".
