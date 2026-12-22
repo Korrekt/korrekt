@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { routePath } from "hono/route";
 
 import { createApiV3 } from "./api/v3";
 import type { ApiDeps } from "./api/v3/helpers";
@@ -101,7 +102,9 @@ export function createApp(options: AppOptions): Hono {
   app.use("*", async (c, next) => {
     const started = performance.now();
     await next();
-    const route = c.req.routePath ?? c.req.path;
+    // Hono 5 dropped `req.routePath`. The helper defaults to this middleware's own `*`
+    // route, so name the last matched one: the route that actually answered.
+    const route = routePath(c, -1) || c.req.path;
     metrics.increment("korrekt_http_requests_total", {
       method: c.req.method,
       status: String(c.res.status),
