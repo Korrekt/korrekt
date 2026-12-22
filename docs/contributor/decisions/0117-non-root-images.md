@@ -16,8 +16,10 @@ any bug in the app, the store or the Git server into root inside the box.
 Both published images run as a user named `korrekt`, uid 10001, created in the image.
 
 - `/data` is owned by that user, and everything the container writes is owned by it.
-- The proxy still binds 80 and 443 without root, because container runtimes start the
-  unprivileged port range at 0, so no capability is added.
+- The proxy still binds 80 and 443 without root. The official Caddy image sets
+  `cap_net_bind_service` on its binary, and the `COPY` that brings it into this image keeps the
+  file capability; container runtimes also start the unprivileged port range at 0, which is the
+  second reason and not the only one.
 - The runner reaches the Docker socket through the host's `docker` group with `--group-add`.
 - One uid across both images, so a volume they share has one owner.
 
