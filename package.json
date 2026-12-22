@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "graphql": "^17.1.0",
-    "hono": "^4.9.0"
+    "hono": "^5.0.3"
   },
   "devDependencies": {
     "@types/bun": "^1.1.0"
