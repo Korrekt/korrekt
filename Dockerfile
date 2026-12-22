@@ -20,6 +20,14 @@ COPY tests ./tests
 
 ENV NODE_ENV=production
 
+# The same uid as the release image (deploy/Dockerfile), so a volume written by one of
+# the two is owned by the same user the other runs as. /data is created here so a named
+# volume mounted on it takes this owner rather than root's.
+RUN useradd --uid 10001 --user-group --no-create-home --home-dir /data \
+    --shell /usr/sbin/nologin korrekt \
+  && mkdir -p /data \
+  && chown korrekt:korrekt /data
+
 # No framework CLI in between, so Bun is the runtime by construction (D15).
 FROM base AS app
 EXPOSE 3000
@@ -48,4 +56,11 @@ https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_C
   && apt-get purge -y gnupg \
   && apt-get autoremove -y \
   && rm -rf /var/lib/apt/lists/*
+
+# The worker runs as the unprivileged user. The Docker socket it mounts belongs to the
+# host's docker group, whose gid differs per machine, so that group is added when the
+# container starts (`--group-add`, docs/admin/installation.md); without it the worker
+# starts and cannot run a step. Mounting the socket is already host root, so this is the
+# image not running as root on top of that, not a boundary the socket does not cross.
+USER korrekt
 CMD ["bun", "src/runner/index.ts"]
