@@ -143,10 +143,10 @@ pass, with releases, webhooks, notifications and search around it.
 Running it is covered too: passwordless sign-in, a web interface of its own,
 administration, an audit log, backup and restore.
 
-What it does not do is listed above, and none of that arrives later. What still moves is
-under the surface: the store's schema and the Git storage format can change between
-releases, which is what the warning over the quick start is about. Bring data you can
-afford to lose.
+The main things it leaves out are listed above, and none of that arrives later. What still
+moves is under the surface: the store's schema and the Git storage format can change
+between releases, which is what the warning in the quick start is about. Bring data you
+can afford to lose. The full list is in the [roadmap](docs/contributor/roadmap.md).
 
 ## 🧱 The rules we do not bend
 
