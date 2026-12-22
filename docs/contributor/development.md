@@ -284,7 +284,7 @@ template:
 ## Commits and review
 
 Commit continuously. Do not leave work uncommitted across tasks. Push to `origin`
-(`Korrekt/korrekt`, private) when a task is complete, and never force-push `main`.
+(`Korrekt/korrekt`) when a task is complete, and never force-push `main`.
 
 Nothing secret is committed. `.env` is local; `.env.example` carries the keys with
 empty values.
