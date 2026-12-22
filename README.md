@@ -27,9 +27,13 @@ web interface of its own. It is also a statement about how software should be bu
 ```sh
 docker run -d --name korrekt -p 80:80 -p 443:443 -v korrekt:/data \
   -e KORREKT_PUBLIC_URL=https://git.example.com \
-  ghcr.io/korrekt/korrekt:0.0.261222195031
+  ghcr.io/korrekt/korrekt:0.0.261222221304
+```
 
-docker exec korrekt cat /data/secrets/admin-token   # the one administrator token
+Once it's up, the first boot has written one administrator token:
+
+```sh
+docker exec korrekt cat /data/secrets/admin-token
 ```
 
 > [!WARNING]

@@ -12,15 +12,18 @@ git / gh / editor
         ▼                    ▼
      Enroute              Korrekt
    smart HTTP, S3        Hono on Bun
-     gRPC ◀────────────────┘
-        ▲   signed protobuf hooks
-        │
-        └──▶ rqlite (identity, policy, review state)
+        │                    │
+        ├── signed hooks ───▶│
+        │◀───── gRPC ────────┤
+                             │
+                             ▼
+                          rqlite (identity, policy, review state)
 ```
 
 Enroute serves Git smart HTTP, stores objects in S3 and holds refs. Korrekt owns
 identity, policy and review state, and answers Enroute's signed hooks. The app
-never speaks the Git wire protocol.
+never speaks the Git wire protocol, and it is the only writer to rqlite: Enroute
+holds no store connection.
 
 In the image this is an implementation detail: Enroute runs on loopback, is never
 published, and is configured by the entrypoint rather than by the operator. You only meet
