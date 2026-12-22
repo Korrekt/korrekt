@@ -206,6 +206,8 @@ services:
       IDP_PORT: "8899"
       IDP_ISSUER: http://idp.localhost:8899
       IDP_CLIENT_ID: korrekt
+      # Extra hosts the IdP will redirect back to, on top of loopback and `.localhost`.
+      IDP_ALLOWED_HOSTS: ${IDP_ALLOWED_HOSTS:-}
       # Reachable through the published port; loopback inside a container is not.
       IDP_BIND: 0.0.0.0
     volumes:

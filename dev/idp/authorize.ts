@@ -1,4 +1,4 @@
-import { identityForm, redirectWith } from "./views";
+import { allowedRedirect, identityForm, redirectWith } from "./views";
 import type { AuthCode, IdpContext } from "./types";
 
 export async function handleAuthorize(
@@ -11,8 +11,8 @@ export async function handleAuthorize(
     if (params.get("client_id") !== ctx.clientId) {
       return new Response("unknown client", { status: 400 });
     }
-    const redirectUri = params.get("redirect_uri");
-    if (!redirectUri) return new Response("redirect_uri is required", { status: 400 });
+    const redirectUri = allowedRedirect(params.get("redirect_uri") ?? "", ctx.allowedOrigins);
+    if (!redirectUri) return new Response("redirect_uri is not allowed", { status: 400 });
 
     // A silent renew asks the IdP to answer without a UI. With no session that is
     // `login_required`, which is the failure the relying party has to handle.
@@ -43,8 +43,8 @@ export async function handleAuthorize(
 
   if (url.pathname === "/authorize" && request.method === "POST") {
     const form = new URLSearchParams(await request.text());
-    const redirectUri = form.get("redirect_uri");
-    if (!redirectUri) return new Response("redirect_uri is required", { status: 400 });
+    const redirectUri = allowedRedirect(form.get("redirect_uri") ?? "", ctx.allowedOrigins);
+    if (!redirectUri) return new Response("redirect_uri is not allowed", { status: 400 });
 
     const login = form.get("login") ?? "";
     const base = ctx.identities.find((identity) => identity.login === login);

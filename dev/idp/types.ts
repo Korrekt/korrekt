@@ -25,6 +25,12 @@ export interface MockIdpOptions {
   identities?: MockIdentity[];
   /** Set by tests that assert the code exchange; left empty otherwise. */
   ttlSeconds?: number;
+  /**
+   * Hosts a redirect may point at, on any port and on http or https. An entry is a hostname
+   * (`localhost`, `127.0.0.1`, `::1`) or a leading-dot suffix (`.localhost`). Defaults to
+   * loopback and `.localhost`, plus anything `IDP_ALLOWED_HOSTS` names.
+   */
+  allowedOrigins?: string[];
 }
 
 export interface MockIdp {
@@ -47,6 +53,7 @@ export interface IdpContext {
   clientSecret: string | undefined;
   identities: MockIdentity[];
   ttl: number;
+  allowedOrigins: string[];
   codes: Map<string, AuthCode>;
   sessions: Map<string, Session>;
   issuer: string;
