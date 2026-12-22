@@ -8,13 +8,26 @@ import type { AuthCode, IdpContext, MockIdp, MockIdpOptions, Session } from "./t
 /** Hostnames the provider will hand a redirect back to unless the caller sets its own. */
 export const DEFAULT_ALLOWED_ORIGINS = ["localhost", ".localhost", "127.0.0.1", "::1"];
 
+/**
+ * `IDP_ALLOWED_HOSTS` (comma-separated) widens the allowlist for a dev host the default set
+ * does not cover, such as a LAN address or a name like `korrekt.test`.
+ */
+function allowedOriginsFromEnv(): string[] | undefined {
+  const entries = (process.env.IDP_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  return entries.length > 0 ? entries : undefined;
+}
+
 export async function startMockIdp(options: MockIdpOptions = {}): Promise<MockIdp> {
   const port = options.port ?? 0;
   const clientId = options.clientId ?? "korrekt";
   const clientSecret = options.clientSecret;
   const identities = options.identities ?? DEFAULT_IDENTITIES;
   const ttl = options.ttlSeconds ?? 15 * 60;
-  const allowedOrigins = options.allowedOrigins ?? DEFAULT_ALLOWED_ORIGINS;
+  const allowedOrigins =
+    options.allowedOrigins ?? allowedOriginsFromEnv() ?? DEFAULT_ALLOWED_ORIGINS;
 
   const codes = new Map<string, AuthCode>();
   const sessions = new Map<string, Session>();

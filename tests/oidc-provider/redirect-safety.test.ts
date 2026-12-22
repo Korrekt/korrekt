@@ -38,4 +38,27 @@ describe("OIDC provider redirect safety", () => {
       idp.stop();
     }
   });
+
+  test("IDP_ALLOWED_HOSTS lets a custom dev host through", async () => {
+    const before = process.env.IDP_ALLOWED_HOSTS;
+    process.env.IDP_ALLOWED_HOSTS = "korrekt.test, .dev.lan";
+    const idp = await startMockIdp();
+    try {
+      const authorize = (redirectUri: string) =>
+        fetch(
+          `${idp.url}/authorize?client_id=${encodeURIComponent(idp.clientId)}` +
+            `&response_type=code&scope=openid&prompt=none` +
+            `&redirect_uri=${encodeURIComponent(redirectUri)}`,
+          { redirect: "manual" },
+        );
+
+      expect((await authorize("http://korrekt.test/login/callback")).status).toBe(302);
+      expect((await authorize("http://idp.dev.lan/cb")).status).toBe(302);
+      expect((await authorize("https://evil.example/cb")).status).toBe(400);
+    } finally {
+      idp.stop();
+      if (before === undefined) delete process.env.IDP_ALLOWED_HOSTS;
+      else process.env.IDP_ALLOWED_HOSTS = before;
+    }
+  });
 });

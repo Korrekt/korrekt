@@ -13,6 +13,9 @@
  *     bun run idp
  *     KORREKT_OIDC_ISSUER=http://127.0.0.1:8899 KORREKT_OIDC_CLIENT_ID=korrekt \
  *       bun run dev
+ *
+ * Redirect targets are allowlisted to loopback and `.localhost`; for a dev host outside
+ * that, such as a LAN address, set `IDP_ALLOWED_HOSTS` to a comma-separated list.
  */
 
 import { startMockIdp } from "./mock-idp";
