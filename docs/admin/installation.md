@@ -102,6 +102,10 @@ token or a hook: `token-secret`, `session-secret`, `hooks-signing-key.pem` with 
 half, and `oidc-signing-key.pem` for CI job tokens. Back up the whole volume; the backup
 procedure in [Operations](./operations.md) covers what a consistent copy needs.
 
+The container runs as uid `10001`. A named volume takes that owner from the image the
+first time it is used; a host directory bind-mounted at `/data` has to be owned by it
+(`chown -R 10001:10001`).
+
 ## TLS
 
 `https://` in `KORREKT_PUBLIC_URL` means Caddy obtains and renews the certificate, and
@@ -175,6 +179,7 @@ CLI. A runner is a second container, the way `gitlab-runner` is separate from `g
 ```sh
 docker run -d --name korrekt-runner \
   -v /var/run/docker.sock:/var/run/docker.sock \
+  --group-add "$(stat -c '%g' /var/run/docker.sock)" \
   -e KORREKT_URL=https://git.example.com \
   -e KORREKT_RUNNER_REPO=acme/widgets \
   -e KORREKT_RUNNER_TOKEN=<runner credential> \
@@ -184,6 +189,10 @@ docker run -d --name korrekt-runner \
 Use the same tag as the forge: the two are released together, so they cannot disagree about
 the lease protocol. The runner needs the Docker socket because each step runs in its own
 container on the host's daemon, and that is exactly the access the forge must not have.
+
+Both images run as an unprivileged user, uid `10001` (`korrekt`), and the runner reaches
+the socket through its group: `--group-add` above is the socket's own gid, which differs
+from host to host. Without it the worker starts and cannot run a step.
 
 Mint the credential with `POST /api/v3/repos/<owner>/<repo>/runner/token` from an
 administrator session. A runner token can read and lease jobs and nothing else, and it

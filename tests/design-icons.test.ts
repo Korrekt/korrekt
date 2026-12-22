@@ -134,6 +134,23 @@ describe("the design file icon library", () => {
     expect(mapping.folderIconKey("anything")).toBe("folder-base");
   });
 
+  test("a name that is also an object property still gets a drawing", async () => {
+    // A `Record` lookup answers for `Object.prototype`'s own names, so a file called
+    // `constructor` found a function where an icon name belongs and the row failed to
+    // render at all.
+    const mapping = await import("../src/web/file-icon");
+    const { jsx } = await import("hono/jsx");
+    const { FileIcon, FolderIcon } = mapping;
+    for (const name of ["constructor", "__proto__", "toString", "a.constructor"]) {
+      expect(mapping.fileIconKey(name)).toBe("document");
+    }
+    expect(mapping.folderIconKey("constructor")).toBe("folder-base");
+    expect(String(jsx(FileIcon, { name: "constructor" }))).toContain('data-file-icon="document"');
+    expect(String(jsx(FolderIcon, { name: "constructor" }))).toContain(
+      'data-file-icon="folder-base"',
+    );
+  });
+
   test("the licence ships with the library", () => {
     const licence = readFileSync(join(design, "MATERIAL-ICON-THEME-LICENSE.txt"), "utf8");
     expect(licence).toContain("MIT License");

@@ -14,6 +14,22 @@ export const html = (title: string, body: string): Response =>
     { headers: { "content-type": "text/html; charset=utf-8" } },
   );
 
+/**
+ * Attribute-encode text for a double-quoted HTML attribute.
+ *
+ * The query names on the authorize URL come from whoever built the link, and the form
+ * carries them forward as hidden inputs. A name holding a quote would close the attribute
+ * and write markup into the page, so it is encoded rather than trusted.
+ */
+function attr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/'/g, "&#39;");
+}
+
 export function identityForm(identities: MockIdentity[], params: URLSearchParams): Response {
   const rows = identities
     .map(
@@ -28,10 +44,7 @@ export function identityForm(identities: MockIdentity[], params: URLSearchParams
 
   const hidden = [...params.entries()]
     .filter(([key]) => key !== "login" && key !== "groups")
-    .map(
-      ([key, value]) =>
-        `<input type="hidden" name="${key}" value="${value.replace(/"/g, "&quot;")}">`,
-    )
+    .map(([key, value]) => `<input type="hidden" name="${attr(key)}" value="${attr(value)}">`)
     .join("");
 
   return html(
@@ -43,6 +56,33 @@ export function identityForm(identities: MockIdentity[], params: URLSearchParams
          <button type="submit">Continue</button>
        </form>`,
   );
+}
+
+/** A hostname entry, or a leading-dot suffix, on any port and on http or https. */
+function hostAllowed(host: string, entry: string): boolean {
+  return entry.startsWith(".") ? host.endsWith(entry) : host === entry;
+}
+
+/**
+ * The redirect target, or undefined when its origin is not on the allowlist.
+ *
+ * Without an allowlist any site can send a victim here with a redirect target of its own
+ * and get them bounced off-site from a URL that looks like ours.
+ */
+export function allowedRedirect(target: string, allowedOrigins: string[]): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(target);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+  const host = url.hostname.replace(/^\[(.*)\]$/, "$1");
+  return allowedOrigins.some((entry) =>
+    hostAllowed(host, entry.replace(/^\[(.*)\]$/, "$1").toLowerCase()),
+  )
+    ? target
+    : undefined;
 }
 
 export function redirectWith(
