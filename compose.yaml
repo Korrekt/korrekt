@@ -164,6 +164,12 @@ services:
       # The worker stage adds `git`; the app image does not carry it, because a forge
       # that ships its own Git is the thing this project exists not to be (D1).
       target: runner
+    # The worker image runs as uid 10001, and reaching the mounted socket needs the
+    # host's docker group, whose gid is not the same on two machines. The development
+    # stack starts this one as root, which reaches the socket whatever the host chose; a
+    # deployment keeps the image's user and adds the socket's group at start
+    # (`--group-add`, docs/admin/installation.md#ci).
+    user: "0:0"
     environment:
       KORREKT_URL: http://app:3000
       # The lease names the public URL, and `*.localhost` resolves to loopback inside a
