@@ -8,6 +8,11 @@ export function Markdown(props: { source: string; demote?: boolean }) {
       class="markdown-body"
       // A README sits under a page heading; its own `#` must not become a second h1
       // beside the repository's name.
+      //
+      // Safe to inject: `renderMarkdown` escapes every `<` and `&` in the source before
+      // the renderer sees it, so the only markup this can carry is the tags the Markdown
+      // renderer and the code highlighter wrote themselves. `tests/markdown-safety.test.ts`
+      // holds that.
       dangerouslySetInnerHTML={{ __html: props.demote ? shiftHeadings(html) : html }}
     />
   );
