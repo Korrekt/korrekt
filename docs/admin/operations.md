@@ -95,7 +95,7 @@ volume. Tags are `0.0.YYMMDDHHMMSS` in UTC, so the next one is the largest one:
 
 ```sh
 docker rm -f korrekt
-docker run -d --name korrekt ... ghcr.io/korrekt/korrekt:0.0.261201090000
+docker run -d --name korrekt ... ghcr.io/korrekt/korrekt:0.0.261222195031
 ```
 
 Migrations run on boot under a store-side lock, and an image whose schema version does not

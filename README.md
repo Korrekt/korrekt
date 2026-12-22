@@ -24,7 +24,7 @@ One container, one address, nothing else to install and nothing underneath to co
 ```sh
 docker run -d --name korrekt -p 80:80 -p 443:443 -v korrekt:/data \
   -e KORREKT_PUBLIC_URL=https://git.example.com \
-  ghcr.io/korrekt/korrekt:0.0.261130215000
+  ghcr.io/korrekt/korrekt:0.0.261222195031
 ```
 
 The first start mints one administrator token into the volume:
