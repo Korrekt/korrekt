@@ -14,6 +14,22 @@ export const html = (title: string, body: string): Response =>
     { headers: { "content-type": "text/html; charset=utf-8" } },
   );
 
+/**
+ * Attribute-encode text for a double-quoted HTML attribute.
+ *
+ * The query names on the authorize URL come from whoever built the link, and the form
+ * carries them forward as hidden inputs. A name holding a quote would close the attribute
+ * and write markup into the page, so it is encoded rather than trusted.
+ */
+function attr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/'/g, "&#39;");
+}
+
 export function identityForm(identities: MockIdentity[], params: URLSearchParams): Response {
   const rows = identities
     .map(
@@ -28,10 +44,7 @@ export function identityForm(identities: MockIdentity[], params: URLSearchParams
 
   const hidden = [...params.entries()]
     .filter(([key]) => key !== "login" && key !== "groups")
-    .map(
-      ([key, value]) =>
-        `<input type="hidden" name="${key}" value="${value.replace(/"/g, "&quot;")}">`,
-    )
+    .map(([key, value]) => `<input type="hidden" name="${attr(key)}" value="${attr(value)}">`)
     .join("");
 
   return html(

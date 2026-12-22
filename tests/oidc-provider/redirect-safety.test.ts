@@ -65,4 +65,24 @@ describe("OIDC provider redirect safety", () => {
       else process.env.IDP_ALLOWED_HOSTS = before;
     }
   });
+
+  test("a query parameter name cannot break out of the identity form", async () => {
+    const idp = await startMockIdp();
+    try {
+      const name = `"><script>alert(1)</script>`;
+      const page = await fetch(
+        `${idp.url}/authorize?client_id=${encodeURIComponent(idp.clientId)}` +
+          `&response_type=code&scope=openid` +
+          `&redirect_uri=${encodeURIComponent("http://github.localhost/login/callback")}` +
+          `&${encodeURIComponent(name)}=1`,
+        { redirect: "manual" },
+      );
+      expect(page.status).toBe(200);
+      const body = await page.text();
+      expect(body).not.toContain("<script>");
+      expect(body).toContain(`name="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"`);
+    } finally {
+      idp.stop();
+    }
+  });
 });
