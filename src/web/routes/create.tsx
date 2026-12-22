@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 import type { WebRuntime } from "../runtime/chain";
 import { isVisibility } from "../../store/types";
+import { returnPath } from "../../lib/return-to";
 import { NewGroupPage, NewRepoPage, PickIssueRepoPage } from "../pages";
 import type { RepoJson } from "../runtime/types";
 
@@ -81,6 +82,7 @@ export function registerCreate(web: Hono, rt: WebRuntime): void {
       });
     }
 
-    return c.redirect(`/${owner}/${name}`, 303);
+    const repoPath = `/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+    return c.redirect(returnPath(repoPath) ?? "/", 303);
   });
 }

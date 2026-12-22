@@ -120,6 +120,9 @@ describe("the visibility ladder", () => {
       redirect: "manual",
     });
     expect(created.status).toBe(303);
+    // The redirect is a path on this site, built from the created name, never a value the
+    // form chose verbatim.
+    expect(created.headers.get("location")).toBe("/acme/quiet-thing");
     expect(await json(await request("/api/v3/repos/acme/quiet-thing"))).toMatchObject({
       visibility: "private",
       private: true,
