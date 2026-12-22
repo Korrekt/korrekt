@@ -4,8 +4,13 @@ import { highlightLines, languageFromTag } from "./highlight";
  * User-authored Markdown, rendered safely.
  *
  * `Bun.markdown.html` passes raw HTML through. Escaping the input first means
- * no user-supplied tag reaches the output at all; the allowlist regexes below
- * are the second line of defence for links and stray attributes.
+ * no user-supplied tag reaches the output at all, so every element in the result
+ * was written by the renderer or the highlighter. What is left to defend is the
+ * URL a link or image carries, which is why the scheme is checked below.
+ *
+ * Nothing here strips attributes by pattern. An `on…=` regex cannot tell text from
+ * markup, and it matched inside an attribute the renderer had just closed: deleting
+ * `onx=1"` took the closing quote with it and the next image's URL became markup.
  */
 export function renderMarkdown(source: string): string {
   // `>` is blockquote syntax, and a tag cannot start without `<`; escaping it
@@ -54,6 +59,5 @@ function sanitize(html: string): string {
       /<(script|style|iframe|object|embed|form|input|button|textarea|select|option|svg|math)\b[^>]*>/gi,
       "",
     )
-    .replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
     .replace(/(href|src)\s*=\s*(?:"|')\s*(?:javascript|data):[^"']*(?:"|')/gi, '$1="#"');
 }
