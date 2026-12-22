@@ -33,7 +33,7 @@ docker run -d --name korrekt \
   -v korrekt:/data \
   -e KORREKT_PUBLIC_URL=https://git.example.com \
   -e KORREKT_TLS_EMAIL=ops@example.com \
-  ghcr.io/korrekt/korrekt:0.0.261222195031
+  ghcr.io/korrekt/korrekt:0.0.261222221304
 ```
 
 `KORREKT_PUBLIC_URL` is the address people type. It is the only required variable: it
@@ -111,13 +111,22 @@ first time it is used; a host directory bind-mounted at `/data` has to be owned 
 `https://` in `KORREKT_PUBLIC_URL` means Caddy obtains and renews the certificate, and
 redirects HTTP to HTTPS. Ports 80 and 443 must reach the container.
 
+The container runs unprivileged and still opens those ports: Caddy's binary carries
+`cap_net_bind_service`, and container runtimes start the unprivileged port range at 0
+([0117](../contributor/decisions/0117-non-root-images.md)). A sandbox that leaves
+`net.ipv4.ip_unprivileged_port_start` above the port and strips the capability or blocks
+privilege escalation, as hardened Kubernetes does, takes both reasons away. The proxy then
+exits with `bind: permission denied`, and the container stops after its retries, while a
+health check that only tests the app still calls it healthy for a moment. Lower the sysctl
+to 0 there, or use an `http://` address on a high port behind another proxy as below.
+
 `http://` in `KORREKT_PUBLIC_URL` means the container serves plain HTTP on the port in the
 URL, for a deployment behind a load balancer or another reverse proxy:
 
 ```sh
 docker run -d -p 8080:8080 -v korrekt:/data \
   -e KORREKT_PUBLIC_URL=http://git.internal.example:8080 \
-  ghcr.io/korrekt/korrekt:0.0.261222195031
+  ghcr.io/korrekt/korrekt:0.0.261222221304
 ```
 
 The proxy in front must send the original `Host` header and allow push bodies of the size
@@ -160,7 +169,7 @@ the next one is the largest one:
 
 ```sh
 docker rm -f korrekt
-docker run -d --name korrekt ... ghcr.io/korrekt/korrekt:0.0.261222195031
+docker run -d --name korrekt ... ghcr.io/korrekt/korrekt:0.0.261222221304
 ```
 
 The app migrates on boot under a store-side lock, and it refuses to serve a store a newer
@@ -183,7 +192,7 @@ docker run -d --name korrekt-runner \
   -e KORREKT_URL=https://git.example.com \
   -e KORREKT_RUNNER_REPO=acme/widgets \
   -e KORREKT_RUNNER_TOKEN=<runner credential> \
-  ghcr.io/korrekt/korrekt-runner:0.0.261222195031
+  ghcr.io/korrekt/korrekt-runner:0.0.261222221304
 ```
 
 Use the same tag as the forge: the two are released together, so they cannot disagree about
