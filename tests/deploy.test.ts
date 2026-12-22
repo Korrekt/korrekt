@@ -56,6 +56,15 @@ describe("the image's pins", () => {
     expect(pin("BUN_VERSION")).toBe(runnerPin?.[1] ?? "");
   });
 
+  test("CI runs the Bun the images carry", () => {
+    for (const workflow of ["ci.yaml", "image.yaml"]) {
+      const used = /bun-version:\s*(\S+)/.exec(read(`.github/workflows/${workflow}`));
+      expect({ workflow, version: used?.[1] }).toMatchObject({
+        version: pin("BUN_VERSION"),
+      });
+    }
+  });
+
   test("only the proxy's ports are published", () => {
     expect(dockerfile).toMatch(/^EXPOSE 80 443$/m);
     expect(dockerfile).not.toMatch(/^EXPOSE .*\b(8080|50051|4001|3000)\b/m);

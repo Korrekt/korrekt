@@ -9,7 +9,7 @@
 #   docker run -d --name korrekt -p 80:80 -p 443:443 -v korrekt:/data \
 #     -e KORREKT_PUBLIC_URL=https://git.example.com ghcr.io/korrekt/korrekt:dev
 
-ARG BUN_VERSION=1.4.5
+ARG BUN_VERSION=1.5.0
 ARG ENROUTE_VERSION=0.4.2
 ARG RQLITE_VERSION=10.7.4
 ARG CADDY_VERSION=2.11.9
