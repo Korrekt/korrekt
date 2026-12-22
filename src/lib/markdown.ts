@@ -50,14 +50,19 @@ function decodeEntities(value: string): string {
 }
 
 function sanitize(html: string): string {
-  return html
-    .replace(
-      /<(script|style|iframe|object|embed|form|input|button|textarea|select|option|svg|math)\b[\s\S]*?<\/\1>/gi,
-      "",
-    )
-    .replace(
-      /<(script|style|iframe|object|embed|form|input|button|textarea|select|option|svg|math)\b[^>]*>/gi,
-      "",
-    )
-    .replace(/(href|src)\s*=\s*(?:"|')\s*(?:javascript|data):[^"']*(?:"|')/gi, '$1="#"');
+  return (
+    html
+      .replace(
+        /<(script|style|iframe|object|embed|form|input|button|textarea|select|option|svg|math)\b[\s\S]*?<\/\1>/gi,
+        "",
+      )
+      .replace(
+        /<(script|style|iframe|object|embed|form|input|button|textarea|select|option|svg|math)\b[^>]*>/gi,
+        "",
+      )
+      // Only the double-quoted attributes the renderer writes itself: a looser match also
+      // found `src='data:x'` inside an image's description, and the replacement's own quotes
+      // ended the attribute early so the rest of the text became markup.
+      .replace(/ (href|src)="\s*(?:javascript|data):[^"]*"/gi, ' $1="#"')
+  );
 }

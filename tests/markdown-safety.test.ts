@@ -61,6 +61,28 @@ describe("user markdown cannot become markup", () => {
     ]);
   });
 
+  test("a single-quoted data: in an image description cannot become an attribute", async () => {
+    // The scheme filter must only see the double-quoted `src`/`href` the renderer wrote:
+    // matching `src='data:x'` inside the alt attribute and rewriting it closed the
+    // attribute early, and `onerror=` became an attribute of a real `<img>`.
+    const html = renderMarkdown("![t src='data:x' onerror=… y](http://x.invalid/)");
+    expect(await handlers(html)).toEqual([]);
+    expect(await elements(html)).toEqual([
+      { tag: "p", attributes: [] },
+      { tag: "img", attributes: ["src", "alt"] },
+    ]);
+    expect(renderMarkdown("write src='data:x' here")).toContain("write src='data:x' here");
+  });
+
+  test("the same value in a link title cannot become an attribute either", async () => {
+    const html = renderMarkdown("[t](http://x.invalid/ \"a src='data:x' onmouseover=alert(1)\")");
+    expect(await handlers(html)).toEqual([]);
+    expect(await elements(html)).toEqual([
+      { tag: "p", attributes: [] },
+      { tag: "a", attributes: ["href", "title"] },
+    ]);
+  });
+
   test("an on…= in ordinary prose is left where it was written", () => {
     expect(renderMarkdown("set onclick=go() in the config")).toContain(
       "set onclick=go() in the config",
