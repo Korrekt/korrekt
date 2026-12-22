@@ -3,14 +3,29 @@
 ## The shape
 
 ```
-client ──TLS──▶ proxy ──▶ app ──gRPC──▶ enroute ──▶ S3
-                            │
-                            └──▶ rqlite (store)
+git / gh / editor
+        │ HTTPS
+        ▼
+     proxy ─────────── :443
+        │                    │
+        │ /owner/repo.git    │ /api/v3, /api/graphql
+        ▼                    ▼
+     Enroute              Korrekt
+   smart HTTP, S3        Hono on Bun
+     gRPC ◀────────────────┘
+        ▲   signed protobuf hooks
+        │
+        └──▶ rqlite (identity, policy, review state)
 ```
 
 Enroute serves Git smart HTTP, stores objects in S3 and holds refs. Korrekt owns
 identity, policy and review state, and answers Enroute's signed hooks. The app
 never speaks the Git wire protocol.
+
+In the image this is an implementation detail: Enroute runs on loopback, is never
+published, and is configured by the entrypoint rather than by the operator. You only meet
+it directly by running the compose stack for development, which uses `github.localhost`,
+the only host `gh` will accept over plain HTTP.
 
 ## What each component is trusted for
 
@@ -44,6 +59,12 @@ Fetch is authorized the same way. Neither hook fails open.
   bypass every policy rule.
 - **One writer is gone, but ordering remains.** rqlite's leader provides it; no code
   may assume node-local state.
+- **A push never creates a repository.** An unknown key is denied.
+- **Enroute's ports are never published.** It terminates no TLS and authenticates no
+  caller.
+- **No replica holds unique state.** Any node may serve any request; the store provides
+  the ordering.
+- **Hooks fail closed, and so does audit.** If a check cannot be made, the answer is no.
 
 ## State
 
