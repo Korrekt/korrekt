@@ -62,6 +62,33 @@ describe("the image's pins", () => {
   });
 });
 
+describe("the user the images run as", () => {
+  const forge = read("deploy/Dockerfile");
+  const worker = read("Dockerfile");
+
+  function finalUser(text: string): string | undefined {
+    return [...text.matchAll(/^USER\s+(\S+)\s*$/gm)].at(-1)?.[1];
+  }
+
+  function uid(text: string): string | undefined {
+    return /useradd --uid (\d+)/.exec(text)?.[1];
+  }
+
+  test("the forge image runs as a named user, never root", () => {
+    expect(finalUser(forge)).toBe("korrekt");
+    expect(finalUser(forge)).not.toMatch(/^(root|0)(:|$)/);
+  });
+
+  test("the runner image runs as the same user", () => {
+    expect(finalUser(worker)).toBe("korrekt");
+  });
+
+  test("both create the user with one uid, so a volume has one owner", () => {
+    expect(uid(forge)).toBeDefined();
+    expect(uid(worker)).toBe(uid(forge));
+  });
+});
+
 describe("KORREKT_PUBLIC_URL", () => {
   test("is required", () => {
     expect(() => readDeployment({})).toThrow(ConfigError);
