@@ -108,10 +108,27 @@ export function parseCodeQuery(raw: string): CodeFilters {
   return filters;
 }
 
-export function snippet(text: string, index: number, length: number): string {
-  const start = Math.max(0, index - 120);
-  const end = Math.min(text.length, index + length + 120);
-  return text.slice(start, end);
+/**
+ * A window of the file around a match, 120 characters either side and cut on whitespace:
+ * a fragment that begins mid-word reads as a fault in the page, not in the file. `start`
+ * is where the window sits in the text, so the match indices beside it stay true.
+ */
+export function snippet(
+  text: string,
+  index: number,
+  length: number,
+): { text: string; start: number } {
+  let start = Math.max(0, index - 120);
+  let end = Math.min(text.length, index + length + 120);
+  if (start > 0) {
+    const lead = text.slice(start, index).match(/\s+\S/);
+    if (lead?.index !== undefined) start += lead.index + lead[0].length - 1;
+  }
+  if (end < text.length) {
+    const boundary = text.slice(index + length, end).search(/\s\S*$/);
+    if (boundary !== -1) end = index + length + boundary;
+  }
+  return { text: text.slice(start, end), start };
 }
 
 /** Bounds every scan (D27): an index can come later, a runaway query cannot. */

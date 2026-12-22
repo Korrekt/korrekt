@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { createApiV3 } from "../src/api/v3";
 import type { ApiDeps } from "../src/api/v3/helpers";
+import { snippet } from "../src/api/v3/search/shared";
 import type { EnrouteClient } from "../src/enroute/api/client";
 import { mintToken } from "../src/enroute/hooks/token";
 import { createJsonlStore } from "../src/store/store";
@@ -135,5 +136,20 @@ describe("code search", () => {
     const publicOnly = await api.request(request("/search/code?q=needle+repo:acme/widgets"));
     const publicBody = (await publicOnly.json()) as { total_count: number };
     expect(publicBody.total_count).toBe(1);
+  });
+});
+
+describe("the snippet window", () => {
+  test("is cut on whole words, and the match sits where the indices say", () => {
+    const before = Array.from({ length: 40 }, (_, i) => `word${i}`).join(" ");
+    const after = Array.from({ length: 40 }, (_, i) => `tail${i}`).join(" ");
+    const text = `${before} needle ${after}`;
+    const index = text.indexOf("needle");
+    const { text: fragment, start } = snippet(text, index, "needle".length);
+    const words = fragment.split(/\s+/);
+    expect(words[0] ?? "").toMatch(/^word\d+$/);
+    expect(words[words.length - 1] ?? "").toMatch(/^tail\d+$/);
+    expect(text.slice(start, start + fragment.length)).toBe(fragment);
+    expect(start + fragment.indexOf("needle")).toBe(index);
   });
 });

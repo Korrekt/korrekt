@@ -96,8 +96,7 @@ export function registerCodeSearch(api: Hono<ApiEnv>, deps: ApiDeps): void {
         const index = text.toLowerCase().indexOf(filters.text);
         if (index === -1) continue;
 
-        const fragment = snippet(text, index, filters.text.length);
-        const offset = Math.max(0, index - 120);
+        const { text: fragment, start: offset } = snippet(text, index, filters.text.length);
         const line = text.slice(0, index).split("\n").length;
         const url = apiUrl(deps, `/repos/${key}/contents/${entry.path}`);
         items.push({

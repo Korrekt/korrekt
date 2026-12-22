@@ -133,7 +133,7 @@ export function boardPage(rt: WebRuntime) {
               edge to edge, and a line of prose above the first column buys nothing. */}
           <span class="edge__scope" title="Repositories read for this board">
             {repositories.length >= REPOSITORY_CAP ? "first " : ""}
-            {repositories.length} repos
+            {repositories.length} {repositories.length === 1 ? "repo" : "repos"}
           </span>
         </div>
 
