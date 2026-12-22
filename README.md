@@ -136,18 +136,17 @@ HTTP; `docker compose up -d` brings that stack up. How `src/` is laid out is in
 
 ## 📍 Where it stands
 
-Usable and tested: over 1,300 tests, `bun check` clean. Git over HTTPS with authorization
-on fetch and push; REST and GraphQL subsets `gh` uses; issues, pull requests,
-reviews, per-path approvals, checks and statuses; branch protection; releases and
-assets; webhooks; proposal branches instead of forks; pipelines with a leased
-runner; notifications and opt-in mail; audit log; backup and restore; the
-documentation site this README points at.
+Alpha, and usable. A small team can do its day here: clone and push over HTTPS, open
+issues, review a pull request under the approval rules you set, and merge once the checks
+pass, with releases, webhooks, notifications and search around it.
 
-Uploads live in object storage when `KORREKT_S3_*` is configured and on the data
-volume otherwise ([0024](docs/contributor/decisions/0024-file-storage.md)). The import
-carries organisations, teams and repository webhooks, but never webhook secrets or
-delivery history ([import](docs/admin/import.md)). `docs/contributor/roadmap.md`
-keeps the list honest.
+Running it is covered too: passwordless sign-in, a web interface of its own,
+administration, an audit log, backup and restore.
+
+What it does not do is listed above, and none of that arrives later. What still moves is
+under the surface: the store's schema and the Git storage format can change between
+releases, which is what the warning over the quick start is about. Bring data you can
+afford to lose.
 
 ## 🧱 The rules we do not bend
 
