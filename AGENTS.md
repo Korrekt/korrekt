@@ -54,7 +54,7 @@ Each of these has a silent failure mode. They are not stylistic.
 | 11  | A push may not create a repository                                                                | Answer `DENIAL_NOT_FOUND` for unknown keys, or anyone can mint repos                                    |
 | 12  | No replica may hold unique state                                                                  | Any node serves any request; the store orders writes, and work is claimed by lease                      |
 | 13  | An audit record is written in the same transaction as the mutation                                | A successful mutation with no record does not exist                                                     |
-| 14  | Push only to `origin` — `Korrekt/korrekt`, private — and work on `main` only; never force-push it | Another remote publishes unreviewed work; another branch splits work the owner cannot see               |
+| 14  | Push only to `origin` — `Korrekt/korrekt` — and work on `main` only; never force-push it          | Another remote publishes unreviewed work; another branch splits work the owner cannot see               |
 | 15  | Never credit an AI tool or agent anywhere — commit message or trailer, code comment, doc, PR text | A tool is not an author. A commit credit survives a force-push; only deleting the repository removes it |
 
 ## Toolchain
