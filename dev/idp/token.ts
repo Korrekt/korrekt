@@ -1,4 +1,5 @@
 import { b64url, verifierMatches } from "./crypto";
+import { allowedRedirect } from "./views";
 import type { IdpContext } from "./types";
 
 export async function handleToken(
@@ -86,7 +87,9 @@ export function handleUserinfo(ctx: IdpContext, url: URL, request: Request): Res
 export function handleLogout(ctx: IdpContext, url: URL, request: Request): Response | undefined {
   if (url.pathname !== "/logout") return undefined;
 
-  const target = url.searchParams.get("post_logout_redirect_uri") ?? "/";
+  const requested = url.searchParams.get("post_logout_redirect_uri");
+  const target = requested === null ? "/" : allowedRedirect(requested, ctx.allowedOrigins);
+  if (!target) return new Response("post_logout_redirect_uri is not allowed", { status: 400 });
   const sessionId = request.headers.get("cookie")?.match(/idp_session=([^;]+)/)?.[1];
   if (sessionId) ctx.sessions.delete(sessionId);
   const response = Response.redirect(target, 302);

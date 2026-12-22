@@ -12,6 +12,10 @@ function Glyph(props: { name: string; icon: FileIconData; size: number }) {
     `aria-hidden="true" focusable="false">${props.icon.body}</svg>`;
   // The name is kept on the wrapper, as the design mocks keep it: it says which mark a
   // row drew without making a reader infer it from a fill colour.
+  //
+  // The body is one static entry of the generated table in `src/web/file-icons`, picked
+  // by a lookup on the file name and never request input, so nothing here is attacker
+  // controlled; the only interpolated number is the icon size.
   return (
     <span
       class="file-glyph"

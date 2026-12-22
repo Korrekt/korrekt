@@ -33,7 +33,7 @@ docker run -d --name korrekt \
   -v korrekt:/data \
   -e KORREKT_PUBLIC_URL=https://git.example.com \
   -e KORREKT_TLS_EMAIL=ops@example.com \
-  ghcr.io/korrekt/korrekt:0.0.261222195031
+  ghcr.io/korrekt/korrekt:0.0.261222221304
 ```
 
 `KORREKT_PUBLIC_URL` is the address people type. It is the only required variable: it
@@ -117,7 +117,7 @@ URL, for a deployment behind a load balancer or another reverse proxy:
 ```sh
 docker run -d -p 8080:8080 -v korrekt:/data \
   -e KORREKT_PUBLIC_URL=http://git.internal.example:8080 \
-  ghcr.io/korrekt/korrekt:0.0.261222195031
+  ghcr.io/korrekt/korrekt:0.0.261222221304
 ```
 
 The proxy in front must send the original `Host` header and allow push bodies of the size
@@ -160,7 +160,7 @@ the next one is the largest one:
 
 ```sh
 docker rm -f korrekt
-docker run -d --name korrekt ... ghcr.io/korrekt/korrekt:0.0.261222195031
+docker run -d --name korrekt ... ghcr.io/korrekt/korrekt:0.0.261222221304
 ```
 
 The app migrates on boot under a store-side lock, and it refuses to serve a store a newer
@@ -183,7 +183,7 @@ docker run -d --name korrekt-runner \
   -e KORREKT_URL=https://git.example.com \
   -e KORREKT_RUNNER_REPO=acme/widgets \
   -e KORREKT_RUNNER_TOKEN=<runner credential> \
-  ghcr.io/korrekt/korrekt-runner:0.0.261222195031
+  ghcr.io/korrekt/korrekt-runner:0.0.261222221304
 ```
 
 Use the same tag as the forge: the two are released together, so they cannot disagree about
