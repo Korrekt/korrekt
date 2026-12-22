@@ -59,6 +59,18 @@ RUN mkdir -p /etc/korrekt \
     "${KORREKT_VERSION}" "${ENROUTE_VERSION}" "${RQLITE_VERSION}" "${CADDY_VERSION}" "${BUN_VERSION}" \
     > /etc/korrekt/versions.json
 
+# The user the container runs as. A fixed uid keeps the owner of /data the same on every
+# machine, and 10001 is above the range a distribution hands out, so it cannot collide
+# with an account a base image already has. Everything the container writes lives under
+# /data; the proxy binds 80 and 443 without root because a container runtime starts the
+# unprivileged port range at 0 (Docker and Kubernetes both do).
+RUN useradd --uid 10001 --user-group --no-create-home --home-dir /data \
+    --shell /usr/sbin/nologin korrekt \
+  && mkdir -p /data \
+  && chown korrekt:korrekt /data
+
+USER korrekt
+
 LABEL org.opencontainers.image.title="Korrekt" \
   org.opencontainers.image.description="An independent Git forge, in one container" \
   org.opencontainers.image.source="https://github.com/Korrekt/korrekt" \
