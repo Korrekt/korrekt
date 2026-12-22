@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { mintToken } from "../../src/enroute/hooks/token";
+import { accessFromClaims } from "../../src/policy/access";
+import { createRepositoryRecord } from "../../src/api/v3/repos/create";
 
 import { NOW, fixture, installCleanup, json, sessionCookie } from "./fixtures";
 
@@ -127,6 +129,53 @@ describe("the visibility ladder", () => {
       visibility: "private",
       private: true,
     });
+  });
+
+  test("the create form refuses an owner that is not one namespace", async () => {
+    const { app, deps } = await fixture();
+    const cookie = await sessionCookie(app);
+    const before = (await deps.store.repositories.list()).map((meta) => meta.key).sort();
+
+    // The owner becomes a URL path segment on the internal create call and the prefix of
+    // the repository key. A slash or a query in it steered that call at another endpoint
+    // (`../repos/acme/widgets/labels` was answered with success), so it must be one name.
+    for (const owner of ["acme/repos?x=", "../repos/acme/widgets/labels?x=", "..", "acme name"]) {
+      const posted = await app.request("/new", {
+        method: "POST",
+        headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ owner, name: "sneaky", visibility: "private" }).toString(),
+        redirect: "manual",
+      });
+      expect(posted.status).toBe(422);
+      expect(posted.headers.get("location")).toBeNull();
+    }
+
+    const after = (await deps.store.repositories.list()).map((meta) => meta.key).sort();
+    expect(after).toEqual(before);
+  });
+
+  test("the API refuses an owner that is not one namespace, whoever the caller is", async () => {
+    const { deps } = await fixture();
+    // A slot in a path is not a login or a group key. GraphQL reaches this function with
+    // an owner decoded from a node id, so the rule lives here and not only in the form.
+    const claims = {
+      sub: "user-1",
+      login: "octocat",
+      groups: ["korrekt:admin"],
+      exp: NOW + 3600,
+      iat: NOW,
+      jti: "j-admin",
+    };
+    for (const owner of ["acme/repos?x=", "..", "acme name"]) {
+      const outcome = await createRepositoryRecord(deps, {
+        owner,
+        body: { name: "sneaky" },
+        claims,
+        access: await accessFromClaims(deps.store, claims),
+        audit: {},
+      });
+      expect(outcome).toEqual({ ok: false, status: 422, message: "Owner is invalid." });
+    }
   });
 
   test("the settings form answers with the rung it has, and the page draws it", async () => {
