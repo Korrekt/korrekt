@@ -25,6 +25,14 @@ import {
 import { boolean, bootstrapDefaultProtection, readJson, string, withVisibility } from "./shared";
 
 /**
+ * An owner is one namespace: a login or a group key, and a group key may carry dots and
+ * underscores (`KEY` in `teams/shared.ts`). One leading alphanumeric is what stops `.` and
+ * `..` from matching, while the rest of the class keeps a slash or a query out of a value
+ * that becomes a URL path segment and the prefix of a storage key.
+ */
+export const OWNER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/;
+
+/**
  * The facts a repository creation needs, from either API tier.
  *
  * REST and the GraphQL `createRepository` mutation are two transports over one rule set;
@@ -52,6 +60,11 @@ export async function createRepositoryRecord(
   request: RepositoryCreateRequest,
 ): Promise<RepositoryCreateOutcome> {
   const { owner, body, claims, access } = request;
+  // The owner reaches a URL path and a storage key, so it is checked for its shape
+  // rather than only encoded by the caller that built the path.
+  if (!OWNER.test(owner)) {
+    return { ok: false, status: 422, message: "Owner is invalid." };
+  }
   const name = string(body.name);
   if (!name || !/^[A-Za-z0-9._-]+$/.test(name) || name === "." || name === "..") {
     return { ok: false, status: 422, message: "Repository name is invalid." };

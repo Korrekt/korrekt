@@ -1,6 +1,8 @@
 import type { Hono } from "hono";
 import type { WebRuntime } from "../runtime/chain";
 import { isVisibility } from "../../store/types";
+import { OWNER } from "../../api/v3/repos/create";
+import { returnPath } from "../../lib/return-to";
 import { NewGroupPage, NewRepoPage, PickIssueRepoPage } from "../pages";
 import type { RepoJson } from "../runtime/types";
 
@@ -59,9 +61,10 @@ export function registerCreate(web: Hono, rt: WebRuntime): void {
     const form = await c.req.parseBody();
     const owner = String(form.owner ?? login).trim() || login;
     const name = String(form.name ?? "").trim();
+    if (!OWNER.test(owner)) return c.text("That owner is not a valid name\n", 422);
     if (!name) return c.text("A name is required\n", 422);
 
-    const path = owner === login ? "/user/repos" : `/orgs/${owner}/repos`;
+    const path = owner === login ? "/user/repos" : `/orgs/${encodeURIComponent(owner)}/repos`;
     const response = await apiCall(c, path, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -81,6 +84,7 @@ export function registerCreate(web: Hono, rt: WebRuntime): void {
       });
     }
 
-    return c.redirect(`/${owner}/${name}`, 303);
+    const repoPath = `/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+    return c.redirect(returnPath(repoPath) ?? "/", 303);
   });
 }
