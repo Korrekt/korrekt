@@ -65,7 +65,9 @@ export function allowedRedirect(target: string, allowedOrigins: string[]): strin
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
   const host = url.hostname.replace(/^\[(.*)\]$/, "$1");
-  return allowedOrigins.some((entry) => hostAllowed(host, entry.replace(/^\[(.*)\]$/, "$1")))
+  return allowedOrigins.some((entry) =>
+    hostAllowed(host, entry.replace(/^\[(.*)\]$/, "$1").toLowerCase()),
+  )
     ? target
     : undefined;
 }

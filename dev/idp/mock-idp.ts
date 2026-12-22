@@ -5,19 +5,19 @@ import { DEFAULT_IDENTITIES } from "./identities";
 import { handleLogout, handleToken, handleUserinfo } from "./token";
 import type { AuthCode, IdpContext, MockIdp, MockIdpOptions, Session } from "./types";
 
-/** Hostnames the provider will hand a redirect back to unless the caller sets its own. */
+/** Hostnames the provider will hand a redirect back to, before `IDP_ALLOWED_HOSTS` adds more. */
 export const DEFAULT_ALLOWED_ORIGINS = ["localhost", ".localhost", "127.0.0.1", "::1"];
 
 /**
- * `IDP_ALLOWED_HOSTS` (comma-separated) widens the allowlist for a dev host the default set
- * does not cover, such as a LAN address or a name like `korrekt.test`.
+ * `IDP_ALLOWED_HOSTS` (comma-separated) adds hosts to the default loopback set rather than
+ * replacing it, for a dev host the defaults do not cover, such as a LAN address or a name
+ * like `korrekt.test`. Entries are lowercased because a URL's hostname always is.
  */
-function allowedOriginsFromEnv(): string[] | undefined {
-  const entries = (process.env.IDP_ALLOWED_HOSTS ?? "")
+function allowedOriginsFromEnv(): string[] {
+  return (process.env.IDP_ALLOWED_HOSTS ?? "")
     .split(",")
-    .map((entry) => entry.trim())
+    .map((entry) => entry.trim().toLowerCase())
     .filter((entry) => entry.length > 0);
-  return entries.length > 0 ? entries : undefined;
 }
 
 export async function startMockIdp(options: MockIdpOptions = {}): Promise<MockIdp> {
@@ -26,8 +26,10 @@ export async function startMockIdp(options: MockIdpOptions = {}): Promise<MockId
   const clientSecret = options.clientSecret;
   const identities = options.identities ?? DEFAULT_IDENTITIES;
   const ttl = options.ttlSeconds ?? 15 * 60;
-  const allowedOrigins =
-    options.allowedOrigins ?? allowedOriginsFromEnv() ?? DEFAULT_ALLOWED_ORIGINS;
+  const allowedOrigins = options.allowedOrigins ?? [
+    ...DEFAULT_ALLOWED_ORIGINS,
+    ...allowedOriginsFromEnv(),
+  ];
 
   const codes = new Map<string, AuthCode>();
   const sessions = new Map<string, Session>();

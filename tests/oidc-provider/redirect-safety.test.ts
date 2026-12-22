@@ -39,9 +39,10 @@ describe("OIDC provider redirect safety", () => {
     }
   });
 
-  test("IDP_ALLOWED_HOSTS lets a custom dev host through", async () => {
+  test("IDP_ALLOWED_HOSTS adds a custom dev host on top of the defaults", async () => {
     const before = process.env.IDP_ALLOWED_HOSTS;
-    process.env.IDP_ALLOWED_HOSTS = "korrekt.test, .dev.lan";
+    // Entries a person typed with capitals still match: a URL's hostname is always lowercase.
+    process.env.IDP_ALLOWED_HOSTS = "Korrekt.Test, .Dev.Lan";
     const idp = await startMockIdp();
     try {
       const authorize = (redirectUri: string) =>
@@ -54,6 +55,9 @@ describe("OIDC provider redirect safety", () => {
 
       expect((await authorize("http://korrekt.test/login/callback")).status).toBe(302);
       expect((await authorize("http://idp.dev.lan/cb")).status).toBe(302);
+      // The setting adds hosts; loopback and `.localhost` keep working beside it.
+      expect((await authorize("http://github.localhost/login/callback")).status).toBe(302);
+      expect((await authorize("http://127.0.0.1:8899/cb")).status).toBe(302);
       expect((await authorize("https://evil.example/cb")).status).toBe(400);
     } finally {
       idp.stop();

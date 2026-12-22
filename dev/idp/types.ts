@@ -28,7 +28,7 @@ export interface MockIdpOptions {
   /**
    * Hosts a redirect may point at, on any port and on http or https. An entry is a hostname
    * (`localhost`, `127.0.0.1`, `::1`) or a leading-dot suffix (`.localhost`). Defaults to
-   * `IDP_ALLOWED_HOSTS` when set, otherwise loopback and `.localhost`.
+   * loopback and `.localhost`, plus anything `IDP_ALLOWED_HOSTS` names.
    */
   allowedOrigins?: string[];
 }
