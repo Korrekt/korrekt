@@ -62,8 +62,9 @@ RUN mkdir -p /etc/korrekt \
 # The user the container runs as. A fixed uid keeps the owner of /data the same on every
 # machine, and 10001 is above the range a distribution hands out, so it cannot collide
 # with an account a base image already has. Everything the container writes lives under
-# /data; the proxy binds 80 and 443 without root because a container runtime starts the
-# unprivileged port range at 0 (Docker and Kubernetes both do).
+# /data. The proxy binds 80 and 443 without root: the Caddy binary carries
+# cap_net_bind_service from the official image, the COPY above keeps that file capability,
+# and a container runtime starts the unprivileged port range at 0 as a second reason.
 RUN useradd --uid 10001 --user-group --no-create-home --home-dir /data \
     --shell /usr/sbin/nologin korrekt \
   && mkdir -p /data \
