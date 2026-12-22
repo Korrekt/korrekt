@@ -111,6 +111,13 @@ first time it is used; a host directory bind-mounted at `/data` has to be owned 
 `https://` in `KORREKT_PUBLIC_URL` means Caddy obtains and renews the certificate, and
 redirects HTTP to HTTPS. Ports 80 and 443 must reach the container.
 
+The container runs unprivileged and still opens those ports: Caddy's binary carries
+`cap_net_bind_service`, and container runtimes start the unprivileged port range at 0
+([0117](../contributor/decisions/0117-non-root-images.md)). A sandbox that both raises
+`net.ipv4.ip_unprivileged_port_start` above the port and strips the capability or blocks
+privilege escalation, as hardened Kubernetes does, takes both reasons away. Lower the sysctl
+to 0 there, or use an `http://` address on a high port behind another proxy as below.
+
 `http://` in `KORREKT_PUBLIC_URL` means the container serves plain HTTP on the port in the
 URL, for a deployment behind a load balancer or another reverse proxy:
 
