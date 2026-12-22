@@ -1,13 +1,20 @@
 # Dependency updates, opened as pull requests and never pushed.
 #
-# One entry per thing the repository actually pins: the Bun manifest, the base images in
-# the two Dockerfiles, and the actions the workflows run. The actions are pinned to a
-# commit, and this is what moves a pin: a pin nobody updates is a pin that ages into a
-# known vulnerability. Renovate would do the same job, and Dependabot is the one GitHub
-# runs with no app to install on the organisation.
+# What this covers: the Bun manifest and the actions the workflows run. The actions are
+# pinned to a commit, and this is what moves a pin: a pin nobody updates is a pin that ages
+# into a known vulnerability. Dependabot is the one GitHub runs with no app to install on
+# the organisation.
 #
-# Minor and patch updates arrive grouped so the week is one PR per ecosystem rather than
-# five; a major bump keeps its own PR, because it is the one that wants reading.
+# What it does not cover: the base images in the two Dockerfiles. They are named through
+# ARG versions (`FROM oven/bun:${BUN_VERSION}`), and Dependabot only reads a version written
+# directly on the FROM line, so a `docker` entry here would match nothing. Those versions
+# move together by hand anyway — `tests/deploy.test.ts` requires Bun to agree between both
+# Dockerfiles and Enroute and rqlite to agree with compose.yaml — so they are one review,
+# not four pull requests. Renovate could bump the ARGs; that is an app to install, and not
+# yet worth one.
+#
+# Minor and patch updates arrive grouped so the week is one PR per ecosystem; a major bump
+# keeps its own PR, because it is the one that wants reading.
 version: 2
 
 updates:
@@ -26,15 +33,3 @@ updates:
     groups:
       actions-minor:
         update-types: ["minor", "patch"]
-
-  # One entry per Dockerfile: the base images are named there, and the version ARGs the
-  # release image carries (Bun, Enroute, rqlite, Caddy) are the ones to watch.
-  - package-ecosystem: docker
-    directory: /
-    schedule:
-      interval: weekly
-
-  - package-ecosystem: docker
-    directory: /deploy
-    schedule:
-      interval: weekly
