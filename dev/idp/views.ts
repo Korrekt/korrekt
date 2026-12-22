@@ -45,6 +45,31 @@ export function identityForm(identities: MockIdentity[], params: URLSearchParams
   );
 }
 
+/** A hostname entry, or a leading-dot suffix, on any port and on http or https. */
+function hostAllowed(host: string, entry: string): boolean {
+  return entry.startsWith(".") ? host.endsWith(entry) : host === entry;
+}
+
+/**
+ * The redirect target, or undefined when its origin is not on the allowlist.
+ *
+ * Without an allowlist any site can send a victim here with a redirect target of its own
+ * and get them bounced off-site from a URL that looks like ours.
+ */
+export function allowedRedirect(target: string, allowedOrigins: string[]): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(target);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+  const host = url.hostname.replace(/^\[(.*)\]$/, "$1");
+  return allowedOrigins.some((entry) => hostAllowed(host, entry.replace(/^\[(.*)\]$/, "$1")))
+    ? target
+    : undefined;
+}
+
 export function redirectWith(
   redirectUri: string,
   params: Record<string, string | undefined>,

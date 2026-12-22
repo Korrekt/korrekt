@@ -5,12 +5,16 @@ import { DEFAULT_IDENTITIES } from "./identities";
 import { handleLogout, handleToken, handleUserinfo } from "./token";
 import type { AuthCode, IdpContext, MockIdp, MockIdpOptions, Session } from "./types";
 
+/** Hostnames the provider will hand a redirect back to unless the caller sets its own. */
+export const DEFAULT_ALLOWED_ORIGINS = ["localhost", ".localhost", "127.0.0.1", "::1"];
+
 export async function startMockIdp(options: MockIdpOptions = {}): Promise<MockIdp> {
   const port = options.port ?? 0;
   const clientId = options.clientId ?? "korrekt";
   const clientSecret = options.clientSecret;
   const identities = options.identities ?? DEFAULT_IDENTITIES;
   const ttl = options.ttlSeconds ?? 15 * 60;
+  const allowedOrigins = options.allowedOrigins ?? DEFAULT_ALLOWED_ORIGINS;
 
   const codes = new Map<string, AuthCode>();
   const sessions = new Map<string, Session>();
@@ -31,6 +35,7 @@ export async function startMockIdp(options: MockIdpOptions = {}): Promise<MockId
     clientSecret,
     identities,
     ttl,
+    allowedOrigins,
     codes,
     sessions,
     get issuer() {
