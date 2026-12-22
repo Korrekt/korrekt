@@ -11,7 +11,7 @@ import type { AdminOverview } from "./admin-types";
 import { SettingsCard } from "./page-layout";
 import { RelativeTime } from "./time";
 
-/** The operator console's readings: uptime, storage, the substrate and the queue. */
+/** The operator console's readings: uptime, storage, Git storage and the queue. */
 export function AdminMetrics(props: {
   overview: AdminOverview;
   maintenance?: {

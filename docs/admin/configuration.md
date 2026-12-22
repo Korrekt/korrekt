@@ -18,7 +18,7 @@ through and work as documented.
 The entrypoint writes the Git storage's configuration and the app's hook settings itself,
 and the app is given those values rather than the ones in its environment. They are not an
 operator surface: setting one does not change what the container runs, and the hook URL
-cannot drift from the string the substrate signs
+cannot drift from the string the Git server signs
 ([0116](../contributor/decisions/0116-one-image-is-the-deployment.md)). The compose stack's
 own variables are in [Developing Korrekt](../contributor/development.md).
 

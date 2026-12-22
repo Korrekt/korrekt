@@ -105,8 +105,8 @@ supported.
 
 A multi-node deployment moves one replica at a time instead: change the pinned tags in
 `compose.yaml`, pull, and restart a replica, watching the store between them. That is the
-only shape in which a substrate tag can move on its own, and the reason the image carries
-the substrate ([0116](../contributor/decisions/0116-one-image-is-the-deployment.md)).
+only shape in which the Git server's tag can move on its own, and the reason the image
+carries all of it ([0116](../contributor/decisions/0116-one-image-is-the-deployment.md)).
 
 After an upgrade, two backfills may be owed. Both are idempotent and safe while the
 instance serves.

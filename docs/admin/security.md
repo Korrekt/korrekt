@@ -17,7 +17,7 @@ is vague about that is worse than one with fewer features.
 
 Hook bodies are read once as bytes and the signature is verified against the
 **configured** endpoint URL, never the arriving `Host` or path, because a proxy
-rewrites those and the substrate signed the configured string. The `Content-Digest` is
+rewrites those and the Git server signed the configured string. The `Content-Digest` is
 verified against the bytes. Only one covered-component list is accepted, so a
 caller cannot drop the digest from the signature. The algorithm comes from the key,
 never from the message. Any failure denies the Git request.
