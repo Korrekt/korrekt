@@ -1,6 +1,6 @@
 # 0116 — One image is the deployment
 
-- **Status:** Accepted
+- **Status:** Accepted; the root-user point is superseded by [0117](./0117-non-root-images.md)
 - **Date:** 2026-11-30
 
 ## Context
