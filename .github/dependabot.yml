@@ -1,0 +1,40 @@
+# Dependency updates, opened as pull requests and never pushed.
+#
+# One entry per thing the repository actually pins: the Bun manifest, the base images in
+# the two Dockerfiles, and the actions the workflows run. The actions are pinned to a
+# commit, and this is what moves a pin: a pin nobody updates is a pin that ages into a
+# known vulnerability. Renovate would do the same job, and Dependabot is the one GitHub
+# runs with no app to install on the organisation.
+#
+# Minor and patch updates arrive grouped so the week is one PR per ecosystem rather than
+# five; a major bump keeps its own PR, because it is the one that wants reading.
+version: 2
+
+updates:
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      bun-minor:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-minor:
+        update-types: ["minor", "patch"]
+
+  # One entry per Dockerfile: the base images are named there, and the version ARGs the
+  # release image carries (Bun, Enroute, rqlite, Caddy) are the ones to watch.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: weekly
