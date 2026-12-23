@@ -93,18 +93,19 @@ development sink (`bun run mail`) listens on loopback and is never exposed.
 
 ## CI
 
-| Variable                            | Meaning                                                                             |
-| ----------------------------------- | ----------------------------------------------------------------------------------- |
-| `KORREKT_RUNNER_TOKEN`              | the worker's credential; names exactly one repository                               |
-| `KORREKT_RUNNER_REPO`               | that repository; required with a runner token, optional with a person's write token |
-| `KORREKT_URL`                       | the instance the worker calls (default `http://github.localhost`)                   |
-| `KORREKT_RUNNER_NAME`               | how the worker identifies itself in leases and logs                                 |
-| `KORREKT_RUNNER_POLL`               | seconds between leases (default `5`)                                                |
-| `KORREKT_RUNNER_KEEP`               | `1` keeps workspace directories after a job, for inspection                         |
-| `KORREKT_RUNNER_GIT_URL`            | the Git URL the worker clones from, when it differs from the public one             |
-| `KORREKT_OIDC_SIGNING_KEY`          | Ed25519 PKCS#8 PEM that signs job identity tokens                                   |
-| `KORREKT_OIDC_SIGNING_KEY_PREVIOUS` | the previous key, still published while tokens it signed are alive                  |
-| `KORREKT_OIDC_PROVIDER_ISSUER`      | the issuer third parties trust (default: the public URL)                            |
+| Variable                            | Meaning                                                                                                                    |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `KORREKT_RUNNER_TOKEN`              | the worker's credential; names exactly one repository                                                                      |
+| `KORREKT_RUNNER_REPO`               | that repository; required with a runner token, optional with a person's write token                                        |
+| `KORREKT_URL`                       | the instance the worker calls (default `http://github.localhost`)                                                          |
+| `KORREKT_RUNNER_NAME`               | how the worker identifies itself in leases and logs                                                                        |
+| `KORREKT_RUNNER_POLL`               | seconds between leases (default `5`)                                                                                       |
+| `KORREKT_RUNNER_KEEP`               | `1` keeps workspace directories after a job, for inspection                                                                |
+| `KORREKT_RUNNER_WORKSPACE_ROOT`     | where job workspaces are made; must be the same host path for a worker in a container (default: the system temp directory) |
+| `KORREKT_RUNNER_GIT_URL`            | the Git URL the worker clones from, when it differs from the public one                                                    |
+| `KORREKT_OIDC_SIGNING_KEY`          | Ed25519 PKCS#8 PEM that signs job identity tokens                                                                          |
+| `KORREKT_OIDC_SIGNING_KEY_PREVIOUS` | the previous key, still published while tokens it signed are alive                                                         |
+| `KORREKT_OIDC_PROVIDER_ISSUER`      | the issuer third parties trust (default: the public URL)                                                                   |
 
 Rotate the job-identity key by moving the old one to `_PREVIOUS`, deploying,
 waiting an hour and then clearing it. Replacing a key in place invalidates every

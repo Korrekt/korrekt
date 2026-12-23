@@ -1,6 +1,7 @@
 import { PRIORITIES } from "../../store/types";
 import { MarkdownEditor } from "../markdown-editor";
 import { StatusField, type IssueSummary } from "./issues";
+import { AUTOSUBMIT_SELECT_SCRIPT } from "../page-scripts";
 import { FormPage } from "./page-layout";
 import type { RepoSummary } from "./visibility";
 
@@ -161,7 +162,7 @@ export function NewIssuePage(props: {
         <form method="get" action={`${base}/issues/new`} class="form">
           <label class="field">
             <span class="field__label">Template</span>
-            <select class="select" name="template" onchange="this.form.submit()">
+            <select class="select" name="template" data-autosubmit>
               <option value="">No template</option>
               {props.templates.map((template) => (
                 <option value={template.file} selected={template.file === props.chosen?.file}>
@@ -269,6 +270,9 @@ export function NewIssuePage(props: {
           </button>
         </div>
       </form>
+      {props.templates && props.templates.length > 0 ? (
+        <script dangerouslySetInnerHTML={{ __html: AUTOSUBMIT_SELECT_SCRIPT }} />
+      ) : null}
     </FormPage>
   );
 }

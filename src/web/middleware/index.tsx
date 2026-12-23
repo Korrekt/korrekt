@@ -5,6 +5,7 @@ import { log } from "../../lib/logger";
 import { NO_ACCESS, accessFromClaims, isAdmin as isAdminAccess } from "../../policy/access";
 import { visibilityOf } from "../../store/types";
 import { RESERVED_OWNERS, repoContext, repoTabs, scopeChoices } from "../chrome";
+import { CONTENT_SECURITY_POLICY } from "../csp";
 import { Layout } from "../layout";
 import { THEME_COOKIE, cookieValue } from "../runtime/cookies";
 import type { ChromeRepo } from "../chrome";
@@ -26,6 +27,17 @@ export function registerMiddleware(web: Hono, rt: WebRuntime): void {
     avatarsFor,
     avatarVersionsByRequest,
   } = rt;
+
+  // The policy rides on every document the web tier renders and on nothing else: an asset
+  // or an avatar is not a page, and the API and Git are other routes on the app.
+  web.use("*", async (c, next) => {
+    await next();
+    const type = c.res.headers.get("content-type") ?? "";
+    if (type.includes("text/html")) {
+      c.header("content-security-policy", CONTENT_SECURITY_POLICY);
+    }
+  });
+
   web.use(
     "*",
     jsxRenderer(
