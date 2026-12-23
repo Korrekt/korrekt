@@ -42,11 +42,15 @@ FROM base AS runner
 #
 # The CLI comes from Docker's repository rather than Debian's `docker.io`, which drags in
 # a daemon this image must never run. Its version tracks the host daemon it talks to, so
-# the constraint is compatibility, not a literal to pin here.
+# the constraint is compatibility, not a literal to pin here. The repository's signing key
+# is fetched over TLS and then checked against Docker's published fingerprint, so a
+# substituted key fails the build instead of signing a package apt would trust.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl git gnupg \
   && install -m 0755 -d /etc/apt/keyrings \
   && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
+  && gpg --show-keys --with-fingerprint /etc/apt/keyrings/docker.asc \
+     | grep -q "9DC8 5822 9FC7 DD38 854A  E2D8 8D81 803C 0EBF CD88" \
   && chmod a+r /etc/apt/keyrings/docker.asc \
   && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] \
 https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
