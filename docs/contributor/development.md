@@ -250,8 +250,9 @@ whether Bun already ships it — `Bun.CryptoHasher`, `crypto.subtle`, `Bun.file`
   a real container are opt-in with `KORREKT_INTEGRATION=1`.
 - The GraphQL subset grows by capturing what `gh` sends with `GH_DEBUG=api`; the
   captured shape goes into `tests/api/`.
-- `Bun.markdown` passes raw HTML through. User content is escaped first and
-  generated links are allowlisted.
+- `Bun.markdown` passes raw HTML through, so the renderer is told there is none
+  (`noHtmlBlocks`, `noHtmlSpans`) and link schemes are allowlisted. Never pre-escape
+  the source: code would be escaped a second time.
 
 ## Conventions
 

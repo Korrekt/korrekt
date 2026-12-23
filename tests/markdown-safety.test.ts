@@ -106,3 +106,39 @@ describe("user markdown cannot become markup", () => {
     expect(html).toContain("<code");
   });
 });
+
+describe("code is escaped once, not twice", () => {
+  // Escaping the source before handing it to the renderer meant a `<` in code came out
+  // as `&amp;lt;`, so a reader saw `&lt;` instead of the character that was written.
+  test("a `<` in a code span arrives as one entity", () => {
+    const html = renderMarkdown("a `<` b");
+    expect(html).toContain("a <code>&lt;</code> b");
+    expect(html).not.toContain("&amp;lt;");
+  });
+
+  test("`<`, `>`, and `&` in a fence arrive as one entity each", () => {
+    const html = renderMarkdown("```\n<x> & y\n```");
+    expect(html).toContain("&lt;x&gt; &amp; y");
+    expect(html).not.toContain("&amp;lt;");
+    expect(html).not.toContain("&amp;amp;");
+  });
+
+  test("a highlighted fence keeps its operators as text", () => {
+    const html = renderMarkdown("```ts\nconst ok = a < b && b > c;\n```");
+    expect(html).toContain("&lt;");
+    expect(html).toContain("&amp;&amp;");
+    expect(html).not.toContain("&amp;lt;");
+  });
+
+  test("an entity written in a code span is shown as the text it is", () => {
+    const html = renderMarkdown("a `&amp;` b");
+    expect(html).toContain("<code>&amp;amp;</code>");
+    expect(html).not.toContain("&amp;amp;amp;");
+  });
+
+  test("a `<` in prose is escaped once", () => {
+    const html = renderMarkdown("a < b and c & d");
+    expect(html).toContain("a &lt; b and c &amp; d");
+    expect(html).not.toContain("&amp;lt;");
+  });
+});
