@@ -1,4 +1,5 @@
 import { Icon } from "../icons";
+import { LOGIN_PASSKEY_SCRIPT, LOGIN_SLOGAN_SCRIPT } from "../page-scripts";
 
 export function LoginPage(props: {
   oidc?: boolean;
@@ -69,7 +70,12 @@ export function LoginPage(props: {
 
             {props.passkey ? (
               <>
-                <button class="auth-method primary" type="button" id="passkey-signin">
+                <button
+                  class="auth-method primary"
+                  type="button"
+                  id="passkey-signin"
+                  data-next={props.next ?? "/"}
+                >
                   <span class="method-icon">
                     <Icon name="key" size={15} />
                   </span>
@@ -130,73 +136,8 @@ export function LoginPage(props: {
           </div>
         </section>
       </div>
-      {props.passkey ? (
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(() => {
-  const button = document.getElementById("passkey-signin");
-  const status = document.getElementById("passkey-signin-status");
-  if (!button || !status) return;
-  const say = (text) => { status.textContent = text; };
-  if (!window.PublicKeyCredential || !PublicKeyCredential.parseRequestOptionsFromJSON) {
-    button.hidden = true;
-    return;
-  }
-  const post = async (path, body) => {
-    const answer = await fetch(path, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body ?? {}),
-    });
-    const data = await answer.json().catch(() => ({}));
-    if (!answer.ok) throw new Error(data.message || "The forge refused the request.");
-    return data;
-  };
-  button.addEventListener("click", async () => {
-    button.disabled = true;
-    try {
-      say("Waiting for your authenticator\u2026");
-      const { challengeId, options } = await post("/login/passkey/options");
-      const credential = await navigator.credentials.get(
-        PublicKeyCredential.parseRequestOptionsFromJSON(options.publicKey),
-      );
-      if (!credential) throw new Error("The authenticator returned nothing.");
-      await post("/login/passkey", { challengeId, credential: credential.toJSON() });
-      const next = ${JSON.stringify(props.next ?? "/")};
-      window.location.assign(next);
-    } catch (error) {
-      say(
-        error && error.name === "NotAllowedError"
-          ? "Cancelled."
-          : String((error && error.message) || error),
-      );
-      button.disabled = false;
-    }
-  });
-})();`,
-          }}
-        />
-      ) : null}
-      <script
-        dangerouslySetInnerHTML={{
-          __html: `(() => {
-  const words = ["build", "create", "hack", "break", "invent", "ship", "fix", "maintain"];
-  const rotor = document.getElementById("slogan-rotor");
-  if (!rotor) return;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  let index = 0;
-  setInterval(() => {
-    rotor.classList.add("swap");
-    setTimeout(() => {
-      index = (index + 1) % words.length;
-      rotor.textContent = words[index];
-      rotor.classList.remove("swap");
-    }, 180);
-  }, 2200);
-})();`,
-        }}
-      />
+      {props.passkey ? <script dangerouslySetInnerHTML={{ __html: LOGIN_PASSKEY_SCRIPT }} /> : null}
+      <script dangerouslySetInnerHTML={{ __html: LOGIN_SLOGAN_SCRIPT }} />
     </>
   );
 }

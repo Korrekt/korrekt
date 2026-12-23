@@ -1,4 +1,5 @@
 import { Icon } from "./icons";
+import { SECURITY_PASSKEY_SCRIPT } from "./page-scripts";
 import { RelativeTime, SETTINGS_NAV, SettingsCard, SettingsLayout, StatusMessage } from "./pages";
 
 export interface PasskeySummary {
@@ -90,60 +91,7 @@ export function SecuritySettingsPage(props: {
         <noscript>
           <p class="muted">Adding a passkey needs JavaScript: the ceremony runs on this device.</p>
         </noscript>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(() => {
-  const button = document.getElementById("passkey-add");
-  const status = document.getElementById("passkey-status");
-  if (!button || !status) return;
-  const say = (text) => { status.textContent = text; };
-
-  const post = async (path, body) => {
-    const answer = await fetch(path, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body ?? {}),
-    });
-    const data = await answer.json().catch(() => ({}));
-    if (!answer.ok) throw new Error(data.message || "The forge refused the request.");
-    return data;
-  };
-
-  button.addEventListener("click", async () => {
-    if (!window.PublicKeyCredential || !PublicKeyCredential.parseCreationOptionsFromJSON) {
-      say("This browser cannot create passkeys.");
-      return;
-    }
-    button.disabled = true;
-    try {
-      say("Waiting for your authenticator\u2026");
-      const { challengeId, options } = await post("/settings/security/passkeys/options");
-      const credential = await navigator.credentials.create(
-        PublicKeyCredential.parseCreationOptionsFromJSON(options.publicKey),
-      );
-      if (!credential) throw new Error("The authenticator returned nothing.");
-      const name = (window.prompt("Name this passkey", "This device") || "").slice(0, 60);
-      await post("/settings/security/passkeys", {
-        challengeId,
-        name,
-        credential: credential.toJSON(),
-      });
-      window.location.assign("/settings/security?status=added");
-    } catch (error) {
-      // A cancelled ceremony is not worth a red banner, but it is worth a line: silence
-      // after a click reads as a broken button.
-      say(
-        error && error.name === "NotAllowedError"
-          ? "Cancelled."
-          : String((error && error.message) || error),
-      );
-      button.disabled = false;
-    }
-  });
-})();`,
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: SECURITY_PASSKEY_SCRIPT }} />
       </SettingsCard>
 
       <SettingsCard title="Sign in on another device">

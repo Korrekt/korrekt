@@ -1,4 +1,5 @@
 import { StatusMessage } from "./page-layout";
+import { DEVICE_CODE_SCRIPT } from "../page-scripts";
 
 export function DevicePage(props: {
   login: string | null;
@@ -58,59 +59,7 @@ export function DevicePage(props: {
                 Cancel
               </a>
             </div>
-            <script
-              dangerouslySetInnerHTML={{
-                __html: `(() => {
-  const group = document.getElementById("device-code-boxes");
-  if (!group) return;
-  const boxes = Array.from(group.querySelectorAll("input"));
-  const form = group.closest("form");
-  const complete = () => boxes.every((box) => box.value);
-  const maybeSubmit = () => {
-    if (complete() && form) setTimeout(() => form.requestSubmit(), 120);
-  };
-  const fillFrom = (start, text) => {
-    const chars = text.toUpperCase().replace(/[^A-Z0-9]/g, "").split("");
-    let index = start;
-    for (const char of chars) {
-      if (index >= boxes.length) break;
-      boxes[index].value = char;
-      index += 1;
-    }
-    boxes[Math.min(index, boxes.length - 1)].focus();
-    if (index >= boxes.length) boxes[boxes.length - 1].blur();
-    maybeSubmit();
-  };
-  boxes.forEach((box, index) => {
-    box.addEventListener("input", () => {
-      const value = box.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
-      box.value = value.slice(-1);
-      if (box.value && index < boxes.length - 1) boxes[index + 1].focus();
-      maybeSubmit();
-    });
-    box.addEventListener("keydown", (event) => {
-      if (event.key === "Backspace" && !box.value && index > 0) {
-        boxes[index - 1].value = "";
-        boxes[index - 1].focus();
-        event.preventDefault();
-      } else if (event.key === "ArrowLeft" && index > 0) {
-        boxes[index - 1].focus();
-        event.preventDefault();
-      } else if (event.key === "ArrowRight" && index < boxes.length - 1) {
-        boxes[index + 1].focus();
-        event.preventDefault();
-      }
-    });
-    box.addEventListener("paste", (event) => {
-      const text = (event.clipboardData || window.clipboardData).getData("text");
-      if (!text) return;
-      event.preventDefault();
-      fillFrom(index, text);
-    });
-  });
-})();`,
-              }}
-            />
+            <script dangerouslySetInnerHTML={{ __html: DEVICE_CODE_SCRIPT }} />
           </form>
         ) : (
           <p>
