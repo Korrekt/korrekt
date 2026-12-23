@@ -124,8 +124,8 @@ export function reviewCommentObject(
     databaseId: id,
     url: apiUrl(ctx.deps, `/repos/${key}/pulls/comments/${id}`),
     body: comment.body,
-    // The same renderer the rest of the schema and the web console use: escaped first, with
-    // links allowlisted, because a review comment is user content.
+    // The same renderer the rest of the schema and the web console use: raw HTML is text and
+    // link schemes are allowlisted, because a review comment is user content.
     bodyHTML: renderMarkdown(comment.body),
     author: ownerObject(ctx, comment.author.login),
     // A review comment has no edit history of its own, so both stamps are its creation.
