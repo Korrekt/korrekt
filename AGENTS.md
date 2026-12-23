@@ -167,9 +167,10 @@ The hook path is security-critical. Tests are not optional there.
   tests that need a real container are opt-in (`KORREKT_INTEGRATION=1`).
 - The GraphQL subset is grown by capturing what `gh` sends with `GH_DEBUG=api`,
   not by guessing. Add the captured shape to `tests/api/`.
-- `Bun.markdown` passes raw HTML through. User content must be escaped first and
-  the generated links allowlisted (`src/lib/markdown.ts`). Documentation is user
-  content for this purpose.
+- `Bun.markdown` passes raw HTML through, so `renderMarkdown` turns that off
+  (`noHtmlBlocks`, `noHtmlSpans`) and allowlists link schemes (`src/lib/markdown.ts`).
+  Never pre-escape the source: the renderer escapes code again and `<` shows as
+  `&lt;`. Documentation is user content for this purpose.
 - Container tests are opt-in twice over: `KORREKT_INTEGRATION=1` for the real
   rqlite, `KORREKT_HA=1` for the replica drill. `bun scripts/ha-drill.ts` is the
   full three-replica run; it uses its own compose project and never touches the
