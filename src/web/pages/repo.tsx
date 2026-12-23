@@ -1,5 +1,6 @@
 import { FileIcon, FolderIcon } from "../file-icon";
 import { Icon } from "../icons";
+import { REPO_REF_SWITCH_SCRIPT } from "../page-scripts";
 import { Avatar } from "./labels";
 import { RepoAvatar } from "./repo-avatar";
 import { Empty, Markdown } from "./markdown";
@@ -247,17 +248,7 @@ export function RepoPage(props: {
         />
       </div>
 
-      <script
-        dangerouslySetInnerHTML={{
-          __html: `(function () {
-  var select = document.getElementById("ref-switch");
-  if (!select) return;
-  select.addEventListener("change", function () {
-    window.location.href = select.getAttribute("data-base") + "/tree/" + encodeURIComponent(select.value);
-  });
-})();`,
-        }}
-      />
+      <script dangerouslySetInnerHTML={{ __html: REPO_REF_SWITCH_SCRIPT }} />
     </>
   );
 }

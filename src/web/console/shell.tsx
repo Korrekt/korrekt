@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 
 import { Icon, type IconName } from "../icons";
+import { CONSOLE_RAIL_SCRIPT } from "../page-scripts";
 import { CONSOLE_SPLIT_SCRIPT } from "./console-script";
 import { LiveNotice, LiveScript, liveAttributes } from "../live-region";
 import { FilterToggle } from "../pages";
@@ -232,23 +233,9 @@ export function ConsoleShell(props: ConsoleShellProps) {
           </div>
         </div>
       ) : null}
-      <script
-        dangerouslySetInnerHTML={{
-          // The file tree is as tall as the repository; the row the reader is on can be
-          // far below the fold. Bring it into the rail's own scroll, not the page's.
-          __html: `(function () {
-  var rail = document.querySelector(".console-rail");
-  if (!rail) return;
-  var active = rail.querySelector('.rail-link[aria-current="page"]');
-  if (!active) return;
-  var box = rail.getBoundingClientRect();
-  var row = active.getBoundingClientRect();
-  if (row.top < box.top || row.bottom > box.bottom) {
-    rail.scrollTop = active.offsetTop - rail.clientHeight / 2;
-  }
-})();`,
-        }}
-      />
+      {/* The file tree is as tall as the repository; the row the reader is on can be
+          far below the fold. Bring it into the rail's own scroll, not the page's. */}
+      <script dangerouslySetInnerHTML={{ __html: CONSOLE_RAIL_SCRIPT }} />
       {resizable ? <script dangerouslySetInnerHTML={{ __html: CONSOLE_SPLIT_SCRIPT }} /> : null}
       {props.live ? <LiveScript /> : null}
     </div>

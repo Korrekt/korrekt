@@ -28,6 +28,15 @@ One module answers every access question, for REST, GraphQL, pages and the
 `authorize` hook. A merge is a pushed commit, so `pre_receive` runs; a merge never
 moves a ref to skip policy. A push cannot create a repository.
 
+## Pages
+
+Every HTML page the web tier serves carries a `Content-Security-Policy`. `script-src`
+allows the site's own bundle and the inline scripts the pages write, each named by the
+SHA-256 of its text (`src/web/csp.ts`); an injected script has no hash to match, so a
+hole in the HTML escaping is a broken page rather than execution. `style-src` keeps
+`'unsafe-inline'` because the console places its panes with inline style attributes, and
+style is not a script sink. Assets, avatars and the API carry no policy.
+
 ## Tokens and budgets
 
 A personal access token is a row in the store, and its scope list is enforced on REST,
