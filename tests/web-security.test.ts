@@ -248,3 +248,15 @@ describe("the security settings page", () => {
     expect(response.headers.get("location")).toBe("/settings/security?status=refused");
   });
 });
+
+describe("the content security policy", () => {
+  test("a page carries the policy and the API answer does not", async () => {
+    const { app, cookie } = await fixture();
+
+    const page = await app.request("/settings/security", { headers: { cookie } });
+    expect(page.headers.get("content-security-policy")).toContain("default-src 'self'");
+
+    const api = await app.request("/api/v3/user");
+    expect(api.headers.get("content-security-policy")).toBeNull();
+  });
+});
