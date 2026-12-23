@@ -188,10 +188,12 @@ CLI. A runner is a second container, the way `gitlab-runner` is separate from `g
 ```sh
 docker run -d --name korrekt-runner \
   -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /var/lib/korrekt-runner:/var/lib/korrekt-runner \
   --group-add "$(stat -c '%g' /var/run/docker.sock)" \
   -e KORREKT_URL=https://git.example.com \
   -e KORREKT_RUNNER_REPO=acme/widgets \
   -e KORREKT_RUNNER_TOKEN=<runner credential> \
+  -e KORREKT_RUNNER_WORKSPACE_ROOT=/var/lib/korrekt-runner \
   ghcr.io/korrekt/korrekt-runner:0.0.261222221304
 ```
 
@@ -199,9 +201,21 @@ Use the same tag as the forge: the two are released together, so they cannot dis
 the lease protocol. The runner needs the Docker socket because each step runs in its own
 container on the host's daemon, and that is exactly the access the forge must not have.
 
+A step mounts the job's checkout by its path, and the daemon resolves that path on the
+host rather than inside the worker: the workspace directory has to be the same one on both
+sides of the socket. The volume above and `KORREKT_RUNNER_WORKSPACE_ROOT` give it that,
+and the host directory must exist and be writable by uid `10001`
+(`mkdir -p /var/lib/korrekt-runner && chown 10001:10001 /var/lib/korrekt-runner`). A worker
+running directly on the host needs neither; the system temp directory is its workspace
+root.
+
 Both images run as an unprivileged user, uid `10001` (`korrekt`), and the runner reaches
 the socket through its group: `--group-add` above is the socket's own gid, which differs
 from host to host. Without it the worker starts and cannot run a step.
+
+After the job the workspace is removed by a short container run of the job's own image as
+root, because files a step wrote in a subdirectory belong to the step's user. That image is
+already local from the job, so the removal needs no pull.
 
 Mint the credential with `POST /api/v3/repos/<owner>/<repo>/runner/token` from an
 administrator session. A runner token can read and lease jobs and nothing else, and it

@@ -183,8 +183,12 @@ services:
       # Empty serves every repository the token can write to.
       KORREKT_RUNNER_REPO: ${KORREKT_RUNNER_REPO:-}
       KORREKT_RUNNER_NAME: docker-runner
+      # A step mounts the workspace by path and the daemon resolves it on the host, so the
+      # directory is bind-mounted at the same path in this container (#20).
+      KORREKT_RUNNER_WORKSPACE_ROOT: /tmp/korrekt-runner
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/korrekt-runner:/tmp/korrekt-runner
       # The runner is code too: a change to how a job is executed must be the change that
       # runs the next job, not the one after a rebuild. No `--watch` here — restarting the
       # worker mid-lease would leave a job claimed and unowned.
