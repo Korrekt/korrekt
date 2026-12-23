@@ -4,7 +4,8 @@ import { HOME_DESTINATIONS } from "../../store/types";
 import type { WebRuntime } from "../runtime/chain";
 import { AppearancePage } from "../pages";
 import { auditWeb } from "../runtime/audit-web";
-import { THEME_COOKIE, cookieValue, localPath } from "../runtime/cookies";
+import { THEME_COOKIE, cookieValue } from "../runtime/cookies";
+import { returnPath } from "../../lib/return-to";
 
 export function registerSettingsAppearance(web: Hono, rt: WebRuntime): void {
   const { deps, viewer, storeAvatar, accessOf, isGroupAdminClaims, groupClaims } = rt;
@@ -118,6 +119,6 @@ export function registerSettingsAppearance(web: Hono, rt: WebRuntime): void {
       "set-cookie",
       `${THEME_COOKIE}=${value}; Path=/; SameSite=Lax; Max-Age=${value ? 31_536_000 : 0}`,
     );
-    return c.redirect(localPath(String(form.next ?? "")), 303);
+    return c.redirect(returnPath(String(form.next ?? "")) ?? "/", 303);
   });
 }
