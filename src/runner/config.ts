@@ -1,3 +1,6 @@
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+
 import {
   RUNNER_TOKEN_LIFETIME_SECONDS,
   looksLikeRunnerToken,
@@ -24,6 +27,16 @@ export const configuredRepo = (process.env.KORREKT_RUNNER_REPO ?? "").trim();
 export const ephemeral = process.argv.includes("--ephemeral");
 export const pollSeconds = Number(process.env.KORREKT_RUNNER_POLL ?? "5");
 export const keepWorkspaces = process.env.KORREKT_RUNNER_KEEP === "1";
+/**
+ * Where a job's workspace is made (#20).
+ *
+ * A step mounts the workspace by path (`-v <workspace>:/workspace`) and the Docker daemon
+ * resolves that path on the host, not inside this worker. A worker running in a container
+ * therefore has to see a host directory at the same path: the documented `docker run`
+ * bind-mounts it at the path this names. A worker running directly on the host needs
+ * nothing, and the system temp directory is the default.
+ */
+export const workspaceRoot = resolve(process.env.KORREKT_RUNNER_WORKSPACE_ROOT || tmpdir());
 
 /** GitHub's maximum page size, and the cap on how many repositories one poll will try. */
 export const DISCOVERY_LIMIT = 100;

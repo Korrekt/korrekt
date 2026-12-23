@@ -1,6 +1,6 @@
 import { apiWith, type LeaseResponse } from "./api";
 import { keepWorkspaces, token } from "./config";
-import { prepareWorkspace, runStep, uploadArtifacts } from "./workspace";
+import { prepareWorkspace, removeWorkspace, runStep, uploadArtifacts } from "./workspace";
 
 /** One leased job, from its heartbeat to the result the server records. */
 
@@ -77,6 +77,21 @@ export async function runJob(repoKey: string, leaseResponse: LeaseResponse): Pro
     if (buffered.length >= 4096) void flush();
   };
 
+  // Removes the workspace once, before the job is reported, so a failure to remove it is
+  // written to the job's log instead of disappearing with the process (#20). The log route
+  // only takes chunks while the job is running, which is why this is not in `finally`
+  // alone.
+  let cleaned = false;
+  const cleanUp = async (): Promise<void> => {
+    if (cleaned || !workspace || keepWorkspaces) return;
+    cleaned = true;
+    const problem = await removeWorkspace(workspace, job.image);
+    if (problem) {
+      console.error(`job ${job.name} (${job.id.slice(0, 8)}): ${problem}`);
+      onOutput(`\nworkspace cleanup failed: ${problem}\n`);
+    }
+  };
+
   console.log(`job ${job.name} (${job.id.slice(0, 8)}) on ${job.image}`);
 
   try {
@@ -91,6 +106,7 @@ export async function runJob(repoKey: string, leaseResponse: LeaseResponse): Pro
       onOutput(`\n$ ${step.name ?? `step ${index + 1}`}\n`);
       const exitCode = await runStep(repoKey, job, step, workspace, jobCredential, onOutput);
       if (exitCode !== 0) {
+        await cleanUp();
         await flush();
         reported = true;
         await complete(jobCredential, repoKey, job.id, {
@@ -112,6 +128,7 @@ export async function runJob(repoKey: string, leaseResponse: LeaseResponse): Pro
       );
     }
 
+    await cleanUp();
     await flush();
     reported = true;
     await complete(jobCredential, repoKey, job.id, { conclusion: "success", exit_code: 0 });
@@ -121,6 +138,7 @@ export async function runJob(repoKey: string, leaseResponse: LeaseResponse): Pro
     console.error(`job ${job.name} did not finish: ${message}`);
     if (!reported) {
       onOutput(`\nrunner error: ${message}\n`);
+      await cleanUp();
       await flush();
       await complete(jobCredential, repoKey, job.id, {
         conclusion: "failure",
@@ -132,8 +150,7 @@ export async function runJob(repoKey: string, leaseResponse: LeaseResponse): Pro
     return false;
   } finally {
     stopHeartbeat();
-    if (workspace && !keepWorkspaces) {
-      await Bun.$`rm -rf ${workspace}`.quiet().catch(() => undefined);
-    }
+    // For the paths that never reported, where no log can carry the failure any more.
+    await cleanUp();
   }
 }
