@@ -22,7 +22,7 @@ is right.
 
 Open a pull request against `main`.
 
-The toolchain is Bun 1.4.5. `bun.lock` is the one lockfile; npm, pnpm, yarn and Node
+The toolchain is Bun 1.5.0. `bun.lock` is the one lockfile; npm, pnpm, yarn and Node
 are not used.
 
 ```sh
