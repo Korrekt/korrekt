@@ -3,25 +3,27 @@ import { highlightLines, languageFromTag } from "./highlight";
 /**
  * User-authored Markdown, rendered safely.
  *
- * `Bun.markdown.html` passes raw HTML through. Escaping the input first means
- * no user-supplied tag reaches the output at all, so every element in the result
- * was written by the renderer or the highlighter. What is left to defend is the
- * URL a link or image carries, which is why the scheme is checked below.
+ * `Bun.markdown.html` passes raw HTML through, so the parser is told there is none:
+ * `noHtmlBlocks` and `noHtmlSpans` make the renderer treat a tag written in the source
+ * as text and escape it. Escaping the source first did that too, and then the renderer
+ * escaped the code it had been handed a second time, so `<` in a code span or fence
+ * displayed as `&lt;`. The renderer's own escaping is the only escaping. What is left
+ * to defend is the URL a link or image carries, which is why the scheme is checked below.
  *
  * Nothing here strips attributes by pattern. An `on…=` regex cannot tell text from
  * markup, and it matched inside an attribute the renderer had just closed: deleting
  * `onx=1"` took the closing quote with it and the next image's URL became markup.
  */
 export function renderMarkdown(source: string): string {
-  // `>` is blockquote syntax, and a tag cannot start without `<`; escaping it
-  // would turn every quoted reply into visible `&gt;` text.
-  const escaped = source.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-
-  const html = Bun.markdown.html(escaped, {
+  const html = Bun.markdown.html(source, {
     tables: true,
     strikethrough: true,
     tasklists: true,
     autolinks: true,
+    // Raw HTML in the source is text, written out escaped. Without these the renderer
+    // passes a user's tag through as an element.
+    noHtmlBlocks: true,
+    noHtmlSpans: true,
   });
 
   return highlightFences(sanitize(html));
