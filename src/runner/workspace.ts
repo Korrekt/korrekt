@@ -1,6 +1,9 @@
+import { mkdtemp } from "node:fs/promises";
+import { join } from "node:path";
+
 import { createZip } from "../ci/zip";
 import { apiWith, type LeasedJob, type LeaseResponse } from "./api";
-import { token, url } from "./config";
+import { token, url, workspaceRoot } from "./config";
 
 /** The clone, the steps and the artifacts: everything that touches the machine itself. */
 
@@ -12,10 +15,25 @@ import { token, url } from "./config";
  */
 const cloneBase = process.env.KORREKT_RUNNER_GIT_URL?.replace(/\/+$/, "");
 
-/** The workspace is a fresh checkout per job, so a step cannot see another job's files. */
+/**
+ * A fresh directory for one job under the shared root (#20).
+ *
+ * The workspace is a fresh checkout per job, so a step cannot see another job's files.
+ * It lives under `workspaceRoot` rather than wherever `mktemp` would put it because a step
+ * container mounts it by path on the host's daemon: the directory has to be the same one
+ * on both sides of the socket. A root the worker cannot write is a misconfigured mount,
+ * and the message says which path to look at.
+ */
+export async function newWorkspaceDir(): Promise<string> {
+  return mkdtemp(join(workspaceRoot, "job-")).catch((error: unknown) => {
+    throw new Error(
+      `could not create a workspace in ${workspaceRoot}: ${(error as Error).message}`,
+    );
+  });
+}
+
 export async function prepareWorkspace(leaseResponse: LeaseResponse): Promise<string> {
-  const dir = await Bun.$`mktemp -d`.text();
-  const workspace = dir.trim();
+  const workspace = await newWorkspaceDir();
 
   const target = cloneBase
     ? leaseResponse.checkout.url.replace(/^[a-z]+:\/\/[^/]+/i, cloneBase)
@@ -30,18 +48,19 @@ export async function prepareWorkspace(leaseResponse: LeaseResponse): Promise<st
 }
 
 /**
- * One step, one container. The workspace is mounted at /workspace, the job's env is passed
- * through, and the step's exit code is the container's — so `set -e` semantics come for
- * free from the shell rather than from us.
+ * The `docker run` arguments for one step.
+ *
+ * The workspace is mounted by its own path: the daemon is the host's, so it resolves that
+ * path outside this worker's filesystem, which is why the workspace has to sit under the
+ * shared root (#20).
  */
-export async function runStep(
+export function stepArgs(
   repoKey: string,
   job: LeasedJob,
   step: { run: string; name?: string },
   workspace: string,
   credential: string,
-  onOutput: (chunk: string) => void,
-): Promise<number> {
+): string[] {
   const args = ["run", "--rm", "-v", `${workspace}:/workspace`, "-w", "/workspace"];
   for (const [name, value] of Object.entries(job.env)) args.push("-e", `${name}=${value}`);
   args.push(
@@ -62,6 +81,75 @@ export async function runStep(
     "CI=true",
   );
   args.push(job.image, "sh", "-e", "-c", step.run);
+  return args;
+}
+
+/** The `docker run` arguments that empty a workspace, as root. */
+export function cleanupArgs(workspace: string, image: string): string[] {
+  return [
+    "run",
+    "--rm",
+    "--user",
+    "0:0",
+    "-v",
+    `${workspace}:/workspace`,
+    image,
+    "sh",
+    "-c",
+    "rm -rf /workspace/* /workspace/.[!.]* /workspace/..?*",
+  ];
+}
+
+/**
+ * Removes a job's workspace, and says why when it could not.
+ *
+ * A step runs as the user its image names (usually root), so a directory it creates inside
+ * the workspace belongs to that user and `rm -rf` as the worker's own uid fails on what is
+ * inside it, leaving the workspace behind. The contents are therefore removed as root
+ * inside a container that mounts the same directory, and the worker's own `rm -rf` then
+ * only has the empty top directory to take. A failure is returned as a sentence rather
+ * than swallowed (#20).
+ */
+export async function removeWorkspace(
+  workspace: string,
+  image: string,
+): Promise<string | undefined> {
+  let inside = "";
+  try {
+    const container = Bun.spawn(["docker", ...cleanupArgs(workspace, image)], {
+      stdout: "ignore",
+      stderr: "pipe",
+      env: { ...process.env, DOCKER_CLI_HINTS: "false" },
+    });
+    const stderr = (
+      await new Response(container.stderr as ReadableStream<Uint8Array>).text()
+    ).trim();
+    const exitCode = await container.exited;
+    if (exitCode !== 0) inside = stderr || `the cleanup container exited ${exitCode}`;
+  } catch (error) {
+    inside = (error as Error).message;
+  }
+
+  const removed = await Bun.$`rm -rf ${workspace}`.quiet().nothrow();
+  if (removed.exitCode === 0) return undefined;
+  const reason = removed.stderr.toString().trim() || inside || `rm exited ${removed.exitCode}`;
+  return `could not remove ${workspace}: ${reason}`;
+}
+
+/**
+ * One step, one container. The workspace is mounted at /workspace, the job's env is passed
+ * through, and the step's exit code is the container's — so `set -e` semantics come for
+ * free from the shell rather than from us.
+ */
+export async function runStep(
+  repoKey: string,
+  job: LeasedJob,
+  step: { run: string; name?: string },
+  workspace: string,
+  credential: string,
+  onOutput: (chunk: string) => void,
+): Promise<number> {
+  const args = stepArgs(repoKey, job, step, workspace, credential);
 
   const container = Bun.spawn(["docker", ...args], {
     stdout: "pipe",
