@@ -11,15 +11,5 @@ export function cookieValue(header: string | undefined, name: string): string | 
   return undefined;
 }
 
-/**
- * A `next` parameter is only a path back to where the person was. Anything that could
- * leave this host — an absolute URL, `//evil.example`, a scheme — becomes the home page,
- * because a 303 to another origin is an open redirect.
- */
-export function localPath(value: string): string {
-  if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
-  return value;
-}
-
 /** How many rows a console list reveals before it asks to load more. */
 export const LIST_PAGE_SIZE = 10;
